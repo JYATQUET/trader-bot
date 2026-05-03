@@ -49,7 +49,7 @@ def _make_daily(closes: list[float], lows: list[float] | None = None) -> pd.Data
 # Entry levels
 # ===========================================================================
 class TestEntryLevels:
-    def test_entry_trigger_max_ref_match_yaml_constants(
+    def test_entry_ref_matches_yaml_constant(
         self, strategy_config: StrategyConfig
     ) -> None:
         # Pivot value 100, daily closes near 99 → distance < 5 % → close-to-pivot stop
@@ -61,8 +61,6 @@ class TestEntryLevels:
             breakout_date=daily.index[-1],
         )
         close = 99.9
-        assert result.entry_trigger == pytest.approx(close * 1.003)
-        assert result.entry_max == pytest.approx(close * 1.008)
         assert result.entry_ref == pytest.approx(close * 1.005)
 
 

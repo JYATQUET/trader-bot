@@ -149,9 +149,7 @@ filter_d_exclusions:
 # -----------------------------------------------------------------------------
 trade_levels:
   entry:
-    trigger_pct_above_close: 0.003   # close * 1.003
-    max_pct_above_close: 0.008       # close * 1.008
-    reference_pct_above_close: 0.005 # close * 1.005
+    reference_pct_above_close: 0.005 # close * 1.005 — R-math anchor
 
   stop_loss:
     if_close_to_pivot:

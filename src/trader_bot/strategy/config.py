@@ -131,8 +131,6 @@ class IndicatorsConfig(_BaseModel):
 
 # --- Trade levels (entry / stop / take-profit) ---------------------------
 class TradeLevelsEntry(_BaseModel):
-    trigger_pct_above_close: float = 0.003
-    max_pct_above_close: float = 0.008
     reference_pct_above_close: float = 0.005
 
 

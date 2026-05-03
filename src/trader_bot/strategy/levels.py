@@ -45,8 +45,6 @@ class TradeLevels:
     Attributes:
         close: The breakout-candle close (USD).
         pivot_value: The pivot we anchored against.
-        entry_trigger: Stop-limit trigger price (close * 1.003).
-        entry_max: Upper bound for the entry order (close * 1.008).
         entry_ref: Reference entry price used for R math (close * 1.005).
         stop_loss: Hard stop in USD.
         r_usd: ``entry_ref - stop_loss`` (always > 0).
@@ -60,8 +58,6 @@ class TradeLevels:
 
     close: float
     pivot_value: float
-    entry_trigger: float
-    entry_max: float
     entry_ref: float
     stop_loss: float
     r_usd: float
@@ -119,9 +115,7 @@ def compute_trade_levels(
     tp_cfg = config.trade_levels.take_profit
     c4_cfg = config.filter_c_breakout.c4_distance_check
 
-    # Entry levels (close-relative)
-    entry_trigger = close * (1 + entry_cfg.trigger_pct_above_close)
-    entry_max = close * (1 + entry_cfg.max_pct_above_close)
+    # Entry reference — anchor for R math, sizing estimate, and TP targets.
     entry_ref = close * (1 + entry_cfg.reference_pct_above_close)
 
     # Stop loss — branch on distance to pivot using the C4 low threshold.
@@ -160,8 +154,6 @@ def compute_trade_levels(
     return TradeLevels(
         close=close,
         pivot_value=pivot.value,
-        entry_trigger=entry_trigger,
-        entry_max=entry_max,
         entry_ref=entry_ref,
         stop_loss=stop_loss,
         r_usd=r_usd,
