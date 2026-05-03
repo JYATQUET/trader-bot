@@ -205,6 +205,30 @@ class ScoreConfig(_BaseModel):
     mm_align_range_ceiling_pct: float = 0.03
 
 
+# --- Exit engine (Phase 3b — Q5 weekly stairs + state machine) ------------
+class ExitEngineConfig(_BaseModel):
+    """Parameters consumed by the exit engine (modules 2-5/14).
+
+    The full anticipated structure is laid out in
+    ``docs/q5_weekly_stairs_design.md`` §12.2. This model is built up
+    incrementally as each sub-module ships — start with what
+    ``swing_lows.py`` (module 2) needs, the rest land with their
+    respective modules (``regimes.py``, ``state_machine.py``,
+    ``exit_engine.py``). Adding a new field here is intentionally
+    cheap: the model is open for extension, never closed.
+
+    Attributes:
+        swing_low_k_max: Lookback window (in weekly bars, exclusive of
+            the validating bar) for the swing-low detector — Q5.10
+            locked default 5. Bounds: ``ge=2`` (k_max=1 makes the
+            window trivially a single candidate); ``le=20`` (≈ 5
+            months of weekly bars, beyond which the level is
+            structural resistance handled by ``pivot.py``).
+    """
+
+    swing_low_k_max: int = Field(default=5, ge=2, le=20)
+
+
 # ---------------------------------------------------------------------------
 # Top-level
 # ---------------------------------------------------------------------------
@@ -225,6 +249,7 @@ class StrategyConfig(_BaseModel):
     sizing: SizingConfig = SizingConfig()
     trade_levels: TradeLevelsConfig = TradeLevelsConfig()
     score: ScoreConfig = ScoreConfig()
+    exit_engine: ExitEngineConfig = ExitEngineConfig()
     portfolio_rules: dict[str, Any] = Field(default_factory=dict)
     exit_logic: dict[str, Any] = Field(default_factory=dict)
 

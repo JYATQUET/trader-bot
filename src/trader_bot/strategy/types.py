@@ -153,6 +153,32 @@ class BreakoutCandle:
     vol_ma_20d: float
 
 
+# ---------------------------------------------------------------------------
+# Validated swing low (Phase 3b — consumed by exit_engine in P4 STAIRS/CLIMAX)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class SwingLow:
+    """A swing low validated at a given Friday close.
+
+    Per ``docs/q5_weekly_stairs_design.md`` §5 + ``docs/brief_swing_lows.md``
+    (locked Q5.10). Used by ``exit_engine`` (module 5/14) as the
+    reference for the mental stop in P4 STAIRS and P4 CLIMAX. Validation
+    is a pure function of the weekly OHLCV up to and including the
+    validating Friday — see :func:`trader_bot.strategy.swing_lows.find_validated_swing_low`.
+
+    Attributes:
+        bar_date: Timestamp of the candidate trough bar (``t_star``,
+            a Friday by construction).
+        low: Adjusted low at ``bar_date`` (Q7 lock — adjusted prices).
+        validated_at: Friday on which the trough was validated. Always
+            equal to the ``as_of`` argument used to compute it.
+    """
+
+    bar_date: pd.Timestamp
+    low: float
+    validated_at: pd.Timestamp
+
+
 __all__ = [
     "BreakoutCandle",
     "FilterAResult",
@@ -164,4 +190,5 @@ __all__ = [
     "PivotDetector",
     "PivotSide",
     "PivotTouchStatus",
+    "SwingLow",
 ]
