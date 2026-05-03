@@ -7,11 +7,45 @@ call yfinance / Wikipedia live behind ``@pytest.mark.integration``.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+from loguru import logger as _loguru_logger
+
+
+# ---------------------------------------------------------------------------
+# Logging — bridge loguru into pytest's caplog
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def loguru_caplog(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """Pipe loguru records into pytest's ``caplog``.
+
+    The trader-bot codebase uses loguru, which bypasses stdlib logging.
+    Vanilla ``caplog`` therefore sees nothing emitted via
+    ``trader_bot.utils.logging.logger``. This fixture installs a
+    temporary loguru sink that re-emits each record through the stdlib
+    root logger, where ``caplog`` catches it.
+
+    Use this fixture (rather than ``caplog`` directly) whenever a test
+    needs to assert on a WARNING / ERROR / DEBUG level produced by the
+    code under test. Asserting on level (not just on side effects)
+    locks the contract — a future refactor that downgrades a WARNING
+    to DEBUG would be silent without it.
+    """
+
+    class _PropagateHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            logging.getLogger(record.name).handle(record)
+
+    sink_id = _loguru_logger.add(_PropagateHandler(), format="{message}", level=0)
+    caplog.set_level(logging.DEBUG)
+    try:
+        yield caplog
+    finally:
+        _loguru_logger.remove(sink_id)
 
 
 # ---------------------------------------------------------------------------

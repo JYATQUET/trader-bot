@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from datetime import date
 
@@ -332,19 +333,46 @@ class TestEntryMax:
         # Correct (exclusive): low_min=95 → em=105.
         assert em == pytest.approx(105.0)
 
-    def test_low_above_pivot_returns_nan(self, caplog: pytest.LogCaptureFixture) -> None:
-        """B2-LEV.5 — low_micro_base ≥ pivot → NaN + WARNING log."""
+    def test_low_above_pivot_returns_nan(
+        self, loguru_caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """B2-LEV.5 — low_micro_base ≥ pivot → NaN + WARNING log.
+
+        The level assertion locks the "WARNING not DEBUG" contract:
+        a future refactor that downgrades the diagnostic would fail
+        this test instead of going unnoticed.
+        """
         daily, brk = _make_daily_for_entry_max([101.0] * 10)
         em = _compute_entry_max(daily, brk, pivot_level=100.0, lookback=10)
         assert math.isnan(em)
 
+        warnings = [
+            r for r in loguru_caplog.records if r.levelno == logging.WARNING
+        ]
+        levels = [r.levelname for r in loguru_caplog.records]
+        assert len(warnings) == 1, f"expected exactly one WARNING; got {levels}"
+        assert "low_micro_base" in warnings[0].message
+        assert "entry_max" in warnings[0].message
+
     def test_insufficient_history_returns_nan(
-        self, caplog: pytest.LogCaptureFixture
+        self, loguru_caplog: pytest.LogCaptureFixture
     ) -> None:
-        """B2-LEV.6 — fewer than K bars before breakout → NaN + WARNING log."""
+        """B2-LEV.6 — fewer than K bars before breakout → NaN + WARNING log.
+
+        Level assertion locks "WARNING not DEBUG" (same rationale as
+        ``test_low_above_pivot_returns_nan``).
+        """
         daily, brk = _make_daily_for_entry_max([95.0] * 7)  # only 7 < K=10
         em = _compute_entry_max(daily, brk, pivot_level=100.0, lookback=10)
         assert math.isnan(em)
+
+        warnings = [
+            r for r in loguru_caplog.records if r.levelno == logging.WARNING
+        ]
+        levels = [r.levelname for r in loguru_caplog.records]
+        assert len(warnings) == 1, f"expected exactly one WARNING; got {levels}"
+        assert "insufficient" in warnings[0].message
+        assert "entry_max" in warnings[0].message
 
     def test_immutability_when_appending_post_breakout_bar(
         self, strategy_config: StrategyConfig
