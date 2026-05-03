@@ -224,9 +224,28 @@ class ExitEngineConfig(_BaseModel):
             window trivially a single candidate); ``le=20`` (≈ 5
             months of weekly bars, beyond which the level is
             structural resistance handled by ``pivot.py``).
+        hyper_climax_amp_3w: HYPER branch 1 threshold — max-min
+            amplitude over 3 weekly bars (in R-units). Default 4.5
+            per spec §6.2. Strict ``>`` per REG-Q1.
+        hyper_climax_bar_threshold_r: HYPER branch 2 first conjunct —
+            bar T range in R-units. Default 3.0.
+        hyper_climax_gain_2w: HYPER branch 2 second conjunct —
+            directional close-to-close gain over 2 weeks **ending at
+            T-1** (i.e. closes T-3 → T-1, T excluded), in R-units.
+            Default 4.5. Q5.14 v2 lock — earlier specs used an
+            ``amp_R``-based metric that was monotone in N and
+            therefore subsumed by branch 1 (``amplitude_R(3)``); the
+            v1.2 rectification switches to a directional gain
+            anchored before T to break that monotonicity.
+        climax_amp_4w: CLIMAX threshold — max-min amplitude over 4
+            weekly bars (in R-units). Default 3.5.
     """
 
     swing_low_k_max: int = Field(default=5, ge=2, le=20)
+    hyper_climax_amp_3w: float = Field(default=4.5, gt=0)
+    hyper_climax_bar_threshold_r: float = Field(default=3.0, gt=0)
+    hyper_climax_gain_2w: float = Field(default=4.5, gt=0)
+    climax_amp_4w: float = Field(default=3.5, gt=0)
 
 
 # ---------------------------------------------------------------------------

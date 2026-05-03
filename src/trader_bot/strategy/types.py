@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from enum import StrEnum
 from typing import Any, Literal
 
 import pandas as pd
@@ -179,6 +180,69 @@ class SwingLow:
     validated_at: pd.Timestamp
 
 
+# ---------------------------------------------------------------------------
+# P4 regimes (Phase 3b — consumed by exit_engine)
+# ---------------------------------------------------------------------------
+class Regime(StrEnum):
+    """The three P4 regimes recognised by the exit engine.
+
+    Per ``docs/q5_weekly_stairs_design.md`` v1.2 §6.1 / §6.2 +
+    ``docs/brief_regimes_v1.2.md``. Detected at every Friday close
+    during a P4 trade by :func:`trader_bot.strategy.regimes.detect_regime`
+    and consumed by ``exit_engine`` (module 5/14) to drive the trailing
+    stop logic. Detection at point-in-time only — transition handling
+    (sticky / non-sticky per Q5.13) is the call site's responsibility.
+
+    Members:
+        STAIRS: The default trailing regime — ladder-of-validated-lows
+            mental stop.
+        CLIMAX: Multi-week amplitude is large but no single week is
+            climatic — stop on last validated low.
+        HYPER_CLIMAX: Either a 3-week amplitude > 4.5 R, or a single
+            climax bar (range > 3 R) preceded by a 2-week directional
+            gain > 4.5 R (Q5.14 v2 lock). Tightest stop placement.
+    """
+
+    STAIRS = "STAIRS"
+    CLIMAX = "CLIMAX"
+    HYPER_CLIMAX = "HYPER_CLIMAX"
+
+
+@dataclass(frozen=True, slots=True)
+class RegimeThresholds:
+    """Numeric thresholds consumed by :func:`detect_regime`.
+
+    Per ``docs/brief_regimes_v1.2.md`` §3.2 (REG-Q3 lock). Mandatory
+    parameter — no defaults on the dataclass itself; the YAML-backed
+    Pydantic ``ExitEngineConfig`` carries the locked default values
+    (``hyper_climax_amp_3w=4.5``, ``hyper_climax_bar_threshold_r=3.0``,
+    ``hyper_climax_gain_2w=4.5``, ``climax_amp_4w=3.5``). The exit
+    engine constructs a :class:`RegimeThresholds` from the loaded
+    config at call time (out of scope of the regimes module — see
+    brief §9).
+
+    Attributes:
+        hyper_climax_amp_3w: HYPER branch 1 — max-min amplitude over
+            the last 3 weekly bars (in R-units). Strict ``>`` per
+            REG-Q1.
+        hyper_climax_bar_threshold_r: HYPER branch 2 first conjunct —
+            range of the last bar T (in R-units).
+        hyper_climax_gain_2w: HYPER branch 2 second conjunct —
+            directional close-to-close gain over the 2 weeks
+            preceding T (closes T-3 → T-1, **not** including T).
+            Q5.14 v2 lock — earlier specs erroneously used an
+            amp_R-based metric, which is monotone in N and therefore
+            subsumed by branch 1.
+        climax_amp_4w: CLIMAX threshold — max-min amplitude over the
+            last 4 weekly bars (in R-units).
+    """
+
+    hyper_climax_amp_3w: float
+    hyper_climax_bar_threshold_r: float
+    hyper_climax_gain_2w: float
+    climax_amp_4w: float
+
+
 __all__ = [
     "BreakoutCandle",
     "FilterAResult",
@@ -190,5 +254,7 @@ __all__ = [
     "PivotDetector",
     "PivotSide",
     "PivotTouchStatus",
+    "Regime",
+    "RegimeThresholds",
     "SwingLow",
 ]

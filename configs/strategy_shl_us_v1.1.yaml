@@ -203,7 +203,15 @@ portfolio_rules:
 # state-machine catalogue retained for documentation.
 # -----------------------------------------------------------------------------
 exit_engine:
-  swing_low_k_max: 5            # Q5.10 — bars in the lookback window
+  swing_low_k_max: 5                   # Q5.10 — bars in the lookback window
+
+  # P4 regime detection (HYPER_CLIMAX / CLIMAX / STAIRS).
+  # Spec source: q5_weekly_stairs_design.md v1.2 §6.2 + Q5.14 v2.
+  # All thresholds are strict > comparisons (REG-Q1).
+  hyper_climax_amp_3w: 4.5             # max-min amplitude over 3 weeks (R-units)
+  hyper_climax_bar_threshold_r: 3.0    # bar T range in R-units
+  hyper_climax_gain_2w: 4.5            # close-to-close gain T-3 -> T-1 (R-units, signed)
+  climax_amp_4w: 3.5                   # max-min amplitude over 4 weeks (R-units)
 
 # -----------------------------------------------------------------------------
 # Trade state machine and exit logic
