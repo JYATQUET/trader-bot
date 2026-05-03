@@ -375,6 +375,14 @@ class TestGapDownP4:
         assert result.exit_action is not None
         assert result.exit_action.execution_price == 92.0  # open, not 95 (stop)
         assert result.exit_action.reason == "GAP_DOWN"
+        # Event contract per brief: EXIT_STOP_PHYSICAL with payload['gap_down']=True
+        # so trade_log can distinguish a gap-driven exit from a stop-level fill.
+        gap_events = [
+            e for e in result.events
+            if e.event_type == "EXIT_STOP_PHYSICAL"
+            and e.payload.get("gap_down") is True
+        ]
+        assert len(gap_events) == 1
 
     def test_p4_climax_gap_down_exits_at_open(self) -> None:
         ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
@@ -398,23 +406,37 @@ class TestGapDownP4:
         assert result.exit_action.execution_price == 91.0
         assert result.exit_action.reason == "GAP_DOWN"
 
-    def test_p4_gap_down_threshold_exact_uses_priority1(self) -> None:
-        """Boundary — open == physical_stop - threshold exactly is NOT a gap.
+    def test_p4_gap_down_threshold_exact_fires_gap(self) -> None:
+        """Boundary — open == physical_stop - threshold exactly fires gap.
 
-        The check is ``open <= physical_stop - threshold``; equality
-        triggers the gap branch. To assert the boundary, set open
-        strictly above the threshold to exercise priority 1 instead.
+        Brief test #2 — convention ``≤`` inclusive on
+        ``open ≤ physical_stop - gap_open_threshold_r * r_initial``.
+        Mirrors Q5.4-bis design and ``state_machine.apply_gap_at_open``.
+        """
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
+        state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=95.0)
+        # gap_threshold = 0.5 * 6 = 3. Boundary: open == 95 - 3 = 92 exact.
+        bar = _bar(open_=92.0, high=92.5, low=91.0, close=92.0)
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.STAIRS
+        )
+        assert result.exit_action is not None
+        assert result.exit_action.execution_price == 92.0
+        assert result.exit_action.reason == "GAP_DOWN"
+
+    def test_p4_gap_down_threshold_just_above_uses_priority1(self) -> None:
+        """Brief test #3 — open strictly above threshold but low ≤ stop:
+        priority 1 fires (exit at stop level, not at open).
         """
         ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
         state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=95.0)
         # gap_threshold = 3. open = 92.5 (just above 92 = stop - threshold).
-        # Bar low must still touch physical_stop (95) for priority 1 to fire.
+        # Bar low touches physical_stop (95) → priority 1 fires.
         bar = _bar(open_=92.5, high=95.5, low=94.5, close=95.0)
         result = exit_engine.update_position_daily(
             state, ctx, bar, _config(), current_regime=Regime.STAIRS
         )
         assert result.exit_action is not None
-        # Priority 1 path: exit at stop level, not open.
         assert result.exit_action.execution_price == 95.0
         assert result.exit_action.reason == "STOP_PHYSICAL"
 

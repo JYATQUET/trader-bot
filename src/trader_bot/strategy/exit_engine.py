@@ -197,6 +197,62 @@ def update_position_weekly(
 # ---------------------------------------------------------------------------
 # P4 daily helpers
 # ---------------------------------------------------------------------------
+def _apply_gap_down_p4(
+    state: TradeState,
+    ctx: TradeContext,
+    ohlcv: DailyBar,
+    current_regime: Regime,
+    config: ExitEngineConfig,
+) -> UpdateResult | None:
+    """EXE-Q14 — material gap-down past the physical stop in P4.
+
+    Returns an :class:`UpdateResult` when the bar opens at or below
+    ``physical_stop - gap_open_threshold_r * r_initial`` (≤ inclusive,
+    Q5.4-bis convention). The exit fires at the bar's open with
+    ``reason="GAP_DOWN"`` and emits an ``EXIT_STOP_PHYSICAL`` event
+    with ``payload['gap_down'] = True`` so downstream serialisation
+    in ``trade_log`` can distinguish the gap-driven case from a
+    stop-level fill. Returns ``None`` when the check does not fire,
+    letting :func:`_update_p4_daily` proceed to priority 1.
+
+    Symmetry note: this mirrors the gap_down branch in
+    :func:`state_machine.apply_gap_at_open` for P2/P3 (which raises
+    ``NotImplementedError`` on TRAILING by design — P4 gap handling
+    lives here in the exit_engine).
+    """
+    if state.physical_stop is None:
+        return None
+
+    gap_threshold = config.gap_open_threshold_r * ctx.r_initial
+    if ohlcv.open > state.physical_stop - gap_threshold:
+        return None
+
+    new_state = TradeState(
+        phase=Phase.CLOSED,
+        qty=0,
+        mental_stop=None,
+        physical_stop=None,
+    )
+    events = [
+        StateMachineEvent(
+            event_type="EXIT_STOP_PHYSICAL",
+            payload={
+                "stop_level": state.physical_stop,
+                "low": ohlcv.low,
+                "open": ohlcv.open,
+                "regime": current_regime.value,
+                "gap_down": True,
+            },
+        ),
+    ]
+    action = ExitAction(
+        qty=state.qty,
+        execution_price=ohlcv.open,
+        reason="GAP_DOWN",
+    )
+    return UpdateResult(new_state=new_state, events=events, exit_action=action)
+
+
 def _update_p4_daily(
     state: TradeState,
     ctx: TradeContext,
@@ -204,29 +260,10 @@ def _update_p4_daily(
     current_regime: Regime,
     config: ExitEngineConfig,
 ) -> UpdateResult:
-    # Priority 0 (EXE-Q14): material gap down past the physical stop —
-    # exit at the bar's open per Q5.4-bis. Without this check, the
-    # priority-1 evaluation below would settle at the stop level,
-    # which over-states the realised PnL on unfavourable gaps in P4.
-    # Mirror of the gap_down branch in state_machine.apply_gap_at_open
-    # for P2/P3 (extended here to TRAILING).
-    if state.physical_stop is not None:
-        gap_threshold = config.gap_open_threshold_r * ctx.r_initial
-        if ohlcv.open <= state.physical_stop - gap_threshold:
-            new_state = TradeState(
-                phase=Phase.CLOSED,
-                qty=0,
-                mental_stop=None,
-                physical_stop=None,
-            )
-            action = ExitAction(
-                qty=state.qty,
-                execution_price=ohlcv.open,
-                reason="GAP_DOWN",
-            )
-            return UpdateResult(
-                new_state=new_state, events=[], exit_action=action
-            )
+    # Priority 0 (EXE-Q14): material gap down past the physical stop.
+    gap_result = _apply_gap_down_p4(state, ctx, ohlcv, current_regime, config)
+    if gap_result is not None:
+        return gap_result
 
     # Priority 1 (EXE-Q12): physical stop touch — exit at stop level.
     exit_action = state_machine.check_exit_via_physical_stop(state, ohlcv)
