@@ -239,6 +239,14 @@ class ExitEngineConfig(_BaseModel):
             anchored before T to break that monotonicity.
         climax_amp_4w: CLIMAX threshold — max-min amplitude over 4
             weekly bars (in R-units). Default 3.5.
+        gap_open_threshold_r: Q5.4-bis — magnitude (in R-units) of an
+            open-vs-prior-level gap that triggers ``apply_gap_at_open``
+            to execute at the opening price (favourable or
+            unfavourable). Default 0.5.
+        stop_physical_r_offset: Q5.5 — offset (in R-units) below the
+            triggering bar's low when the state machine places a
+            physical stop after a stop traversal. ``physical_stop =
+            low - stop_physical_r_offset * r_initial``. Default 0.25.
     """
 
     swing_low_k_max: int = Field(default=5, ge=2, le=20)
@@ -246,6 +254,9 @@ class ExitEngineConfig(_BaseModel):
     hyper_climax_bar_threshold_r: float = Field(default=3.0, gt=0)
     hyper_climax_gain_2w: float = Field(default=4.5, gt=0)
     climax_amp_4w: float = Field(default=3.5, gt=0)
+    # State machine (Phase 3b module 4 — q5_weekly_stairs §8.3 + Q5.4-bis + Q5.5).
+    gap_open_threshold_r: float = Field(default=0.5, gt=0)
+    stop_physical_r_offset: float = Field(default=0.25, gt=0)
 
 
 # ---------------------------------------------------------------------------

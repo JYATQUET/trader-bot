@@ -213,6 +213,10 @@ exit_engine:
   hyper_climax_gain_2w: 4.5            # close-to-close gain T-3 -> T-1 (R-units, signed)
   climax_amp_4w: 3.5                   # max-min amplitude over 4 weeks (R-units)
 
+  # State machine (q5_weekly_stairs §8.3 + Q5.4-bis + Q5.5)
+  gap_open_threshold_r: 0.5            # Q5.4-bis — gap magnitude (R-units) for at-open exec
+  stop_physical_r_offset: 0.25         # Q5.5 — offset (R-units) under bar low when placing stop
+
 # -----------------------------------------------------------------------------
 # Trade state machine and exit logic
 # -----------------------------------------------------------------------------

@@ -19,6 +19,10 @@ from typing import Any, Literal
 
 import pandas as pd
 
+# Forward reference notes:
+# * ``StateMachineEventType`` / ``ExitActionReason`` literals are kept
+#   close to their dataclasses below so the surface stays grouped.
+
 PivotSide = Literal["bullish", "bearish"]
 PivotTouchStatus = Literal["confirmed", "tentative_right_edge"]
 
@@ -243,18 +247,201 @@ class RegimeThresholds:
     climax_amp_4w: float
 
 
+# ---------------------------------------------------------------------------
+# State machine — Phase 3b module 4 (P0-P3 + reusable helpers for exit_engine)
+# ---------------------------------------------------------------------------
+class Phase(StrEnum):
+    """Trade lifecycle phases per ``q5_weekly_stairs_design.md`` §3.
+
+    Phase boundaries:
+
+    * ``OPEN_RISK`` (P0): full position, mental stop at ``stop_initial``,
+      no physical stop. Exit risk = 1 R.
+    * ``OPEN_HALF_BE`` (P1): half position, mental BE stop, no physical.
+      Worst-case = breakeven on the runner.
+    * ``OPEN_HALF_BE_PHYSICAL`` (P2): half position, physical stop set
+      below BE (after BE traversal placed it from ``low - 0.25R``).
+    * ``OPEN_FREE`` (P3): half position, physical stop at BE
+      (``entry_price``). Locked profit ≥ 0.
+    * ``TRAILING`` (P4): handled by ``exit_engine`` (module 5/14) —
+      ``state_machine.update_position_daily`` raises NotImplementedError.
+    * ``CLOSED``: terminal.
+    """
+
+    OPEN_RISK = "OPEN_RISK"
+    OPEN_HALF_BE = "OPEN_HALF_BE"
+    OPEN_HALF_BE_PHYSICAL = "OPEN_HALF_BE_PHYSICAL"
+    OPEN_FREE = "OPEN_FREE"
+    TRAILING = "TRAILING"
+    CLOSED = "CLOSED"
+
+
+@dataclass(frozen=True, slots=True)
+class TradeContext:
+    """Inputs frozen at trade entry (PENDING → OPEN_RISK execution).
+
+    Per ``q5_weekly_stairs_design.md`` v1.2 §2.1. INV-1: every field is
+    fixed for the trade's lifetime — never recomputed by any state
+    machine or exit engine function. The dataclass is frozen so the
+    invariant is enforced at runtime.
+
+    Naming note: the design source uses uppercase mathematical notation
+    (``R_initial``, ``R1``, ``R2``); this dataclass uses lowercase
+    Python convention (``r_initial``, ``target_r1``, ``target_r2``)
+    consistent with Phase 2 ``TradeLevels`` and project ruff config.
+
+    Attributes:
+        ticker: Symbol (e.g. ``"AAPL"``).
+        entry_date: Date of execution at PENDING → OPEN_RISK.
+        entry_price: Actual execution price (post-gap if any).
+        stop_initial: Initial stop loss level, USD. Comes from
+            ``levels.compute_trade_levels``.
+        r_initial: ``entry_price - stop_initial``, USD. The trade's
+            risk unit; every subsequent ``* R`` reference uses this.
+        qty_initial: Initial share count from ``compute_share_count``.
+        target_r1: ``entry_price + 1 * r_initial`` (sell 50 %, mental BE).
+        target_r2: ``entry_price + 2 * r_initial`` (move stop to BE).
+    """
+
+    ticker: str
+    entry_date: date
+    entry_price: float
+    stop_initial: float
+    r_initial: float
+    qty_initial: int
+    target_r1: float
+    target_r2: float
+
+
+@dataclass(frozen=True, slots=True)
+class DailyBar:
+    """Generic single-day OHLCV bar consumed by the state machine.
+
+    Distinct from :class:`BreakoutCandle` (Phase 2) which carries
+    additional FILTER C diagnostics. Kept frozen so callers can
+    confidently pass the same bar to multiple helpers.
+    """
+
+    date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+@dataclass(frozen=True, slots=True)
+class TradeState:
+    """Mutable-by-replacement state of a single trade.
+
+    Per SM-Q2 lock: frozen + slots; mutations happen via
+    :func:`dataclasses.replace`. Each ``update_position_daily`` call
+    returns a *new* ``TradeState``; the caller decides whether to
+    persist it.
+
+    Attributes:
+        phase: Current :class:`Phase`.
+        qty: Currently held share count (≥ 0). 0 only in ``CLOSED``.
+        mental_stop: Mental stop level (USD), or ``None`` if not used
+            in the current phase. ``stop_initial`` in P0,
+            ``entry_price`` in P1, ``None`` in P2/P3 (physical stop
+            takes over).
+        physical_stop: Physical stop level (USD), or ``None`` if not
+            placed. ``None`` in P0 (until traversal) and P1, set in
+            P2 (below BE) and P3 (= BE).
+    """
+
+    phase: Phase
+    qty: int
+    mental_stop: float | None
+    physical_stop: float | None
+
+
+# Event taxonomy (SM-Q8). Strings only — module stays pure-Python types.
+# The TradeEvent serialisation (uuid, timestamp, ticker, payload) lives
+# in trade_log.py (module 8/14).
+StateMachineEventType = Literal[
+    "R1_HIT",
+    "BE_TRAVERSED",
+    "R2_HIT",
+    "STOP_PHYSICAL_PLACED",
+    "STOP_PHYSICAL_UPDATED",
+    "EXIT_STOP_PHYSICAL",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class StateMachineEvent:
+    """A typed event emitted by the state machine.
+
+    The ``payload`` dict carries free-form context (``ohlcv_date``,
+    ``proposed``, ``previous_stop``, etc.) — schema is loose because
+    each event type has its own natural fields. The event consumer
+    (``trade_log``) is responsible for richer serialisation.
+    """
+
+    event_type: StateMachineEventType
+    payload: dict[str, Any]
+
+
+ExitActionReason = Literal["STOP_PHYSICAL", "GAP_DOWN", "GAP_UP", "TARGET"]
+
+
+@dataclass(frozen=True, slots=True)
+class ExitAction:
+    """A reduction or full exit of the position triggered by the state
+    machine. The execution arithmetic is left to the call site
+    (``backtest.runner`` or ``exit_engine``); ``state_machine`` only
+    declares *what* happened.
+
+    Attributes:
+        qty: Share count being exited (always > 0 when present).
+        execution_price: Simulated fill price (close, open, or
+            stop level depending on ``reason``).
+        reason: Categorical cause.
+    """
+
+    qty: int
+    execution_price: float
+    reason: ExitActionReason
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateResult:
+    """Return type for the daily-update API (SM-Q3).
+
+    Bundles the (possibly transitioned) new state, the events emitted,
+    and any exit action triggered. ``exit_action`` is ``None`` when
+    the bar produced no exit (most cases — phase logic without R-target
+    or stop touch).
+    """
+
+    new_state: TradeState
+    events: list[StateMachineEvent]
+    exit_action: ExitAction | None
+
+
 __all__ = [
     "BreakoutCandle",
+    "DailyBar",
+    "ExitAction",
+    "ExitActionReason",
     "FilterAResult",
     "FilterBResult",
     "FilterCResult",
     "FilterDResult",
     "FilterResult",
+    "Phase",
     "Pivot",
     "PivotDetector",
     "PivotSide",
     "PivotTouchStatus",
     "Regime",
     "RegimeThresholds",
+    "StateMachineEvent",
+    "StateMachineEventType",
     "SwingLow",
+    "TradeContext",
+    "TradeState",
+    "UpdateResult",
 ]
