@@ -373,6 +373,9 @@ StateMachineEventType = Literal[
     "REGIME_CHANGED",       # P4 regime switch (e.g. STAIRS → CLIMAX).
     "MENTAL_STOP_UPDATED",  # Friday-close mental_stop change in STAIRS / CLIMAX.
     "EXIT_DORMANT",         # Dormant Q5.12 exit triggered.
+    # Module 6 (order_engine) — PENDING → OPEN_RISK | CANCELLED
+    "order_executed",       # PendingOrder filled at next-day open (rule 1/1).
+    "order_cancelled",      # PendingOrder cancelled (5 reasons — see CancellationReason).
 ]
 
 
@@ -433,8 +436,116 @@ class UpdateResult:
     exit_action: ExitAction | None
 
 
+# ---------------------------------------------------------------------------
+# Order engine — Phase 3b module 6 (PENDING → OPEN_RISK | CANCELLED)
+# ---------------------------------------------------------------------------
+OrderOutcome = Literal["EXECUTED", "CANCELLED"]
+"""Discriminant for :class:`OrderEvaluationResult` (ORD-Q6)."""
+
+
+CancellationReason = Literal[
+    "CANCELLED_GAP",
+    "CANCELLED_INVALID_ENTRY_MAX",
+    "CANCELLED_NO_DATA",
+    "CANCELLED_INVALID_R",
+    "CANCELLED_QTY_ZERO",
+]
+"""Five-reason taxonomy for PENDING → CANCELLED transitions (ORD-Q7)."""
+
+
+@dataclass(frozen=True, slots=True)
+class PendingOrder:
+    """A Friday-close-frozen signal awaiting execution at the next open.
+
+    Per ``docs/brief_order_engine.md`` §3.1 (ORD-Q3 lock). All fields
+    are immutable inputs to ``order_engine.evaluate_pending_order``;
+    nothing here is recomputed downstream (INV-1 echo). The portfolio
+    layer (Phase 4 module 9) is responsible for setting ``risk_budget_eur``
+    and freezing ``fx_rate_usd_per_eur`` at the Friday close.
+
+    Invariants enforced upstream (not re-checked here):
+
+    * ``stop_initial < pivot`` (else the signal would not have existed).
+    * ``risk_budget_eur > 0``.
+    * ``fx_rate_usd_per_eur > 0``.
+    * ``entry_max`` MAY be ``float('nan')`` (cases LEV.5 / LEV.6) —
+      ``order_engine`` handles that path explicitly.
+
+    Attributes:
+        ticker: Symbol (e.g. ``"AAPL"``).
+        signal_date: Friday on which the signal was emitted.
+        breakout_date: Date of the FILTER C breakout candle. May differ
+            from ``signal_date`` (kept for downstream attribution).
+        pivot: The cassure level (informational post-execution; not
+            consumed by order_engine arithmetic).
+        stop_initial: Stop level frozen at Friday close (no shift —
+            ORD-Q4 lock).
+        entry_max: Rule-1/1 ceiling. May be NaN (LEV.5 / LEV.6).
+        score: Strategy score at signal time (transported for
+            ``TradeRecord.score_at_signal`` later — INV-1 echo).
+        risk_budget_eur: Euro budget allocated to the trade by the
+            portfolio engine (B3.5).
+        fx_rate_usd_per_eur: USD-per-EUR rate frozen at Friday close
+            (Q4 lock — no fallback in execution).
+    """
+
+    ticker: str
+    signal_date: date
+    breakout_date: date
+    pivot: float
+    stop_initial: float
+    entry_max: float
+    score: float
+    risk_budget_eur: float
+    fx_rate_usd_per_eur: float
+
+
+@dataclass(frozen=True, slots=True)
+class OrderEvaluationResult:
+    """Sum-type result of a single ``evaluate_pending_order`` call.
+
+    Per ``docs/brief_order_engine.md`` §3.2 (ORD-Q6 lock). Single
+    dataclass instead of a Union for ergonomic downstream consumption
+    (``trade_log`` module 8 serialises both outcomes uniformly).
+
+    Structural invariants:
+
+    * ``outcome == "EXECUTED"`` ⇒ ``trade_context is not None`` and
+      ``initial_state is not None`` and ``cancellation_reason is None``
+      and ``cancellation_date is None``.
+    * ``outcome == "CANCELLED"`` ⇒ ``cancellation_reason is not None``
+      and ``cancellation_date is not None`` and ``trade_context is None``
+      and ``initial_state is None``.
+
+    The ``order`` field is always populated (immutability echo for
+    traceability — ``result.order is order_input``).
+
+    Attributes:
+        outcome: ``"EXECUTED"`` or ``"CANCELLED"``.
+        order: The input ``PendingOrder`` (always present).
+        events: Tuple of one ``StateMachineEvent`` (``order_executed``
+            or ``order_cancelled``). Tuple, not list — frozen-with-slots
+            dataclass discipline.
+        trade_context: Frozen :class:`TradeContext` (EXECUTED only).
+        initial_state: Output of ``create_initial_state(ctx)`` (EXECUTED
+            only).
+        cancellation_reason: One of :data:`CancellationReason` (CANCELLED
+            only).
+        cancellation_date: ``today`` of the evaluation (CANCELLED only).
+    """
+
+    outcome: OrderOutcome
+    order: PendingOrder
+    events: tuple[StateMachineEvent, ...]
+    trade_context: TradeContext | None
+    initial_state: TradeState | None
+    cancellation_reason: CancellationReason | None
+    cancellation_date: date | None
+
+
 __all__ = [
     "BreakoutCandle",
+    "CancellationReason",
     "DailyBar",
     "ExitAction",
     "ExitActionReason",
@@ -443,6 +554,9 @@ __all__ = [
     "FilterCResult",
     "FilterDResult",
     "FilterResult",
+    "OrderEvaluationResult",
+    "OrderOutcome",
+    "PendingOrder",
     "Phase",
     "Pivot",
     "PivotDetector",
