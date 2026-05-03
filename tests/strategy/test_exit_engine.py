@@ -351,6 +351,90 @@ class TestClimaxDaily:
 
 
 # ===========================================================================
+# EXE-Q14 (post-delivery hotfix) — gap-down P4 exits at open, not at stop level
+# ===========================================================================
+class TestGapDownP4:
+    """EXE-Q14 — material gap down past physical_stop in P4 exits at open.
+
+    Without this hotfix, the priority-1 ``check_exit_via_physical_stop``
+    would settle the exit at the stop level on a gap-down bar (open
+    well below the stop), over-stating the realised PnL. The fix mirrors
+    the P2/P3 branch in :func:`state_machine.apply_gap_at_open`.
+    """
+
+    def test_p4_stairs_gap_down_exits_at_open(self) -> None:
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
+        state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=95.0)
+        # gap_threshold = 0.5 * 6 = 3 → trigger when open ≤ 95 - 3 = 92.
+        # open=92 satisfies; bar low even lower.
+        bar = _bar(open_=92.0, high=92.5, low=90.0, close=91.0)
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.STAIRS
+        )
+        assert result.new_state.phase is Phase.CLOSED
+        assert result.exit_action is not None
+        assert result.exit_action.execution_price == 92.0  # open, not 95 (stop)
+        assert result.exit_action.reason == "GAP_DOWN"
+
+    def test_p4_climax_gap_down_exits_at_open(self) -> None:
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
+        state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=95.0)
+        bar = _bar(open_=91.5, high=92.5, low=89.0, close=91.0)
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.CLIMAX
+        )
+        assert result.exit_action is not None
+        assert result.exit_action.execution_price == 91.5
+        assert result.exit_action.reason == "GAP_DOWN"
+
+    def test_p4_hyper_gap_down_exits_at_open(self) -> None:
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
+        state = _trailing_state(qty=50, mental_stop=None, physical_stop=95.0)
+        bar = _bar(open_=91.0, high=92.0, low=89.0, close=90.0)  # bearish, doesn't matter
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.HYPER_CLIMAX
+        )
+        assert result.exit_action is not None
+        assert result.exit_action.execution_price == 91.0
+        assert result.exit_action.reason == "GAP_DOWN"
+
+    def test_p4_gap_down_threshold_exact_uses_priority1(self) -> None:
+        """Boundary — open == physical_stop - threshold exactly is NOT a gap.
+
+        The check is ``open <= physical_stop - threshold``; equality
+        triggers the gap branch. To assert the boundary, set open
+        strictly above the threshold to exercise priority 1 instead.
+        """
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)  # r_initial=6
+        state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=95.0)
+        # gap_threshold = 3. open = 92.5 (just above 92 = stop - threshold).
+        # Bar low must still touch physical_stop (95) for priority 1 to fire.
+        bar = _bar(open_=92.5, high=95.5, low=94.5, close=95.0)
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.STAIRS
+        )
+        assert result.exit_action is not None
+        # Priority 1 path: exit at stop level, not open.
+        assert result.exit_action.execution_price == 95.0
+        assert result.exit_action.reason == "STOP_PHYSICAL"
+
+    def test_p4_no_physical_stop_no_gap_down_check(self) -> None:
+        """If physical_stop is None (degenerate STAIRS without trough),
+        the gap-down check short-circuits silently."""
+        ctx = _ctx(entry_price=100.0, stop_initial=94.0)
+        state = _trailing_state(qty=50, mental_stop=98.0, physical_stop=None)
+        bar = _bar(open_=85.0, high=86.0, low=83.0, close=84.0)
+        result = exit_engine.update_position_daily(
+            state, ctx, bar, _config(), current_regime=Regime.STAIRS
+        )
+        # Falls through to STAIRS daily logic: low < mental_stop → place stop.
+        # No exit, no priority-0 gap_down trigger.
+        assert result.new_state.phase is Phase.TRAILING
+        assert result.exit_action is None
+        assert result.new_state.physical_stop is not None
+
+
+# ===========================================================================
 # §8.5 — Weekly P3 → P4 transition (4 tests)
 # ===========================================================================
 class TestEnterTrailing:

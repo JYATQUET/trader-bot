@@ -32,10 +32,15 @@ Notes on the brief vs the implementation:
   This module is that call site, so the wrapper invokes
   :func:`state_machine.apply_gap_at_open` first and short-circuits
   on a material gap, then falls through to the daily helper.
-* Phase TRAILING gap handling: brief §4 omits it. Followed
-  literally — priority 1 (``check_exit_via_physical_stop`` exit at
-  the stop level) handles below-stop opens. Q5.4-bis is NOT applied
-  in P4. Documented inline.
+* Phase TRAILING gap handling: post-delivery hotfix per EXE-Q14.
+  Brief §4 omitted gap_down handling in P4, which would have
+  settled below-stop opens at the stop level — over-stating the
+  realised PnL on unfavourable gaps. The hotfix adds a priority-0
+  gap-down check at the start of :func:`_update_p4_daily`,
+  symmetric to the P2/P3 branch in
+  :func:`state_machine.apply_gap_at_open`: if the open is at or
+  below ``physical_stop - gap_open_threshold_r * r_initial``,
+  exit at the bar's open with reason ``GAP_DOWN``.
 """
 
 from __future__ import annotations
@@ -199,12 +204,31 @@ def _update_p4_daily(
     current_regime: Regime,
     config: ExitEngineConfig,
 ) -> UpdateResult:
+    # Priority 0 (EXE-Q14): material gap down past the physical stop —
+    # exit at the bar's open per Q5.4-bis. Without this check, the
+    # priority-1 evaluation below would settle at the stop level,
+    # which over-states the realised PnL on unfavourable gaps in P4.
+    # Mirror of the gap_down branch in state_machine.apply_gap_at_open
+    # for P2/P3 (extended here to TRAILING).
+    if state.physical_stop is not None:
+        gap_threshold = config.gap_open_threshold_r * ctx.r_initial
+        if ohlcv.open <= state.physical_stop - gap_threshold:
+            new_state = TradeState(
+                phase=Phase.CLOSED,
+                qty=0,
+                mental_stop=None,
+                physical_stop=None,
+            )
+            action = ExitAction(
+                qty=state.qty,
+                execution_price=ohlcv.open,
+                reason="GAP_DOWN",
+            )
+            return UpdateResult(
+                new_state=new_state, events=[], exit_action=action
+            )
+
     # Priority 1 (EXE-Q12): physical stop touch — exit at stop level.
-    # Note: brief §4 omits gap_down handling for P4 — followed
-    # literally. Q5.4-bis "exit at open" does not apply in TRAILING;
-    # the priority-1 evaluation sees the same low and exits at the
-    # stop level (a strictly better fill than the gap-down open in
-    # the unfavourable case).
     exit_action = state_machine.check_exit_via_physical_stop(state, ohlcv)
     if exit_action is not None:
         new_state = TradeState(
