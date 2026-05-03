@@ -1,0 +1,245 @@
+# SHL-US v1.1 — Swing Hebdo Long sur Breakouts (Actions US)
+# =============================================================================
+# Single source of truth for all numerical parameters of the strategy.
+# DO NOT modify values without explicit owner approval. Add ideas to IDEAS.md.
+# =============================================================================
+
+strategy_id: SHL-US-v1.1
+description: Swing Hebdo Long sur Breakouts (Actions US)
+horizon: swing 2-12 weeks
+timeframe_signal: weekly
+timeframe_execution: daily
+
+# -----------------------------------------------------------------------------
+# Universe of tradable tickers
+# -----------------------------------------------------------------------------
+universe:
+  source: "S&P 500 + Nasdaq 100"
+  filter_min_price_usd: 10.0
+  filter_min_avg_volume_20d: 500000
+
+# -----------------------------------------------------------------------------
+# FILTER A — Macro regime (US indices must be bullish)
+# -----------------------------------------------------------------------------
+filter_a_macro:
+  description: "Bullish US index regime required"
+  combine: "AND"
+  on_fail: STANDBY  # no new positions, manage existing only
+
+  a1_indices_above_mm20w:
+    tickers: ["^GSPC", "^IXIC"]
+    condition: "close_w[w] > SMA20_w[w] for w in [-3, -2, -1, 0]"
+
+  a2_mm20w_slope_positive:
+    condition: "SMA20_w[0] > SMA20_w[-3] (on both indices)"
+
+  a3_no_major_pivot_break_down:
+    condition: "No major horizontal pivot break to the downside on 8 weekly bars"
+    pivot_definition:
+      type: low
+      lookback_weeks: 26
+      min_touches: 2
+      max_spread_pct: 0.02
+      # NOTE — locked round 5 (Option E): A3 uses min_separation_weeks=3
+      # (distinct from B3=5). Bearish support pivots are typically tested
+      # at higher frequency than bullish resistance pivots; the looser
+      # default makes the algorithm match the chartist's reading on cases
+      # like ^GSPC 2022-04-29.
+      min_separation_weeks: 3
+
+  a4_vix_below_threshold:
+    ticker: "^VIX"
+    condition: "VIX.close[0] < 25"
+
+# -----------------------------------------------------------------------------
+# FILTER B — "Miss Monde" pattern (4 criteria, weekly)
+# -----------------------------------------------------------------------------
+filter_b_pattern:
+  b1_strong_bull_trend:
+    b1a: "close_w[0] > SMA20_w[0]"
+    b1b: "SMA20_w[0] > SMA50_w[0]"
+    b1c: "(close_w[0] / close_w[-26]) - 1 > 0.30"
+    b1d: "sum([1 for w in [-9..0] if low_w[w] > low_w[w-1]]) >= 6"
+    # Numeric thresholds consumed by code (the strings above are
+    # descriptive — kept for readability, do not parse them):
+    b1c_gain_26w_min_pct: 0.30   # also used as score.momentum floor
+    b1d_higher_lows_min: 6
+    b1d_lookback_weeks: 9
+
+  b2_long_base:
+    b2a: "BB_width_w[0] <= percentile(BB_widths_w[-59..0], 20)"
+    b2b: "max(high_w[-4..0]) <= max(high_w[-9..-5]) * 1.02"
+
+  b3_clean_pivot:
+    function: detect_pivot_horizontal_haussier
+    params:
+      lookback_weeks: 26
+      min_touches: 2
+      max_spread_pct: 0.015
+      min_separation_weeks: 5
+    condition: "pivot is not None"
+
+  b4_tight_micro_base:
+    b4a: "(range_5d / mean_price_5d) <= 0.03"
+    b4b: "(pivot_h - max(high_d[-5..0])) / pivot_h <= 0.03"
+
+# -----------------------------------------------------------------------------
+# FILTER C — Breakout validation (daily, on the breakout candle)
+# -----------------------------------------------------------------------------
+filter_c_breakout:
+  c1_close_above_pivot:
+    c1a: "close[0] > pivot_h"
+    c1b: "(close[0] - pivot_h) / pivot_h >= 0.005"
+    c1c: "(close[0] - low[0]) / (high[0] - low[0]) >= 0.70"
+
+  c2_volume_spike:
+    condition: "volume[0] >= 1.5 * volMA20_d[0]"
+    multiplier: 1.5
+
+  c3_strong_green_candle:
+    c3a: "close[0] > open[0]"
+    c3b: "body / total_range >= 0.60"
+    c3c: "body >= 1.2 * mean_body_20d"
+
+  # NOTE — c4_distance_check is the PIVOT→BREAKOUT-CLOSE distance.
+  # It checks whether the breakout candle has rallied too far above the
+  # pivot (5–8 % zone with a tightness constraint, > 8 % rejected).
+  # Do NOT confuse with d3_distance_in_range (entry→stop = R %).
+  c4_distance_check:
+    if_distance_above_pivot_lte_5pct: "C4 = True"
+    elif_5pct_to_8pct: "require last_2d_range <= 2%"
+    else: "C4 = False"
+    threshold_low_pct: 0.05
+    threshold_high_pct: 0.08
+    last_2d_range_max_pct: 0.02
+
+# -----------------------------------------------------------------------------
+# FILTER D — Exclusions / hard rejects
+# -----------------------------------------------------------------------------
+filter_d_exclusions:
+  d1_no_climax_run:
+    consecutive_up_weeks: 6
+    gain_max_pct: 0.50
+
+  d2_no_earnings_imminent:
+    days_buffer: 7
+    fail_closed_if_unknown: true   # locked decision Q3
+
+  # NOTE — d3_distance_in_range is the ENTRY→STOP distance (R, expressed
+  # as a percentage of the entry price). It controls the per-trade risk
+  # window (sizing depends on this R). Distinct from c4_distance_check
+  # which measures pivot→breakout-close.
+  d3_distance_in_range:
+    min_pct: 0.02
+    max_pct: 0.08
+
+  d4_min_liquidity:
+    min_avg_volume_20d: 500000
+
+  d5_min_price:
+    min_close_usd: 10.0
+
+  d6_no_macro_blackout:
+    fomc_buffer_hours: 48
+    nfp_buffer_hours: 24
+    election_buffer_days: 14
+
+# -----------------------------------------------------------------------------
+# Trade levels (entry, stop, take-profit)
+# -----------------------------------------------------------------------------
+trade_levels:
+  entry:
+    trigger_pct_above_close: 0.003   # close * 1.003
+    max_pct_above_close: 0.008       # close * 1.008
+    reference_pct_above_close: 0.005 # close * 1.005
+
+  stop_loss:
+    if_close_to_pivot:
+      formula: "min(low_d[-5..0]) - 0.25 * R_estimated"
+      r_buffer_factor: 0.25
+    if_far_from_pivot:
+      pivot_factor: 0.985            # pivot_h * 0.985
+
+  take_profit:
+    r1:
+      r_multiple: 1.0
+      action: "sell 50%"
+      sell_fraction: 0.50
+    r2:
+      r_multiple: 2.0
+      action: "move stop to BE"
+    r3_plus:
+      method: weekly_stairs
+
+# -----------------------------------------------------------------------------
+# Position sizing
+# -----------------------------------------------------------------------------
+sizing:
+  risk_per_trade_pct: 0.007  # 0.7% of capital per trade
+  formula: "n_shares = floor((capital_eur * risk_pct) / eurusd_rate / R_usd)"
+  no_fallback_eurusd: true   # locked decision Q4: no rate -> no trade
+
+# -----------------------------------------------------------------------------
+# Portfolio rules
+# -----------------------------------------------------------------------------
+portfolio_rules:
+  max_positions_at_risk: 6
+  max_total_exposure_pct: 0.85
+  max_per_sector: 3
+  drawdown_alerts:
+    monthly_alert_pct: -0.08
+    monthly_stop_pct: -0.12
+    global_killswitch_pct: -0.20
+
+# -----------------------------------------------------------------------------
+# Trade state machine and exit logic
+# -----------------------------------------------------------------------------
+exit_logic:
+  states: ["PENDING", "OPEN_RISK", "OPEN_FREE", "TRAILING", "CLOSED"]
+
+  r1_hit:
+    sell_fraction: 0.50
+    new_mental_stop: BE   # break-even
+
+  r2_hit:
+    transition_to: TRAILING
+
+  trailing_method: weekly_stairs
+
+  belle_au_bois_dormant:
+    condition: "2 consecutive weekly closes below SMA20_w (Friday close only)"
+    action: "place physical stop 0.25R below weekly low"
+    r_buffer_factor: 0.25
+    eval_on: friday_close   # locked decision Q6
+
+  cut_strategy:
+    condition: "mental stop touched, before physical fill"
+    action: "place limit sell at entry price (BE attempt)"
+
+# -----------------------------------------------------------------------------
+# Indicators (parameters used across filters)
+# -----------------------------------------------------------------------------
+# Per SHL-US v1.1, the daily and weekly SMA windows are intentionally the
+# same length (20 / 50). They are kept under separate keys so a future
+# refinement can lengthen one timeframe without disturbing the other —
+# do not silently merge them.
+indicators:
+  sma_weekly_short: 20    # weekly SMA(20) — used by FILTER A & B
+  sma_weekly_long: 50     # weekly SMA(50) — used by FILTER B (B1b)
+  sma_daily_short: 20     # reserved: future daily SMA(20) refinement
+  sma_daily_long: 50      # reserved: future daily SMA(50) refinement
+  bb_period: 20           # weekly Bollinger Bands period — FILTER B (B2a)
+  bb_num_std: 2.0
+  bb_width_lookback_weeks: 60   # percentile window for B2a
+  bb_width_percentile: 0.20     # 20th percentile threshold for B2a
+
+# -----------------------------------------------------------------------------
+# Score (composite quality metric — Phase 3 segmentation)
+# -----------------------------------------------------------------------------
+# Caps used by trader_bot.strategy.score.compute_score to clamp each
+# component to [0, 1]. Tuning these enables ablation studies in Phase 3
+# WITHOUT touching code.
+score:
+  volume_ratio_ceiling: 4.0          # vol/20d_avg >= this ⇒ volume score = 1
+  momentum_gain_ceiling: 1.00        # 26w gain >= this ⇒ momentum score = 1
+  mm_align_range_ceiling_pct: 0.03   # 5d range / mean >= this ⇒ mm_align = 0

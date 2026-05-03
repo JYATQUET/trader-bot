@@ -1,0 +1,167 @@
+"""Shared strategy dataclasses.
+
+The :class:`Pivot` defined here is the **stub interface** documented in
+``docs/pivot_detection_design.md`` v2. The real detection logic
+(``strategy/pivot.py``) is intentionally NOT created yet — locked
+decision Q2: no code on that file until the owner validates design v2.
+
+Tests inject a mock ``PivotDetector`` callable in place of the real
+``detect_pivot_horizontal`` function for now.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Any, Literal
+
+import pandas as pd
+
+PivotSide = Literal["bullish", "bearish"]
+PivotTouchStatus = Literal["confirmed", "tentative_right_edge"]
+
+
+@dataclass(frozen=True, slots=True)
+class Pivot:
+    """A horizontal pivot detected on weekly OHLCV.
+
+    Per ``docs/pivot_detection_design.md`` v5.
+
+    Attributes:
+        value: Median of the post-collapse member highs (the level).
+        touches: Tuple of ``(date, high)`` pairs — the post-collapse
+            touches that define the level. Aligned with
+            ``touch_statuses`` (same order, same length).
+        spread_pct: ``(max_high - min_high) / value`` over the
+            post-collapse touches; bounded above by
+            ``max_spread_pct`` from the strategy config.
+        weeks_since_last_touch: Difference (in weeks) between the
+            window's last index and the most recent touch date.
+        swing_order_k_used: ``k`` parameter passed to the swing
+            detector that produced this pivot. Default ``2`` per v2.
+        cluster_size_pre_collapse: Number of swing highs that landed
+            in the cluster before ``collapse_close_in_time`` deduped
+            time-clustered touches. Useful for backtest segmentation.
+        side: ``"bullish"`` (resistance / pivot_high) or ``"bearish"``
+            (support / pivot_low).
+        touch_statuses: Tuple aligned with ``touches`` (same length /
+            same order). Each entry is one of:
+
+            * ``"confirmed"`` — swing detected with ``k`` full right
+              neighbours strictly lower (bullish) / higher (bearish).
+            * ``"tentative_right_edge"`` — swing at the right edge of
+              the lookback window, where fewer than ``k`` right
+              neighbours are observable; the left side is still
+              strictly required. Locked design v5 §1.
+
+            Per the v5 contract, **at least one ``"confirmed"`` status
+            must be present** per pivot (no 100 %-prospective
+            pivots). When omitted (default ``()``) callers must treat
+            all touches as ``"confirmed"`` — this is the safe default
+            for tests that mock a Pivot manually.
+    """
+
+    value: float
+    touches: tuple[tuple[date, float], ...]
+    spread_pct: float
+    weeks_since_last_touch: int
+    swing_order_k_used: int
+    cluster_size_pre_collapse: int
+    side: PivotSide = "bullish"
+    touch_statuses: tuple[PivotTouchStatus, ...] = ()
+
+
+# Type alias for the (yet to be implemented) detector function.
+# Phase 2 callers depend ONLY on this signature, not on the
+# implementation in ``strategy/pivot.py``.
+PivotDetector = Callable[[pd.DataFrame], "Pivot | None"]
+
+
+# ---------------------------------------------------------------------------
+# Filter results
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class FilterResult:
+    """Generic filter outcome.
+
+    Attributes:
+        name: The filter's identifier (``"FILTER_A"`` etc.).
+        passed: True if every sub-criterion passed (AND combine).
+        sub_results: Per-criterion outcome (``"a1": True, "a2": False``).
+        details: Free-form diagnostics for the backtest report and
+            audit logs. Should NOT be used for control flow — only
+            ``passed`` and ``sub_results`` are part of the contract.
+    """
+
+    name: str
+    passed: bool
+    sub_results: dict[str, bool] = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class FilterAResult(FilterResult):
+    """FILTER A — macro regime — outcome.
+
+    On failure, the agent must transition to STANDBY (no new entries,
+    manage existing positions).
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class FilterBResult(FilterResult):
+    """FILTER B — Miss Monde pattern — outcome.
+
+    Includes the detected :class:`Pivot` (if any) under
+    ``details["pivot"]`` for downstream FILTER C / level computation.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class FilterCResult(FilterResult):
+    """FILTER C — daily breakout candle validation."""
+
+
+@dataclass(frozen=True, slots=True)
+class FilterDResult(FilterResult):
+    """FILTER D — exclusions / hard rejects."""
+
+
+# ---------------------------------------------------------------------------
+# Breakout candle
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class BreakoutCandle:
+    """Snapshot of the daily bar evaluated by FILTER C.
+
+    Phase 2 callers pass the ticker's daily DataFrame and an index;
+    the filter constructs a :class:`BreakoutCandle` internally to keep
+    the breakout-bar arithmetic readable. Exposed as a dataclass so
+    tests and the future ``strategy.levels`` module can consume it.
+    """
+
+    date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    body: float
+    total_range: float
+    mean_body_20d: float
+    vol_ma_20d: float
+
+
+__all__ = [
+    "BreakoutCandle",
+    "FilterAResult",
+    "FilterBResult",
+    "FilterCResult",
+    "FilterDResult",
+    "FilterResult",
+    "Pivot",
+    "PivotDetector",
+    "PivotSide",
+    "PivotTouchStatus",
+]

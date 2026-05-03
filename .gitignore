@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual envs
+.venv/
+venv/
+env/
+ENV/
+
+# Secrets & config
+.env
+.env.local
+*.pem
+*.key
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+
+# Type checking & linting
+.mypy_cache/
+.ruff_cache/
+
+# Cache directories created at runtime
+cache/
+data/runtime/
+logs/
+*.log
+
+# Parquet artifacts (cache) — but allow test fixtures
+*.parquet
+!tests/fixtures/*.parquet
+!tests/fixtures/**/*.parquet
+
+# Build artifacts
+*.tar.gz

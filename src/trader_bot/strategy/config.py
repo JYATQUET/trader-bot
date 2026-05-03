@@ -1,0 +1,272 @@
+"""Typed loader for ``configs/strategy_shl_us_v1.1.yaml``.
+
+A thin pydantic-backed view over the YAML, validated at load time.
+Strategy parameters live in YAML (single source of truth — locked by
+the owner; magic numbers in code are forbidden). This module just
+parses and exposes them.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field
+
+DEFAULT_CONFIG_PATH = Path("configs/strategy_shl_us_v1.1.yaml")
+
+
+# ---------------------------------------------------------------------------
+# Sub-models — only the keys the filters/levels modules actually consume.
+# Unmodelled keys are tolerated and accessible via the raw payload.
+# ---------------------------------------------------------------------------
+class _BaseModel(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+
+# --- FILTER A -------------------------------------------------------------
+class FilterAVixConfig(_BaseModel):
+    ticker: str = "^VIX"
+
+
+class FilterAA3PivotDefinition(_BaseModel):
+    """A3 — bearish-pivot-break detector parameters.
+
+    Locked v5 / Option E: A3 uses ``min_separation_weeks=3`` (vs B3=5),
+    because bearish support pivots are typically tested at higher
+    frequency than bullish resistance pivots in the SHL-US universe.
+    """
+
+    type: str = "low"
+    lookback_weeks: int = 26
+    min_touches: int = 2
+    max_spread_pct: float = 0.02
+    min_separation_weeks: int = 3
+
+
+class FilterAA3Config(_BaseModel):
+    pivot_definition: FilterAA3PivotDefinition = FilterAA3PivotDefinition()
+
+
+class FilterAConfig(_BaseModel):
+    a3_no_major_pivot_break_down: FilterAA3Config = FilterAA3Config()
+    a4_vix_below_threshold: FilterAVixConfig = FilterAVixConfig()
+
+
+# --- FILTER B -------------------------------------------------------------
+class FilterBB1Config(_BaseModel):
+    """B1 — strong bull trend numeric thresholds."""
+
+    b1c_gain_26w_min_pct: float = 0.30
+    b1d_higher_lows_min: int = 6
+    b1d_lookback_weeks: int = 9
+
+
+class FilterBPatternConfig(_BaseModel):
+    b1_strong_bull_trend: FilterBB1Config = FilterBB1Config()
+
+
+# --- FILTER C -------------------------------------------------------------
+class FilterCDistanceCheck(_BaseModel):
+    threshold_low_pct: float = 0.05
+    threshold_high_pct: float = 0.08
+    last_2d_range_max_pct: float = 0.02
+
+
+class FilterCBreakoutConfig(_BaseModel):
+    c4_distance_check: FilterCDistanceCheck = FilterCDistanceCheck()
+
+
+# --- FILTER D -------------------------------------------------------------
+class FilterDClimaxRun(_BaseModel):
+    consecutive_up_weeks: int = 6
+    gain_max_pct: float = 0.50
+
+
+class FilterDEarnings(_BaseModel):
+    days_buffer: int = 7
+    fail_closed_if_unknown: bool = True
+
+
+class FilterDDistance(_BaseModel):
+    min_pct: float = 0.02
+    max_pct: float = 0.08
+
+
+class FilterDLiquidity(_BaseModel):
+    min_avg_volume_20d: int = 500_000
+
+
+class FilterDMinPrice(_BaseModel):
+    min_close_usd: float = 10.0
+
+
+class FilterDMacroBlackout(_BaseModel):
+    fomc_buffer_hours: int = 48
+    nfp_buffer_hours: int = 24
+    election_buffer_days: int = 14
+
+
+class FilterDExclusionsConfig(_BaseModel):
+    d1_no_climax_run: FilterDClimaxRun = FilterDClimaxRun()
+    d2_no_earnings_imminent: FilterDEarnings = FilterDEarnings()
+    d3_distance_in_range: FilterDDistance = FilterDDistance()
+    d4_min_liquidity: FilterDLiquidity = FilterDLiquidity()
+    d5_min_price: FilterDMinPrice = FilterDMinPrice()
+    d6_no_macro_blackout: FilterDMacroBlackout = FilterDMacroBlackout()
+
+
+# --- Indicators -----------------------------------------------------------
+class IndicatorsConfig(_BaseModel):
+    sma_weekly_short: int = 20
+    sma_weekly_long: int = 50
+    sma_daily_short: int = 20
+    sma_daily_long: int = 50
+    bb_period: int = 20
+    bb_num_std: float = 2.0
+    bb_width_lookback_weeks: int = 60
+    bb_width_percentile: float = 0.20
+
+
+# --- Trade levels (entry / stop / take-profit) ---------------------------
+class TradeLevelsEntry(_BaseModel):
+    trigger_pct_above_close: float = 0.003
+    max_pct_above_close: float = 0.008
+    reference_pct_above_close: float = 0.005
+
+
+class TradeLevelsStopLossClose(_BaseModel):
+    """Stop formula when the breakout candle is *close* to the pivot."""
+
+    formula: str = ""  # descriptive; not consumed by code
+    r_buffer_factor: float = 0.25
+
+
+class TradeLevelsStopLossFar(_BaseModel):
+    """Stop formula when the breakout candle is *far* from the pivot."""
+
+    pivot_factor: float = 0.985
+
+
+class TradeLevelsStopLoss(_BaseModel):
+    if_close_to_pivot: TradeLevelsStopLossClose = TradeLevelsStopLossClose()
+    if_far_from_pivot: TradeLevelsStopLossFar = TradeLevelsStopLossFar()
+
+
+class TakeProfitTarget(_BaseModel):
+    r_multiple: float
+    action: str = ""
+    sell_fraction: float | None = None
+
+
+class TradeLevelsTakeProfit(_BaseModel):
+    r1: TakeProfitTarget = TakeProfitTarget(
+        r_multiple=1.0, action="sell 50%", sell_fraction=0.50
+    )
+    r2: TakeProfitTarget = TakeProfitTarget(
+        r_multiple=2.0, action="move stop to BE"
+    )
+    r3_plus: dict[str, Any] = Field(default_factory=dict)
+
+
+class TradeLevelsConfig(_BaseModel):
+    entry: TradeLevelsEntry = TradeLevelsEntry()
+    stop_loss: TradeLevelsStopLoss = TradeLevelsStopLoss()
+    take_profit: TradeLevelsTakeProfit = TradeLevelsTakeProfit()
+
+
+# --- Sizing ---------------------------------------------------------------
+class SizingConfig(_BaseModel):
+    risk_per_trade_pct: float = 0.007
+    no_fallback_eurusd: bool = True
+
+
+# --- Score ----------------------------------------------------------------
+class ScoreConfig(_BaseModel):
+    """Caps used by ``compute_score`` to clamp components to [0, 1]."""
+
+    volume_ratio_ceiling: float = 4.0
+    momentum_gain_ceiling: float = 1.0
+    mm_align_range_ceiling_pct: float = 0.03
+
+
+# ---------------------------------------------------------------------------
+# Top-level
+# ---------------------------------------------------------------------------
+class StrategyConfig(_BaseModel):
+    """Typed strategy configuration view."""
+
+    strategy_id: str
+    description: str = ""
+    horizon: str = ""
+    timeframe_signal: str = "weekly"
+    timeframe_execution: str = "daily"
+
+    filter_a_macro: FilterAConfig = FilterAConfig()
+    filter_b_pattern: FilterBPatternConfig = FilterBPatternConfig()
+    filter_c_breakout: FilterCBreakoutConfig = FilterCBreakoutConfig()
+    filter_d_exclusions: FilterDExclusionsConfig = FilterDExclusionsConfig()
+    indicators: IndicatorsConfig = IndicatorsConfig()
+    sizing: SizingConfig = SizingConfig()
+    trade_levels: TradeLevelsConfig = TradeLevelsConfig()
+    score: ScoreConfig = ScoreConfig()
+    portfolio_rules: dict[str, Any] = Field(default_factory=dict)
+    exit_logic: dict[str, Any] = Field(default_factory=dict)
+
+    # Raw payload kept for keys we have not modelled yet (descriptive
+    # filter strings, exit weekly stairs, etc.). Code that needs them
+    # reads from here to keep migration to fully-modelled config painless.
+    raw: dict[str, Any] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# Loader
+# ---------------------------------------------------------------------------
+def load_strategy_config(
+    path: str | Path = DEFAULT_CONFIG_PATH,
+) -> StrategyConfig:
+    """Load and validate the strategy YAML.
+
+    Args:
+        path: Path to ``strategy_shl_us_v1.1.yaml``. Defaults to the
+            repo's standard location.
+
+    Returns:
+        A frozen :class:`StrategyConfig` instance.
+
+    Raises:
+        FileNotFoundError: If the YAML is missing.
+        pydantic.ValidationError: If a typed field has the wrong shape.
+    """
+    p = Path(path)
+    if not p.is_file():
+        msg = f"strategy config not found: {p}"
+        raise FileNotFoundError(msg)
+    payload = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    payload.setdefault("raw", {}).update(payload)
+    return StrategyConfig(**payload)
+
+
+__all__ = [
+    "DEFAULT_CONFIG_PATH",
+    "FilterAA3Config",
+    "FilterAA3PivotDefinition",
+    "FilterAConfig",
+    "FilterBB1Config",
+    "FilterBPatternConfig",
+    "FilterCBreakoutConfig",
+    "FilterDExclusionsConfig",
+    "IndicatorsConfig",
+    "ScoreConfig",
+    "SizingConfig",
+    "StrategyConfig",
+    "TakeProfitTarget",
+    "TradeLevelsConfig",
+    "TradeLevelsEntry",
+    "TradeLevelsStopLoss",
+    "TradeLevelsStopLossClose",
+    "TradeLevelsStopLossFar",
+    "TradeLevelsTakeProfit",
+    "load_strategy_config",
+]

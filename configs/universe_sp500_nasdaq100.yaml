@@ -1,0 +1,67 @@
+# Universe: S&P 500 + Nasdaq 100 constituents
+# =============================================================================
+# This file is a SEED. Run `python scripts/refresh_universe.py` to overwrite
+# with the current Wikipedia constituents and commit the diff.
+#
+# WARNING — survivorship bias:
+#   This list reflects today's constituents only; companies that have been
+#   removed from the indices (delisted, acquired, bankrupt) are absent.
+#   Phase 3 backtests will be optimistically biased. Documented in IDEAS.md
+#   (IDEA-001), to be resolved in Phase 2 with Polygon.
+# =============================================================================
+
+source:
+  sp500_url: "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+  nasdaq100_url: "https://en.wikipedia.org/wiki/Nasdaq-100"
+
+snapshot:
+  fetched_at: "1970-01-01T00:00:00Z"   # overwritten by refresh_universe.py
+  sp500_count: 0
+  nasdaq100_count: 0
+  total_unique: 0
+
+# Hand-curated seed (~30 large caps) used until refresh_universe.py is run
+# the first time. Allows tests and CLI to function in a fresh checkout.
+sp500:
+  - AAPL
+  - MSFT
+  - GOOGL
+  - AMZN
+  - NVDA
+  - META
+  - TSLA
+  - BRK.B
+  - UNH
+  - JPM
+  - JNJ
+  - V
+  - PG
+  - HD
+  - MA
+  - LLY
+  - XOM
+  - AVGO
+  - COST
+  - MRK
+
+nasdaq100:
+  - AAPL
+  - MSFT
+  - GOOGL
+  - AMZN
+  - NVDA
+  - META
+  - TSLA
+  - AVGO
+  - COST
+  - PEP
+  - ADBE
+  - NFLX
+  - AMD
+  - CSCO
+  - INTC
+  - QCOM
+  - TMUS
+  - TXN
+  - AMGN
+  - HON
