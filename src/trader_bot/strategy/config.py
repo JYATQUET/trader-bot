@@ -134,6 +134,21 @@ class TradeLevelsEntry(_BaseModel):
     reference_pct_above_close: float = 0.005
 
 
+class TradeLevelsEntryMax(_BaseModel):
+    """1/1 rule — Monday-open ceiling for PENDING -> OPEN_RISK.
+
+    The Phase 3 execution model (state_machine_design.md §2.3) rejects
+    a Monday-open price strictly above ``entry_max`` to enforce the
+    "1/1" rule from the formation: the breakout entry stays valid only
+    if Monday's open price has not added more than the micro-base
+    amplitude above the pivot. ``lookback_daily_bars`` (K) is the
+    window of business-day bars strictly preceding the breakout candle
+    over which the micro-base low is taken.
+    """
+
+    lookback_daily_bars: int = Field(default=10, ge=3, le=60)
+
+
 class TradeLevelsStopLossClose(_BaseModel):
     """Stop formula when the breakout candle is *close* to the pivot."""
 
@@ -170,6 +185,7 @@ class TradeLevelsTakeProfit(_BaseModel):
 
 class TradeLevelsConfig(_BaseModel):
     entry: TradeLevelsEntry = TradeLevelsEntry()
+    entry_max: TradeLevelsEntryMax = TradeLevelsEntryMax()
     stop_loss: TradeLevelsStopLoss = TradeLevelsStopLoss()
     take_profit: TradeLevelsTakeProfit = TradeLevelsTakeProfit()
 

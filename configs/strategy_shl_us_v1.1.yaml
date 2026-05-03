@@ -151,6 +151,13 @@ trade_levels:
   entry:
     reference_pct_above_close: 0.005 # close * 1.005 — R-math anchor
 
+  # 1/1 rule — Monday-open ceiling for PENDING -> OPEN_RISK transition.
+  # entry_max = pivot + (pivot - low_micro_base), where low_micro_base is
+  # the min low over `lookback_daily_bars` business-day bars STRICTLY
+  # before the breakout candle. See state_machine_design.md §2.3.
+  entry_max:
+    lookback_daily_bars: 10
+
   stop_loss:
     if_close_to_pivot:
       formula: "min(low_d[-5..0]) - 0.25 * R_estimated"
