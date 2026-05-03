@@ -217,6 +217,12 @@ exit_engine:
   gap_open_threshold_r: 0.5            # Q5.4-bis — gap magnitude (R-units) for at-open exec
   stop_physical_r_offset: 0.25         # Q5.5 — offset (R-units) under bar low when placing stop
 
+  # Exit engine — dormant (Q5.12 / EXE-Q8). Activation in {P3, P4}.
+  dormant_window_recent_weeks: 12
+  dormant_window_previous_weeks: 12
+  dormant_progression_r: 0.5
+  dormant_min_phase: "P3"              # informational; gating is hard-coded in code
+
 # -----------------------------------------------------------------------------
 # Trade state machine and exit logic
 # -----------------------------------------------------------------------------

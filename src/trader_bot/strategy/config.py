@@ -247,6 +247,20 @@ class ExitEngineConfig(_BaseModel):
             triggering bar's low when the state machine places a
             physical stop after a stop traversal. ``physical_stop =
             low - stop_physical_r_offset * r_initial``. Default 0.25.
+        dormant_window_recent_weeks: Q5.12 — size (weekly bars) of
+            the *recent* window whose progression in R-units is
+            compared against the *previous* window. Default 12.
+        dormant_window_previous_weeks: Q5.12 — size (weekly bars) of
+            the *previous* window. Default 12. With both windows at
+            12 weeks, dormancy needs 24 weekly bars of history.
+        dormant_progression_r: Q5.12 — progression threshold in
+            R-units below which the trade is considered dormant
+            and exited at the Friday close. Default 0.5.
+        dormant_min_phase: Q5.12 — informational only. The minimum
+            phase from which dormancy is evaluated. Hard-coded in
+            ``exit_engine._check_dormant`` as ``{P3, P4}``; relax
+            this YAML field together with the implementation if you
+            want dormancy to apply earlier.
     """
 
     swing_low_k_max: int = Field(default=5, ge=2, le=20)
@@ -257,6 +271,11 @@ class ExitEngineConfig(_BaseModel):
     # State machine (Phase 3b module 4 — q5_weekly_stairs §8.3 + Q5.4-bis + Q5.5).
     gap_open_threshold_r: float = Field(default=0.5, gt=0)
     stop_physical_r_offset: float = Field(default=0.25, gt=0)
+    # Exit engine — dormant Q5.12 (Phase 3b module 5).
+    dormant_window_recent_weeks: int = Field(default=12, ge=4, le=52)
+    dormant_window_previous_weeks: int = Field(default=12, ge=4, le=52)
+    dormant_progression_r: float = Field(default=0.5, ge=0.0)
+    dormant_min_phase: str = Field(default="P3", pattern=r"^P[0-4]$")
 
 
 # ---------------------------------------------------------------------------

@@ -357,16 +357,22 @@ class TradeState:
     physical_stop: float | None
 
 
-# Event taxonomy (SM-Q8). Strings only — module stays pure-Python types.
-# The TradeEvent serialisation (uuid, timestamp, ticker, payload) lives
-# in trade_log.py (module 8/14).
+# Event taxonomy (SM-Q8 + EXE Q5 module 5 extension). Strings only —
+# module stays pure-Python types. The TradeEvent serialisation (uuid,
+# timestamp, ticker, payload) lives in trade_log.py (module 8/14).
 StateMachineEventType = Literal[
+    # Module 4 (state_machine) — P0-P3 transitions
     "R1_HIT",
     "BE_TRAVERSED",
     "R2_HIT",
     "STOP_PHYSICAL_PLACED",
     "STOP_PHYSICAL_UPDATED",
     "EXIT_STOP_PHYSICAL",
+    # Module 5 (exit_engine) — P4 regime + dormant
+    "REGIME_ENTERED",       # First P3 → P4 transition.
+    "REGIME_CHANGED",       # P4 regime switch (e.g. STAIRS → CLIMAX).
+    "MENTAL_STOP_UPDATED",  # Friday-close mental_stop change in STAIRS / CLIMAX.
+    "EXIT_DORMANT",         # Dormant Q5.12 exit triggered.
 ]
 
 
@@ -384,7 +390,13 @@ class StateMachineEvent:
     payload: dict[str, Any]
 
 
-ExitActionReason = Literal["STOP_PHYSICAL", "GAP_DOWN", "GAP_UP", "TARGET"]
+ExitActionReason = Literal[
+    "STOP_PHYSICAL",
+    "GAP_DOWN",
+    "GAP_UP",
+    "TARGET",
+    "DORMANT",  # Module 5 (exit_engine) — Q5.12 dormant exit.
+]
 
 
 @dataclass(frozen=True, slots=True)
