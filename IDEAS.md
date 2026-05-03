@@ -156,3 +156,39 @@ Chaque entrée :
 - **Décision** : `pending` — à reprendre après livraison de
   `strategy/pivot.py` (couvrir d'abord le bullish, puis ajouter le
   cas bearish).
+
+### IDEA-009 — coverage tooling — coverage.py 7.x casse import numpy sur Python 3.12 / Windows
+- **Phase observée** : Phase 3b, livraison module 6 (`order_engine.py`,
+  commit `157185a`).
+- **Type** : tooling debt (cousin de IDEA-008 sur le PYTHONPATH
+  worktree).
+- **Contexte** : toute invocation du tracer `coverage.py 7.13.5`
+  (`pytest --cov`, `coverage run` direct, `COVERAGE_CORE=sysmon`,
+  `--rcfile branch=False`) provoque une `ImportError: cannot load
+  module more than once per process` au moment de l'import de
+  `numpy._core._multiarray_umath`. Conséquence : aucun rapport de
+  coverage automatisé ne peut être généré sur ce poste, même pour
+  un seul fichier strategy isolé. Reproduit sur Python 3.12.3,
+  numpy 2.x, coverage 7.13.5, Windows 11.
+- **Impact** : reports coverage automatiques indisponibles. Inspection
+  manuelle (table de mapping branches ↔ tests) reste acceptable pour
+  les modules courts (≤ ~200 LOC, peu de branches), KO pour les
+  modules plus volumineux à venir Phase 3b — notamment le runner
+  (module 11) et le reporting / métriques (Phase 3 backtest engine).
+- **Workaround actuel** : inspection manuelle documentée par module
+  (cf. récap module 6 / commit `157185a` pour le format).
+- **Idée** : trois pistes à explorer dans l'ordre :
+  1. Pinner numpy à une version compatible avec le tracer C de
+     coverage.py (vérifier la matrice numpy 1.26 / 2.0 / 2.1).
+  2. Ou attendre coverage.py ≥ 7.14 + activer `COVERAGE_CORE=sysmon`
+     sans `branch = true` (le mode sys.monitoring de Python 3.12+
+     ne traçait pas les branches sur 7.13).
+  3. Ou exécuter coverage dans un sous-process WSL où l'incident ne
+     se reproduit pas (à confirmer).
+- **Risque** : aucun pour la stratégie. Risque uniquement sur la
+  qualité de la mesure : si on relâche le seuil 90 % de coverage
+  par défaut, on perd un garde-fou.
+- **Priorité fix** : **avant module 11 (runner)** — au-delà de ~300
+  LOC, l'inspection manuelle devient insuffisante et le risque de
+  branche oubliée trop élevé. Plus tôt si possible.
+- **Décision** : `pending` (statut OPEN, à fixer pré-module 11).
