@@ -131,7 +131,14 @@ def make_earnings_calendar(
 
 
 class _StubClock:
-    """Implements :class:`Clock` skipping week-ends + supplied holidays."""
+    """Implements :class:`Clock` skipping week-ends + supplied holidays.
+
+    Conforms to the extended Protocol (R2-1, brief module 10): 4
+    methods total. The 2 added by module 10 (``is_friday``,
+    ``is_trading_day``) are unused by ``corporate_actions`` itself but
+    declared here so the stub remains a valid ``Clock`` instance under
+    ``@runtime_checkable`` (B-1 arbitrage v1.1).
+    """
 
     def __init__(self, holidays: list[date] | None = None) -> None:
         self.holidays = set(holidays or ())
@@ -150,6 +157,13 @@ class _StubClock:
         while not self._is_trading(d):
             d += timedelta(days=1)
         return d
+
+    def is_friday(self, day: date) -> bool:
+        # Friday weekday + not a holiday = a real Friday trading day.
+        return day.weekday() == 4 and self._is_trading(day)
+
+    def is_trading_day(self, day: date) -> bool:
+        return self._is_trading(day)
 
 
 def make_clock(holidays: list[date] | None = None) -> Clock:

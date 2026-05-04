@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, runtime_checkable
 
 import pandas as pd
 
@@ -561,19 +561,29 @@ class OrderEvaluationResult:
 # ---------------------------------------------------------------------------
 # Corporate actions — Phase 3b module 7
 # ---------------------------------------------------------------------------
+@runtime_checkable
 class Clock(Protocol):
-    """Minimal trading-day calendar interface required by ``corporate_actions``.
+    """Trading-day calendar interface.
 
-    The runner (module 11, future) provides the concrete implementation
-    backed by ``pandas_market_calendars``. Tests provide a stub
-    (``make_clock(holidays)`` fixture) that skips week-ends + the
-    supplied holiday list.
+    Concrete implementation lives in ``backtest/clock.py`` (Phase 3b
+    module 10). Tests provide an extended stub
+    (``make_clock(holidays)`` fixture in
+    ``tests/strategy/test_corporate_actions.py``).
 
-    Locked decision CA-Q17 (module 7 brief Round 3).
+    Locked decisions:
+    * CA-Q17 (module 7 brief Round 3): minimal interface for
+      ``corporate_actions``.
+    * R2-1 (module 10 brief Round 2): additive extension with
+      ``is_friday`` and ``is_trading_day`` for the runner module 11.
+    * B-1 (module 10 brief v1.1): ``@runtime_checkable`` decorator
+      added so callers can ``isinstance(obj, Clock)``-test concrete
+      implementations.
     """
 
     def previous_trading_day(self, day: date) -> date: ...
     def next_trading_day(self, day: date) -> date: ...
+    def is_friday(self, day: date) -> bool: ...
+    def is_trading_day(self, day: date) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
