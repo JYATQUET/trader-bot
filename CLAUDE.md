@@ -190,3 +190,28 @@ charges agent (modes, kill switches, alertes, audit, réconciliation,
 idempotence, sécurité, tests) et des décisions techniques actées est dans
 le brief initial du propriétaire. Les paramètres chiffrés sont matérialisés
 dans [`configs/strategy_shl_us_v1.1.yaml`](./configs/strategy_shl_us_v1.1.yaml).
+
+## Engagements stratège — discipline brief↔code (Phase 3b+)
+
+Les engagements #1 à #4-bis ont été cristallisés en cours de Phase 3b
+modules 1-10 (briefs et handoffs documentés dans `docs/briefs/` et
+`docs/phase_3b_*.md`). Synthèse : #1 briefs symboliques, #2 anti-monotonicité
+sur conditions composées, #3 glossaire types exhaustif au brief, #4
+cohérence interne brief, #4-bis cohérence brief ↔ code livré
+(pre-code review agent obligatoire AVANT toute écriture).
+
+### Engagement #6 — Coverage report par fichier au handoff (depuis module 11)
+
+À chaque livraison agent module 11+, joindre au handoff de livraison
+un rapport coverage par fichier livré (statement + branch).
+
+- Si module < 90 % : justification écrite des branches non couvertes,
+  catégorisation (défensive `# pragma: no cover` documenté, ou vraie
+  lacune à fixer dans la session courante).
+- Acceptance bloquée si rapport absent ou si lacune non-défensive avec
+  coverage < 90 %.
+
+**Origine** : ferme la faille de procédure révélée par la probe
+IDEA-020 (cf. `docs/probes/idea_020_probe_report.md`). 5 modules sous
+cible avaient échappé à la pre-code review #4-bis sur 5 cycles
+consécutifs (modules 6-10) — invisibles par inspection manuelle.
