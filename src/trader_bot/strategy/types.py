@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import pandas as pd
 
@@ -376,6 +376,11 @@ StateMachineEventType = Literal[
     # Module 6 (order_engine) — PENDING → OPEN_RISK | CANCELLED
     "order_executed",       # PendingOrder filled at next-day open (rule 1/1).
     "order_cancelled",      # PendingOrder cancelled (5 reasons — see CancellationReason).
+    # Module 7 (corporate_actions) — splits, earnings, delisting, dividends
+    "SPLIT_APPLIED",         # state.qty mutated post-split (DEC-B, ctx untouched).
+    "FORCED_EXIT_EARNINGS",  # Eve-of-earnings forced exit (P0/P1, CA-Q9).
+    "FORCED_EXIT_DELISTED",  # 5+ consecutive trading days no data (CA-Q12).
+    "DIVIDEND_RECORDED",     # Dividend ex-date trace (no mutation).
 ]
 
 
@@ -399,6 +404,9 @@ ExitActionReason = Literal[
     "GAP_UP",
     "TARGET",
     "DORMANT",  # Module 5 (exit_engine) — Q5.12 dormant exit.
+    # Module 7 (corporate_actions)
+    "FORCED_EARNINGS",  # Eve-of-earnings exit (P0/P1, CA-Q6, CA-Q9).
+    "FORCED_DELISTED",  # No-data ≥ 5 trading days (CA-Q12, all phases).
 ]
 
 
@@ -543,9 +551,62 @@ class OrderEvaluationResult:
     cancellation_date: date | None
 
 
+# ---------------------------------------------------------------------------
+# Corporate actions — Phase 3b module 7
+# ---------------------------------------------------------------------------
+class Clock(Protocol):
+    """Minimal trading-day calendar interface required by ``corporate_actions``.
+
+    The runner (module 11, future) provides the concrete implementation
+    backed by ``pandas_market_calendars``. Tests provide a stub
+    (``make_clock(holidays)`` fixture) that skips week-ends + the
+    supplied holiday list.
+
+    Locked decision CA-Q17 (module 7 brief Round 3).
+    """
+
+    def previous_trading_day(self, day: date) -> date: ...
+    def next_trading_day(self, day: date) -> date: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CorporateActionResult:
+    """Result of one ``evaluate_corporate_actions`` call (module 7).
+
+    Per ``docs/briefs/brief_corporate_actions.md`` §3.1 (CA-Q2 lock).
+
+    Invariants:
+    * ``new_context is ctx_input`` always — INV-1 strict, no mutation
+      of :class:`TradeContext` (DEC-B).
+    * ``new_state`` is either the input ``state`` (no event), or
+      ``replace(state, qty=...)`` (split applied), or
+      ``replace(state, phase=Phase.CLOSED, qty=0)`` (forced exit).
+    * ``exit_action is not None`` iff a forced exit occurred.
+    * At most one forced exit per call (module 7 early-returns on
+      Step 3 delisting or Step 4 earnings).
+    * ``events`` length ≤ 4 in practice (split + dividend + 1 forced
+      exit MAX, given the early-return discipline).
+
+    Attributes:
+        new_context: Always == input ``ctx`` (DEC-B identity).
+        new_state: Possibly mutated state (qty post-split or CLOSED
+            post-forced-exit).
+        events: Tuple of :class:`StateMachineEvent` emitted this call.
+        exit_action: :class:`ExitAction` for forced exits, else
+            ``None``.
+    """
+
+    new_context: TradeContext
+    new_state: TradeState
+    events: tuple[StateMachineEvent, ...]
+    exit_action: ExitAction | None
+
+
 __all__ = [
     "BreakoutCandle",
     "CancellationReason",
+    "Clock",
+    "CorporateActionResult",
     "DailyBar",
     "ExitAction",
     "ExitActionReason",
