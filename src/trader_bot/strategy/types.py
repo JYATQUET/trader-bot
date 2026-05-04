@@ -383,6 +383,9 @@ StateMachineEventType = Literal[
     "DIVIDEND_RECORDED",     # Dividend ex-date trace (no mutation).
     # Module 8 (trade_log) — synthetic end-of-backtest closure (TL-S4)
     "END_OF_BACKTEST",       # Runner emits at the last day for trades still open.
+    # Module 9 (portfolio_engine) — Friday selection lifecycle (POR-Q8 / R2-7)
+    "ORDER_ACCEPTED",        # PendingOrder selected for Monday execution.
+    "ORDER_REJECTED",        # PendingOrder rejected by hard limits (3 reasons).
 ]
 
 
@@ -752,7 +755,197 @@ class BuildResult:
     events: tuple[TradeEvent, ...]
 
 
+# ---------------------------------------------------------------------------
+# Portfolio engine — Phase 3b module 9 (Friday selection + sizing)
+# ---------------------------------------------------------------------------
+RejectionReason = Literal[
+    "REJECTED_POSITIONS_LIMIT",        # n_open + n_accepted == max_positions
+    "REJECTED_EXPOSURE_LIMIT",         # cumul + signal would exceed max_exposure_pct
+    "REJECTED_INSUFFICIENT_CAPITAL",   # qty_proposed == 0 (R_eur > risk_budget_eur)
+]
+"""Three-reason taxonomy for ``select_orders`` rejections (POR-Q14 / R2-8).
+
+Distinct from :data:`CancellationReason` (module 6 — execution-time
+cancellations on Monday) — the ``REJECTED_*`` prefix marks the
+selection-time decision on Friday.
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class Signal:
+    """Raw signal emitted by Phase 2 filters at Friday close.
+
+    Per ``docs/briefs/brief_portfolio_engine_v1_0.md`` §3.1 (DEC-A).
+    The portfolio engine consumes :class:`Signal` from upstream filters
+    and materialises :class:`PendingOrder` by freezing
+    ``risk_budget_eur`` and ``fx_rate_usd_per_eur`` (cf
+    :func:`portfolio_engine.build_pending_orders`).
+
+    The 7 fields here are the **complement** of the 9 fields in
+    :class:`PendingOrder` minus the 2 portfolio-frozen fields. No
+    state, no risk budget, no fx rate — those land at portfolio
+    materialisation time.
+
+    Attributes:
+        ticker: Symbol (e.g. ``"AAPL"``).
+        signal_date: Friday on which the signal was emitted.
+        breakout_date: Date of the FILTER C breakout candle.
+        pivot: The cassure level (USD).
+        stop_initial: Stop level frozen at Friday close (USD).
+        entry_max: Rule-1/1 ceiling (USD). May be NaN (LEV.5/LEV.6).
+        score: Strategy score at signal time.
+    """
+
+    ticker: str
+    signal_date: date
+    breakout_date: date
+    pivot: float
+    stop_initial: float
+    entry_max: float
+    score: float
+
+
+@dataclass(frozen=True, slots=True)
+class OpenPositionView:
+    """Minimal view of an open trade for portfolio-level computations.
+
+    Built from ``(TradeContext, TradeState, last_close_usd)`` by
+    :func:`portfolio_engine.build_portfolio_state`. ``qty`` is the
+    **current** share count (post P1/P2 reductions if applicable),
+    read from ``TradeState.qty``.
+
+    Attributes:
+        ticker: Symbol (denormalised from :class:`TradeContext` for
+            filtering).
+        qty: Current share count (≥ 0). Reflects P1/P2 reductions.
+        last_close_usd: Most recent daily close in USD
+            (caller-provided).
+        market_value_eur: ``qty * last_close_usd * fx_rate_usd_per_eur``.
+    """
+
+    ticker: str
+    qty: int
+    last_close_usd: float
+    market_value_eur: float
+
+
+@dataclass(frozen=True, slots=True)
+class PortfolioState:
+    """Portfolio state at a given evaluation moment (typically Friday close).
+
+    Built by :func:`portfolio_engine.build_portfolio_state`. Consumed by
+    :func:`portfolio_engine.select_orders` and
+    :func:`portfolio_engine.build_pending_orders`.
+
+    INV-P2: ``capital_reference_eur`` is the backtest-fixed capital,
+    never updated.
+    INV-P3: exposure is computed from open positions only (PendingOrder
+    is theoretical reservation, not exposure).
+
+    Attributes:
+        capital_reference_eur: Fixed reference capital (B3.5, INV-P2).
+        open_positions: Tuple of minimal views of open trades.
+        fx_rate_usd_per_eur: Current FX rate at evaluation time.
+            Asserted ``> 0`` upstream (POR-Q14, runner FAIL-CLOSED).
+        valuation_date: Date of the snapshot (typically Friday).
+    """
+
+    capital_reference_eur: float
+    open_positions: tuple[OpenPositionView, ...]
+    fx_rate_usd_per_eur: float
+    valuation_date: date
+
+    @property
+    def n_open_positions(self) -> int:
+        """Number of currently open positions."""
+        return len(self.open_positions)
+
+    @property
+    def total_exposure_eur(self) -> float:
+        """Sum of ``market_value_eur`` over open positions (INV-P3)."""
+        return sum(pos.market_value_eur for pos in self.open_positions)
+
+    @property
+    def total_exposure_pct(self) -> float:
+        """Total exposure as a percentage of ``capital_reference_eur``."""
+        return 100.0 * self.total_exposure_eur / self.capital_reference_eur
+
+
+@dataclass(frozen=True, slots=True)
+class AcceptedOrder:
+    """A :class:`PendingOrder` selected by ``select_orders`` for Monday execution.
+
+    The ``rank`` is informational (``0`` = best score, post tie-break).
+    The actual qty executed Monday may differ (ORD-Q5: order_engine
+    recomputes ``qty_initial`` from the real fill price).
+    ``estimated_exposure_eur`` is theoretical
+    (``qty_proposed * pivot * fx_rate``).
+
+    Attributes:
+        pending_order: The original :class:`PendingOrder`.
+        qty_proposed: Theoretical share count from
+            :func:`portfolio_engine._compute_proposed_qty`.
+        estimated_exposure_eur: ``qty_proposed * pivot * fx_rate``.
+        rank: Selection order (``0`` = first selected = highest score
+            after tie-break).
+    """
+
+    pending_order: PendingOrder
+    qty_proposed: int
+    estimated_exposure_eur: float
+    rank: int
+
+
+@dataclass(frozen=True, slots=True)
+class RejectionRecord:
+    """A :class:`PendingOrder` rejected by ``select_orders``.
+
+    Internal portfolio_engine type. **Not** a :class:`TradeRecord` —
+    module 8 builds the trade record from events, not from
+    :class:`RejectionRecord`. This type carries diagnostic context for
+    tests and reporting.
+
+    Attributes:
+        pending_order: The rejected :class:`PendingOrder`.
+        reason: One of the 3 :data:`RejectionReason` values.
+        cumulative_exposure_pct_at_eval: Exposure cumul at evaluation
+            time (informational; may equal the initial
+            ``total_exposure_pct`` if the rejection occurs before any
+            acceptance).
+        proposed_qty: ``0`` for ``REJECTED_INSUFFICIENT_CAPITAL`` ;
+            otherwise the theoretical ``qty_proposed``.
+    """
+
+    pending_order: PendingOrder
+    reason: RejectionReason
+    cumulative_exposure_pct_at_eval: float
+    proposed_qty: int
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionResult:
+    """Output of :func:`portfolio_engine.select_orders`.
+
+    Frozen + slots, every collection is a tuple (immutable).
+
+    Attributes:
+        accepted: Tuple of :class:`AcceptedOrder`, ordered by ``rank``
+            ascending.
+        rejected: Tuple of :class:`RejectionRecord`, in the order of
+            evaluation (= sorted-by-score-with-tie-break order).
+        events: Tuple of :class:`StateMachineEvent` emitted during
+            selection — one ``ORDER_ACCEPTED`` per accepted, one
+            ``ORDER_REJECTED`` per rejected. Consumed by ``trade_log``
+            (module 8) to build :class:`TradeRecord`.
+    """
+
+    accepted: tuple[AcceptedOrder, ...]
+    rejected: tuple[RejectionRecord, ...]
+    events: tuple[StateMachineEvent, ...]
+
+
 __all__ = [
+    "AcceptedOrder",
     "BreakoutCandle",
     "BuildResult",
     "CancellationReason",
@@ -767,6 +960,7 @@ __all__ = [
     "FilterCResult",
     "FilterDResult",
     "FilterResult",
+    "OpenPositionView",
     "OrderEvaluationResult",
     "OrderOutcome",
     "PendingOrder",
@@ -775,8 +969,13 @@ __all__ = [
     "PivotDetector",
     "PivotSide",
     "PivotTouchStatus",
+    "PortfolioState",
     "Regime",
     "RegimeThresholds",
+    "RejectionReason",
+    "RejectionRecord",
+    "SelectionResult",
+    "Signal",
     "SplitEvent",
     "StateMachineEvent",
     "StateMachineEventType",

@@ -192,3 +192,26 @@ Chaque entrée :
   LOC, l'inspection manuelle devient insuffisante et le risque de
   branche oubliée trop élevé. Plus tôt si possible.
 - **Décision** : `pending` (statut OPEN, à fixer pré-module 11).
+
+### IDEA-012 — Casing asymétrique events module 6 (CLOSED)
+- **Phase observée** : Phase 3b, livraison module 6 (`order_engine.py`,
+  commit `157185a`).
+- **Type** : tooling debt / convention.
+- **Contexte** : modules 4-5 émettent leurs events en
+  SCREAMING_SNAKE_CASE (R1_HIT, REGIME_ENTERED, etc.) ; module 6 a
+  livré `order_executed` / `order_cancelled` en lower_snake_case par
+  fidélité au brief original. Asymétrie esthétique sans impact
+  fonctionnel mais empêche un Literal type homogène.
+- **Idée** : renommer les 2 valeurs lower_snake en SCREAMING_SNAKE
+  partout (Literal, émission événements, tests, dictionnaires de
+  mapping en aval).
+- **Risque** : très faible — rename mécanique, aucun changement
+  sémantique. Surface élargie pendant pre-code module 9 (Round 4
+  arbitrage Surface #1) : 5 fichiers au lieu des 3 listés au brief
+  module 9 §10 (les 2 manquants étant `trade_log.py` qui mappe
+  `_PHASE_TRANSITIONS["order_executed"]` et `test_trade_log.py` avec
+  ~26 occurrences string literal).
+- **Décision** : `closed` — résolu en Cycle 1 du module 9
+  portfolio_engine, commit `4fde0e2`. 412 tests verts post-rename,
+  zéro régression. Brief module 9 §10 sera amendé en v1.1 pour
+  refléter le périmètre 5 fichiers découvert lors du pre-code.

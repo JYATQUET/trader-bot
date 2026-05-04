@@ -185,7 +185,21 @@ sizing:
   no_fallback_eurusd: true   # locked decision Q4: no rate -> no trade
 
 # -----------------------------------------------------------------------------
-# Portfolio rules
+# Portfolio engine — Phase 3b module 9 (typed via PortfolioConfig)
+# All defaults match PortfolioConfig — section can be omitted.
+# INV-P1 validator: risk_per_trade_pct × max_positions ≤ 6.0
+# -----------------------------------------------------------------------------
+portfolio:
+  initial_capital_eur: 10000.0
+  max_positions: 6
+  max_exposure_pct: 30.0
+  risk_per_trade_pct: 1.0
+  selection_seed: 42
+  exposure_buffer_pct: 0.0
+
+# -----------------------------------------------------------------------------
+# Portfolio rules — legacy catch-all (Phase 5 placeholders)
+# Distinct from `portfolio:` above. Read via config.portfolio_rules dict.
 # -----------------------------------------------------------------------------
 portfolio_rules:
   max_positions_at_risk: 6

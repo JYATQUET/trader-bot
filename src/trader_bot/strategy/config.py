@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_CONFIG_PATH = Path("configs/strategy_shl_us_v1.1.yaml")
 
@@ -279,6 +279,51 @@ class ExitEngineConfig(_BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Portfolio engine — Phase 3b module 9
+# ---------------------------------------------------------------------------
+class PortfolioConfig(_BaseModel):
+    """Portfolio engine parameters (B3.5 + INV-P1).
+
+    Inherits from :class:`_BaseModel` (``extra="ignore"``,
+    ``frozen=True``), like all other strategy configs.
+
+    INV-P1 (validator): ``risk_per_trade_pct x max_positions ≤ 6 %``.
+    Theoretical maximum drawdown for a moderate profile — beyond this
+    the simultaneous catastrophe risk is unacceptable.
+
+    Attributes:
+        initial_capital_eur: Fixed reference capital (B3.5).
+        max_positions: Maximum concurrent open positions
+            (INV-P1 factor).
+        max_exposure_pct: Hard exposure ceiling, % of capital.
+        risk_per_trade_pct: 1R budget, % of capital (INV-P1 factor).
+        selection_seed: Seed for deterministic tie-break (INV-P4).
+        exposure_buffer_pct: Safety buffer below ``max_exposure_pct``.
+            Default 0.0 (no buffer Phase 3b). Re-instruct via YAML
+            if backtest reveals frequent overshoots > 35 %.
+    """
+
+    initial_capital_eur: float = Field(default=10000.0, gt=0)
+    max_positions: int = Field(default=6, ge=1, le=20)
+    max_exposure_pct: float = Field(default=30.0, gt=0, le=100)
+    risk_per_trade_pct: float = Field(default=1.0, gt=0, le=10)
+    selection_seed: int = Field(default=42, ge=0)
+    exposure_buffer_pct: float = Field(default=0.0, ge=0.0, le=10.0)
+
+    @model_validator(mode="after")
+    def _check_inv_p1(self) -> PortfolioConfig:
+        total_risk_pct = self.risk_per_trade_pct * self.max_positions
+        if total_risk_pct > 6.0:
+            msg = (
+                f"INV-P1 violated: risk_per_trade_pct x max_positions "
+                f"= {total_risk_pct:.2f}% > 6.0% "
+                f"(theoretical max drawdown for moderate profile)"
+            )
+            raise ValueError(msg)
+        return self
+
+
+# ---------------------------------------------------------------------------
 # Top-level
 # ---------------------------------------------------------------------------
 class StrategyConfig(_BaseModel):
@@ -299,6 +344,11 @@ class StrategyConfig(_BaseModel):
     trade_levels: TradeLevelsConfig = TradeLevelsConfig()
     score: ScoreConfig = ScoreConfig()
     exit_engine: ExitEngineConfig = ExitEngineConfig()
+    portfolio: PortfolioConfig = PortfolioConfig()
+    # Legacy catch-all for unmodelled portfolio_rules YAML keys
+    # (max_per_sector, drawdown_alerts.* — Phase 5 placeholders).
+    # The typed ``portfolio`` field above is what module 9 actually
+    # consumes ; this dict stays for backward-compat (Surface #2 alpha-1).
     portfolio_rules: dict[str, Any] = Field(default_factory=dict)
     exit_logic: dict[str, Any] = Field(default_factory=dict)
 
