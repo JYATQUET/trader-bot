@@ -381,6 +381,8 @@ StateMachineEventType = Literal[
     "FORCED_EXIT_EARNINGS",  # Eve-of-earnings forced exit (P0/P1, CA-Q9).
     "FORCED_EXIT_DELISTED",  # 5+ consecutive trading days no data (CA-Q12).
     "DIVIDEND_RECORDED",     # Dividend ex-date trace (no mutation).
+    # Module 8 (trade_log) — synthetic end-of-backtest closure (TL-S4)
+    "END_OF_BACKTEST",       # Runner emits at the last day for trades still open.
 ]
 
 
@@ -407,6 +409,8 @@ ExitActionReason = Literal[
     # Module 7 (corporate_actions)
     "FORCED_EARNINGS",  # Eve-of-earnings exit (P0/P1, CA-Q6, CA-Q9).
     "FORCED_DELISTED",  # No-data ≥ 5 trading days (CA-Q12, all phases).
+    # Module 8 (trade_log) — synthetic end-of-backtest closure (TL-S4 symmetry)
+    "END_OF_BACKTEST",
 ]
 
 
@@ -602,14 +606,162 @@ class CorporateActionResult:
     exit_action: ExitAction | None
 
 
+# ---------------------------------------------------------------------------
+# Trade log — Phase 3b module 8
+# ---------------------------------------------------------------------------
+TradeRecordExitReason = Literal[
+    # CANCELLED — 5 motifs (alias direct CancellationReason module 6).
+    "CANCELLED_GAP",
+    "CANCELLED_INVALID_ENTRY_MAX",
+    "CANCELLED_NO_DATA",
+    "CANCELLED_INVALID_R",
+    "CANCELLED_QTY_ZERO",
+    # EXIT — 7 motifs (alias direct ExitActionReason modules 5+7, hors EOB).
+    "STOP_PHYSICAL",
+    "GAP_DOWN",
+    "GAP_UP",
+    "TARGET",
+    "DORMANT",
+    "FORCED_EARNINGS",
+    "FORCED_DELISTED",
+    # END — 1 motif synthétique runner module 11.
+    "END_OF_BACKTEST",
+]
+"""13 raisons exhaustives pour ``TradeRecord.exit_reason`` (TL-Q10)."""
+
+
+@dataclass(frozen=True, slots=True)
+class ExitLeg:
+    """A partial or full position exit, lifted from one ``(ExitAction, date)`` pair.
+
+    Per ``docs/briefs/brief_trade_log.md`` v1.0 §3.1 (TL-Q8). The runner
+    aggregates each :class:`ExitAction` emitted by ``exit_engine`` /
+    ``corporate_actions`` together with the ``ohlcv_date`` of the bar
+    that produced it (the date is no longer carried by ``ExitAction``
+    itself — module 7 v1.1 lock).
+    """
+
+    leg_date: date
+    price: float
+    qty: int
+    reason: ExitActionReason
+
+
+@dataclass(frozen=True, slots=True)
+class SplitEvent:
+    """Trace of a stock split applied during the trade's lifetime.
+
+    Lifted from a ``SPLIT_APPLIED`` :class:`StateMachineEvent` (module 7).
+    """
+
+    split_date: date
+    ratio: float
+    qty_old: int
+    qty_new: int
+
+
+@dataclass(frozen=True, slots=True)
+class TradeEvent:
+    """Enriched :class:`StateMachineEvent` for backtest serialisation.
+
+    Built at the boundary by :func:`trade_log._enrich_event`. The
+    original ``payload`` is conserved verbatim (lossless — TL-Q7); the
+    extra fields are injected by the caller (runner module 11).
+
+    Per A.5 lock v1.1 (Option A1-bis): ``ticker`` and ``timestamp`` are
+    NEVER lifted from the payload (modules 4-5 events have neither
+    key). They are passed by the caller.
+    """
+
+    event_id: str
+    trade_id: str
+    ticker: str
+    timestamp: date
+    event_type: StateMachineEventType
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class TradeRecord:
+    """Final per-trade record produced by ``build_trade_record`` (one per trade).
+
+    Per ``docs/briefs/brief_trade_log.md`` v1.0 §3.1 (TL-Q6 lowercase
+    naming, TL-Q9 events separate from record).
+
+    Optional fields are ``None`` for ``CANCELLED`` trades; ``exits`` is
+    an empty tuple. ``pnl_*`` are ``0.0``. ``splits_applied`` is empty.
+    See :func:`trade_log._build_cancelled_record` for the full
+    contract.
+    """
+
+    # Identité
+    trade_id: str
+    ticker: str
+    # Timing
+    signal_date: date
+    breakout_date: date
+    entry_date: date | None
+    exit_date: date | None
+    duration_days: int | None
+    duration_weeks: int | None
+    # Niveaux figés à l'entrée (None si CANCELLED)
+    entry_price: float | None
+    stop_initial: float | None
+    r_initial: float | None
+    qty_initial: int | None
+    target_r1: float | None
+    target_r2: float | None
+    # Niveaux pré-execution (toujours connus depuis PendingOrder)
+    entry_max: float
+    pivot: float
+    # Sortie
+    exit_price_avg: float | None
+    exits: tuple[ExitLeg, ...]
+    # Performance
+    pnl_r: float
+    pnl_dollars: float
+    pnl_eur: float
+    pnl_pct: float
+    # Trajectoire
+    max_phase_reached: Phase | None
+    final_regime: Regime | None
+    n_regime_changes: int
+    # Reason (13 motifs Literal)
+    exit_reason: TradeRecordExitReason
+    # Corporate actions
+    splits_applied: tuple[SplitEvent, ...]
+    # Référence events (TL-Q9 — events séparés)
+    event_ids: tuple[str, ...]
+    # Score & meta (toujours connus depuis PendingOrder)
+    score_at_signal: float
+    risk_budget_eur: float
+    fx_rate_usd_per_eur: float
+
+
+@dataclass(frozen=True, slots=True)
+class BuildResult:
+    """Output of :func:`trade_log.build_trade_record`.
+
+    Per TL-Q9: the record references events by ``event_ids`` ; the
+    enriched event stream lives separately so the persistence layer
+    (module 12, future) can serialise to two distinct JSONL files
+    (``records.jsonl`` and ``events.jsonl`` per reporting design §5.2).
+    """
+
+    record: TradeRecord
+    events: tuple[TradeEvent, ...]
+
+
 __all__ = [
     "BreakoutCandle",
+    "BuildResult",
     "CancellationReason",
     "Clock",
     "CorporateActionResult",
     "DailyBar",
     "ExitAction",
     "ExitActionReason",
+    "ExitLeg",
     "FilterAResult",
     "FilterBResult",
     "FilterCResult",
@@ -625,10 +777,14 @@ __all__ = [
     "PivotTouchStatus",
     "Regime",
     "RegimeThresholds",
+    "SplitEvent",
     "StateMachineEvent",
     "StateMachineEventType",
     "SwingLow",
     "TradeContext",
+    "TradeEvent",
+    "TradeRecord",
+    "TradeRecordExitReason",
     "TradeState",
     "UpdateResult",
 ]
