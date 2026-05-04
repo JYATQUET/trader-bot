@@ -6,7 +6,7 @@ Plan covers:
   gap, NaN, R recompute, R≤0, qty=0, score transport).
 * Structural invariants of :class:`OrderEvaluationResult` (§3.2 — tests
   13-14).
-* Payload contracts for ``order_executed`` and ``order_cancelled``
+* Payload contracts for ``ORDER_EXECUTED`` and ``ORDER_CANCELLED``
   events (§3.3 — tests 11-12).
 * Reuse of ``create_initial_state`` (§4 step 7 — test 16).
 * Module purity (no logging import, no I/O — test 19).
@@ -312,10 +312,10 @@ def test_d10_score_transported_unchanged() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 11 — order_executed payload contract
+# 11 — ORDER_EXECUTED payload contract
 # ---------------------------------------------------------------------------
 def test_order_executed_payload_contract() -> None:
-    """``order_executed`` payload carries the 10 contracted keys w/ correct types."""
+    """``ORDER_EXECUTED`` payload carries the 10 contracted keys w/ correct types."""
     order = make_pending_order(
         ticker="MSFT",
         stop_initial=380.0,
@@ -330,7 +330,7 @@ def test_order_executed_payload_contract() -> None:
     assert result.outcome == "EXECUTED"
     assert len(result.events) == 1
     event = result.events[0]
-    assert event.event_type == "order_executed"
+    assert event.event_type == "ORDER_EXECUTED"
 
     expected_keys = {
         "ohlcv_date",
@@ -359,7 +359,7 @@ def test_order_executed_payload_contract() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 12 — order_cancelled payload, parametrised over the 5 reasons
+# 12 — ORDER_CANCELLED payload, parametrised over the 5 reasons
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("reason", "order_kwargs", "open_value", "attempted_open_expected"),
@@ -407,7 +407,7 @@ def test_order_cancelled_payload_contract(
     open_value: float,
     attempted_open_expected: float | None,
 ) -> None:
-    """``order_cancelled`` payload carries the 5 contracted keys for each reason."""
+    """``ORDER_CANCELLED`` payload carries the 5 contracted keys for each reason."""
     order = make_pending_order(**order_kwargs)
     bar = make_daily_bar(open_value=open_value)
 
@@ -417,7 +417,7 @@ def test_order_cancelled_payload_contract(
     assert result.cancellation_reason == reason
     assert len(result.events) == 1
     event = result.events[0]
-    assert event.event_type == "order_cancelled"
+    assert event.event_type == "ORDER_CANCELLED"
 
     expected_keys = {"ohlcv_date", "ticker", "reason", "attempted_open", "entry_max"}
     assert set(event.payload.keys()) == expected_keys

@@ -79,8 +79,8 @@ _PHASE_RANK: dict[Phase, int] = {
 }
 
 _PHASE_TRANSITIONS: dict[str, Phase] = {
-    # Module 6 lower_snake event (IDEA-012 asymmetry).
-    "order_executed": Phase.OPEN_RISK,
+    # Module 6 — IDEA-012 closed in module 9 cycle (renamed to SCREAMING_SNAKE).
+    "ORDER_EXECUTED": Phase.OPEN_RISK,
     # Modules 4-5 SCREAMING events.
     "R1_HIT": Phase.OPEN_HALF_BE,
     "BE_TRAVERSED": Phase.OPEN_HALF_BE_PHYSICAL,
@@ -446,7 +446,7 @@ def _derive_max_phase(events: tuple[StateMachineEvent, ...]) -> Phase | None:
     """Scan events; return the max phase reached, or ``None`` if none.
 
     Mapping (cf. ``_PHASE_TRANSITIONS``):
-    * ``order_executed`` → ``OPEN_RISK`` (P0)
+    * ``ORDER_EXECUTED`` → ``OPEN_RISK`` (P0)
     * ``R1_HIT`` → ``OPEN_HALF_BE`` (P1)
     * ``BE_TRAVERSED`` → ``OPEN_HALF_BE_PHYSICAL`` (P2)
     * ``R2_HIT`` → ``OPEN_FREE`` (P3)

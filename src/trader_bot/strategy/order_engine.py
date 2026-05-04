@@ -153,9 +153,9 @@ def evaluate_pending_order(
     # 7. Initial state via the module-4 factory (SSOT for OPEN_RISK).
     initial_state = create_initial_state(ctx)
 
-    # 8. order_executed event.
+    # 8. ORDER_EXECUTED event.
     event = StateMachineEvent(
-        event_type="order_executed",
+        event_type="ORDER_EXECUTED",
         payload={
             "ohlcv_date": today,
             "ticker": order.ticker,
@@ -189,7 +189,7 @@ def _cancel(
 ) -> OrderEvaluationResult:
     """Build an ``OrderEvaluationResult`` for the CANCELLED branch."""
     event = StateMachineEvent(
-        event_type="order_cancelled",
+        event_type="ORDER_CANCELLED",
         payload={
             "ohlcv_date": today,
             "ticker": order.ticker,

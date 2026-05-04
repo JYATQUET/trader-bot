@@ -374,8 +374,8 @@ StateMachineEventType = Literal[
     "MENTAL_STOP_UPDATED",  # Friday-close mental_stop change in STAIRS / CLIMAX.
     "EXIT_DORMANT",         # Dormant Q5.12 exit triggered.
     # Module 6 (order_engine) — PENDING → OPEN_RISK | CANCELLED
-    "order_executed",       # PendingOrder filled at next-day open (rule 1/1).
-    "order_cancelled",      # PendingOrder cancelled (5 reasons — see CancellationReason).
+    "ORDER_EXECUTED",        # PendingOrder filled at next-day open (rule 1/1).
+    "ORDER_CANCELLED",       # PendingOrder cancelled (5 reasons — see CancellationReason).
     # Module 7 (corporate_actions) — splits, earnings, delisting, dividends
     "SPLIT_APPLIED",         # state.qty mutated post-split (DEC-B, ctx untouched).
     "FORCED_EXIT_EARNINGS",  # Eve-of-earnings forced exit (P0/P1, CA-Q9).
@@ -535,8 +535,8 @@ class OrderEvaluationResult:
     Attributes:
         outcome: ``"EXECUTED"`` or ``"CANCELLED"``.
         order: The input ``PendingOrder`` (always present).
-        events: Tuple of one ``StateMachineEvent`` (``order_executed``
-            or ``order_cancelled``). Tuple, not list — frozen-with-slots
+        events: Tuple of one ``StateMachineEvent`` (``ORDER_EXECUTED``
+            or ``ORDER_CANCELLED``). Tuple, not list — frozen-with-slots
             dataclass discipline.
         trade_context: Frozen :class:`TradeContext` (EXECUTED only).
         initial_state: Output of ``create_initial_state(ctx)`` (EXECUTED

@@ -150,7 +150,7 @@ def test_d1_to_d5_cancelled_records(reason: str) -> None:
     """Tests 1-5: CANCELLED for each of the 5 motifs."""
     order = make_pending_order(entry_max=float("nan") if reason == "CANCELLED_INVALID_ENTRY_MAX" else 102.0)
     evt = make_event(
-        "order_cancelled",
+        "ORDER_CANCELLED",
         payload={"ohlcv_date": date(2026, 5, 4), "ticker": "AAPL", "reason": reason},
     )
 
@@ -196,7 +196,7 @@ def test_d6_stop_physical_in_p0() -> None:
     ctx = make_trade_context(entry_price=100.0, stop_initial=90.0, qty_initial=10)
     state = make_trade_state(phase=Phase.CLOSED)
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("STOP_PHYSICAL_PLACED", payload={"placed_at": 88.5}),
         make_event("EXIT_STOP_PHYSICAL", payload={"stop_level": 88.5, "low": 88.0}),
     )
@@ -223,7 +223,7 @@ def test_d7_r1_then_be_stop_in_p2() -> None:
     order = make_pending_order()
     ctx = make_trade_context(entry_price=100.0, stop_initial=90.0, qty_initial=10)
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("BE_TRAVERSED", payload={"low": 99.0, "be_level": 100.0}),
         make_event("STOP_PHYSICAL_PLACED", payload={"placed_at": 96.5}),
@@ -256,7 +256,7 @@ def test_d8_complete_trade_to_trailing() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 95.0}),
@@ -286,7 +286,7 @@ def test_d9_gap_down_p1() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
     )
     event_dates = (ctx.entry_date, date(2026, 5, 6))
@@ -307,7 +307,7 @@ def test_d10_gap_up_p3() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
     )
@@ -332,7 +332,7 @@ def test_d11_dormant_p3() -> None:
     order = make_pending_order()
     ctx = make_trade_context(entry_date=date(2026, 1, 5))
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 100.0}),
@@ -360,7 +360,7 @@ def test_d12_forced_earnings() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event(
             "FORCED_EXIT_EARNINGS",
             payload={
@@ -386,7 +386,7 @@ def test_d13_forced_delisted() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event(
             "FORCED_EXIT_DELISTED",
             payload={"ohlcv_date": date(2026, 5, 15), "ticker": "AAPL",
@@ -412,7 +412,7 @@ def test_d14_end_of_backtest() -> None:
     order = make_pending_order()
     ctx = make_trade_context(entry_date=date(2026, 5, 4))
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 100.0}),
@@ -441,7 +441,7 @@ def test_d15_three_regimes_traversed() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 100.0}),
@@ -469,7 +469,7 @@ def test_d16_single_regime_no_change() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("R1_HIT", payload={"price": 110.0, "reason": "TARGET"}),
         make_event("R2_HIT", payload={"price": 120.0, "reason": "TARGET"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 100.0}),
@@ -497,7 +497,7 @@ def test_d17_one_split_mid_life() -> None:
     order = make_pending_order()
     ctx = make_trade_context(qty_initial=10)
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("SPLIT_APPLIED",
                    payload={"ohlcv_date": date(2026, 5, 20), "ticker": "AAPL",
                             "ratio": 4.0, "qty_old": 10, "qty_new": 40,
@@ -520,7 +520,7 @@ def test_d18_two_splits_chronological() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("SPLIT_APPLIED",
                    payload={"ohlcv_date": date(2026, 5, 20), "ticker": "AAPL",
                             "ratio": 2.0, "qty_old": 10, "qty_new": 20,
@@ -552,7 +552,7 @@ def test_d19_pnl_r_exact() -> None:
     # 1 leg of 10 shares at 105 → pnl_dollars = 50, r_initial=10, qty_initial=10
     # → pnl_r = 50 / (10 * 10) = 0.5
     exits = (make_exit_pair(qty=10, price=105.0, reason="TARGET", leg_date=date(2026, 5, 10)),)
-    events = (make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
+    events = (make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
     event_dates = (ctx.entry_date,)
     rec = build_trade_record(
         order=order, ctx=ctx, final_state=make_trade_state(phase=Phase.CLOSED),
@@ -568,7 +568,7 @@ def test_d20_pnl_eur_via_fx() -> None:
     order = make_pending_order(fx_rate_usd_per_eur=0.92)
     ctx = make_trade_context(entry_price=100.0, stop_initial=90.0, qty_initial=10)
     exits = (make_exit_pair(qty=10, price=105.0, reason="TARGET", leg_date=date(2026, 5, 10)),)
-    events = (make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
+    events = (make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
     rec = build_trade_record(
         order=order, ctx=ctx, final_state=make_trade_state(phase=Phase.CLOSED),
         events=events, event_dates=(ctx.entry_date,),
@@ -584,7 +584,7 @@ def test_d21_exit_price_avg_weighted() -> None:
         make_exit_pair(qty=5, price=110.0, reason="TARGET", leg_date=date(2026, 5, 6)),
         make_exit_pair(qty=5, price=120.0, reason="TARGET", leg_date=date(2026, 5, 8)),
     )
-    events = (make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+    events = (make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
               make_event("R1_HIT", payload={"price": 110.0}),
               make_event("R2_HIT", payload={"price": 120.0}))
     rec = build_trade_record(
@@ -603,7 +603,7 @@ def test_22_duration_weeks_floor_division() -> None:
     order = make_pending_order()
     ctx = make_trade_context(entry_date=date(2026, 5, 4))
     exits = (make_exit_pair(qty=10, price=110.0, reason="TARGET", leg_date=date(2026, 5, 4) + __import__("datetime").timedelta(days=14)),)
-    events = (make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
+    events = (make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),)
     rec = build_trade_record(
         order=order, ctx=ctx, final_state=make_trade_state(phase=Phase.CLOSED),
         events=events, event_dates=(ctx.entry_date,),
@@ -620,7 +620,7 @@ def test_23_event_ids_are_unique() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = tuple(
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"})
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"})
         for _ in range(5)
     )
     event_dates = (ctx.entry_date,) * 5
@@ -689,7 +689,7 @@ def _build_minimal_executed_result() -> BuildResult:
     order = make_pending_order(entry_max=float("nan"))  # to test NaN→null
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
     )
     exits = (make_exit_pair(qty=10, price=105.0, reason="TARGET", leg_date=date(2026, 5, 10)),)
     return build_trade_record(
@@ -721,7 +721,7 @@ def test_28_serialize_event_roundtrip() -> None:
     assert parsed["trade_id"] == TRADE_ID
     assert parsed["ticker"] == "AAPL"
     assert parsed["timestamp"] == "2026-05-04"
-    assert parsed["event_type"] == "order_executed"
+    assert parsed["event_type"] == "ORDER_EXECUTED"
     assert isinstance(parsed["payload"], dict)
 
 
@@ -732,7 +732,7 @@ def test_29_serialization_conventions() -> None:
     order = make_pending_order(entry_max=float("nan"))
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 95.0}),
     )
     exits = (make_exit_pair(qty=10, price=105.0, reason="TARGET", leg_date=date(2026, 5, 10)),)
@@ -776,7 +776,7 @@ def test_31_executed_no_exit_no_eob_raises() -> None:
     with pytest.raises(ValueError):
         build_trade_record(
             order=order, ctx=ctx, final_state=make_trade_state(phase=Phase.CLOSED),
-            events=(make_event("order_executed", payload={"ticker": "AAPL"}),),
+            events=(make_event("ORDER_EXECUTED", payload={"ticker": "AAPL"}),),
             event_dates=(ctx.entry_date,),
             exit_actions=(), trade_id=TRADE_ID,
         )
@@ -802,7 +802,7 @@ def test_33_event_dates_length_mismatch_raises() -> None:
     with pytest.raises(ValueError, match="length mismatch"):
         build_trade_record(
             order=order, ctx=None, final_state=None,
-            events=(make_event("order_cancelled", payload={"reason": "CANCELLED_GAP"}),),
+            events=(make_event("ORDER_CANCELLED", payload={"reason": "CANCELLED_GAP"}),),
             event_dates=(),  # length 0 vs 1 event
             exit_actions=(), trade_id=TRADE_ID,
             cancellation_reason="CANCELLED_GAP",
@@ -838,7 +838,7 @@ def test_35_regime_entered_payload_key_regime() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("REGIME_ENTERED", payload={"regime": "CLIMAX", "mental_stop": 95.0}),
     )
     exits = (make_exit_pair(qty=10, price=105.0, reason="STOP_PHYSICAL", leg_date=date(2026, 5, 10)),)
@@ -856,7 +856,7 @@ def test_36_regime_changed_payload_key_to_and_n_changes() -> None:
     order = make_pending_order()
     ctx = make_trade_context()
     events = (
-        make_event("order_executed", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
+        make_event("ORDER_EXECUTED", payload={"ohlcv_date": ctx.entry_date, "ticker": "AAPL"}),
         make_event("REGIME_ENTERED", payload={"regime": "STAIRS", "mental_stop": 95.0}),
         make_event("REGIME_CHANGED", payload={"from": "STAIRS", "to": "CLIMAX"}),
         make_event("REGIME_CHANGED", payload={"from": "CLIMAX", "to": "HYPER_CLIMAX"}),
