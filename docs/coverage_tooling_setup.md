@@ -149,7 +149,7 @@ Si une régression future bloque le coverage natif Windows + Py3.12, options de 
 À compter du module 11, à chaque livraison agent :
 - Rapport coverage par fichier livré (statement + branch) joint au handoff de livraison
 - Si module < 90 %, justification écrite des branches non couvertes (catégorisation : défensive `# pragma: no cover` documenté, ou vraie lacune à fixer dans la session courante)
-- Acceptance bloquée si rapport absent ou si lacune non-défensive ≥ 90 %
+- Acceptance bloquée si rapport absent ou si lacune non-défensive avec coverage < 90 %
 
 Cet engagement (à formaliser comme #6 stratège) ferme la faille de procédure révélée par la probe IDEA-020 : 5 modules sous cible avaient échappé à la pre-code review #4-bis sur 5 cycles consécutifs (modules 6-10).
 
