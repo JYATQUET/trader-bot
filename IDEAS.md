@@ -191,7 +191,23 @@ Chaque entrée :
 - **Priorité fix** : **avant module 11 (runner)** — au-delà de ~300
   LOC, l'inspection manuelle devient insuffisante et le risque de
   branche oubliée trop élevé. Plus tôt si possible.
-- **Décision** : `pending` (statut OPEN, à fixer pré-module 11).
+- **Décision** : `closed` (4 mai 2026).
+
+#### Conclusion (4 mai 2026)
+
+Non-reproductible avec stack actuelle : Python 3.12.3 + Windows 11 +
+pytest-cov 7.1.0 + coverage 7.13.5 + numpy 2.4.4. Aucune erreur
+d'import, aucun warning bloquant. Hypothèse de fond : coverage ≥ 7.4 a
+bifurqué vers `sys.monitoring` (PEP 669) sur Py3.12, contournant le bug
+historique `sys.gettrace()` avec numpy. Probe rapporté dans
+`docs/probes/idea_020_probe_report.md`. Workflow standard documenté
+dans `docs/coverage_tooling_setup.md`. WSL2 / Docker / Slipcover
+restent en réserve §5 du doc tooling si régression future.
+
+**Note méta numérotation** : cette IDEA est référencée IDEA-020 dans le
+repo officiel post-merge (cf. `IDEAS.md` du working tree main).
+Renumbering à traiter dans la session merge
+`claude/stoic-hawking-2b36ed` → `main`.
 
 ### IDEA-012 — Casing asymétrique events module 6 (CLOSED)
 - **Phase observée** : Phase 3b, livraison module 6 (`order_engine.py`,
