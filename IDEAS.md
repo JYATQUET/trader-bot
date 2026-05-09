@@ -76,6 +76,24 @@ Chaque entrée :
 - **Décision** : `OPEN` — à reprendre après Phase 3 backtest, pas
   avant.
 
+### IDEA-005 — Cas-test bearish A3 — TSLA support $176 cassé fin 2022
+- **Phase observée** : Phase 2, validation TV cas-test pivot 4 (TSLA
+  2022-12-15).
+- **Contexte** : pendant la review du cas TSLA 2022-12-15 (qui retourne
+  `None` côté bullish car bear market sans résistance horizontale), le
+  propriétaire a observé qu'un **support à ~$176 a été testé puis
+  cassé** sur la même période. C'est exactement le profil d'un pivot
+  bearish A3 (cassure d'un creux multi-tested) — utile comme cas-test
+  symétrique aux cas bullish quand on activera A3.
+- **Idée** : ajouter un cas-test 8 (ou 4-bis) au design pivot quand
+  l'algo bullish sera validé : TSLA bearish autour de novembre 2022,
+  pivot attendu ~$176, validation TV.
+- **Risque** : aucun — c'est un *additional test*, pas un changement
+  de comportement.
+- **Décision** : `pending` — à reprendre après livraison de
+  `strategy/pivot.py` (couvrir d'abord le bullish, puis ajouter le
+  cas bearish).
+
 ### IDEA-006 — Tie-break #4 par side : valider en Phase 3 backtest
 - **Phase observée** : Phase 2, design pivot v5 (round 5).
 - **Contexte** : la v4 du tie-break #4 favorisait, pour bearish,
@@ -139,20 +157,231 @@ Chaque entrée :
     `detect_pivot_horizontal` (B3=False, A3=True).
 - **Décision** : `OPEN` — à reprendre après Phase 3 backtest.
 
-### IDEA-005 — Cas-test bearish A3 — TSLA support $176 cassé fin 2022
-- **Phase observée** : Phase 2, validation TV cas-test pivot 4 (TSLA
-  2022-12-15).
-- **Contexte** : pendant la review du cas TSLA 2022-12-15 (qui retourne
-  `None` côté bullish car bear market sans résistance horizontale), le
-  propriétaire a observé qu'un **support à ~$176 a été testé puis
-  cassé** sur la même période. C'est exactement le profil d'un pivot
-  bearish A3 (cassure d'un creux multi-tested) — utile comme cas-test
-  symétrique aux cas bullish quand on activera A3.
-- **Idée** : ajouter un cas-test 8 (ou 4-bis) au design pivot quand
-  l'algo bullish sera validé : TSLA bearish autour de novembre 2022,
-  pivot attendu ~$176, validation TV.
-- **Risque** : aucun — c'est un *additional test*, pas un changement
-  de comportement.
-- **Décision** : `pending` — à reprendre après livraison de
-  `strategy/pivot.py` (couvrir d'abord le bullish, puis ajouter le
-  cas bearish).
+## IDEA-008 — Tooling debt: worktree + editable install silent test failures
+
+**Status** : Open — palliative active
+**Severity** : Medium (near-miss material, workaround stable)
+**Discovery** : Phase 3b module 1 (`levels.py` entry_max), agent Trader, 3 mai 2026
+**Permanent fix target** : Après Phase 3b module 2 (`swing_lows.py`)
+**Linked doc** : `docs/phase_3b_tooling_dette.md`
+
+### Issue
+
+Le venv principal du projet a `trader_bot` installé via `pip install -e .` pointant vers `dev/trader-bot/src/`. Quand on travaille dans un worktree Git (`dev/trader-bot.worktrees/<branch>/`), `pytest` lancé depuis ce worktree charge silencieusement le code du repo principal, pas les éditions du worktree. Conséquence : tests verts sur du code non testé.
+
+### Workaround
+
+Avant chaque `pytest` depuis un worktree : `PYTHONPATH=<worktree>/src pytest ...` après vérification via `python -c "import trader_bot.strategy.<module> as M; print(M.__file__)"`. Inclus dans chaque brief module à partir de `swing_lows.py`.
+
+### Permanent fix candidates
+
+Voir `docs/phase_3b_tooling_dette.md` pour analyse comparée. Recommandation provisoire : option A (venv per-worktree).
+
+### Trigger
+
+Après livraison `swing_lows.py` (module 2/14). Pas plus tard sinon dette accumulée matérielle.
+
+## IDEA-009 — Spec rectification §6.2: HYPER_CLIMAX compound branch (v1.0 → v1.1 → v1.2 final)
+
+**Status** : Closed — rectification finale appliquée v1.2
+**Severity** : Medium-High (logique de détection régime, deux tentatives nécessaires)
+**Discovery** : Phase 3b module 3 (`regimes.py`), agent Trader, 3 mai 2026
+**Locked** : Q5.14 v2 (`q5_weekly_stairs_design.md` v1.2) + REG-Q6 v2 (brief `regimes.py` v1.2)
+
+### Issue trail
+
+**v1.0 (spec source originale)** : la branche HYPER_CLIMAX compound était définie comme :
+bar_range_R(T) > 3.0  AND  amp_R(1) > 4.5
+
+Sous la définition §6.1, `amp_R(1) ≡ bar_range_R(T)` par identité mathématique. Le AND était redondant. Branche 2 = dead code.
+
+**v1.1 (premier patch — INCOMPLET)** : `amp_R(1)` → `amp_R(2)`. Mais `amplitude_R(N)` est non-décroissant en N par construction (preuve : la fenêtre N2 contient strictement la fenêtre N1 quand N1 < N2). Donc `amp_R(2) > 4.5` implique `amp_R(3) > 4.5` qui fait fire la branche 1 en premier. Branche 2 = dead code masqué.
+
+**v1.2 (rectification finale)** : `amp_R(2)` → `gain_R(2, ending=T-1)`. La métrique correcte est un **gain directionnel close-close** (signé, non monotone en N), distinct d'`amplitude_R`. Branche 2 véritablement indépendante de branche 1 par construction.
+
+### Detection
+
+Agent Trader a bloqué deux fois avant code :
+- Round 1 : détection identité amp_R(1) ≡ bar_range_R(T) en analysant les setups de tests #10/#11
+- Round 2 : détection monotonicité d'amp_R(N) après lecture du brief v1.1
+
+À chaque round, l'agent a fourni une preuve mathématique stricte avant de proposer une résolution. Discipline exemplaire qui a sauvé deux régressions silencieuses.
+
+### Resolution v1.2
+
+**Lecture retenue** : la formation source [Source: Sortir_de_position__Fond_Blanc_] décrit l'hyper-climax 1-barre comme "1 barre > 3R **avec >4.5R de gains**". Le mot "gains" pointe explicitement vers une mesure directionnelle close-close, pas une amplitude max-min. La spec Phase 3a v1.0 avait mal traduit "gains" par "amplitude".
+
+**Métrique introduite** :
+gain_R(N, ending_at) = (close(ending_at) - close(ending_at - N)) / R_initial
+
+Signée, non monotone en N, distincte d'`amplitude_R`.
+
+**Branche 2 v1.2** :
+bar_range_R(T) > 3.0  AND  gain_R(N=2, ending=T-1) > 4.5
+
+L'ancrage `ending=T-1` (n'incluant pas T) garantit l'indépendance vis-à-vis de `bar_range_R(T)` et `amp_R(N)`.
+
+### Documents mis à jour
+
+- `q5_weekly_stairs_design.md` v1.0 → v1.1 → v1.2 (§6.1 helper gain_R, §6.2 condition v1.2, §12.2 param renommé, Q5.14 v2 mis à jour, glossaire enrichi avec preuve monotonicité d'amp_R)
+- Brief `regimes.py` v1.0 → v1.1 → v1.2 (REG-Q6 v2 + tests #11-22 reformulés)
+- Param YAML : `hyper_climax_amp_1w` → `hyper_climax_amp_2w` → `hyper_climax_gain_2w` (final)
+
+Aucun seuil chiffré modifié (4.5R, 3.0R, 3.5R inchangés). Modification structurelle = changement de métrique seulement.
+
+### Lessons learned
+
+1. **Monotonicité des fonctions composées** : tester systématiquement l'indépendance des conditions AND/OR. Pour deux conditions sur la même métrique avec des paramètres différents (typique : `f(a) > X AND f(b) > Y`), vérifier qu'il existe des configurations satisfaisant l'une sans l'autre.
+
+2. **Sémantique vs syntaxe de spec** : "amplitude" et "gain" semblent interchangeables en langue naturelle mais sont mathématiquement distincts. La traduction code-spec doit préserver la sémantique, pas juste la syntaxe.
+
+3. **Discipline anti-monotonicité** : Claude Strategist intègre désormais dans les briefs Phase 3b suivants un stress-test mathématique sur les conditions composées avant publication.
+
+### Trigger pour lessons learned
+
+Si une troisième dérive du même type apparaît sur un module suivant (4-14), envisager un round de relecture systématique des sections §3-§7 du design Q5 par un binôme stratège-agent avant de produire les briefs.
+
+## IDEAs ouvertes — Module 7 corporate_actions (Rounds 1 + 2)
+
+### IDEA-010 — Merger/Acquisition support
+- **Statut** : Open
+- **Priorité** : P3 (post-V1)
+- **Origine** : Round 1, CA-Q13 (OUT_OF_SCOPE V1)
+- **Description** : Gestion des fusions/acquisitions cash ou stock-for-stock pendant un trade ouvert. Cas typique : ticker A absorbé par ticker B avec ratio d'échange. Non couvert V1 (rare sur S&P 500 + Nasdaq 100, ~1-3 cas/an).
+- **Phase de validation** : Phase 4 ou post-V1 si fréquence backtest 5 ans le justifie.
+
+### IDEA-011 — Spinoff support
+- **Statut** : Open
+- **Priorité** : P3 (post-V1)
+- **Origine** : Round 1, CA-Q14 (OUT_OF_SCOPE V1)
+- **Description** : Gestion des spinoffs (entreprise mère distribue actions d'une filiale aux actionnaires). Impact : nouvelle position sur ticker spinoff + ajustement valeur position mère. Complexité : nécessite tracking 2 positions liées. Non couvert V1.
+- **Phase de validation** : Phase 4 ou post-V1.
+
+### IDEA-012 — Relooking events module 6 en SCREAMING_SNAKE_CASE
+- **Statut** : Closed — résolu Cycle 1 module 9, commit `4fde0e2` (4 mai 2026)
+- **Priorité** : P2 (cohérence)
+- **Origine** : Round 1, CA-Q3
+- **Description** : Module 6 (order_engine) utilise lower_snake_case pour ses events (`order_executed`, `order_cancelled`) alors que modules 4-5-7 utilisent SCREAMING_SNAKE_CASE (`R1_HIT`, `REGIME_ENTERED`, `SPLIT_APPLIED`, etc.). Refactor cosmétique pour cohérence : `order_executed` → `ORDER_EXECUTED`, `order_cancelled` → `ORDER_CANCELLED`.
+- **Impact** : tests module 6 à mettre à jour, sérialisation trade_log à vérifier.
+- **Résolution** : refactor `order_executed`/`order_cancelled` → `ORDER_EXECUTED`/`ORDER_CANCELLED` étendu à 5 fichiers (les 3 listés au brief module 9 §10 + `trade_log.py` mappage `_PHASE_TRANSITIONS` + `test_trade_log.py` ~26 occurrences). 412 tests verts post-rename, zéro régression. Brief module 9 §10 amendé en v1.1.
+- **Phase de validation** : N/A (résolu).
+
+### IDEA-013 — Earnings BMO/AMC distinction
+- **Statut** : Open
+- **Priorité** : P2 (V2)
+- **Origine** : Round 1, CA-Q7
+- **Description** : V1 traite `earnings_date` tel que livré par yfinance, sans distinction Before Market Open (BMO) vs After Market Close (AMC). Or :
+  - **BMO J** : earnings publiée avant l'open J → eve = J-1 (sortie au close J-1) ✓ logique actuelle
+  - **AMC J** : earnings publiée après le close J → eve "réelle" = J (sortie au close J), pas J-1
+  V1 sortira systématiquement à J-1, donc rate la dernière journée de gain potentiel pour les AMC.
+- **Impact attendu** : optimisation marginale, à mesurer empiriquement Phase 3 backtest.
+- **Phase de validation** : V2 post-backtest 5 ans si edge mesurable.
+
+### IDEA-014 — Earnings P3/P4 paranoid exit configurable
+- **Statut** : Open
+- **Priorité** : P3 (post-backtest 5 ans)
+- **Origine** : Round 1, CA-Q9
+- **Description** : V1 respect strict du design `state_machine_design.md` §6.2 — aucune action automatique sur earnings en P2/P3/P4 (le stop physique BE protège). Hypothèse : un gap-down post-earnings de 30% en P3 fait perdre le capital protégé entre BE et le close gap. Option configurable : `paranoid_earnings_exit_in_p3p4: bool` qui force exit at close J-1 même en P2-P4.
+- **Impact attendu** : trade-off entre protection extrême et runner perdu sur les bons earnings (gap up 10%+).
+- **Phase de validation** : Phase 3 post-backtest si analyse révèle des gap-downs P3/P4 catastrophiques.
+
+---
+
+### IDEA-015 — Utiliser FMP pour récupérer les données financières
+- **Statut** : Open
+- **Priorité** : P3 (post-backtest 5 ans)
+- **Origine** : introduit par Jean-Yves Atquet
+- **Description** : il semblerait que cet API soit plus performante que celle de Yahoo Finance. A tester.
+- **Impact attendu** : gain de performance
+- **Phase de validation** : A discuter
+https://site.financialmodelingprep.com/developer/docs
+
+---
+
+## IDEAs ouvertes / fermées — Module 10 backtest/clock + data_feeder (Rounds 1 + 2 + 3)
+
+### IDEA-016 — Pré-resampling weekly à l'init DataFeeder
+- **Statut** : Closed — adopté Round 2 R2-6, livré commit `07c1640` (4 mai 2026)
+- **Priorité** : —
+- **Origine** : Round 1 module 10, FEED-Q1 trade-off mémoire/perf
+- **Description** : Le DataFeeder précompute les bundles weekly à l'init (post-load daily), une fois pour toutes. Stockage `_weekly_bundles: dict[str, pd.DataFrame]` parallèle à `_daily_bundles`. Permet O(log N) accès `weekly_history(ticker, as_of)` runtime via DataFrame slice (vs O(N) resample on-the-fly chaque vendredi).
+- **Justification adoption** :
+  - Coût RAM ~12 MB additionnel pour 600 tickers (12 MB acceptable, total ~72 MB)
+  - Gain perf substantiel : ~150k re-resample évités sur 5 ans backtest (600 tickers × 250 vendredis)
+  - Cohérent cible B4.6 (< 30 min pour 5 ans × 600 tickers)
+- **Implémentation** : Round 2 R2-6 design + pseudo-code §4.1 step 4 livré v1.1 brief `data_feeder.py`. Tests `test_data_feeder.py` valident le comportement post-livraison.
+- **Trigger lessons learned** : si Phase 4 IBKR live nécessite un DataFeeder différent (streaming bars), reconsidérer le pré-resampling (probablement on-demand côté live).
+
+### IDEA-017 — Fenêtre rolling weekly_history pour réduire RAM
+- **Statut** : Open
+- **Priorité** : P3 (optimisation conditionnelle)
+- **Origine** : Round 1 module 10, FEED-Q4 trade-off RAM
+- **Description** : Limiter `weekly_history(ticker, as_of)` à une fenêtre rolling (e.g. 200 weeks max au lieu de tout l'historique disponible). Réduit la mémoire de ~12 MB à ~5 MB pour 600 tickers. Cohérent avec le besoin réel des modules amont (filters/levels/score consomment typiquement 50-100 weeks max).
+- **Risque** : si un module futur (e.g. analyse pivot multi-année) a besoin de plus de 200 weeks, fail silencieux.
+- **Phase de validation** : post-premier backtest tournant Phase 3, si profil RAM problématique sur 600 tickers ou si on veut scaler à 1500 tickers (Russell 2000).
+- **Trigger** : analyse `psutil.Process().memory_info()` pendant un backtest 5 ans, comparaison eager vs rolling.
+
+### IDEA-018 — `add_trading_days(d, n)` méthode utilitaire Clock
+- **Statut** : Open
+- **Priorité** : P2 (à évaluer module 11)
+- **Origine** : Round 2 module 10, R2-12 (reporté Phase 3)
+- **Description** : Ajouter une méthode `Clock.add_trading_days(day, n)` qui retourne le n-ième trading day après (n>0) ou avant (n<0) `day`. Utile pour arithmétique calendaire dans le runner ou les modules stratégie (e.g. "stop dormant après 12 weeks d'inactivité" = 12 × 5 trading days). Phase 3 first-pass : runner itère directement `clock.trading_dates` et n'a pas besoin de cette méthode. À évaluer module 11.
+- **Implémentation possible** : `bisect_left(self.trading_dates, day) + n` avec garde-fous bornes (KeyError si index hors range).
+- **Risque** : aucun, additive non-breaking.
+- **Phase de validation** : module 11 (runner). Si besoin émerge → ajout Clock + extension Protocol + 1-2 tests. Si pas de besoin module 11 → reporter Phase 4.
+
+### IDEA-019 — `last_trading_day_of_week(d)` pour vendredi férié
+- **Statut** : Open
+- **Priorité** : P3 (raffinement post-backtest)
+- **Origine** : Round 2 module 10, R2-13 + design `backtest_engine_design.md` §5.1 caveat
+- **Description** : Pour les semaines où le vendredi est férié US (ex. Good Friday), Phase 3 first-pass évalue uniquement les vrais vendredis : `clock.is_friday(d)` retourne `False` et la weekly close logic est skippée pour cette semaine. Acceptable mais introduit un biais (perte d'opportunité ~1-2 semaines/an). Raffinement possible : ajouter `last_trading_day_of_week(d)` qui retourne le dernier jour de bourse de la semaine de `d` (typiquement jeudi si vendredi férié), et utiliser ce jour pour déclencher la weekly close logic.
+- **Risque** : changement de comportement runner non-trivial. Nécessite révision pseudo-code design §3.1 et probablement tests integration module 11.
+- **Phase de validation** : Phase 4 ou si analyse backtest Phase 3 révèle un biais matériel (>0.5% PnL annuel attribuable aux vendredis fériés).
+- **Trigger** : analyse post-backtest des semaines manquées (compteur dédié à instrumenter dans le reporting Phase 3).
+
+### IDEA-020 — Coverage tooling Py3.12/Win
+- **Statut** : Closed — non-reproductible (4 mai 2026)
+- **Priorité** : —
+- **Origine** : Phase 3b modules 6-10 (validation coverage par inspection manuelle, non-tooling)
+- **Description** : Sur l'environnement de dev actuel (Python 3.12 + Windows), `pytest-cov` n'est pas opérationnel (incompatibilité ou config requise). Conséquence : la validation coverage cible ≥ 90% par module est faite par **inspection manuelle** des branches couvertes par les tests. Acceptable pour modules 6-10 (taille limitée, branches énumérables), mais devient fragile pour le module 11 (runner) qui orchestre 1-10 en boucle complète avec centaines de chemins d'exécution potentiels et combinatoires d'edge cases.
+- **Impact si non résolu** (constaté avant probe) :
+  - Coverage validation module 11 par inspection manuelle = risque sous-couverture silencieuse élevé
+  - Impossible de quantifier la couverture cumulée Phase 3b (cumul 528 tests sans métrique de coverage cumulée)
+  - Pas de contrôle régression coverage entre modules
+- **Options de résolution évaluées** (pré-probe) :
+  - **Option (a) WSL2 dev environment** : Linux subsystem dans Windows, environnement complet pytest-cov natif. Effort 2-4h. Recommandée stratège.
+  - **Option (b) Docker container CI** : conteneur Linux pour exécution tests + coverage. Effort 4-8h. Reproductibilité CI.
+  - **Option (c) Tooling alternatif** : Slipcover ou autre coverage tool compatible Win/Py3.12. Effort 2-6h investigation.
+
+#### Conclusion (4 mai 2026) — Closed non-reproductible
+
+Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HEAD `07c1640` (cf. `docs/probes/idea_020_probe_report.md`).
+
+**Résultat** : `pytest --cov` fonctionne nativement sur la stack actuelle. Aucune erreur d'import numpy, aucun warning bloquant.
+
+**Stack validée** : Python 3.12.3 / Windows 11 / `pytest-cov` 7.1.0 / `coverage` 7.13.5 / `numpy` 2.4.4.
+
+**Chiffres mesurés** :
+- Suite cumul Phase 3b : 528/528 tests verts en 16 s
+- Coverage cumul (statement + branch) : **93.5 %**
+- Module 10 rétroactif : `clock.py` 100 %, `data_feeder.py` 97.3 %, cumul 97.9 % (cible 90 %)
+
+**Hypothèse de fond** : `coverage` ≥ 7.4 a bifurqué vers `sys.monitoring` (PEP 669) sur Py3.12, contournant le bug historique `sys.gettrace()` avec numpy qui était à l'origine de l'incompatibilité observée modules 6-10.
+
+**Workflow standard documenté** : `docs/coverage_tooling_setup.md` (commandes par usage, config attendue, troubleshooting). WSL2 / Docker / Slipcover restent en réserve §5 du doc tooling si régression future.
+
+**Engagement procédural** : la probe a révélé 5 modules production sous 90 % de coverage invisibles par inspection manuelle (`filters.py` 84.3 %, `trade_log.py` 85.6 %, `pivot.py` 87.4 %, `providers.py` 88.0 %, `score.py` 89.1 %). Engagement stratège #6 ajouté à `CLAUDE.md` : à compter du module 11, rapport coverage par fichier livré obligatoire au handoff. Audit modules <90% à programmer avant brief module 11.
+
+- **Note méta numérotation** : cette IDEA était auparavant référencée par erreur "IDEA-009" dans le mini-handoff module 10 et les briefs Round 1+2 module 10. Numérotation rectifiée IDEA-020 (IDEA-009 du repo officiel = HYPER_CLIMAX rectification CLOSED, conflit numérotation).
+
+### IDEA-021 — `pandas_market_calendars` NYSE comme source authoritative trading_dates
+- **Statut** : Open
+- **Priorité** : P3 (Phase 4)
+- **Origine** : Round 1 module 10, CLK-Q1 (alternative B4.5)
+- **Description** : Phase 3 utilise `trading_dates` inférés en union des bundles OHLCV (B4.5, cohérent CLK-Q1 R2-1). Alternative possible : utiliser `pandas_market_calendars` NYSE (lib déjà dep depuis earnings module 7) comme source authoritative du calendrier de bourse, plutôt que d'inférer depuis les données. Avantages :
+  - Calendrier "officiel" indépendant de la qualité du fetch yfinance
+  - Détection explicite des early-close (Black Friday, Christmas Eve) — utile pour Phase 4 live
+  - Holiday-only weeks (DB6 design) gérées proprement (pas seulement par exclusion data)
+- **Risque** : changement de source `trading_dates` peut altérer subtilement les tests et le comportement runner. À confronter vs B4.5 (calendrier inferred) en backtest A/B Phase 4.
+- **Phase de validation** : Phase 4 IBKR live. Le DataFeeder Phase 4 (différent du Phase 3) pourra utiliser `pandas_market_calendars` directement comme source primaire, avec `OHLCVCache` consulté uniquement pour les bars (pas le calendrier).
+- **Note méta** : cette IDEA était auparavant référencée par erreur "IDEA-015" dans les briefs Round 1+2 module 10. Numérotation rectifiée IDEA-021 (IDEA-015 du repo officiel = FMP API Jean-Yves, conflit numérotation).
