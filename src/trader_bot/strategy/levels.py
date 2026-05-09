@@ -3,9 +3,11 @@
 Pure-data, no I/O. Every numeric threshold is sourced from the strategy
 YAML via :class:`~trader_bot.strategy.config.StrategyConfig`. The
 function :func:`compute_trade_levels` is the public entry point; it
-takes the breakout candle's daily OHLCV (last 5+ bars), the detected
-:class:`~trader_bot.strategy.types.Pivot`, and produces a frozen
-:class:`TradeLevels` instance.
+takes the breakout candle's daily OHLCV (≥ 5 bars ending at
+``breakout_date``, plus ideally ≥ K bars strictly before for the
+``entry_max`` 1/1 rule where K = ``trade_levels.entry_max.lookback_daily_bars``),
+the detected :class:`~trader_bot.strategy.types.Pivot`, and produces a
+frozen :class:`TradeLevels` instance.
 
 Sizing (locked decision Q4)
 ---------------------------
@@ -45,9 +47,17 @@ class TradeLevels:
     Attributes:
         close: The breakout-candle close (USD).
         pivot_value: The pivot we anchored against.
-        entry_trigger: Stop-limit trigger price (close * 1.003).
-        entry_max: Upper bound for the entry order (close * 1.008).
         entry_ref: Reference entry price used for R math (close * 1.005).
+        entry_max: Monday-open ceiling for PENDING -> OPEN_RISK
+            (1/1 rule, pivot-relative). Computed as
+            ``pivot.value + (pivot.value - low_micro_base)`` where
+            ``low_micro_base`` is the min low over the K business-day
+            bars strictly preceding the breakout candle (B2-LEV.1-7).
+            Returns ``float('nan')`` when the daily history is shorter
+            than K bars before the breakout (B2-LEV.6) or when the
+            micro-base low is at or above the pivot (B2-LEV.5);
+            downstream callers (order_engine) treat NaN as "reject the
+            signal".
         stop_loss: Hard stop in USD.
         r_usd: ``entry_ref - stop_loss`` (always > 0).
         r_pct: ``r_usd / entry_ref`` (the per-trade risk percentage).
@@ -60,9 +70,8 @@ class TradeLevels:
 
     close: float
     pivot_value: float
-    entry_trigger: float
-    entry_max: float
     entry_ref: float
+    entry_max: float
     stop_loss: float
     r_usd: float
     r_pct: float
@@ -86,7 +95,14 @@ def compute_trade_levels(
 
     Args:
         daily: Daily OHLCV up to and including ``breakout_date``. Must
-            contain at least 5 bars ending at ``breakout_date``.
+            contain at least 5 bars ending at ``breakout_date`` (used
+            by the close-to-pivot stop formula). For the
+            ``entry_max`` 1/1 rule, K =
+            ``config.trade_levels.entry_max.lookback_daily_bars``
+            additional bars *strictly before* ``breakout_date`` are
+            consumed; if fewer than K such bars are present,
+            ``entry_max`` is NaN (B2-LEV.6) but the rest of the result
+            is still computed.
         pivot: The detected horizontal pivot (FILTER B3).
         config: Loaded strategy config.
         breakout_date: The bar to anchor entry on (FILTER C just
@@ -119,10 +135,16 @@ def compute_trade_levels(
     tp_cfg = config.trade_levels.take_profit
     c4_cfg = config.filter_c_breakout.c4_distance_check
 
-    # Entry levels (close-relative)
-    entry_trigger = close * (1 + entry_cfg.trigger_pct_above_close)
-    entry_max = close * (1 + entry_cfg.max_pct_above_close)
+    # Entry reference — anchor for R math, sizing estimate, and TP targets.
     entry_ref = close * (1 + entry_cfg.reference_pct_above_close)
+
+    # entry_max — 1/1 rule, Monday-open ceiling (B2-LEV.1-10).
+    entry_max = _compute_entry_max(
+        daily=daily,
+        breakout_date=breakout_date,
+        pivot_level=pivot.value,
+        lookback=config.trade_levels.entry_max.lookback_daily_bars,
+    )
 
     # Stop loss — branch on distance to pivot using the C4 low threshold.
     distance_pct = (close - pivot.value) / pivot.value
@@ -160,9 +182,8 @@ def compute_trade_levels(
     return TradeLevels(
         close=close,
         pivot_value=pivot.value,
-        entry_trigger=entry_trigger,
-        entry_max=entry_max,
         entry_ref=entry_ref,
+        entry_max=entry_max,
         stop_loss=stop_loss,
         r_usd=r_usd,
         r_pct=r_pct,
@@ -255,6 +276,57 @@ def compute_share_count(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def _compute_entry_max(
+    daily: pd.DataFrame,
+    breakout_date: pd.Timestamp,
+    pivot_level: float,
+    lookback: int,
+) -> float:
+    """1/1 rule — pivot-anchored Monday-open ceiling.
+
+    Implements ``entry_max = pivot + (pivot - low_micro_base)`` where
+    ``low_micro_base = min(low)`` over the K =``lookback`` business-day
+    bars *strictly* preceding ``breakout_date`` (B2-LEV.1-2). Lows are
+    read from adjusted prices (B2-LEV.3, locked Q7).
+
+    Returns ``float('nan')`` in two pathological cases — the caller
+    (downstream order_engine) treats NaN as "reject the signal":
+
+    * Fewer than ``lookback`` bars available before ``breakout_date``
+      (B2-LEV.6 — no fallback K, deterministic).
+    * ``low_micro_base >= pivot_level`` (B2-LEV.5 — entry_max would
+      be ≤ pivot, the 1/1 rule is incoherent).
+
+    The "pivot" in the formula is the detected horizontal pivot's value
+    (``Pivot.value``, FILTER B3) — i.e. the breakout level itself, not
+    ``entry_ref`` (B2-LEV.4 v2).
+    """
+    bars_before = daily.loc[daily.index < breakout_date]
+    if len(bars_before) < lookback:
+        logger.warning(
+            "entry_max: insufficient daily history before {} "
+            "(have={}, need={}); returning NaN",
+            breakout_date,
+            len(bars_before),
+            lookback,
+        )
+        return float("nan")
+
+    window = bars_before.tail(lookback)
+    low_micro_base = float(window["low"].min())
+
+    if low_micro_base >= pivot_level:
+        logger.warning(
+            "entry_max: low_micro_base ({:.4f}) >= pivot ({:.4f}); "
+            "returning NaN (signal will be rejected by order_engine)",
+            low_micro_base,
+            pivot_level,
+        )
+        return float("nan")
+
+    return pivot_level + (pivot_level - low_micro_base)
+
+
 def _stop_close_to_pivot(
     last_5_daily: pd.DataFrame,
     entry_ref: float,

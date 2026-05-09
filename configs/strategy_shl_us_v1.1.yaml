@@ -149,9 +149,14 @@ filter_d_exclusions:
 # -----------------------------------------------------------------------------
 trade_levels:
   entry:
-    trigger_pct_above_close: 0.003   # close * 1.003
-    max_pct_above_close: 0.008       # close * 1.008
-    reference_pct_above_close: 0.005 # close * 1.005
+    reference_pct_above_close: 0.005 # close * 1.005 — R-math anchor
+
+  # 1/1 rule — Monday-open ceiling for PENDING -> OPEN_RISK transition.
+  # entry_max = pivot + (pivot - low_micro_base), where low_micro_base is
+  # the min low over `lookback_daily_bars` business-day bars STRICTLY
+  # before the breakout candle. See state_machine_design.md §2.3.
+  entry_max:
+    lookback_daily_bars: 10
 
   stop_loss:
     if_close_to_pivot:
@@ -180,7 +185,21 @@ sizing:
   no_fallback_eurusd: true   # locked decision Q4: no rate -> no trade
 
 # -----------------------------------------------------------------------------
-# Portfolio rules
+# Portfolio engine — Phase 3b module 9 (typed via PortfolioConfig)
+# All defaults match PortfolioConfig — section can be omitted.
+# INV-P1 validator: risk_per_trade_pct × max_positions ≤ 6.0
+# -----------------------------------------------------------------------------
+portfolio:
+  initial_capital_eur: 10000.0
+  max_positions: 6
+  max_exposure_pct: 30.0
+  risk_per_trade_pct: 1.0
+  selection_seed: 42
+  exposure_buffer_pct: 0.0
+
+# -----------------------------------------------------------------------------
+# Portfolio rules — legacy catch-all (Phase 5 placeholders)
+# Distinct from `portfolio:` above. Read via config.portfolio_rules dict.
 # -----------------------------------------------------------------------------
 portfolio_rules:
   max_positions_at_risk: 6
@@ -190,6 +209,33 @@ portfolio_rules:
     monthly_alert_pct: -0.08
     monthly_stop_pct: -0.12
     global_killswitch_pct: -0.20
+
+# -----------------------------------------------------------------------------
+# Exit engine — runtime parameters (Phase 3b, growing module by module).
+# Full anticipated structure in docs/q5_weekly_stairs_design.md §12.2.
+# Distinct from `exit_logic` below, which is the legacy descriptive
+# state-machine catalogue retained for documentation.
+# -----------------------------------------------------------------------------
+exit_engine:
+  swing_low_k_max: 5                   # Q5.10 — bars in the lookback window
+
+  # P4 regime detection (HYPER_CLIMAX / CLIMAX / STAIRS).
+  # Spec source: q5_weekly_stairs_design.md v1.2 §6.2 + Q5.14 v2.
+  # All thresholds are strict > comparisons (REG-Q1).
+  hyper_climax_amp_3w: 4.5             # max-min amplitude over 3 weeks (R-units)
+  hyper_climax_bar_threshold_r: 3.0    # bar T range in R-units
+  hyper_climax_gain_2w: 4.5            # close-to-close gain T-3 -> T-1 (R-units, signed)
+  climax_amp_4w: 3.5                   # max-min amplitude over 4 weeks (R-units)
+
+  # State machine (q5_weekly_stairs §8.3 + Q5.4-bis + Q5.5)
+  gap_open_threshold_r: 0.5            # Q5.4-bis — gap magnitude (R-units) for at-open exec
+  stop_physical_r_offset: 0.25         # Q5.5 — offset (R-units) under bar low when placing stop
+
+  # Exit engine — dormant (Q5.12 / EXE-Q8). Activation in {P3, P4}.
+  dormant_window_recent_weeks: 12
+  dormant_window_previous_weeks: 12
+  dormant_progression_r: 0.5
+  dormant_min_phase: "P3"              # informational; gating is hard-coded in code
 
 # -----------------------------------------------------------------------------
 # Trade state machine and exit logic

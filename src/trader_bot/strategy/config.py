@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_CONFIG_PATH = Path("configs/strategy_shl_us_v1.1.yaml")
 
@@ -131,9 +131,22 @@ class IndicatorsConfig(_BaseModel):
 
 # --- Trade levels (entry / stop / take-profit) ---------------------------
 class TradeLevelsEntry(_BaseModel):
-    trigger_pct_above_close: float = 0.003
-    max_pct_above_close: float = 0.008
     reference_pct_above_close: float = 0.005
+
+
+class TradeLevelsEntryMax(_BaseModel):
+    """1/1 rule — Monday-open ceiling for PENDING -> OPEN_RISK.
+
+    The Phase 3 execution model (state_machine_design.md §2.3) rejects
+    a Monday-open price strictly above ``entry_max`` to enforce the
+    "1/1" rule from the formation: the breakout entry stays valid only
+    if Monday's open price has not added more than the micro-base
+    amplitude above the pivot. ``lookback_daily_bars`` (K) is the
+    window of business-day bars strictly preceding the breakout candle
+    over which the micro-base low is taken.
+    """
+
+    lookback_daily_bars: int = Field(default=10, ge=3, le=60)
 
 
 class TradeLevelsStopLossClose(_BaseModel):
@@ -172,6 +185,7 @@ class TradeLevelsTakeProfit(_BaseModel):
 
 class TradeLevelsConfig(_BaseModel):
     entry: TradeLevelsEntry = TradeLevelsEntry()
+    entry_max: TradeLevelsEntryMax = TradeLevelsEntryMax()
     stop_loss: TradeLevelsStopLoss = TradeLevelsStopLoss()
     take_profit: TradeLevelsTakeProfit = TradeLevelsTakeProfit()
 
@@ -189,6 +203,124 @@ class ScoreConfig(_BaseModel):
     volume_ratio_ceiling: float = 4.0
     momentum_gain_ceiling: float = 1.0
     mm_align_range_ceiling_pct: float = 0.03
+
+
+# --- Exit engine (Phase 3b — Q5 weekly stairs + state machine) ------------
+class ExitEngineConfig(_BaseModel):
+    """Parameters consumed by the exit engine (modules 2-5/14).
+
+    The full anticipated structure is laid out in
+    ``docs/q5_weekly_stairs_design.md`` §12.2. This model is built up
+    incrementally as each sub-module ships — start with what
+    ``swing_lows.py`` (module 2) needs, the rest land with their
+    respective modules (``regimes.py``, ``state_machine.py``,
+    ``exit_engine.py``). Adding a new field here is intentionally
+    cheap: the model is open for extension, never closed.
+
+    Attributes:
+        swing_low_k_max: Lookback window (in weekly bars, exclusive of
+            the validating bar) for the swing-low detector — Q5.10
+            locked default 5. Bounds: ``ge=2`` (k_max=1 makes the
+            window trivially a single candidate); ``le=20`` (≈ 5
+            months of weekly bars, beyond which the level is
+            structural resistance handled by ``pivot.py``).
+        hyper_climax_amp_3w: HYPER branch 1 threshold — max-min
+            amplitude over 3 weekly bars (in R-units). Default 4.5
+            per spec §6.2. Strict ``>`` per REG-Q1.
+        hyper_climax_bar_threshold_r: HYPER branch 2 first conjunct —
+            bar T range in R-units. Default 3.0.
+        hyper_climax_gain_2w: HYPER branch 2 second conjunct —
+            directional close-to-close gain over 2 weeks **ending at
+            T-1** (i.e. closes T-3 → T-1, T excluded), in R-units.
+            Default 4.5. Q5.14 v2 lock — earlier specs used an
+            ``amp_R``-based metric that was monotone in N and
+            therefore subsumed by branch 1 (``amplitude_R(3)``); the
+            v1.2 rectification switches to a directional gain
+            anchored before T to break that monotonicity.
+        climax_amp_4w: CLIMAX threshold — max-min amplitude over 4
+            weekly bars (in R-units). Default 3.5.
+        gap_open_threshold_r: Q5.4-bis — magnitude (in R-units) of an
+            open-vs-prior-level gap that triggers ``apply_gap_at_open``
+            to execute at the opening price (favourable or
+            unfavourable). Default 0.5.
+        stop_physical_r_offset: Q5.5 — offset (in R-units) below the
+            triggering bar's low when the state machine places a
+            physical stop after a stop traversal. ``physical_stop =
+            low - stop_physical_r_offset * r_initial``. Default 0.25.
+        dormant_window_recent_weeks: Q5.12 — size (weekly bars) of
+            the *recent* window whose progression in R-units is
+            compared against the *previous* window. Default 12.
+        dormant_window_previous_weeks: Q5.12 — size (weekly bars) of
+            the *previous* window. Default 12. With both windows at
+            12 weeks, dormancy needs 24 weekly bars of history.
+        dormant_progression_r: Q5.12 — progression threshold in
+            R-units below which the trade is considered dormant
+            and exited at the Friday close. Default 0.5.
+        dormant_min_phase: Q5.12 — informational only. The minimum
+            phase from which dormancy is evaluated. Hard-coded in
+            ``exit_engine._check_dormant`` as ``{P3, P4}``; relax
+            this YAML field together with the implementation if you
+            want dormancy to apply earlier.
+    """
+
+    swing_low_k_max: int = Field(default=5, ge=2, le=20)
+    hyper_climax_amp_3w: float = Field(default=4.5, gt=0)
+    hyper_climax_bar_threshold_r: float = Field(default=3.0, gt=0)
+    hyper_climax_gain_2w: float = Field(default=4.5, gt=0)
+    climax_amp_4w: float = Field(default=3.5, gt=0)
+    # State machine (Phase 3b module 4 — q5_weekly_stairs §8.3 + Q5.4-bis + Q5.5).
+    gap_open_threshold_r: float = Field(default=0.5, gt=0)
+    stop_physical_r_offset: float = Field(default=0.25, gt=0)
+    # Exit engine — dormant Q5.12 (Phase 3b module 5).
+    dormant_window_recent_weeks: int = Field(default=12, ge=4, le=52)
+    dormant_window_previous_weeks: int = Field(default=12, ge=4, le=52)
+    dormant_progression_r: float = Field(default=0.5, ge=0.0)
+    dormant_min_phase: str = Field(default="P3", pattern=r"^P[0-4]$")
+
+
+# ---------------------------------------------------------------------------
+# Portfolio engine — Phase 3b module 9
+# ---------------------------------------------------------------------------
+class PortfolioConfig(_BaseModel):
+    """Portfolio engine parameters (B3.5 + INV-P1).
+
+    Inherits from :class:`_BaseModel` (``extra="ignore"``,
+    ``frozen=True``), like all other strategy configs.
+
+    INV-P1 (validator): ``risk_per_trade_pct x max_positions ≤ 6 %``.
+    Theoretical maximum drawdown for a moderate profile — beyond this
+    the simultaneous catastrophe risk is unacceptable.
+
+    Attributes:
+        initial_capital_eur: Fixed reference capital (B3.5).
+        max_positions: Maximum concurrent open positions
+            (INV-P1 factor).
+        max_exposure_pct: Hard exposure ceiling, % of capital.
+        risk_per_trade_pct: 1R budget, % of capital (INV-P1 factor).
+        selection_seed: Seed for deterministic tie-break (INV-P4).
+        exposure_buffer_pct: Safety buffer below ``max_exposure_pct``.
+            Default 0.0 (no buffer Phase 3b). Re-instruct via YAML
+            if backtest reveals frequent overshoots > 35 %.
+    """
+
+    initial_capital_eur: float = Field(default=10000.0, gt=0)
+    max_positions: int = Field(default=6, ge=1, le=20)
+    max_exposure_pct: float = Field(default=30.0, gt=0, le=100)
+    risk_per_trade_pct: float = Field(default=1.0, gt=0, le=10)
+    selection_seed: int = Field(default=42, ge=0)
+    exposure_buffer_pct: float = Field(default=0.0, ge=0.0, le=10.0)
+
+    @model_validator(mode="after")
+    def _check_inv_p1(self) -> PortfolioConfig:
+        total_risk_pct = self.risk_per_trade_pct * self.max_positions
+        if total_risk_pct > 6.0:
+            msg = (
+                f"INV-P1 violated: risk_per_trade_pct x max_positions "
+                f"= {total_risk_pct:.2f}% > 6.0% "
+                f"(theoretical max drawdown for moderate profile)"
+            )
+            raise ValueError(msg)
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -211,6 +343,12 @@ class StrategyConfig(_BaseModel):
     sizing: SizingConfig = SizingConfig()
     trade_levels: TradeLevelsConfig = TradeLevelsConfig()
     score: ScoreConfig = ScoreConfig()
+    exit_engine: ExitEngineConfig = ExitEngineConfig()
+    portfolio: PortfolioConfig = PortfolioConfig()
+    # Legacy catch-all for unmodelled portfolio_rules YAML keys
+    # (max_per_sector, drawdown_alerts.* — Phase 5 placeholders).
+    # The typed ``portfolio`` field above is what module 9 actually
+    # consumes ; this dict stays for backward-compat (Surface #2 alpha-1).
     portfolio_rules: dict[str, Any] = Field(default_factory=dict)
     exit_logic: dict[str, Any] = Field(default_factory=dict)
 
