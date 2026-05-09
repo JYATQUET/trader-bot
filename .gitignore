@@ -27,6 +27,13 @@ ENV/
 *.swo
 .DS_Store
 
+# Claude Code worktrees (filesystem leftovers from disaster-recovery)
+.claude/worktrees/
+# Legacy worktree path (reserve for any future reuse)
+dev/trader-bot.worktrees/
+# Local Claude Code permissions (per-user override, not for repo)
+.claude/settings.local.json
+
 # Testing & coverage
 .pytest_cache/
 .coverage
