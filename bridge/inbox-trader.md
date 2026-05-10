@@ -91,3 +91,62 @@ append message court dans `bridge/inbox-strategist.md` avec verdict
 
 GO Étape 2.2.2 (Trader).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.3.1 — Audit `pivot.py` (priorité 2)
+
+Brief long → **`docs/audits/audit_pivot.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/strategy/pivot.py` (419 lignes), tests
+  `tests/strategy/test_pivot.py` (18 méthodes dans 12 classes,
+  fixtures parquet réelles dans `tests/fixtures/pivot/`).
+- Coverage de référence (probe IDEA-020) : **87.4 %**.
+- Cible : **≥ 90 %** OU plateau résiduel intégralement Bucket D justifié.
+- Méthodologie identique aux 2 audits précédents (6 étapes / 4 buckets /
+  Bucket A = STOP escalation).
+
+⚠️ **DEC-001 dette procédurale** acquittée — commande coverage imposée :
+`pytest --cov=src --cov-branch tests/strategy/test_pivot.py` +
+filtrage manuel sur la ligne `pivot.py`.
+
+⚠️ **DEC-002 correction procédurale** :
+- Comptage tests via `pytest --collect-only -q tests/<file>::` (pas
+  grep `^def test_`).
+- Brief §11 zones structurelles **n'attribue pas** de couverture
+  présumée par test existant — Trader vérifie sur la sortie coverage
+  brute (engagement #4-bis post-audit `trade_log.py` qui a relevé
+  2 attributions incorrectes en §11.6 du brief précédent).
+
+Spécificités du module (cf. brief §1 + §11) :
+- Algorithme 4-step (`_detect_swings` v5 right-edge + `_greedy_cluster`
+  Pass1+Pass2 + `_build_candidates` collapse + tri tie-break 4-clés).
+- 5 raises validation entrée (4 sur params + 1 sur colonne manquante).
+- 3 logs branchés (outlier swing, divergence clustering Pass1↔Pass2
+  IDEA-002, stale pivot > 20 weeks).
+- Tie-break v5 §4 4 branches (`current_close` None / pivot ≥ close /
+  bullish below / bearish below — IDEA-006).
+- Status inheritance v5 §1 dans `_collapse_close_in_time`.
+
+Engagements actifs : #1 symbolique (préférer DataFrame in-memory aux
+nouveaux parquets ; ne PAS générer de fixtures parquet sans validation
+Jean-Yves), #2 anti-monotonicité (condition composée
+`not 0 < max_spread_pct < 1` + tri tie-break 4-clés), #3 types
+exhaustifs (Literal `PivotSide`), #4 / #4-bis cohérence,
+**#6 coverage report par module au handoff**.
+
+Interdits : modifier `src/trader_bot/strategy/pivot.py`, modifier
+`src/trader_bot/strategy/types.py`, modifier
+`configs/strategy_shl_us_v1.1.yaml`, modifier `OUTLIER_RATIO`
+(monkeypatch admis pour tests), générer fixtures parquet sans accord,
+`git push` sans validation Jean-Yves, ops Git destructives (GF-1),
+commandes coverage `--cov=src/...` ou dottée (DEC-001).
+
+Livrable Trader (cf. brief §12) : compléter sections §5–§10 (et §9 si
+Bucket A) du fichier `docs/audits/audit_pivot.md`, éventuel commit
+tests `test(pivot): cover bucket B+C branches — audit N+3`, et append
+message court dans `bridge/inbox-strategist.md` avec verdict
+`ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`.
+
+GO Étape 2.3.2 (Trader).
+
