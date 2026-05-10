@@ -385,3 +385,18 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Risque** : changement de source `trading_dates` peut altérer subtilement les tests et le comportement runner. À confronter vs B4.5 (calendrier inferred) en backtest A/B Phase 4.
 - **Phase de validation** : Phase 4 IBKR live. Le DataFeeder Phase 4 (différent du Phase 3) pourra utiliser `pandas_market_calendars` directement comme source primaire, avec `OHLCVCache` consulté uniquement pour les bars (pas le calendrier).
 - **Note méta** : cette IDEA était auparavant référencée par erreur "IDEA-015" dans les briefs Round 1+2 module 10. Numérotation rectifiée IDEA-021 (IDEA-015 du repo officiel = FMP API Jean-Yves, conflit numérotation).
+
+### IDEA-022 — Rugosité typage : `_no_climax_run` retourne `np.bool_` sur la branche `consecutive_up=True`
+- **Statut** : Open
+- **Priorité** : P3 (cosmétique typage, non-bloquant Phase 3)
+- **Origine** : Audit `filters.py` session N+3 (rapport `docs/audits/audit_filters.md` §10.4, livraison Trader `970568a` du 10 mai 2026, review #4-bis Strategist).
+- **Description** : Dans `src/trader_bot/strategy/filters.py::_no_climax_run`, le chemin `consecutive_up=True` (ligne 532) retourne `gain <= cfg.gain_max_pct` où `gain` provient de `closes = sub["close"].to_numpy()`. La comparaison renvoie `np.bool_` plutôt que `bool` Python natif. Les deux autres sorties de la fonction (FAIL-OPEN `len(sub) < cfg.consecutive_up_weeks + 1` l. 526 → `True` natif ; `not consecutive_up` l. 530 → `True` natif) sont cohérentes Python natif. Sémantique préservée (`all()` et truthy-check traitent identiquement les deux), mais asymétrie de type observable.
+  - Symptôme constaté lors de l'audit : test Bucket B-7 a dû utiliser `assert bool(sub_results["d1"]) is False` plutôt que `assert sub_results["d1"] is False`.
+  - **Pas Bucket A** : pas un bug logique, juste une rugosité de typage de sortie. Escalation non déclenchée à l'audit.
+- **Risque** :
+  - Faible en Phase 3 (backtest interne, sérialisation simple).
+  - Modéré en Phase 4 si on active `mypy --strict` (signature `-> bool` violée par `np.bool_`) ou si on durcit la sérialisation JSON `FilterDResult` (numpy types nécessitent encoder custom).
+  - Dérive possible : autres helpers utilisant `.to_numpy()` peuvent contenir la même rugosité (`_evaluate_b1` higher_lows, `_evaluate_b4` range_5d, etc.). Audit ciblé à inclure si IDEA approuvée.
+- **Idée de fix** : envelopper la comparaison ligne 532 dans `bool(...)` comme les retours l. 526/530, OU forcer `gain = float(closes[-1] / closes[0] - 1)` en amont. Sweep similaire sur les autres `to_numpy()` du module à envisager.
+- **Phase de validation** : Pré-Phase 4 (durcissement mypy strict + audit sérialisation `FilterDResult`). Pas avant — modifier la logique `filters.py` pendant la Phase 3 audit-only contrevient à l'invariant "pas de modif src/ pendant audit coverage".
+- **Décision** : `pending` (ouverte par Strategist en review #4-bis Étape 2.1.3 N+3 ; arbitrage propriétaire requis pour scheduler le fix Phase 4).
