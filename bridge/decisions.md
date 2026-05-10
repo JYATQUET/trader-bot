@@ -85,3 +85,44 @@
   - `1b17b02` (audit Trader Étape 2.2.2 — doc + inbox)
   - `<DEC-002 commit Strategist>` (cette décision)
 - **Tag(s) impacté(s)** : aucun.
+
+---
+
+## DEC-003 — Acceptance audit `pivot.py` + acquittement #4-bis ligne 141 reclassification + RUF002 procédural
+
+- **Date** : 2026-05-10
+- **Session** : N+3
+- **Contexte** : Troisième audit coverage de la session N+3 sur `src/trader_bot/strategy/pivot.py` (priorité 2, baseline 87.4 % probe IDEA-020). Trader a livré rapport complet (commits `dc1ce96` tests + `a85b498` audit doc + inbox) avec 8 tests ajoutés (Bucket B=5 sur logs/structural filters/wrap, Bucket C=3 NaN guards). Suite cumulée 560/560, ruff clean, cumul Phase 3b 95.4 % → 95.9 %. Engagement #6 acquitté. **1 reclassification ligne 141 du brief §11.5 vers Bucket D documentée §7 avec preuve algorithmique** + 1 incident RUF002 procédural.
+- **Options évaluées** :
+  - **A — ACCEPTANCE READY** : audit accepté, plateau Bucket D=6 lignes intégralement justifié, reclassification ligne 141 acceptée avec preuve.
+  - **B — WORK REQUIRED** : demander Trader d'ajouter test sur ligne 141 (clustering divergence Pass1↔Pass2).
+  - **C — BLOQUÉ** : escalation Jean-Yves (réservée Bucket A ≥ 1).
+- **Option retenue** : **A — ACCEPTANCE READY**.
+- **Justification** :
+  1. Cible ≥ 90 % atteinte avec marge confortable : **94.6 %** combiné stmt+branch (+7.2 pp vs baseline).
+  2. **Bucket A = 0** confirmé par audit Trader §9 + relecture Strategist du source (validations entrées + tie-break v5 §4 cohérent IDEA-006).
+  3. Plateau Bucket D = 6 entrées (l. 141, 235→246 False, 264, 271-272, 313, 350) intégralement justifié : invariants OHLCV (prix > 0) ou invariants caller (`detect_pivot_horizontal` court-circuit l. 134, `_build_candidates` boucle clusters non-vides) ou observability anti-régression future (l. 141 / IDEA-002).
+  4. Coverage théorique max combiné ≈ 93.6 % (calculé §7-D du rapport) ; mesure observée 94.6 % — **au-dessus** du théorique parce que les BrPart partiels gagnés sur les chemins testés compensent (les 6 BrPart résiduels matchent strictement les 6 stmt missing). Match cohérent.
+  5. Option B refusée : la branche ligne 141 (`_cluster_membership(asc) != _cluster_membership(desc)`) est **inatteignable en cas déterministe** d'après l'analyse statique du greedy `_greedy_cluster` (preuve §7 du rapport : `ref` est toujours « la dernière valeur jointe » dans les deux directions). Exiger un test exigerait soit modifier l'algorithme (interdit §13), soit construire un mock incohérent (anti-engagement #1). Le warning reste comme filet observability anti-régression future si IDEA-002 (clustering hiérarchique) est adopté ; classification Bucket D légitime.
+  6. Option C non applicable.
+- **Impact** :
+  - **Tests** : `tests/strategy/test_pivot.py` +8 tests, 4 nouvelles classes synthétiques `TestNaNGuardsAuditN3`, `TestOutlierLoggingAuditN3`, `TestStructuralFiltersAuditN3`, `TestStaleAndStatusAuditN3`. Helper `_build_weekly_synthetic` interne au test file. **0 nouveau parquet** (interdit §13 respecté).
+  - **Docs** : `docs/audits/audit_pivot.md` sections §5–§10 + §15 remplies par Trader.
+  - **Bridge** : `bridge/inbox-strategist.md` entrée 2026-05-10 Étape 2.3.2.
+  - **Source intacte** : `git diff 0431f1c..a85b498 -- src/ configs/` = 0 ligne. `OUTLIER_RATIO` non modifiée, monkeypatch utilisé pour B-1 ; loguru `logger` mocké via monkeypatch pour B-1 et B-4.
+  - **Cumul Phase 3b** : 95.4 % → 95.9 % (+0.5 pp).
+- **Engagement #4-bis Strategist↔Trader — ligne 141 reclassification** :
+  - Brief Strategist §11.5 disait : « Candidat Bucket B **si constructible**, sinon Bucket D (invariant pratique) ». Hedging conditionnel volontaire post-DEC-002.
+  - Trader a fait l'analyse statique de `_greedy_cluster` et démontré la symétrie : pour ascending `ref = max(cluster_values)` = dernier joint ; pour descending (sorted reversed) `ref = min(cluster_values)` = dernier joint. Conclusion : memberships symétriques par construction → branche divergence inatteignable → Bucket D légitime.
+  - **Pas une inaccuracy du brief comme c'était le cas pour `trade_log.py` §11.6 (DEC-002)** — c'est l'application réussie du conditionnel hedged. **L'engagement #4-bis fonctionne comme prévu** : Strategist hedge, Trader analyse, classifie, justifie. **DEC-002 correction procédurale validée empiriquement**.
+- **RUF002 procédural** :
+  - Trader a introduit un caractère `×` (U+00D7) MULTIPLICATION SIGN dans une **docstring de test** (pas en source) lors de l'écriture de `test_all_tentative_right_edge_cluster_rejected`. Ruff RUF002 « ambiguous unicode » a relevé l'incident, Trader a corrigé inline en remplaçant par ` * ` ASCII.
+  - **Convention durable acquise** : pour les multiplications dans les docstrings/commentaires (tests, briefs, audits), utiliser ` * ` ASCII et non `×` U+00D7. À retenir pour les 3 briefs restants.
+- **Méta — Bucket A latent débusqué (consolidation pattern)** : 3 audits sur 3 ont validé le pattern « si un brief signale une zone "rare/inatteignable", remonter la chaîne d'appels OU faire l'analyse statique avant de classer Bucket D ». Vigilance maintenue pour les 3 audits restants : ce pattern reste un signal Bucket A potentiel si l'analyse révèle du vrai dead code.
+- **Statut** : `active`
+- **Références commits** :
+  - `0431f1c` (brief Strategist Étape 2.3.1)
+  - `dc1ce96` (audit Trader Étape 2.3.2 — tests)
+  - `a85b498` (audit Trader Étape 2.3.2 — doc + inbox)
+  - `<DEC-003 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun.
