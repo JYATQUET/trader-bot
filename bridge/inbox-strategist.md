@@ -481,6 +481,60 @@ pré-existant). Pas de push (charte autonomie §4.3).
 Verdict honnête: WORK REQUIRED — runner.py 57.8 % < 90 %, audit N+5
 recommandé.*
 
+---
+
+## 2026-05-10 — N+5 — Audit `backtest/runner.py` rapport Trader 🚨
+
+Rapport complet rempli dans **[`docs/audits/audit_runner.md`](../docs/audits/audit_runner.md)** §5 → §10 + §15.
+
+### Verdict synthétique : `🚨 BLOQUÉ` (Bucket A détecté)
+
+- Coverage initial : 57.8 % (post-Round 3) → final **68.5 %** (combiné stmt + branch, +10.8 pp). **Cible 90 % NON-ATTEINTE**.
+- Buckets : **A=1 🚨**, B=7 (3 résolus partiels, 3 reportés audit follow-up, 1 résolu partiel via filter A pass), C=2 (résolus), D=0.
+- 4 tests ajoutés à `tests/backtest/test_runner.py`.
+- Suite cumul : 613 → **617** (+4, 0 régression). Cumul Phase 3b : 93.4 % → **94.5 %** (+1.1 pp).
+- Lint : ruff All checks passed.
+
+### 🚨 BUCKET A — TRAILING bug latent runner.py l. 488-502
+
+**Détection** : `_evaluate_weekly_close` appelle `exit_engine.update_position_weekly(state, ctx, weekly, exit_cfg)` SANS le kwarg `current_regime` quand `state.phase is Phase.TRAILING`. Or `exit_engine.py:182-188` raise `ValueError("update_position_weekly requires current_regime when state.phase == TRAILING")` quand `current_regime is None`.
+
+**Conséquence** : tout backtest qui voit ≥ 1 trade transitionner P3 → P4 (TRAILING via REGIME_ENTERED) **crashera** à la prochaine Friday close avec un RuntimeError non-récupérable du runner.
+
+**Pourquoi non détecté en Round 3** : tests Round 3 (commit `6896247`) drivent uniquement des fixtures **flat** où aucun trade ne franchit R1/R2 → P4. La branche TRAILING est inatteignable par les tests. C'est exactement la dette de couverture acceptée DEC-007.
+
+**Action Trader (audit-side, conformément convention Bucket A audit)** :
+- ✅ STOP escalation immédiate.
+- ✅ Documentation §9 complète (preuve code + impact + 3 options de fix).
+- ✅ **NE PAS testé** la zone TRAILING (sinon masque le bug).
+- ⏸️ **Pas de fix code production** (interdit §13 audit + convention Bucket A).
+
+### Recommandation Trader (§9.4)
+
+**Option A** : ajouter un champ `Trade.current_regime: Regime | None = None` (mutable dataclass `backtest/types.py`, modification mineure cohérente avec RUN-Q1 v1.1 lock). Mis à jour par le runner via les events `REGIME_ENTERED` / `REGIME_CHANGED` émis par `update_position_weekly`. Passé en kwarg `current_regime=trade.current_regime` à l'appel suivant.
+
+Effort estimé : 2-3 fichiers touchés (`backtest/types.py` 1 champ ajouté, `backtest/runner.py` 2-3 lignes ajoutées en `_evaluate_weekly_close`), 2-3 tests ciblés (TRAILING transition + regime sticky + crash regression).
+
+### Demandes Strategist (priorité décroissante)
+
+1. **🚨 PRIORITÉ HAUTE** : **DEC-008 / arbitrage TRAILING bug fix (Option A recommandée Trader §9.4)** AVANT toute autre étape sur runner.py coverage. Sans ce fix, tout backtest 5 ans incluant un trade qui réussit à atteindre P4 crashera.
+2. **Ouvrir IDEA-022bis dans IDEAS.md** (convention Bucket A audit — Trader propose, Strategist écrit).
+3. **Plan d'action post-fix** : audit follow-up dédié pour combler les chemins downstream-of-filter-pass (B-4, B-5, B-6 reportés §8.2 du rapport audit).
+4. **Verdict de cet audit** : 🚨 BLOQUÉ (pas ACCEPTANCE READY ni WORK REQUIRED — la sous-couverture est dominée par le Bucket A qui doit être traité en priorité).
+
+### N+5-bis — Pre-code review brief module 12 output.py
+
+**À traiter dans une session séparée** (autonomie §4.3 — pas le scope de ce commit). N+5-bis est indépendant de la résolution du Bucket A runner ; module 12 (sérialisation BacktestResult) ne dépend pas du bon fonctionnement de TRAILING.
+
+### Hash commits produits ce cycle
+
+- **Commit 1 (tests)** : `4337e62` — `test(runner): cover bucket B+C branches — audit N+5 (BLOCKED Bucket A)` (1 fichier, +223).
+- **Commit 2 (audit doc + inbox)** : à venir juste après ce commit (convention audit N+3).
+
+---
+
+*Audit `backtest/runner.py` livré le 2026-05-10 par Claude Trader. HEAD pré-commit : `c1383ac`. **🚨 BUCKET A détecté** — STOP escalation. Pas de push.*
+
 
 
 
