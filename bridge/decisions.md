@@ -239,6 +239,59 @@
 
 ---
 
+## DEC-007 — Acceptance différée Round 3 `backtest/runner.py` v1.0 + audit N+5 follow-up
+
+- **Date** : 2026-05-10
+- **Session** : N+4 (Round 3 livré, deferred acceptance)
+- **Contexte** : Premier module **implémentation** post-N+3 audits. Trader Round 3 a livré 4 fichiers + 3 commits + 31 tests + verdict honnête `WORK REQUIRED` (commits `3bfb0f2` + `9a98ab4` + `6896247` + report `b556646`). **Code quality bonne, locks v1.1 L1-L4 respectés, src existant intact, 0 régression sur 613 tests, ruff clean**. Mais coverage cible 90 % sur `backtest/runner.py` non atteinte : **57.8 %** combiné stmt+branch (vs 100 % sur `types.py`). Trader recommande audit follow-up N+5 plutôt que Round 4 full-pass fixtures.
+- **Options évaluées** :
+  - **A — ACCEPTANCE différée + audit N+5 follow-up** : accepter le Round 3 tel que livré, planifier audit ciblé N+5 sur le pattern N+3 (Bucket A/B/C/D classification + fixtures ciblés).
+  - **B — WORK REQUIRED Round 4** : demander au Trader de produire un fixture full-pass (~30 paramètres OHLCV simultanés calibrés pour exercer les chemins downstream filter-pass + state machine P0→P4 + corporate_actions + trailing).
+  - **C — BLOQUÉ** : escalation Jean-Yves pour redesign (non applicable, pas de Bucket A signalé).
+- **Option retenue** : **A — ACCEPTANCE différée + audit N+5**.
+- **Justification** :
+  1. **Code quality solide** : `types.py` 100 % ; `runner.py` orchestrateur 880 lignes implémenté conformément aux locks v1.1 L1-L4 ; locks respectés intégralement (vérifié par diff `git diff 48d1bf0..HEAD -- src/strategy/ src/data/ src/utils/ src/backtest/clock.py src/backtest/data_feeder.py configs/strategy_shl_us_v1.1.yaml` = 0 ligne).
+  2. **Pattern N+3 audit a fait ses preuves** : 5/5 modules sub-90 lifted à ≥ 90 % via méthodologie 6 étapes / 4 buckets, en 1-2h par module (cf. DEC-001 à DEC-006). Round 4 full-pass fixtures coûterait 3-5h pour le même résultat moins ciblé.
+  3. **Honnêteté engineering** : Trader a explicitement signalé sub-cible plutôt que produire des tests artificiels masquant la lacune. Engagement #6 acquitté en **report transparent** plutôt qu'en gaming coverage.
+  4. **Cumul Phase 3b** : 97.2 % → 93.4 % (-3.8 pp) acceptable pour un module brand new orchestrateur de 880 lignes ajoutées d'un coup. Reste **largement au-dessus du seuil 90 %**.
+  5. **Cycle parallélisable** : module 12 (`backtest/output.py`) ne dépend pas du coverage runner. Brief module 12 peut être rédigé en parallèle de l'audit N+5 runner. Pipeline reste fluide.
+  6. Option B refusée : audit ciblé est plus efficient. Pattern éprouvé.
+  7. Option C non applicable.
+- **Impact** :
+  - **Code livré** :
+    - `src/trader_bot/backtest/types.py` (NEW, 173 lignes, **100 %** coverage) : 4 dataclasses (`BacktestConfig` frozen, `BacktestMetadata` frozen, `BacktestResult` frozen, `Trade` mutable interne).
+    - `src/trader_bot/backtest/runner.py` (NEW, 880 lignes, **57.8 %** coverage) : fonction `run_backtest` orchestrateur 5 ans.
+    - `configs/backtest.yaml` (NEW, 35 lignes).
+  - **Tests livrés** : `tests/backtest/test_runner.py` (851 l, 29 tests) + `test_runner_integration.py` (139 l, 1 test) + `test_determinism.py` (91 l, 1 test). +31 tests, 0 régression.
+  - **Suite cumulée** : 582 → 613.
+  - **Cumul Phase 3b** : 97.2 % → 93.4 % (-3.8 pp).
+  - **Locks v1.1 L1-L4 acquittés** :
+    - L1 `log_level Literal["DEBUG", "INFO", "WARNING"]` ✓ dans `BacktestConfig`.
+    - L2 corrections documentaires ✓ swing_lows + regimes pas appelés directement.
+    - L3 portfolio_engine 3 fonctions ✓ runner appelle `build_portfolio_state` → `build_pending_orders` → `select_orders`.
+    - L4 `exit_engine.update_position_daily/weekly` ✓ API publique exclusive.
+- **Roadmap audit N+5 (à briefer post-DEC-007)** :
+  - **Module cible** : `src/trader_bot/backtest/runner.py` 880 lignes, baseline 57.8 % combiné.
+  - **Cible audit** : ≥ 90 % combiné OU plateau résiduel intégralement Bucket D justifié.
+  - **Méthodologie** : identique N+3 audits — 6 étapes, 4 buckets A/B/C/D, Bucket A = STOP escalation, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.
+  - **Zones probables Bucket B/C** : chemins downstream-of-filter-pass (trade execution OPEN, state machine transitions P0→P4 dans DAILY CLOSE, corporate_actions split/exit, trailing weekly P4), edge cases DB1-DB11.
+  - **Zones probables Bucket D** : chaînes d'appels caller-validated par les modules 1-10 déjà audités (e.g. ExitEngine return shapes, OrderEngine result shapes).
+- **Module 12 (output.py)** : peut être briefé en parallèle (track distinct, ne dépend pas du coverage runner). Réduit le temps total Phase 3b clôture.
+- **Convention durable acquise** :
+  - **Pattern « brief implémentation Round 3 → audit follow-up »** : pour les modules orchestrateurs/intégrateurs (vs modules pure-compute), audit ciblé en cycle séparé est plus efficient que Round 4 full-pass fixtures. À retenir pour modules 13-14 + Phase 4 IBKR runner.
+  - **Engagement #6 honesty** : sub-cible reportée transparentement (verdict WORK REQUIRED) > tests artificiels masquant la lacune.
+- **Statut** : `active`
+- **Références commits** :
+  - `48d1bf0` (lock v1.1 Strategist)
+  - `3bfb0f2` (Trader Round 3 — types)
+  - `9a98ab4` (Trader Round 3 — runner)
+  - `6896247` (Trader Round 3 — tests)
+  - `b556646` (Trader Round 3 — report)
+  - `<DEC-007 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun. Tag éventuel post-Phase 3 close (modules 11-14 + audits) à arbitrer.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.
