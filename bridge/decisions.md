@@ -165,3 +165,38 @@
   - `7be107c` (audit Trader Étape 2.4.2 — doc + inbox)
   - `<DEC-004 commit Strategist>` (cette décision)
 - **Tag(s) impacté(s)** : aucun.
+
+---
+
+## DEC-005 — Acceptance audit `score.py` — premier 100 % de la session
+
+- **Date** : 2026-05-10
+- **Session** : N+3
+- **Contexte** : Cinquième audit coverage de la session N+3 sur `src/trader_bot/strategy/score.py` (priorité 3, baseline 89.1 % probe IDEA-020 — le plus proche du seuil 90 %). Trader a livré rapport (commits `a5a4d0e` tests + `9a385d7` audit doc + inbox) avec 5 tests ajoutés (Bucket B=3, C=2). **Coverage final 100.0 % combiné stmt+branch — premier audit de la session N+3 à atteindre le maximum**. Suite cumulée 577/577, ruff clean, cumul Phase 3b 96.6 % → 97.0 %.
+- **Options évaluées** :
+  - **A — ACCEPTANCE READY** : audit accepté, aucun plateau résiduel.
+  - **B — WORK REQUIRED** : non applicable (100 % atteint, rien à demander de plus).
+  - **C — BLOQUÉ** : non applicable.
+- **Option retenue** : **A — ACCEPTANCE READY**.
+- **Justification** :
+  1. Cible largement dépassée : **100.0 %** (+10.9 pp vs baseline). 0 stmt missing, 0 BrPart résiduel.
+  2. **Bucket A = 0** confirmé.
+  3. **Bucket D = 0** — premier audit de la session sans plateau résiduel défensif. `score.py` étant pure compute (aucun I/O, aucune chaîne d'appels externe), aucun guard n'est doublement protégé strict ; toutes les branches sont réalisables via les inputs OHLCV/StrategyConfig/Pivot/TradeLevels.
+  4. **Engagement #2 strictement honoré** : 4 branches `_linear_clamp` + 4 branches `_inverse_linear_clamp` + 3 raises `_normalise_weights` toutes exercées (5 nouveaux tests + parametrize existant `test_invalid_weights_raise`).
+- **Impact** :
+  - **Tests** : `tests/strategy/test_score.py` +5 tests : 1 nouvelle classe `TestSufficientHistoryAuditN3` (B-1 tightness else-path, B-2 mm_align ceiling) + 3 top-level pour helpers privés (B-3 `_inverse_linear_clamp` value ≤ best, C-1 `_linear_clamp` `high <= low`, C-2 `_inverse_linear_clamp` `worst <= best`).
+  - **Docs** : `docs/audits/audit_score.md` sections §5–§10 + §15 remplies par Trader.
+  - **Bridge** : `bridge/inbox-strategist.md` entrée 2026-05-10 Étape 2.5.2.
+  - **Source intacte** : `git diff cbf08f1..9a385d7 -- src/ configs/` = 0 ligne. `DEFAULT_WEIGHTS` non modifiée (custom weights via argument).
+  - **Cumul Phase 3b** : 96.6 % → 97.0 % (+0.4 pp).
+- **Note méta — pattern « pure compute = pas de Bucket D »** :
+  - 4 audits précédents avaient des plateaux Bucket D = 4 / 7 / 6 / 1 (filters / trade_log / pivot / providers).
+  - `score.py` (pure compute, helpers stateless, aucune chaîne d'appels caller-validated) → Bucket D = 0 atteignable car toutes les branches défensives (`high <= low`, `value <= low`, `value >= high`, `prior > 0`, etc.) sont **toutes réalisables via les inputs publics** (config dégénérée injectable, OHLCV truncated injectable).
+  - **Pattern à confirmer/infirmer sur `utils/logging.py`** (dernier audit) : encore plus pure (46 lignes, 1 fonction unique). Bucket D = 0 attendu.
+- **Statut** : `active`
+- **Références commits** :
+  - `cbf08f1` (brief Strategist Étape 2.5.1)
+  - `a5a4d0e` (audit Trader Étape 2.5.2 — tests)
+  - `9a385d7` (audit Trader Étape 2.5.2 — doc + inbox)
+  - `<DEC-005 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun.
