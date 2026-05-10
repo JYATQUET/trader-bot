@@ -336,3 +336,70 @@ avec verdict `ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`.
 
 GO Étape 2.6.2 (Trader, **dernier audit de la session**).
 
+---
+
+## 2026-05-10 — Session N+4, Étape 1 — Brief implémentation `backtest/runner.py` (Round 1)
+
+> Première session post-N+3 audits. **Implementation brief**, pas audit.
+
+Brief long → **`docs/briefs/brief_backtest_runner_v1_0.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/backtest/runner.py` (à créer) — orchestrateur
+  temporel qui consomme modules 1-10 et produit `BacktestResult` sur 5 ans.
+- Source spec : `docs/backtest_engine_design.md` v1.0 (locked 3 mai 2026,
+  473 lignes).
+- Coverage cible : ≥ 90 % combiné stmt+branch (engagement #6).
+- Méthodologie : Round 1 (ce brief — questions ouvertes RUN-Q1..15) →
+  Round 2 (Trader pre-code review + réponses) → Strategist lock v1.1 →
+  Round 3 (Trader implémentation + tests).
+
+Spécificités :
+- **Implementation brief**, pas audit. Tu écris du code production neuf.
+- 13 modules dépendants, tous existants (modules 1-10 livrés). Grep #4-bis
+  impératif pour chacun en pre-code review (cf. brief §10 pre-flight Round 2).
+- Type ` Trade` interne mutable (cf. RUN-Q1) ≠ `TradeRecord` immutable produit final.
+- 11 cas extrêmes DB1-DB11 → mapping vers tests (cf. brief §6).
+- Performance cible < 30 min pour 5 ans × ~600 tickers (B4.6).
+- **Determinism strict** (DB11) : 2 runs config identique → records identiques.
+
+⚠️ **15 questions ouvertes RUN-Q1..15** à clarifier en Round 2 AVANT
+toute écriture de code (cf. brief §6). Strategist a fourni des recommandations
+pour chacune ; le Trader peut accepter, contre-proposer, ou poser des
+questions complémentaires.
+
+⚠️ **RUN-Q11** : `data/universe.py` non vérifié — si absent du repo, **STOP
+escalation** Round 2. Sans univers Wikipedia chargeable, pas d'orchestrateur
+possible.
+
+⚠️ **DEC-001/002/003/004/005/006 acquittés** : conventions coverage et tests
+durables.
+
+⚠️ **GF-1** : pas de `git push` sans validation Jean-Yves.
+
+⚠️ **Charte autonomie v1.0** : niveau 1 maintenu pour ce brief (Phase 3b
+modules 11-14). Niveau 2a activable plus tard, post-Phase 3 close.
+
+Engagements actifs : #1 symbolique (réutilisation tickers AAPL/MSFT/GOOG
+fixtures existantes), #2 anti-monotonicité, #3 types exhaustifs (nouveaux
+dataclasses `BacktestConfig`/`Result`/`Metadata`), #4 / #4-bis cohérence
+(grep impératif Round 2), **#6 coverage report par module**.
+
+Interdits stricts (cf. brief §9) :
+- Modifier `configs/strategy_shl_us_v1.1.yaml`, `src/trader_bot/strategy/*.py`,
+  `src/trader_bot/data/*.py`, `src/trader_bot/utils/logging.py`,
+  `src/trader_bot/backtest/{clock,data_feeder}.py`.
+- Implémenter `backtest/output.py` (module 12, hors scope).
+- Implémenter calculs métriques ou rapports (modules 13-14, hors scope).
+- Inventer fixtures non documentées.
+- Push sans validation.
+
+Livrable Round 2 (cf. brief §11-§12) :
+1. Rapport pre-code review dans `bridge/inbox-strategist.md` au format
+   `=== Round 2 — Pre-code review brief_backtest_runner_v1_0.md ===` (cf.
+   §12 du brief).
+2. Aucune modification code à ce stade — Round 2 est **revue + clarifications
+   uniquement**. Implémentation Round 3 post-lock v1.1.
+
+GO Round 2 (Trader pre-code review).
+
