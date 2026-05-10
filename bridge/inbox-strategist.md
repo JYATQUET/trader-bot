@@ -169,6 +169,59 @@ Plateau résiduel = **0 entrée** — `score.py` atteint 100 % coverage. Premier
 
 GO Étape 2.5.3 (Strategist review).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.6.2 — Audit `utils/logging.py` rapport Trader (DERNIER)
+
+Rapport complet rempli dans **[`docs/audits/audit_logging.md`](../docs/audits/audit_logging.md)** §5 → §10 + §15.
+
+**Verdict synthétique : `ACCEPTANCE READY`** — DEUXIÈME module 100 % de la session, clôture session N+3.
+
+- Coverage initial : 46.7 % (probe IDEA-020) → final **100.0 %** (combiné stmt + branch). **Saut le plus important de la session N+3 : +53.3 pp**.
+- Buckets : **A=0**, B=5 entrées (idempotency, 3-way OR cascade, side effects), C=0, **D=0** (pattern « pure compute = pas de plateau » confirmé pour la 2e fois consécutive).
+- 5 tests ajoutés dans **fichier créé from scratch** `tests/utils/test_logging.py` (+ `tests/utils/__init__.py` vide). Dérogation §13 explicite respectée.
+- Suite complète : **582 passed / 0 failed**, ruff clean. Cumul Phase 3b : 97.0 % → **97.2 %** (+0.2 pp).
+- **Pas de Bucket A** ⇒ aucune escalation, aucun bug latent détecté.
+- Engagement #6 acquitté.
+
+**Engagement #2 — 3 chemins OR-cascade exercés mutuellement exclusifs** :
+- B-3 explicit `level="DEBUG"` (env `LOG_LEVEL="ERROR"` ignoré) ⇒ `effective="DEBUG"` ✅
+- B-4 env `LOG_LEVEL="ERROR"` (level=None) ⇒ `effective="ERROR"` ✅
+- B-5 default (level=None, env unset) ⇒ `effective="INFO"` ✅
+
+**Engagement #4-bis — 0 écart matériel** : création autorisée du fichier test from scratch. Loguru side effects mockés via `monkeypatch.setattr(log_mod.logger, "remove"/"add", MagicMock())` pour capturer kwargs sans polluer le sink global utilisé par le reste de la suite.
+
+**Discipline brief §13 strictement respectée** :
+- Pas de modif `src/trader_bot/utils/logging.py`.
+- Pas de modif `_CONFIGURED` initial en source — `monkeypatch.setattr(log_mod, "_CONFIGURED", False)` via fixture `reset_logging_state` function-scoped.
+- Format string loguru non modifié — capturé via `logger.add` mock kwargs.
+- `tests/conftest.py` non modifié.
+- 0 ticker / date / valeur numérique inventés (seules constantes loguru-standard `"DEBUG"` / `"ERROR"` / `"INFO"`).
+
+**DEC-001/002/003/004/005 acquittés** : `--cov=src` exclusivement, count via `pytest --collect-only -q`, 0 caractère `×` U+00D7, import order respecté (stdlib `unittest.mock` → third-party `pytest` → local `trader_bot.utils.logging`).
+
+Plateau résiduel = **0 entrée** — `utils/logging.py` atteint 100 % coverage. **Deuxième module Phase 3b à ce niveau** post-audit N+3 (premier : `score.py` DEC-005).
+
+### Synthèse cumulative session N+3 (clôture)
+
+| Étape | Module | Coverage avant → après | Verdict |
+|---|---|---|---|
+| 2.1 | `filters.py` | 84.3 % → 97.8 % (+13.5 pp) | ACCEPTED ✅ DEC-001 |
+| 2.2 | `trade_log.py` | 85.6 % → 91.7 % (+6.1 pp) | ACCEPTED ✅ DEC-002 |
+| 2.3 | `pivot.py` | 87.4 % → 94.6 % (+7.2 pp) | ACCEPTED ✅ DEC-003 |
+| 2.4 | `data/providers.py` | 88.0 % → 99.0 % (+11.0 pp) | ACCEPTED ✅ DEC-004 |
+| 2.5 | `score.py` | 89.1 % → 100.0 % (+10.9 pp) | ACCEPTED ✅ DEC-005 |
+| **2.6** | **`utils/logging.py`** | **46.7 % → 100.0 % (+53.3 pp)** | **ACCEPTANCE READY** (DEC-006 candidate) |
+
+Cumul Phase 3b : **93.5 % → 97.2 %** sur la session N+3 entière (+3.7 pp). Tous les modules ciblés ≥ 90 % ; 4 / 6 ≥ 95 % ; 2 / 6 à 100 %. Aucune régression ni en code ni en tests.
+
+**État working tree** : 5 nouveaux tests + 2 fichiers créés (`tests/utils/__init__.py` + `tests/utils/test_logging.py`) + audit doc rempli. Pas de modif source (interdits §13 respectés).
+
+**Hash commit tests** : `0c261a9` — `test(logging): cover bucket B+C branches — audit N+3` (commit séparé conforme brief §12 point 2 ; **création** `tests/utils/__init__.py` + `tests/utils/test_logging.py`).
+
+GO Étape 2.6.3 (Strategist review + DEC-006 + clôture session N+3).
+
+
 
 
 

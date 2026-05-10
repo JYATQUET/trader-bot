@@ -212,84 +212,228 @@ Re-run §3 (full suite). Consigner dans **§10** :
 
 ---
 
-## 5. Mesure baseline (à remplir Étape 4.1)
+## 5. Mesure baseline (Étape 4.1)
 
-> *À remplir par l'agent Trader. Coller la sortie brute filtrée sur
-> `logging.py`.*
+### 5.0 Acquittements pre-code review #4-bis
+
+- Source `logging.py` = **46 lignes** ✅ (conforme brief §2).
+- Tests `tests/utils/test_logging.py` = **N/A** (création autorisée par dérogation §1, l. 45-50 du brief).
+- Structure existante : `tests/utils/` n'existe pas ; `tests/__init__.py`, `tests/backtest/__init__.py`, `tests/data/__init__.py`, `tests/strategy/__init__.py` présents ⇒ convention package pytest discovery.
+- HEAD pré-audit : `0dd78f3` (commit Strategist du brief).
+- Tooling : `pytest-cov` 7.1.0 + `coverage` 7.13.5, conforme.
+
+### 5.1 Écart brief↔code signalé
+
+Aucun écart matériel. Brief §1 anticipe « pas de fichier de tests dédié » ⇒ création de `tests/utils/test_logging.py` + `tests/utils/__init__.py` from scratch en Étape 4.5 (dérogation explicite §13 respectée).
+
+### 5.2 Sortie brute baseline (full suite, filtrée)
 
 ```
-<sortie pytest --cov à coller>
+src\trader_bot\utils\logging.py     13      6      2      0  46.7%   26-43
+TOTAL                             2499     56    650     37  97.0%
+============================ 577 passed in 14.13s =============================
 ```
 
-Synthèse :
-- Statement coverage : __ %
-- Branch coverage : __ %
-- Stmt couverts : __ / __
-- Branch couverts : __ / __
+### 5.3 Synthèse baseline
 
-Acquittements pre-code review #4-bis :
-- Source `logging.py` = __ lignes (attendu 46) ✅/❌
-- Tests `tests/utils/test_logging.py` = **N/A** (à créer)
-- HEAD pré-audit : `<hash>`
+- Statement coverage : **53.8 %** (7 / 13 stmt couverts — uniquement les imports + `_CONFIGURED = False` initial)
+- Branch + Stmt combiné : **46.7 %** (≡ probe IDEA-020)
+- Stmt manquants : **6 / 13** — toute la fonction `configure_logging` (l. 26-43)
+- Branches partielles (BrPart) : **0 / 2** — aucune branche IF rencontrée car la fonction n'est jamais appelée (les tests existants importent `logger` mais n'invoquent pas `configure_logging`)
 
-### Écart brief↔code signalé (engagement #4-bis, si applicable)
-
-> Section à remplir si écart procédural ou divergence de forme.
+Lignes manquantes : **26-43** = corps complet de `configure_logging` (idempotency check, cascade level, `logger.remove`, `logger.add`, set `_CONFIGURED=True`).
 
 ---
 
-## 6. Cartographie branches manquantes (à remplir Étape 4.2)
+---
 
-| Ligne(s) | Fonction | Sous-zone | Description courte |
+## 6. Cartographie branches manquantes (Étape 4.2)
+
+| Ligne(s) | Fonction | Sous-zone | Description courte de la branche |
 |---|---|---|---|
-| | | | |
+| 25 | `configure_logging` | global | `global _CONFIGURED` declaration. |
+| 26 | `configure_logging` | idempotency check | `if _CONFIGURED:` IF (les deux branches True/False non testées). |
+| 27 | `configure_logging` | idempotency return | True branch body : `return` court-circuit quand `_CONFIGURED=True`. |
+| 29 | `configure_logging` | level cascade | `effective = (level or os.getenv("LOG_LEVEL") or "INFO").upper()` — OR-chained 3-way. |
+| 30 | `configure_logging` | side effect | `logger.remove()` — supprime tous les handlers loguru existants. |
+| 31-42 | `configure_logging` | side effect | `logger.add(sys.stderr, level=effective, format=..., backtrace=False, diagnose=False)` — ajout du sink stderr (1 stmt multiline). |
+| 43 | `configure_logging` | state mutation | `_CONFIGURED = True` — set le flag idempotency post-configuration. |
+
+NB : la cascade ligne 29 est un seul stmt avec 3 sous-conditions OR-chained
+mais le tracker statement+branch ne décompose pas l'OR au niveau sub-clause —
+exercer les 3 chemins est imposé par engagement #2 (anti-monotonicité) au-delà
+de la couverture coverage tool.
 
 ---
 
-## 7. Classification par bucket (à remplir Étape 4.3)
+---
+
+## 7. Classification par bucket (Étape 4.3)
 
 | Ligne(s) | Bucket | Justification | Action prévue |
 |---|---|---|---|
-| | | | |
+| 25-43 (corps complet) | **B** | Toute la fonction `configure_logging` est trivialement testable via appel direct + monkeypatch sur `_CONFIGURED` et `logger`. Aucun guard doublement protégé, aucune branche défensive contre invariant amont — le module est purement configuration. Pattern « pure compute = Bucket D = 0 » confirmé sur `score.py` (DEC-005) **s'applique ici aussi**. | Tests Bucket B — voir §8 (B-1 à B-5). |
 
-Récap :
-- Bucket A : __ entrées (**STOP escalation si ≥ 1**)
-- Bucket B : __ entrées
-- Bucket C : __ entrées
-- Bucket D : __ entrées (attendu 0 — pattern pure compute confirmé sur `score.py`)
+### Récap
+
+- **Bucket A : 0 entrée** ✅ — aucune branche n'est inatteignable contractuellement avec un signal de bug latent. Lecture du source ne révèle aucune comparaison inversée, aucun fallback contradictoire, aucune divergence docstring↔corps. La cascade `level or os.getenv("LOG_LEVEL") or "INFO"` est documentée explicitement docstring l. 21-22 (« Override log level. If `None`, reads `LOG_LEVEL` env var (default `"INFO"`) »). **PAS de STOP escalation déclenchée**.
+- **Bucket B : 5 entrées logiques** (toutes les branches du corps) ⇒ **5 tests** à ajouter §8 :
+  - B-1 first call configures
+  - B-2 second call short-circuits (idempotency)
+  - B-3 explicit level argument wins
+  - B-4 env LOG_LEVEL override
+  - B-5 default INFO fallback
+- **Bucket C : 0 entrée** — aucun guard défensif testable séparément.
+- **Bucket D : 0 entrée** — pattern « pure compute = Bucket D = 0 » confirmé. Aucun plateau résiduel défensif anticipé.
+
+### Engagement #2 — couverture explicite des 3 chemins de la cascade OR
+
+Brief §14 #2 demande d'exercer les 3 chemins de la cascade OR-chained
+ligne 29 (`level or os.getenv("LOG_LEVEL") or "INFO"`) :
+
+| Chemin | Test | Branche cible |
+|---|---|---|
+| Explicit argument wins | B-3 | `level="DEBUG"` non-None ⇒ retient l'argument |
+| env LOG_LEVEL override | B-4 | `level=None`, env LOG_LEVEL="ERROR" ⇒ retient l'env |
+| default INFO | B-5 | `level=None`, env vide ⇒ retient "INFO" |
+
+Les 3 sous-cas mutuellement exclusifs sont exercés indépendamment ⇒ pas de
+dégénérescence (un test couvrant les 3 simultanément serait monotone et
+ne distinguerait pas les chemins).
+
+### Justification §7-D (plateau résiduel défensif)
+
+**Aucune entrée Bucket D** — `utils/logging.py` est un module de
+configuration pure (1 fonction, 1 état booléen, 0 helper privé). Aucune
+chaîne d'appels caller stricte, aucune pré-condition raise amont. Tous les
+chemins du corps sont réalisables via inputs synthétiques contrôlés
+(monkeypatch `_CONFIGURED`, env, `logger.remove`/`logger.add`).
+
+Plateau résiduel théorique combiné = **0 stmt + 0 BrPart manquants** ⇒
+**100 %** atteignable post-audit (à confirmer §10).
 
 ---
 
-## 8. Plan d'action Bucket B + C (à remplir Étape 4.4)
+---
+
+## 8. Plan d'action Bucket B + C (Étape 4.4)
 
 > Engagement #1 — descriptions **symboliques** uniquement à ce stade.
 
-| ID test (proposé) | Classe / fonction | Branche ciblée | Fixture symbolique | Assertion |
+### 8.1 Convention et structure
+
+- **Création** `tests/utils/__init__.py` (vide, convention package pytest).
+- **Création** `tests/utils/test_logging.py` avec :
+  - Une fixture pytest **`reset_logging_state`** (function-scoped) qui force `_CONFIGURED=False` avant chaque test (via `monkeypatch.setattr(log_mod, "_CONFIGURED", False)`).
+  - Une classe `TestConfigureLogging` regroupant les 5 tests Bucket B.
+  - Mocks `logger.remove` et `logger.add` via `monkeypatch.setattr(log_mod.logger, ...)` pour capturer les kwargs (notamment `level=`).
+  - `monkeypatch.delenv("LOG_LEVEL", raising=False)` puis `monkeypatch.setenv(...)` pour contrôler l'env entre tests.
+
+### 8.2 Tests Bucket B
+
+| ID | Test name | Branche ciblée | Fixture symbolique | Assertion |
 |---|---|---|---|---|
-| | | | | |
+| B-1 | `TestConfigureLogging.test_first_call_configures_logger_and_sets_flag` | l. 25-43 (premier appel : entre dans le corps + configure + set flag) | `reset_logging_state` ; mock `logger.remove` et `logger.add` ; `monkeypatch.delenv("LOG_LEVEL")` ; appel `configure_logging()`. | `logger.remove` called once ; `logger.add` called once with `level="INFO"` (default) ; `log_mod._CONFIGURED is True`. |
+| B-2 | `TestConfigureLogging.test_second_call_short_circuits` | l. 26-27 (idempotency return) | `reset_logging_state` ; appel #1 puis appel #2 ; mock `logger.remove`/`add` pour compter. | Après 2 appels : `logger.remove` called **once** (pas 2× — preuve du court-circuit l. 27). |
+| B-3 | `TestConfigureLogging.test_explicit_level_argument_overrides_env` | l. 29 OR-chain first half (level non-None) | `reset_logging_state` ; `monkeypatch.setenv("LOG_LEVEL", "ERROR")` (devrait être ignoré) ; appel `configure_logging(level="DEBUG")`. | `logger.add` called avec `level="DEBUG"` (l'argument wins). |
+| B-4 | `TestConfigureLogging.test_env_log_level_used_when_no_argument` | l. 29 OR-chain second half (level=None, env present) | `reset_logging_state` ; `monkeypatch.setenv("LOG_LEVEL", "ERROR")` ; appel `configure_logging()` (level=None default). | `logger.add` called avec `level="ERROR"` (env wins). |
+| B-5 | `TestConfigureLogging.test_default_info_when_neither_argument_nor_env` | l. 29 OR-chain third half (default) | `reset_logging_state` ; `monkeypatch.delenv("LOG_LEVEL", raising=False)` ; appel `configure_logging()` (level=None). | `logger.add` called avec `level="INFO"`. |
+
+### 8.3 Engagements vérifiés sur le plan
+
+- **#1 symbolique** : 0 ticker / date / valeur numérique inventés ; les valeurs `"DEBUG"`, `"ERROR"`, `"INFO"` sont des constantes loguru-standard, alignées avec la docstring du module.
+- **#2 anti-monotonicité** : les 3 chemins de la cascade OR (l. 29) exercés par tests B-3 / B-4 / B-5 mutuellement exclusifs.
+- **#3 types exhaustifs** : `level: str | None` Optional couvert (None default + str non-None).
+- **#4-bis cohérence brief↔code** : 0 écart matériel signalé §5.1.
 
 ---
 
-## 9. Signaux Bucket A — STOP escalation (si applicable)
+---
 
-| Ligne(s) | Fonction | Symptôme | Hypothèse de bug |
+## 9. Signaux Bucket A — STOP escalation
+
+> **N/A — aucun Bucket A identifié à l'Étape 4.3.**
+
+Lecture ligne par ligne du source `utils/logging.py` (46 l.) effectuée sans
+détection des symptômes typiques :
+
+- ❌ Aucune comparaison inversée détectée. La cascade `level or os.getenv("LOG_LEVEL") or "INFO"` est conforme à la sémantique Python OR (premier truthy wins).
+- ❌ Aucun fallback retournant un default contradictoire avec la docstring (l. 21-22 : « default `"INFO"` » — match l. 29).
+- ❌ Aucun oubli de `bool(...)` pertinent.
+- ❌ Aucune incohérence entre la docstring (idempotence, level cascade) et le corps du code.
+- ❌ Aucune branche structurellement inatteignable contractuellement avec symptôme de bug — Bucket D = 0.
+
+Étapes 4.4 / 4.5 / 4.6 poursuivies normalement.
+
+---
+
+---
+
+## 10. Validation finale (Étape 4.6)
+
+### 10.1 Coverage post-audit (logging.py ciblé)
+
+```
+collected 5 items
+tests\utils\test_logging.py .....                                        [100%]
+
+Name                                  Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------
+src\trader_bot\utils\logging.py         13      0      2      0 100.0%
+============================== 5 passed in 0.04s ==============================
+```
+
+### 10.2 Cumul Phase 3b post-audit
+
+```
+TOTAL                                           2499     50    650     37  97.2%
+============================ 582 passed in 12.29s =============================
+```
+
+(Suite complète `tests/` — 582 tests, +5 nouveaux pour cet audit, 0 régression.)
+
+### 10.3 Synthèse
+
+- Statement coverage final logging.py : **100.0 %** (13 / 13 stmt couverts)
+- Branch coverage final logging.py : **100.0 %** (2 / 2 branches couvertes)
+- Statement + branch combiné : **100.0 %** (vs baseline 46.7 % ⇒ **+53.3 pp** — saut le plus important de la session)
+- Suite : **5 passed / 0 failed / 5 total** sur `tests/utils/test_logging.py`
+- Suite cumulée : **582 passed** (était 577 — +5 tests audit, 0 régression)
+- Lint : **`ruff check` All checks passed**
+- Cumul Phase 3b : **97.2 %** (vs 97.0 % post-score audit ⇒ **+0.2 pp**)
+- **Cible 90 % atteinte : OUI** ✅ (100.0 % >> 90 %)
+- **Plateau résiduel justifié Bucket D : 0 entrée** — coverage max théorique atteint exactement à 100.0 %, pattern « pure compute = Bucket D = 0 » confirmé pour la 2e fois consécutive.
+- **Engagement #6 acquitté : OUI** — ce rapport tient lieu de coverage report par fichier.
+
+### 10.4 Mapping branches manquantes baseline → résolution
+
+| Ligne baseline | Bucket | Résolu par | État final |
 |---|---|---|---|
-| | | | |
+| 25 (global) | B | `test_first_call_configures_logger_and_sets_flag` (entrée corps) | ✅ couvert |
+| 26 (idempotency IF) | B | `test_first_call_configures_logger_and_sets_flag` (False side) + `test_second_call_short_circuits` (True side) | ✅ couvert (2 branches) |
+| 27 (return short-circuit) | B | `test_second_call_short_circuits` | ✅ couvert |
+| 29 (cascade level) | B | `test_explicit_level_argument_overrides_env` (1ère half) + `test_env_log_level_used_when_no_argument` (2e half) + `test_default_info_when_neither_argument_nor_env` (3e half) | ✅ couvert (3 chemins OR) |
+| 30 (logger.remove) | B | tous les tests B-1, B-3, B-4, B-5 (mock capturé) | ✅ couvert |
+| 31-42 (logger.add) | B | tous les tests B-1, B-3, B-4, B-5 (kwargs capturés) | ✅ couvert |
+| 43 (set _CONFIGURED) | B | `test_first_call_configures_logger_and_sets_flag` | ✅ couvert |
+
+### 10.5 Note méta — clôture session N+3
+
+`utils/logging.py` est le **deuxième module Phase 3b à atteindre 100.0 %**
+coverage post-audit (après `score.py` DEC-005). C'est aussi le **dernier
+des 6 audits** de la session N+3.
+
+**Saut coverage le plus important de la session** : +53.3 pp (46.7 % → 100.0 %).
+Aucun autre module n'avait gap > 13.5 pp (filters.py +13.5, providers.py +11.0,
+score.py +10.9, pivot.py +7.2, trade_log.py +6.1).
+
+**Confirmation pattern « pure compute = Bucket D = 0 »** : `score.py` (DEC-005)
+puis `utils/logging.py` (cet audit) ont tous deux atteint 100 % sans plateau
+résiduel défensif. Hypothèse à confirmer Strategist : tout module pure-compute
+(sans chaîne d'appels externe stricte) devrait pouvoir atteindre 100 % sans
+Bucket D.
 
 ---
-
-## 10. Validation finale (à remplir Étape 4.6)
-
-```
-<sortie pytest --cov re-run à coller>
-```
-
-- Statement coverage final : __ %
-- Branch coverage final : __ %
-- Suite : __ passed / __ failed / __ total
-- Cible 90 % atteinte : OUI / NON
-- Plateau résiduel justifié Bucket D : __ entrées
-- Engagement #6 acquitté : OUI / NON.
 
 ---
 
@@ -419,21 +563,49 @@ l'état actuel — préférer `log_mod._CONFIGURED`).
 
 ---
 
-## 15. Format du verdict final (template)
+## 15. Verdict final
 
 ```
 === Audit utils/logging.py — verdict session N+3 ===
-Coverage initial : 46.7 % (probe IDEA-020)
-Coverage final   : __ %
-Buckets : A=__ B=__ C=__ D=__
-Tests ajoutés    : __
-Cible 90 %       : ATTEINTE / NON-ATTEINTE
-Plateau résiduel : __ % (Bucket D justifié)
+Coverage initial : 46.7 % (probe IDEA-020 du 4 mai 2026)
+Coverage final   : 100.0 % (statement + branch combiné — deuxième 100 %)
+Buckets : A=0 B=5 C=0 D=0
+Tests ajoutés    : 5 (Bucket B=5 idempotency + 3-way cascade + side effects)
+Cible 90 %       : ATTEINTE LARGEMENT (100.0 % >> 90 %)
+Plateau résiduel : 0 % (aucune entrée Bucket D — pattern pure compute confirmé)
 Engagement #6    : OK
-Suite            : __ passed / __ failed / __ total / __ régression
-Lint             : ruff All checks passed / ECHEC
-Verdict          : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+Suite            : 582 passed / 0 failed / 0 régression
+Lint             : ruff All checks passed
+Verdict          : ACCEPTANCE READY
 ```
+
+### Notes complémentaires
+
+- **Bucket A = 0** ⇒ aucune escalation, audit terminé en autonomie.
+- **Bucket D = 0** — confirmation pattern « pure compute = pas de plateau » (2e occurrence consécutive après score.py / DEC-005).
+- **Saut coverage le plus important de la session N+3** : +53.3 pp (46.7 % → 100.0 %), nettement au-dessus des autres audits (max précédent +13.5 pp sur filters.py).
+- **Engagement #4-bis** : 0 écart matériel signalé §5.1 (création `tests/utils/test_logging.py` + `tests/utils/__init__.py` autorisée explicitement par dérogation §13).
+- **Engagement #1** : 0 ticker / date / valeur numérique inventés ; constantes loguru-standard `"DEBUG"`, `"ERROR"`, `"INFO"` alignées avec docstring.
+- **Engagement #2** : 3 chemins de la cascade OR exercés mutuellement exclusifs (B-3 explicit, B-4 env, B-5 default).
+- **Engagement #3** : Optional `level: str | None` couvert (None default + str non-None).
+- **DEC-001/002/003/004 acquittés** : `--cov=src` exclusif, count via `pytest --collect-only -q`, 0 `×` U+00D7, import order respecté (stdlib `unittest.mock` → third-party `pytest` → local `trader_bot.utils.logging`).
+- **Cumul Phase 3b post-N+3** : 97.2 % (vs probe baseline 93.5 % avant N+3 ⇒ **+3.7 pp** sur le cumul session).
+
+### Clôture session N+3
+
+Cet audit clôture les 6 audits de la session N+3 :
+
+| Étape | Module | Coverage avant → après | Verdict |
+|---|---|---|---|
+| 2.1 | `filters.py` | 84.3 % → 97.8 % (+13.5 pp) | ACCEPTED ✅ DEC-001 |
+| 2.2 | `trade_log.py` | 85.6 % → 91.7 % (+6.1 pp) | ACCEPTED ✅ DEC-002 |
+| 2.3 | `pivot.py` | 87.4 % → 94.6 % (+7.2 pp) | ACCEPTED ✅ DEC-003 |
+| 2.4 | `data/providers.py` | 88.0 % → 99.0 % (+11.0 pp) | ACCEPTED ✅ DEC-004 |
+| 2.5 | `score.py` | 89.1 % → **100.0 %** (+10.9 pp) | ACCEPTED ✅ DEC-005 |
+| **2.6** | **`utils/logging.py`** | **46.7 % → 100.0 % (+53.3 pp)** | **ACCEPTANCE READY** (DEC-006 candidate) |
+
+Cumul Phase 3b : 93.5 % (probe pré-N+3) → **97.2 %** (post-N+3). Tous les
+modules ciblés sont au-dessus de 90 % (4 / 6 au-dessus de 95 %, 2 / 6 à 100 %).
 
 ---
 
