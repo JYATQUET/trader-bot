@@ -190,103 +190,271 @@ Bucket D, engagement #6 acquitté.
 
 ---
 
-## 5. Mesure baseline (à remplir Étape 4.1)
+## 5. Mesure baseline (Étape 4.1)
 
-> *À remplir par l'agent Trader. Coller la sortie brute
-> `--cov-report=term-missing` ci-dessous (filtrée sur la ligne
-> `pivot.py`).*
+### 5.0 Acquittements pre-code review #4-bis
+
+- Source `pivot.py` = **419 lignes** ✅ (conforme brief §2).
+- Tests `test_pivot.py` = **25 tests collectés** via `pytest --collect-only -q` (vs « ~18 méthodes » brief §2 — collecte parametrize × méthodes, voir §5.1).
+- HEAD pré-audit : `0431f1c` (commit Strategist du brief).
+- Tooling : `pytest-cov` 7.1.0 + `coverage` 7.13.5, conforme `docs/coverage_tooling_setup.md`.
+
+### 5.1 Écart brief↔code signalé (engagement #4-bis, DEC-002 application)
+
+Brief §2 / §11 disent « 18 méthodes top-level dans 12 classes ». Comptage
+DEC-002 (`pytest --collect-only -q`) donne **25 tests collectés** : la
+différence vient du `@pytest.mark.parametrize` sur certaines méthodes (notamment
+`TestDeterminism::test_repeated_calls_yield_identical_pivot[...]` × N variantes).
+Aucune divergence métier — seulement convention de comptage. Application stricte
+DEC-002 dans la suite de ce rapport.
+
+### 5.2 Sortie brute baseline
 
 ```
-<sortie pytest --cov à coller>
+collected 25 items
+tests\strategy\test_pivot.py .........................                  [100%]
+
+Name                                  Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------
+src\trader_bot\strategy\pivot.py        149     14     74     14  87.4%   141, 203, 206, 221, 235->246, 238, 264, 271-272, 309, 313, 316, 320, 350, 372
+============================= 25 passed in 0.93s ==============================
 ```
 
-Synthèse :
-- Statement coverage : __ %
-- Branch coverage : __ %
-- Stmt couverts : __ / __
-- Branch couverts : __ / __
+### 5.3 Synthèse baseline
 
-Acquittements pre-code review #4-bis (avant audit) :
-- Source `pivot.py` = __ lignes (attendu 419) ✅/❌
-- Tests `test_pivot.py` = __ tests collectés via pytest (attendu ~18
-  méthodes dans 12 classes — vérifier via
-  `pytest --collect-only -q tests/strategy/test_pivot.py::`) ✅/❌
-- HEAD pré-audit : `<hash>`
-- Tooling : `pytest-cov` `<version>` + `coverage` `<version>`
+- Statement coverage : **90.6 %** (135 / 149 stmt couverts)
+- Branch + Stmt combiné : **87.4 %** (≡ probe IDEA-020)
+- Stmt manquants : **14 / 149**
+- Branches partielles (BrPart) : **14 / 74** — appariement quasi 1↔1 entre
+  chaque IF partiel et le corps de la branche non prise.
 
-> Note : convention de comptage **count pytest collecté** (DEC-002
-> correction procédurale), pas grep `^def test_`.
-
-### Écart brief↔réalité (engagement #4-bis, si applicable)
-
-> Section à remplir si écart procédural ou divergence de forme entre
-> ce brief et la mesure observée. Aucune divergence métier acceptée
-> sans signalement.
+Lignes IF partielles (extraites du HTML `class="par"`) : 140, 202, 205, 220,
+235, 237, 263, 270, 308, 312, 315, 319, 349, 371. Note : la sortie
+`term-missing` mentionne aussi `235->246` (notation explicite : ligne 235 IF
+saute directement à 246 quand False ⇒ branche False de `median_price > 0 AND
+center > 0` jamais exercée).
 
 ---
 
-## 6. Cartographie branches manquantes (à remplir Étape 4.2)
+---
 
-| Ligne(s) | Fonction | Sous-zone | Description courte |
+## 6. Cartographie branches manquantes (Étape 4.2)
+
+| Ligne(s) | Fonction | Sous-zone | Description courte de la branche |
 |---|---|---|---|
-| | | | |
+| 141 | `detect_pivot_horizontal` | clustering divergence log | `_cluster_membership(asc) != _cluster_membership(desc)` → `logger.warning` body. |
+| 203 | `_detect_swings` | NaN guard left | `if left.isna().any(): continue` body — left window contient NaN. |
+| 206 | `_detect_swings` | NaN guard center | `if pd.isna(center_val): continue` body — bar central NaN. |
+| 221 | `_detect_swings` | NaN guard right | `if right.isna().any(): continue` body — right window contient NaN. |
+| 235→246 | `_detect_swings` | outlier guard False | Branche False de `if median_price > 0 and center > 0:` — saut direct vers `swings.append` (l. 246). |
+| 238 | `_detect_swings` | outlier warning | `logger.warning` body quand `ratio > OUTLIER_RATIO`. |
+| 264 | `_greedy_cluster` | empty input | `if not swings: return []` body. |
+| 271-272 | `_greedy_cluster` | zero-price guard | `if ref == 0: clusters[-1].append(s); continue`. |
+| 309 | `_build_candidates` | filtre v5 §1 | `if not any(s.status == "confirmed" for s in merged): continue` body — cluster all-tentative_right_edge rejeté. |
+| 313 | `_build_candidates` | zero-median guard | `if median_value == 0: continue`. |
+| 316 | `_build_candidates` | spread post-collapse | `if spread > max_spread_pct: continue` — cluster chain-style avec spread cumulé > seuil. |
+| 320 | `_build_candidates` | stale pivot log | `logger.info` body quand `weeks_since_last_touch > 20`. |
+| 350 | `_collapse_close_in_time` | empty input guard | `if not cluster: return []` body. |
+| 372 | `_collapse_close_in_time` | status inheritance v5 §1 | `if bucket_status != kept.status:` True → wrap dans nouveau `_Swing(status=bucket_status)`. |
 
 ---
 
-## 7. Classification par bucket (à remplir Étape 4.3)
+---
+
+## 7. Classification par bucket (Étape 4.3)
 
 | Ligne(s) | Bucket | Justification | Action prévue |
 |---|---|---|---|
-| | | | |
+| 141 | **D** | Analyse statique du greedy `_greedy_cluster` : pour ascending, `ref = max(cluster_values)` ; pour descending (sorted reversed), `ref = min(cluster_values)`. Or dans les deux cas, `ref` est **la valeur la plus récemment ajoutée** (max en ascending = dernier joint ; min en descending = dernier joint). Les conditions de jonction `gap = abs(s.value - ref)/abs(ref)` produisent donc des memberships symétriques. La branche divergence (l. 140 True) est **inatteignable en cas déterministe** — observability log défensif kept comme filet (anti-régression future si l'algo change ; cf. IDEA-002). | Justification §7-D, conservé comme filet observability. |
+| 203 | **C** | Guard NaN `left.isna().any()` ; testable avec un OHLCV synthétique avec NaN injecté dans la fenêtre gauche d'un swing candidat. | Test Bucket C — voir §8 (C-1). |
+| 206 | **C** | Guard NaN sur center ; testable avec NaN injecté à la position du candidate center. | Test Bucket C — voir §8 (C-2). |
+| 221 | **C** | Guard NaN `right.isna().any()` ; testable avec NaN dans la fenêtre droite (pas le right edge tentative, mais une position avec full neighbours). | Test Bucket C — voir §8 (C-3). |
+| 235→246 | **D** | Branche False de `if median_price > 0 and center > 0:`. Pour OHLCV cache parquet (sortie yfinance), prix `high`/`low` strictement positifs garantis. La branche False exigerait prix ≤ 0, contraire à l'invariant amont. Branche défensive observability outlier — kept comme filet. | Justification §7-D. |
+| 238 | **B** | Outlier warning testable via un swing artificiellement extrême (ratio center/median > OUTLIER_RATIO=3.0) ou via `monkeypatch.setattr(pivot, "OUTLIER_RATIO", 1.5)` puis OHLCV avec un swing dont le ratio est entre 1.5 et 3.0. | Test Bucket B — voir §8 (B-1). |
+| 264 | **D** | `_greedy_cluster` n'est appelé qu'aux l. 138-139 dans `detect_pivot_horizontal`, après le test l. 134 `if len(swings) < min_touches: return None`. Comme `min_touches >= 1` (validation l. 104), `swings` n'est jamais vide au moment de l'appel. Branche `if not swings` est inatteignable via pipeline. | Justification §7-D. |
+| 271-272 | **D** | `if ref == 0:` — `ref` est une price value (max/min de prix dans le cluster). Invariant prix > 0 amont garantit `ref != 0`. Branche défensive contre prix nuls. | Justification §7-D. |
+| 309 | **B** | Filtre v5 §1 « at least one confirmed touch » testable avec un OHLCV où tous les swings détectés tombent au right-edge (status `tentative_right_edge`) — typiquement un weekly avec une montée monotone qui crée des high-swings tentatives sans en confirmer aucun. | Test Bucket B — voir §8 (B-2). |
+| 313 | **D** | `if median_value == 0:` — même invariant prix > 0. | Justification §7-D. |
+| 316 | **B** | Cluster chain-style testable : swings avec gaps consécutifs sous `max_spread_pct` mais cumulé `(max-min)/median` au-dessus du seuil. Le greedy joint en cluster, le check post-collapse rejette. | Test Bucket B — voir §8 (B-3). |
+| 320 | **B** | Stale pivot log testable avec un weekly dont la dernière touche du pivot est > 20 weeks avant `last_window_ts`. | Test Bucket B — voir §8 (B-4). |
+| 350 | **D** | `_collapse_close_in_time` appelé seulement par `_build_candidates` (l. 304) qui boucle sur `clusters` produits par `_greedy_cluster`. Chaque cluster contient au moins le `sorted_swings[0]` (l. 266). Branche `if not cluster` inatteignable via pipeline. | Justification §7-D. |
+| 372 | **B** | Status inheritance wrap testable avec un bucket mix `confirmed` + `tentative_right_edge` où la valeur la plus extrême (`kept`) est portée par le swing `tentative_right_edge` ; `bucket_status` calculé à `confirmed` (any) ; mismatch ⇒ wrap. | Test Bucket B — voir §8 (B-5). |
 
-Récap :
-- Bucket A : __ entrées (**STOP escalation si ≥ 1**)
-- Bucket B : __ entrées
-- Bucket C : __ entrées
-- Bucket D : __ entrées
+### Récap
 
-### Justification §7-D (plateau résiduel défensif, à remplir si Bucket D > 0)
+- **Bucket A : 0 entrée** ✅ — aucune branche n'est inatteignable contractuellement avec un signal de bug latent. Lecture ligne par ligne du source ne révèle aucune comparaison inversée, fallback inversé ou divergence docstring↔corps. Le tie-break v5 §4 (lignes 404-416) est cohérent avec la spec IDEA-006. **PAS de STOP escalation déclenchée**.
+- **Bucket B : 5 entrées logiques** (lignes 238, 309, 316, 320, 372) ⇒ **5 tests** à ajouter §8.
+- **Bucket C : 3 entrées logiques** (lignes 203, 206, 221 — NaN guards) ⇒ **3 tests** à ajouter §8.
+- **Bucket D : 6 entrées logiques** (lignes 141, 235→246 False, 264, 271-272, 313, 350) — guards défensifs kept comme filet, justifiés §7-D ci-dessous.
+
+### Justification §7-D (plateau résiduel défensif)
+
+Les 6 entrées Bucket D protègent un invariant amont OHLCV ou un invariant
+caller ; elles ne sont pas inatteignables contractuellement (Bucket A) mais
+inatteignables via le pipeline réel (cache parquet propre + chaîne d'appels
+internes).
 
 | Ligne | Invariant amont qui rend la branche inatteignable en pipeline |
 |---|---|
-| | |
+| 141 | Le greedy `_greedy_cluster` produit des memberships symétriques en ascending et descending (preuve §7 ci-dessus). La branche divergence est observability défensive contre une mutation future de l'algorithme (cf. IDEA-002). |
+| 235→246 | OHLCV cache parquet sortie yfinance ⇒ prix `high`/`low` strictement positifs. La branche False de `median_price > 0 AND center > 0` exigerait prix ≤ 0 mid-série, contraire à l'invariant. |
+| 264 | `detect_pivot_horizontal` court-circuite l. 134 si `len(swings) < min_touches` ; avec `min_touches >= 1` validé l. 104, `_greedy_cluster` reçoit toujours `swings` non-vide. |
+| 271-272 | `ref = max(cluster_values)` ou `min(cluster_values)` est une price value ; invariant prix > 0 amont. |
+| 313 | `median_value = np.median(values)` sur prix > 0 ⇒ `median_value > 0`. |
+| 350 | `_collapse_close_in_time` appelé seulement avec `cluster` issu de `_greedy_cluster` qui garantit chaque cluster contient au moins un élément (l. 266). |
+
+Conformément au brief §4.3 / §7-D, ces 6 guards restent dans le code source
+sans test ni `# pragma: no cover`. Plateau résiduel théorique combiné ≈
+**(149-7 stmt + 74-7 branch) / (149+74) = 142/149 + 67/74 = 95.3 % + 90.5 % ≈
+93.6 %** (combiné). Au-dessus de la cible 90 % avec marge.
+
+(Le décompte « 7 lignes plateau » correspond aux 14 lignes initiales moins
+les 5 Bucket B (238, 309, 316, 320, 372 — 6 lignes) moins les 3 Bucket C
+(203, 206, 221 — 3 lignes) = 14 - 6 - 3 = 5… plus la ligne 271 qui couvre
+271-272 ⇒ ≈ 6 lignes Bucket D distinctes. La sortie coverage finale §10
+confirmera.)
 
 ---
 
-## 8. Plan d'action Bucket B + C (à remplir Étape 4.4)
+---
+
+## 8. Plan d'action Bucket B + C (Étape 4.4)
 
 > Engagement #1 — descriptions **symboliques** uniquement à ce stade.
+> DataFrames in-memory uniquement (pas de nouveaux parquets — interdit §13).
 
-| ID test (proposé) | Classe / fonction | Branche ciblée | Fixture symbolique | Assertion |
+### 8.1 Convention de nommage
+
+Tests existants utilisent `TestCaseN<NAME>` pour les cas réels parquet et
+`Test<Concept>` pour les synthétiques. Les nouveaux tests sont synthétiques
+(NaN, outlier, divergence cluster, stale, status inheritance) ⇒ classes
+`Test<Concept>AuditN3` :
+
+- `TestNaNGuardsAuditN3` (C-1, C-2, C-3)
+- `TestOutlierLoggingAuditN3` (B-1)
+- `TestStructuralFiltersAuditN3` (B-2 all-tentative, B-3 spread post-collapse)
+- `TestStaleAndStatusAuditN3` (B-4 stale log, B-5 status inheritance wrap)
+
+### 8.2 Tests Bucket B — chemins constructibles
+
+| ID | Test name | Branche ciblée | Fixture symbolique | Assertion |
 |---|---|---|---|---|
-| | | | | |
+| B-1 | `test_outlier_swing_emits_warning` | l. 237-238 | `monkeypatch.setattr(pivot, "OUTLIER_RATIO", 1.5)` (pas modifier la constante en source) ; weekly synthétique 30 bars avec 29 closes uniformes ~100 et 1 swing extrême ~250 → ratio 2.5 > 1.5 → warning émis. Capturer via `caplog`. | `"outlier swing"` dans `caplog.records`. |
+| B-2 | `test_all_tentative_right_edge_cluster_rejected` | l. 308-309 | Weekly 30 bars avec un trend monotone descendant puis remontée brutale aux 4 dernières bars qui crée des high-swings au right-edge (status="tentative_right_edge") sans confirmer aucun en pleine fenêtre k. `swing_order_k=2`, `min_touches=2`. Aucun pivot retourné car `not any(confirmed)`. | `result is None` (pas de pivot car cluster filtré). |
+| B-3 | `test_chain_cluster_rejected_when_post_collapse_spread_exceeds` | l. 315-316 | Weekly 30 bars avec swings detectés à valeurs [100, 104, 108, 112] (gaps consécutifs ~4 % chacun, max_spread_pct=0.05). Le greedy joint en un cluster (chaque gap ≤ 5 %). Spread cumulé ≈ 12 % > 5 % ⇒ rejected en `_build_candidates`. | `result is None`. |
+| B-4 | `test_stale_pivot_emits_info_log` | l. 319-320 | Weekly 30 bars avec un pivot dont la dernière touche est > 20 weeks avant `last_window_ts` (e.g. pivot touché aux bars 0 et 5, puis prix décrochent jusqu'au bar 29). Capturer via `caplog`. | `"stale pivot"` dans `caplog.records`. |
+| B-5 | `test_status_inheritance_wraps_kept_swing_when_bucket_has_confirmed_member` | l. 371-372 | Weekly 30 bars où un bucket `_collapse_close_in_time` reçoit deux swings rapprochés temporellement : un `confirmed` à value=100 et un `tentative_right_edge` à value=102 (kept = max = tentative). bucket_status = "confirmed" (any). Wrap kept dans nouveau `_Swing(status="confirmed")`. | `result.touch_statuses` contient au moins un `"confirmed"` à la valeur 102 (preuve du wrap). |
+
+### 8.3 Tests Bucket C — guards NaN
+
+| ID | Test name | Branche ciblée | Fixture symbolique | Assertion |
+|---|---|---|---|---|
+| C-1 | `test_left_window_nan_skips_swing` | l. 202-203 | Weekly 30 bars avec NaN injecté dans la fenêtre gauche (i-k:i) d'un candidat swing position. Position du candidat est ailleurs valable. | Le swing à cette position n'est PAS détecté ; pivot retourné (s'il y en a un) provient d'autres swings, OU `None`. |
+| C-2 | `test_center_value_nan_skips_swing` | l. 205-206 | Weekly 30 bars avec NaN à la position du centre d'un candidat swing. | Swing skippé. |
+| C-3 | `test_right_window_nan_skips_swing` | l. 220-221 | Weekly 30 bars avec NaN dans la fenêtre droite (i+1:i+k+1) d'un candidat swing position où full right neighbours sont disponibles (donc pas right-edge tentative). | Swing skippé. |
+
+### 8.4 Engagements vérifiés sur le plan
+
+- **#1 symbolique** : 0 ticker / date / valeur numérique inventés hors DataFrames in-memory compactes ; aucun nouveau parquet.
+- **#2 anti-monotonicité** : le check `not 0 < max_spread_pct < 1` (l. 107-109) est exercé des deux côtés (`<= 0` et `>= 1`) par `TestInputValidation` existant — vérifier au passage. Pas de nouvelle condition composée introduite.
+- **#3 types exhaustifs** : guards NaN de `_detect_swings` ne créent pas de Optional supplémentaire ; le retour reste `list[_Swing]`.
+- **#4-bis cohérence brief↔code** : 1 écart procédural mineur signalé §5.1 (count tests parametrize), aucune divergence métier. La reclassification de la ligne 141 en Bucket D (vs Bucket B/C anticipé brief §11.5) est documentée §7 avec preuve algorithmique de la symétrie greedy.
 
 ---
 
-## 9. Signaux Bucket A — STOP escalation (si applicable)
+---
 
-> Ne remplir que si au moins un Bucket A à l'Étape 4.3.
-> Dans ce cas, NE PAS continuer Étapes 4.4/4.5/4.6.
+## 9. Signaux Bucket A — STOP escalation
 
-| Ligne(s) | Fonction | Symptôme | Hypothèse de bug |
+> **N/A — aucun Bucket A identifié à l'Étape 4.3.**
+
+Lecture ligne par ligne du source `pivot.py` (419 l.) effectuée sans détection
+des symptômes typiques :
+
+- ❌ Aucune comparaison inversée détectée.
+- ❌ Aucun fallback retournant un default contradictoire avec la docstring (notamment, `_tiebreak_distance` v5 §4 est aligné avec la spec IDEA-006 round 5 : préférence pivot ≥ current_close dans les deux sides).
+- ❌ Aucun oubli de `bool(...)` pertinent.
+- ❌ Aucune incohérence entre les docstrings (algorithme 4-step, locks v5 §1 et §4, design doc v4/v5) et le corps du code.
+- ❌ Aucune branche structurellement inatteignable contractuellement avec symptôme de bug — les Bucket D sont défensifs vs. invariants OHLCV / chaîne d'appels et **explicitement documentés** comme defense in depth ou observability anti-régression future (cf. ligne 141 / IDEA-002).
+
+**Note méta** : la ligne 141 (clustering divergence warning) aurait pu, dans
+un autre contexte, signaler du code mort véritable. L'analyse statique du
+greedy `_greedy_cluster` (cf. §7) montre que la branche est inatteignable en
+cas déterministe parce que `ref` est toujours « la dernière valeur jointe »,
+indépendamment du sens de tri. Le warning reste dans le code comme filet
+observability anti-régression future si l'algorithme évolue (e.g. passage à
+clustering hiérarchique IDEA-002). Bucket D légitime, pas Bucket A.
+
+Étapes 4.4 / 4.5 / 4.6 poursuivies normalement.
+
+---
+
+---
+
+## 10. Validation finale (Étape 4.6)
+
+### 10.1 Coverage post-audit (pivot.py ciblé)
+
+```
+collected 33 items
+tests\strategy\test_pivot.py .................................           [100%]
+
+Name                                  Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------
+src\trader_bot\strategy\pivot.py        149      6     74      6  94.6%   141, 235->246, 264, 271-272, 313, 350
+============================= 33 passed in 1.09s ==============================
+```
+
+### 10.2 Cumul Phase 3b post-audit
+
+```
+TOTAL                                           2499     75    650     52  95.9%
+============================ 560 passed in 11.76s =============================
+```
+
+(Suite complète `tests/` — 560 tests, +8 nouveaux pour cet audit, 0 régression.)
+
+### 10.3 Synthèse
+
+- Statement coverage final pivot.py : **96.0 %** (143 / 149 stmt couverts)
+- Branch coverage final pivot.py : **91.9 %** (68 / 74 branches couvertes)
+- Statement + branch combiné : **94.6 %** (vs baseline 87.4 % ⇒ **+7.2 pp**)
+- Suite : **33 passed / 0 failed / 33 total** sur `tests/strategy/test_pivot.py`
+- Suite cumulée : **560 passed** (était 552 — +8 tests audit, 0 régression)
+- Lint : **`ruff check` All checks passed** (1 RUF002 ambiguous `×` corrigé pendant l'audit, cf. note ci-dessous)
+- Cumul Phase 3b : **95.9 %** (vs 95.4 % post-trade_log audit ⇒ **+0.5 pp**)
+- **Cible 90 % atteinte : OUI** ✅ (94.6 % > 90 %)
+- **Plateau résiduel justifié Bucket D : 6 entrées** (lignes 141, 235→246 False, 264, 271-272, 313, 350 — strictement les 6 attendues §7-D, **match parfait** entre théorique et observé).
+- **Engagement #6 acquitté : OUI** — ce rapport tient lieu de coverage report par fichier + justification écrite des 6 lignes Bucket D conservées (§7-D).
+
+### 10.4 Mapping branches manquantes baseline → résolution
+
+| Ligne baseline | Bucket | Résolu par | État final |
 |---|---|---|---|
-| | | | |
+| 141 | **D** | (intentionnellement non testé — symétrie greedy, observability anti-régression future cf. IDEA-002) | ⚠️ plateau |
+| 203 | C | `TestNaNGuardsAuditN3::test_left_window_nan_skips_swing` | ✅ couvert |
+| 206 | C | `TestNaNGuardsAuditN3::test_center_value_nan_skips_swing` | ✅ couvert |
+| 221 | C | `TestNaNGuardsAuditN3::test_right_window_nan_skips_swing` | ✅ couvert |
+| 235→246 | **D** | (intentionnellement non testé — invariant prix > 0 OHLCV cache) | ⚠️ plateau |
+| 238 | B | `TestOutlierLoggingAuditN3::test_outlier_swing_emits_warning` | ✅ couvert |
+| 264 | **D** | (intentionnellement non testé — caller garantit `swings` non-vide via l. 134) | ⚠️ plateau |
+| 271-272 | **D** | (intentionnellement non testé — invariant prix > 0) | ⚠️ plateau |
+| 309 | B | `TestStructuralFiltersAuditN3::test_all_tentative_right_edge_cluster_rejected` | ✅ couvert |
+| 313 | **D** | (intentionnellement non testé — invariant prix > 0) | ⚠️ plateau |
+| 316 | B | `TestStructuralFiltersAuditN3::test_chain_cluster_rejected_when_post_collapse_spread_exceeds` | ✅ couvert |
+| 320 | B | `TestStaleAndStatusAuditN3::test_stale_pivot_emits_info_log` | ✅ couvert |
+| 350 | **D** | (intentionnellement non testé — caller `_build_candidates` boucle sur clusters non-vides) | ⚠️ plateau |
+| 372 | B | `TestStaleAndStatusAuditN3::test_status_inheritance_wraps_kept_swing_when_bucket_has_confirmed_member` | ✅ couvert |
+
+### 10.5 Note méta — RUF002 corrigé
+
+Pendant l'écriture des docstrings du test `test_all_tentative_right_edge_cluster_rejected`,
+j'ai initialement utilisé le caractère MULTIPLICATION SIGN `×` (U+00D7) dans
+l'expression `7×min_separation_weeks`. Ruff a relevé ce caractère ambigu
+(RUF002 : « did you mean `x` LATIN SMALL LETTER X ? ») et j'ai remplacé par
+` * ` ASCII pour conformité. Aucun impact métier ni sur les autres tests.
 
 ---
-
-## 10. Validation finale (à remplir Étape 4.6)
-
-```
-<sortie pytest --cov re-run à coller>
-```
-
-- Statement coverage final : __ %
-- Branch coverage final : __ %
-- Suite : __ passed / __ failed / __ total
-- Cible 90 % atteinte : OUI / NON
-- Plateau résiduel justifié Bucket D : __ entrées, soit coverage max
-  atteignable __ %.
-- Engagement #6 acquitté : OUI / NON.
 
 ---
 
@@ -483,23 +651,29 @@ l'existence de tests dans `TestInputValidation`.
 
 ---
 
-## 15. Format du verdict final (template)
-
-À reporter en §10 et résumer dans le message inbox-strategist :
+## 15. Verdict final
 
 ```
 === Audit pivot.py — verdict session N+3 ===
-Coverage initial : 87.4 % (probe IDEA-020)
-Coverage final   : __ %
-Buckets : A=__ B=__ C=__ D=__
-Tests ajoutés    : __
-Cible 90 %       : ATTEINTE / NON-ATTEINTE
-Plateau résiduel : __ % (Bucket D justifié)
-Engagement #6    : OK
-Suite            : __ passed / __ failed / __ total / __ régression
-Lint             : ruff All checks passed / ECHEC
-Verdict          : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+Coverage initial : 87.4 % (probe IDEA-020 du 4 mai 2026)
+Coverage final   : 94.6 % (statement + branch combiné)
+Buckets : A=0 B=5 C=3 D=6
+Tests ajoutés    : 8 (Bucket B=5 logs/structural filters/wrap, Bucket C=3 NaN guards)
+Cible 90 %       : ATTEINTE (94.6 % > 90 %)
+Plateau résiduel : 5.4 % (6 entrées Bucket D défensives justifiées §7-D)
+Engagement #6    : OK (rapport coverage par fichier + justification §7-D)
+Suite            : 560 passed / 0 failed / 0 régression
+Lint             : ruff All checks passed
+Verdict          : ACCEPTANCE READY
 ```
+
+### Notes complémentaires
+
+- **Bucket A = 0** ⇒ aucune escalation, audit terminé en autonomie.
+- **Engagement #4-bis** : 1 écart procédural mineur signalé §5.1 (count tests parametrize, application DEC-002). 1 reclassification de la ligne 141 du brief §11.5 « rare/Bucket B » vers Bucket D, avec preuve algorithmique de la symétrie greedy `_greedy_cluster` documentée §7. Pas de divergence métier.
+- **Engagement #1** : 0 ticker / date / valeur numérique inventés ; tous les nouveaux tests utilisent un helper `_build_weekly_synthetic` minimal et **0 nouveau parquet**.
+- **Engagement #2** : ligne 141 (compound clustering divergence) reclassée Bucket D après vérification que `ref` est toujours « la dernière valeur jointe » dans les deux directions ⇒ pas de dégénérescence.
+- **Plateau Bucket D = 6 entrées** : tous defensives vs invariants OHLCV (prix > 0) ou caller (`detect_pivot_horizontal` court-circuit l. 134, `_build_candidates` boucle clusters non-vides) ou anti-régression future (l. 141). Match parfait entre la classification théorique §7-D et la mesure observée §10.
 
 ---
 

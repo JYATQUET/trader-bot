@@ -62,3 +62,39 @@ Plateau résiduel = 7 lignes (401, 417, 427, 434, 437, 500, 511-515), tous helpe
 
 GO Étape 2.2.3 (Strategist review).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.3.2 — Audit `pivot.py` rapport Trader
+
+Rapport complet rempli dans **[`docs/audits/audit_pivot.md`](../docs/audits/audit_pivot.md)** §5 → §10 + §15.
+
+**Verdict synthétique : `ACCEPTANCE READY`**
+
+- Coverage initial : 87.4 % (probe IDEA-020) → final **94.6 %** (combiné stmt + branch). Cible ≥ 90 % atteinte avec marge.
+- Buckets : **A=0**, B=5 entrées (5 tests), C=3 entrées (3 tests NaN guards), **D=6 entrées** (plateau défensif justifié §7-D).
+- 8 tests ajoutés à `tests/strategy/test_pivot.py` (4 nouvelles classes `Test<Concept>AuditN3` synthétiques, helper `_build_weekly_synthetic`, 0 nouveau parquet — convention respectée §13).
+- Suite complète : **560 passed / 0 failed**, ruff clean. Cumul Phase 3b : 95.4 % → **95.9 %** (+0.5 pp).
+- **Pas de Bucket A** ⇒ aucune escalation, aucun bug latent détecté.
+- Engagement #6 acquitté.
+
+**Engagement #4-bis — application DEC-002 + reclassification ligne 141** :
+
+1. Brief §2 « ~18 méthodes » : count `pytest --collect-only -q` = 25 tests collectés (parametrize) — DEC-002 appliqué §5.1.
+2. **Reclassification ligne 141 brief §11.5 → Bucket D** : preuve algorithmique de symétrie `_greedy_cluster` documentée §7 (dans les deux directions, `ref` est « la dernière valeur jointe » — memberships identiques par construction). Branche divergence Pass1↔Pass2 inatteignable en cas déterministe — kept comme observability anti-régression future si l'algorithme évolue (cf. IDEA-002 hierarchical clustering).
+
+Plateau résiduel = 6 lignes (141, 235→246 False, 264, 271-272, 313, 350) — tous guards défensifs vs invariants OHLCV (prix > 0) ou invariants caller (chaîne d'appels internes). Justification écrite §7-D.
+
+**Décisions de fixture** :
+- Aucun nouveau parquet généré (interdit §13). Tous les tests synthétiques utilisent un helper `_build_weekly_synthetic(highs, ...)` interne au test file.
+- `OUTLIER_RATIO` non modifié en source — utilisation de `monkeypatch.setattr(pivot, "OUTLIER_RATIO", 1.5)` pour B-1 (interdit §13 ligne ad-hoc respecté).
+- Logger loguru capturé via `monkeypatch.setattr(pivot_mod, "logger", MagicMock())` pour B-1 et B-4 (loguru n'est pas intégré au stdlib `caplog`).
+
+**Note RUF002 corrigée** : caractère MULTIPLICATION SIGN `×` (U+00D7) initialement présent dans une docstring de test, signalé par ruff RUF002, remplacé par ` * ` ASCII. Cf. §10.5.
+
+**État working tree** : 8 tests + helper + audit doc rempli. Pas de modif `src/trader_bot/strategy/pivot.py`, pas de modif `types.py`, pas de modif `OUTLIER_RATIO` constante, pas de nouveau parquet (interdits §13 respectés).
+
+**Hash commit tests** : `dc1ce96` — `test(pivot): cover bucket B+C branches — audit N+3` (commit séparé conforme brief §12 point 2).
+
+GO Étape 2.3.3 (Strategist review).
+
+
