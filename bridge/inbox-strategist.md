@@ -97,4 +97,40 @@ Plateau résiduel = 6 lignes (141, 235→246 False, 264, 271-272, 313, 350) — 
 
 GO Étape 2.3.3 (Strategist review).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.4.2 — Audit `data/providers.py` rapport Trader
+
+Rapport complet rempli dans **[`docs/audits/audit_providers.md`](../docs/audits/audit_providers.md)** §5 → §10 + §15.
+
+**Verdict synthétique : `ACCEPTANCE READY`**
+
+- Coverage initial : 88.0 % (probe IDEA-020) → final **99.0 %** (combiné stmt + branch). Cible ≥ 90 % atteinte LARGEMENT (+11.0 pp).
+- Buckets : **A=0**, B=1 entrée (modern cache path l. 213-216), C=9 entrées (fallback/empty guards), **D=1 entrée** (l. 192 cache None guard doublement protégé).
+- 12 tests ajoutés à `tests/data/test_providers.py` (1 nouvelle classe `TestProvidersAuditN3` + 5 tests top-level pour helpers privés ; +2 tests engagement #2 explicit OR-half coverage).
+- Suite complète : **572 passed / 0 failed**, ruff clean. Cumul Phase 3b : 95.9 % → **96.6 %** (+0.7 pp).
+- **Pas de Bucket A** ⇒ aucune escalation, aucun bug latent détecté.
+- Engagement #6 acquitté.
+
+**Discipline brief §13 strictement respectée** :
+- Pas de modif `data/providers.py`, `cache.py`, `indicators.py`, `utils/timeframes.py`.
+- Pas de modif `_DEFAULT_RETRIES` / `_DEFAULT_BACKOFF_S` / `_DEFAULT_TIMEOUT_S` — valeurs custom passées au constructeur `YFinanceProvider(...)` à la place.
+- Aucun nouveau parquet généré (helper `_make_yf_response_frame` existant + `synthetic_daily` conftest).
+- 0 appel yfinance réel dans les nouveaux tests Bucket B/C/E2 — tous mockés via `monkeypatch.setattr(prov_mod.yf, "download", ...)`.
+- 4 tests d'intégration yfinance existants inchangés (passent toujours, 0 régression — yfinance accessible en session §5.4).
+
+**Engagements DEC-001 / DEC-002 / DEC-003 acquittés** :
+- DEC-001 : `--cov=src` exclusivement.
+- DEC-002 : count tests via `pytest --collect-only -q` (= 27 post-audit), brief §11 sans présomption de couverture.
+- DEC-003 : 0 caractère `×` U+00D7 dans les nouveaux tests. 1 I001 import order corrigé en aval (`unittest.mock` avant `trader_bot.data` — cf. §10.5).
+
+Plateau résiduel = 1 ligne (192) — `_from_cache` cache None guard doublement protégé par le caller `fetch_ohlcv` (l. 134 vérifie déjà `self.cache is not None`). Justification écrite §7-D.
+
+**État working tree** : 12 tests + audit doc rempli. Pas de modif `src/trader_bot/data/providers.py` ni des modules importés (cache.py, indicators.py, utils/timeframes.py — interdits §13 respectés).
+
+**Hash commit tests** : `10e9404` — `test(providers): cover bucket B+C branches — audit N+3` (commit séparé conforme brief §12 point 2).
+
+GO Étape 2.4.3 (Strategist review).
+
+
 
