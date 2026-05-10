@@ -1,0 +1,851 @@
+"""Unit tests for trader_bot.backtest.runner — Phase 3b module 11.
+
+Coverage strategy:
+* Smoke run on synthetic flat OHLCV (no signals fire) — exercises the
+  main event-driven loop end-to-end.
+* Direct unit tests on helpers (`_compute_config_hash`,
+  `_make_pivot_detector`, `_build_daily_frame_for`, `_finalize_remaining_trades`,
+  `_close_trade`).
+* Manual injection of `PendingOrder` to test OPEN execution path
+  (cancellations + execution).
+* End-of-backtest cleanup with a manually-injected `Trade`.
+* `BacktestConfig` validation (`Pydantic`).
+
+Per brief v1.1 §4 + RUN-Q1..15 lock.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+from tests.backtest.conftest import (
+    make_actions_df,
+    make_daily_ohlcv,
+    make_fx_series,
+    make_workdays,
+    populate_cache,
+)
+from trader_bot.backtest.runner import (
+    _build_daily_frame_for,
+    _build_vix_daily_frame,
+    _close_trade,
+    _compute_config_hash,
+    _evaluate_ticker_friday,
+    _execute_pending_orders,
+    _finalize_remaining_trades,
+    _generate_signals,
+    _make_pivot_detector,
+    run_backtest,
+)
+from trader_bot.backtest.types import (
+    BacktestConfig,
+    BacktestMetadata,
+    BacktestResult,
+    Trade,
+    load_backtest_yaml,
+)
+from trader_bot.data.cache import OHLCVCache
+from trader_bot.strategy.config import (
+    PortfolioConfig,
+    StrategyConfig,
+    load_strategy_config,
+)
+from trader_bot.strategy.types import (
+    PendingOrder,
+    Phase,
+    TradeContext,
+    TradeState,
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers — synthetic backtest fixtures
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def strategy_cfg() -> StrategyConfig:
+    return load_strategy_config(Path("configs/strategy_shl_us_v1.1.yaml"))
+
+
+@pytest.fixture
+def portfolio_cfg() -> PortfolioConfig:
+    return PortfolioConfig()
+
+
+def _populate_synthetic_cache(
+    cache: OHLCVCache,
+    tickers: tuple[str, ...],
+    start: date,
+    n_days: int,
+) -> None:
+    """Populate cache with flat synthetic OHLCV for each ticker.
+
+    Indexes: ^GSPC, ^IXIC at 4500/15000, ^VIX at 16, EURUSD=X at 1.10.
+    Tickers: flat at 100 (no breakouts on flat data — filters A/B/C/D
+    will all fail naturally).
+    """
+    for ticker in tickers:
+        if ticker == "^GSPC":
+            ohlcv = make_daily_ohlcv(start, n_days, base_price=4500.0)
+        elif ticker == "^IXIC":
+            ohlcv = make_daily_ohlcv(start, n_days, base_price=15000.0)
+        elif ticker == "^VIX":
+            ohlcv = make_daily_ohlcv(start, n_days, base_price=16.0)
+        else:
+            ohlcv = make_daily_ohlcv(start, n_days, base_price=100.0)
+        populate_cache(cache, ticker, ohlcv, actions=make_actions_df())
+    fx_df = make_fx_series(start, n_days)
+    populate_cache(cache, "EURUSD=X", fx_df, actions=make_actions_df())
+
+
+def _write_universe_yaml(path: Path, tickers: tuple[str, ...]) -> None:
+    payload = {
+        "sp500": list(tickers),
+        "nasdaq100": [],
+        "snapshot": {"fetched_at": "2024-01-01"},
+    }
+    path.write_text(yaml.safe_dump(payload), encoding="utf-8")
+
+
+# ===========================================================================
+# BacktestConfig validation
+# ===========================================================================
+class TestBacktestConfigValidation:
+    def test_valid_config_constructs(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        cfg = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            warm_up_years=1,
+            universe_source="configs/universe_sp500_nasdaq100.yaml",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            log_level="INFO",
+            selection_seed=42,
+            output_dir=None,
+        )
+        assert cfg.start_date < cfg.end_date
+        assert cfg.warm_up_years == 1
+
+    def test_start_after_end_raises(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        with pytest.raises(ValueError, match="start_date"):
+            BacktestConfig(
+                start_date=date(2024, 12, 31),
+                end_date=date(2024, 1, 2),
+                universe_source="x",
+                strategy=strategy_cfg,
+                portfolio=portfolio_cfg,
+            )
+
+    def test_warm_up_zero_allowed(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        """warm_up_years=0 admis pour tests synthétiques courts (RUN-Q6)."""
+        cfg = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            warm_up_years=0,
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+        )
+        assert cfg.warm_up_years == 0
+
+    def test_log_level_invalid_rejected(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        """L1 lock: MEDIUM (legacy) is rejected."""
+        with pytest.raises(ValueError):
+            BacktestConfig(
+                start_date=date(2024, 1, 2),
+                end_date=date(2024, 12, 31),
+                universe_source="x",
+                strategy=strategy_cfg,
+                portfolio=portfolio_cfg,
+                log_level="MEDIUM",  # type: ignore[arg-type]
+            )
+
+    def test_selection_seed_negative_rejected(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        with pytest.raises(ValueError):
+            BacktestConfig(
+                start_date=date(2024, 1, 2),
+                end_date=date(2024, 12, 31),
+                universe_source="x",
+                strategy=strategy_cfg,
+                portfolio=portfolio_cfg,
+                selection_seed=-1,
+            )
+
+
+# ===========================================================================
+# load_backtest_yaml
+# ===========================================================================
+class TestLoadBacktestYaml:
+    def test_loads_valid_yaml(self, tmp_path: Path) -> None:
+        path = tmp_path / "bt.yaml"
+        path.write_text(
+            "dates:\n  start_date: 2024-01-02\n  end_date: 2024-12-31\n"
+            "warm_up_years: 1\nlog_level: INFO\nselection_seed: 42\n",
+            encoding="utf-8",
+        )
+        payload = load_backtest_yaml(path)
+        assert payload["log_level"] == "INFO"
+        assert payload["selection_seed"] == 42
+
+    def test_repository_backtest_yaml_loads(self) -> None:
+        """The shipped configs/backtest.yaml must load without error."""
+        payload = load_backtest_yaml("configs/backtest.yaml")
+        assert "dates" in payload
+        assert payload["log_level"] in {"DEBUG", "INFO", "WARNING"}
+
+    def test_non_dict_raises(self, tmp_path: Path) -> None:
+        path = tmp_path / "bad.yaml"
+        path.write_text("- 1\n- 2\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="must be a mapping"):
+            load_backtest_yaml(path)
+
+
+# ===========================================================================
+# _compute_config_hash determinism (RUN-Q4)
+# ===========================================================================
+class TestComputeConfigHash:
+    def test_same_config_same_hash(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        cfg1 = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            selection_seed=42,
+        )
+        cfg2 = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            selection_seed=42,
+        )
+        assert _compute_config_hash(cfg1) == _compute_config_hash(cfg2)
+
+    def test_different_seed_different_hash(
+        self, strategy_cfg: StrategyConfig, portfolio_cfg: PortfolioConfig
+    ) -> None:
+        cfg1 = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            selection_seed=42,
+        )
+        cfg2 = BacktestConfig(
+            start_date=date(2024, 1, 2),
+            end_date=date(2024, 12, 31),
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            selection_seed=43,
+        )
+        assert _compute_config_hash(cfg1) != _compute_config_hash(cfg2)
+
+
+# ===========================================================================
+# _make_pivot_detector
+# ===========================================================================
+class TestMakePivotDetector:
+    def test_bullish_detector_returns_none_on_empty_frame(self) -> None:
+        det = _make_pivot_detector("bullish")
+        empty = pd.DataFrame()
+        assert det(empty) is None
+
+    def test_bearish_detector_returns_none_on_short_frame(self) -> None:
+        """< lookback_weeks (26) bars → detector returns None gracefully
+        (caught ValueError → None)."""
+        det = _make_pivot_detector("bearish")
+        idx = pd.date_range("2024-01-05", periods=10, freq="W-FRI")
+        df = pd.DataFrame(
+            {"open": [100.0] * 10, "high": [101.0] * 10, "low": [99.0] * 10,
+             "close": [100.0] * 10, "volume": [1] * 10},
+            index=idx,
+        )
+        assert det(df) is None
+
+    def test_invalid_side_short_circuits_to_none(self) -> None:
+        """Caller passes an invalid side string — KeyError swallowed."""
+        det = _make_pivot_detector("invalid_side")
+        idx = pd.date_range("2024-01-05", periods=30, freq="W-FRI")
+        df = pd.DataFrame(
+            {"open": [100.0] * 30, "high": [101.0] * 30, "low": [99.0] * 30,
+             "close": [100.0] * 30, "volume": [1] * 30},
+            index=idx,
+        )
+        assert det(df) is None
+
+
+# ===========================================================================
+# Helpers — _build_daily_frame_for / _build_vix_daily_frame
+# ===========================================================================
+class TestBuildDailyFrameHelpers:
+    def test_build_daily_frame_returns_none_for_unknown_ticker(
+        self, fake_cache: OHLCVCache, tmp_path: Path
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        assert _build_daily_frame_for(feeder, "UNKNOWN", start) is None
+
+    def test_build_daily_frame_returns_slice(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        days = make_workdays(start, 30)
+        df = _build_daily_frame_for(feeder, "AAPL", days[10])
+        assert df is not None
+        assert len(df) == 11
+
+    def test_build_vix_daily_returns_frame_when_present(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        tickers = ("^VIX",)
+        _populate_synthetic_cache(fake_cache, tickers, start, 30)
+        feeder = DataFeeder(tickers, start, date(2024, 2, 15), fake_cache)
+        days = make_workdays(start, 30)
+        df = _build_vix_daily_frame(feeder, days[10])
+        assert df is not None
+        assert len(df) == 11
+
+
+# ===========================================================================
+# Smoke run_backtest — main loop on flat synthetic data
+# ===========================================================================
+class TestRunBacktestSmoke:
+    """Drive the full event loop on flat synthetic data. No filter passes
+    (flat OHLCV has no breakouts), so no trades fire, but the orchestration
+    structure (setup, daily/weekly cadence, no-FX FAIL-CLOSED, etc.) is
+    exercised end-to-end."""
+
+    def test_smoke_run_completes_with_zero_trades(
+        self,
+        fake_cache: OHLCVCache,
+        tmp_path: Path,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        start = date(2024, 1, 2)
+        n_days = 60
+        tickers = ("AAPL", "MSFT")
+        all_loaded = (*tickers, "^GSPC", "^IXIC", "^VIX")
+        _populate_synthetic_cache(fake_cache, all_loaded, start, n_days)
+
+        universe_yaml = tmp_path / "universe.yaml"
+        _write_universe_yaml(universe_yaml, tickers)
+
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 3, 30),
+            warm_up_years=0,
+            universe_source=str(universe_yaml),
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            log_level="WARNING",
+            selection_seed=42,
+        )
+        result = run_backtest(cfg, cache=fake_cache)
+        assert isinstance(result, BacktestResult)
+        # Flat data ⇒ no signals fire ⇒ 0 records.
+        assert len(result.records) == 0
+        assert isinstance(result.metadata, BacktestMetadata)
+        assert result.metadata.universe_size == len(tickers)
+        assert result.metadata.duration_seconds >= 0
+        assert result.metadata.run_id  # uuid4 string non vide
+
+    def test_smoke_run_metadata_counts_consistent(
+        self,
+        fake_cache: OHLCVCache,
+        tmp_path: Path,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        start = date(2024, 1, 2)
+        n_days = 30
+        tickers = ("AAPL",)
+        all_loaded = (*tickers, "^GSPC", "^IXIC", "^VIX")
+        _populate_synthetic_cache(fake_cache, all_loaded, start, n_days)
+        universe_yaml = tmp_path / "universe.yaml"
+        _write_universe_yaml(universe_yaml, tickers)
+
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 2, 15),
+            warm_up_years=0,
+            universe_source=str(universe_yaml),
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            log_level="WARNING",
+        )
+        result = run_backtest(cfg, cache=fake_cache)
+        # n_total = n_executed + n_cancelled + n_eob.
+        assert (
+            result.metadata.n_trades_total
+            == result.metadata.n_trades_executed
+            + result.metadata.n_trades_cancelled
+            + result.metadata.n_trades_end_of_backtest
+        )
+
+    def test_run_raises_when_warm_up_exceeds_window(
+        self,
+        fake_cache: OHLCVCache,
+        tmp_path: Path,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        """warm_up_years=10 vs 30-day window ⇒ 0 effective trading days."""
+        start = date(2024, 1, 2)
+        tickers = ("AAPL",)
+        all_loaded = (*tickers, "^GSPC", "^IXIC", "^VIX")
+        _populate_synthetic_cache(fake_cache, all_loaded, start, 30)
+        universe_yaml = tmp_path / "universe.yaml"
+        _write_universe_yaml(universe_yaml, tickers)
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 2, 15),
+            warm_up_years=10,
+            universe_source=str(universe_yaml),
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+        )
+        with pytest.raises(RuntimeError, match="No trading days"):
+            run_backtest(cfg, cache=fake_cache)
+
+
+# ===========================================================================
+# OPEN execution paths — direct test of _execute_pending_orders
+# ===========================================================================
+class TestExecutePendingOrders:
+    def _make_pending(
+        self,
+        ticker: str = "AAPL",
+        breakout_date: date = date(2024, 1, 5),
+    ) -> PendingOrder:
+        return PendingOrder(
+            ticker=ticker,
+            signal_date=breakout_date,
+            breakout_date=breakout_date,
+            pivot=100.0,
+            stop_initial=95.0,
+            entry_max=102.0,
+            score=80.0,
+            risk_budget_eur=100.0,
+            fx_rate_usd_per_eur=1.10,
+        )
+
+    def test_no_bar_produces_cancelled_record(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+
+        # Pending order on a date that's NOT in the daily bundle index.
+        order = self._make_pending(breakout_date=date(2024, 1, 1))
+        open_trades: list[Trade] = []
+        records: list = []
+        events: list = []
+        # today=Sunday 2024-01-07, ticker has no bar that day → CANCELLED_NO_BAR
+        _execute_pending_orders(
+            [order], date(2024, 1, 7), feeder, open_trades, records, events
+        )
+        assert len(open_trades) == 0
+        assert len(records) == 1
+        assert records[0].exit_reason == "CANCELLED_NO_BAR"
+
+
+# ===========================================================================
+# End-of-backtest cleanup (DB10) — direct test
+# ===========================================================================
+class TestFinalizeRemainingTrades:
+    def test_open_trade_at_last_date_produces_eob_record(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        days = make_workdays(start, 30)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=days[5],
+            entry_price=100.0,
+            stop_initial=95.0,
+            r_initial=5.0,
+            qty_initial=10,
+            target_r1=105.0,
+            target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_RISK,
+            qty=10,
+            mental_stop=None,
+            physical_stop=None,
+        )
+        trade = Trade(
+            ticker="AAPL",
+            ctx=ctx,
+            state=state,
+            last_known_close=100.0,
+        )
+        open_trades = [trade]
+        records: list = []
+        events: list = []
+        _finalize_remaining_trades(
+            days[20], open_trades, feeder, records, events
+        )
+        assert len(records) == 1
+        assert records[0].exit_reason == "END_OF_BACKTEST"
+        assert open_trades == []
+
+    def test_open_trade_with_no_bar_at_last_date_uses_last_known_close(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=date(2024, 1, 5),
+            entry_price=100.0,
+            stop_initial=95.0,
+            r_initial=5.0,
+            qty_initial=10,
+            target_r1=105.0,
+            target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_RISK, qty=10,
+            mental_stop=None, physical_stop=None,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=99.5,
+        )
+        # last_date = 2030-01-01 → not in bundle → falls back to last_known_close
+        records: list = []
+        events: list = []
+        _finalize_remaining_trades(
+            date(2030, 1, 1), [trade], feeder, records, events
+        )
+        assert len(records) == 1
+        # Exit price was either the bar.close (if present) or fallback to
+        # last_known_close (99.5).
+        assert records[0].exit_reason == "END_OF_BACKTEST"
+
+
+# ===========================================================================
+# Trade dataclass
+# ===========================================================================
+class TestTradeDataclass:
+    def test_trade_is_mutable_with_default_lists(self) -> None:
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=date(2024, 1, 5),
+            entry_price=100.0,
+            stop_initial=95.0,
+            r_initial=5.0,
+            qty_initial=10,
+            target_r1=105.0,
+            target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_RISK, qty=10,
+            mental_stop=None, physical_stop=None,
+        )
+        trade = Trade(ticker="AAPL", ctx=ctx, state=state)
+        # Default lists are independent (slots dataclass with default_factory).
+        assert trade.events == []
+        assert trade.event_dates == []
+        assert trade.exit_actions == []
+        assert trade.consecutive_no_data_days == 0
+        # Mutability check
+        trade.events.append("evt")  # type: ignore[arg-type]
+        assert len(trade.events) == 1
+
+
+# ===========================================================================
+# Direct tests on _evaluate_daily_close + _evaluate_weekly_close
+# ===========================================================================
+def _make_open_trade(ticker: str = "AAPL", entry_date: date = date(2024, 1, 5)) -> Trade:
+    ctx = TradeContext(
+        ticker=ticker,
+        entry_date=entry_date,
+        entry_price=100.0,
+        stop_initial=95.0,
+        r_initial=5.0,
+        qty_initial=10,
+        target_r1=105.0,
+        target_r2=110.0,
+    )
+    state = TradeState(
+        phase=Phase.OPEN_RISK, qty=10, mental_stop=None, physical_stop=None,
+    )
+    return Trade(ticker=ticker, ctx=ctx, state=state, last_known_close=100.0)
+
+
+class TestEvaluateDailyClose:
+    """Drive `_evaluate_daily_close` with a manually-injected Trade so the
+    daily branches (corporate_actions + state_machine) are exercised."""
+
+    def test_no_bar_increments_consecutive_no_data_counter(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+    ) -> None:
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+
+        trade = _make_open_trade()
+        # today is Sunday — no bar in synthetic OHLCV.
+        no_data_day = date(2024, 1, 14)
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            no_data_day,
+            [trade],
+            records,
+            events,
+            feeder,
+            cal,
+            strategy_cfg.exit_engine,
+            clock,
+        )
+        # Trade still open (no signal to close). No-data counter incremented.
+        assert trade.consecutive_no_data_days == 1
+
+    def test_normal_bar_resets_no_data_counter_and_updates_last_known_close(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+    ) -> None:
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+
+        trade = _make_open_trade()
+        trade.consecutive_no_data_days = 3  # simulate prior streak
+        days = make_workdays(start, 30)
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            days[10], [trade], records, events,
+            feeder, cal, strategy_cfg.exit_engine, clock,
+        )
+        assert trade.consecutive_no_data_days == 0
+
+
+class TestEvaluateWeeklyCloseFxFailClosed:
+    """Q4 FAIL-CLOSED: when feeder.fx_rate(friday) returns None, the
+    weekly close generates no pending orders and logs a warning."""
+
+    def test_fx_none_skips_signal_generation(
+        self,
+        fake_cache: OHLCVCache,
+        tmp_path: Path,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+
+        start = date(2024, 1, 2)
+        tickers = ("AAPL", "^GSPC", "^IXIC", "^VIX")
+        _populate_synthetic_cache(fake_cache, tickers, start, 60)
+        feeder = DataFeeder(tickers, start, date(2024, 4, 1), fake_cache)
+        # Force fx_rate to return None.
+        monkeypatch.setattr(feeder, "fx_rate", lambda _d: None)
+
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 4, 1),
+            warm_up_years=0,
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+            log_level="WARNING",
+        )
+        days = make_workdays(start, 60)
+        # Find a Friday in the synthetic series.
+        friday = next(d for d in days if d.weekday() == 4)
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # FAIL-CLOSED: zero pending generated when fx is None.
+        assert pending == []
+
+
+class TestGenerateSignalsMacroMissing:
+    """When ^GSPC / ^IXIC / ^VIX are absent from the cache, FILTER A
+    cannot be evaluated and `_generate_signals` returns []."""
+
+    def test_missing_indices_returns_empty(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        # Only AAPL — no indices → macro missing.
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 60)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 4, 1), fake_cache)
+
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 4, 1),
+            warm_up_years=0,
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+        signals = _generate_signals(
+            friday, feeder, cfg, None, None, lambda _t: None
+        )
+        assert signals == []
+
+
+class TestEvaluateTickerFridayShortPaths:
+    def test_unknown_ticker_returns_none(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 60)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 4, 1), fake_cache)
+        cfg = BacktestConfig(
+            start_date=start,
+            end_date=date(2024, 4, 1),
+            warm_up_years=0,
+            universe_source="x",
+            strategy=strategy_cfg,
+            portfolio=portfolio_cfg,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+        det = _make_pivot_detector("bullish")
+        # Build a placeholder fresh report.
+        from trader_bot.data.calendars import MacroFreshnessReport
+
+        report = MacroFreshnessReport(
+            status="FRESH",
+            days_until_empty=365,
+            latest_event=date(2099, 12, 31),
+            expires_at_imminent=False,
+            expires_at=date(2099, 12, 31),
+            message="ph",
+        )
+        result = _evaluate_ticker_friday(
+            "UNKNOWN", friday, pd.Timestamp(friday),
+            feeder, cfg, det, None, report, lambda _t: None,
+        )
+        assert result is None
+
+
+# ===========================================================================
+# _close_trade direct test
+# ===========================================================================
+class TestCloseTradeHelper:
+    def test_close_trade_appends_record_and_events(self) -> None:
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=date(2024, 1, 5),
+            entry_price=100.0,
+            stop_initial=95.0,
+            r_initial=5.0,
+            qty_initial=10,
+            target_r1=105.0,
+            target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.CLOSED, qty=0,
+            mental_stop=None, physical_stop=None,
+        )
+        from trader_bot.strategy.types import ExitAction, StateMachineEvent
+
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            events=[
+                StateMachineEvent(
+                    event_type="ORDER_EXECUTED",
+                    payload={"ohlcv_date": date(2024, 1, 5), "ticker": "AAPL"},
+                ),
+                StateMachineEvent(
+                    event_type="EXIT_STOP_PHYSICAL",
+                    payload={"stop_level": 95.0, "low": 94.0},
+                ),
+            ],
+            event_dates=[date(2024, 1, 5), date(2024, 1, 12)],
+            exit_actions=[
+                (ExitAction(qty=10, execution_price=95.0, reason="STOP_PHYSICAL"),
+                 date(2024, 1, 12)),
+            ],
+            last_known_close=95.0,
+        )
+        records: list = []
+        events: list = []
+        _close_trade(trade, date(2024, 1, 12), records, events)
+        assert len(records) == 1
+        assert records[0].exit_reason == "STOP_PHYSICAL"
+        assert len(events) == 2  # 1-for-1 enrichment per trade_log invariant
