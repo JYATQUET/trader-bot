@@ -403,3 +403,57 @@ Livrable Round 2 (cf. brief §11-§12) :
 
 GO Round 2 (Trader pre-code review).
 
+---
+
+## 2026-05-10 — Session N+4, Étape 2 — Lock v1.1 + GO Round 3 implémentation
+
+Brief lock → **`docs/briefs/brief_backtest_runner_v1_1.md`**.
+
+Round 2 (commit `8fc151b`) : verdict **READY** accepté. 4 demandes arbitrées
+en lock v1.1 :
+
+- **L1** — RUN-Q3 log_level : `Literal["DEBUG", "INFO", "WARNING"]` (contre-prop
+  Trader **acceptée**) ; `MEDIUM` était artefact design Phase 3a.
+- **L2** — Corrections documentaires §dépendances v1.0 : swing_lows
+  (`find_validated_swing_low`), regimes (`amplitude_r, gain_r, detect_regime`).
+  Aucun impact code (modules pas appelés directement par runner).
+- **L3** — `portfolio_engine` : runner appelle les **3 fonctions** publiques
+  (`build_portfolio_state` → `build_pending_orders` → `select_orders`).
+  Le runner produit `list[Signal]` et délègue la matérialisation
+  `PendingOrder` à module 9.
+- **L4** — `update_position_daily/weekly` API publique = **`exit_engine`
+  exclusivement**. `state_machine` reste interne.
+
+Toutes les autres RUN-Q1..15 confirmées AGREE.
+
+⚠️ **GO Round 3 = implémentation production autorisée**. Conditions
+v1.0 §11 + §10 + §9 (interdits) toujours en vigueur.
+
+Livrables Round 3 attendus (cf. v1.1 §4) :
+1. `src/trader_bot/backtest/types.py` (NEW, 4 dataclasses).
+2. `src/trader_bot/backtest/runner.py` (NEW, fonction `run_backtest`).
+3. `configs/backtest.yaml` (NEW).
+4. `tests/backtest/test_runner.py` + `test_runner_integration.py` +
+   `test_determinism.py` — coverage ≥ 90 % combiné.
+5. 3 commits séparés (cf. v1.1 §4).
+6. Append `bridge/inbox-strategist.md` avec rapport Round 3 (cf. v1.1
+   §4 format).
+
+Engagements Phase 3b : #1 symbolique (réutilisation fixtures existantes),
+#2 anti-monotonicité, #3 types exhaustifs (4 nouvelles dataclasses
+typées strictement), #4-bis cohérence (grep impératif final avant
+chaque appel API), #6 coverage report par module au handoff.
+
+Interdits §9 v1.0 maintenus :
+- Pas de modif `src/trader_bot/strategy/*.py`, `src/trader_bot/data/*.py`,
+  `src/trader_bot/utils/logging.py`, `src/trader_bot/backtest/{clock,data_feeder}.py`.
+- Pas de modif `configs/strategy_shl_us_v1.1.yaml`.
+- Pas d'implémentation `backtest/output.py` (module 12 futur).
+- Pas de `git push` sans validation Jean-Yves (GF-1, charte autonomie §4.3).
+
+Effort estimé Trader Round 2 : **L (8-12 h, ~1300-1800 lignes tests inclus)**.
+Découpage en 3 commits séparés autorisé voire recommandé pour granularité
+review #4-bis.
+
+GO Round 3 (Trader implémentation).
+
