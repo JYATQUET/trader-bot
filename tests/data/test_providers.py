@@ -22,7 +22,13 @@ import pytest
 import yfinance as yf
 
 from trader_bot.data.cache import OHLCVCache
-from trader_bot.data.providers import OHLCVBundle, YFinanceProvider
+from trader_bot.data.providers import (
+    OHLCVBundle,
+    YFinanceProvider,
+    _extract_actions,
+    _resample_adj_close_to_weekly,
+    _scale_to_adjusted,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -500,3 +506,320 @@ def test_back_adjustment_matches_yfinance_nvda_2024(tmp_path: Path) -> None:
         tolerance=0.001,
         tmp_path=tmp_path,
     )
+
+
+# ===========================================================================
+# Audit N+3 — coverage gap fixes (Bucket B + C + engagement #2,
+# see docs/audits/audit_providers.md)
+# ===========================================================================
+class TestProvidersAuditN3:
+    """Synthetic in-memory tests covering legacy/modern cache paths,
+    `_normalise_yf_frame` fallbacks, and engagement #2 OR-half coverage.
+    No new parquets, all yfinance calls mocked (interdits §13)."""
+
+    # ----------------- Bucket B — modern cache path -----------------
+    def test_from_cache_modern_path_with_adj_close_column(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        synthetic_daily: pd.DataFrame,
+    ) -> None:
+        """l. 213-216: cache containing the modern ``adj_close`` column
+        triggers `_scale_to_adjusted` on cache-hit path."""
+        from trader_bot.data import providers as prov_mod
+
+        cache = OHLCVCache(root=tmp_cache_dir)
+        # Build a modern cache frame: synthetic_daily + adj_close column
+        # simulating a 5 % dividend discount.
+        cached_frame = synthetic_daily.copy()
+        cached_frame["adj_close"] = cached_frame["close"] * 0.95
+        cache.put("AAPL", "daily", cached_frame)
+
+        sentinel = {"called": False}
+
+        def boom(*_a: object, **_kw: object) -> pd.DataFrame:
+            sentinel["called"] = True
+            msg = "should not be called"
+            raise AssertionError(msg)
+
+        monkeypatch.setattr(prov_mod.yf, "download", boom)
+        provider = YFinanceProvider(cache=cache)
+        bundle = provider.fetch_ohlcv(
+            "AAPL",
+            start=synthetic_daily.index.min().date(),
+            end=synthetic_daily.index.max().date(),
+            frequency="daily",
+        )
+        # Network never hit (cache hit) AND adjusted is scaled by 0.95
+        # (proof that line 216 _scale_to_adjusted was invoked, not the
+        # legacy else-branch which would have set adjusted = sliced_raw).
+        assert sentinel["called"] is False
+        assert not bundle.adj_close.empty
+        np.testing.assert_allclose(
+            bundle.adjusted["close"].to_numpy(),
+            bundle.raw["close"].to_numpy() * 0.95,
+            rtol=1e-9,
+        )
+
+    # ----------------- Bucket C — _from_cache empty guard ------------
+    def test_from_cache_returns_none_when_cached_ohlcv_is_empty(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 197-198: when the cache returns an empty OHLCV frame,
+        `_from_cache` returns None and the provider falls back to network."""
+        from unittest.mock import MagicMock
+
+        from trader_bot.data import providers as prov_mod
+
+        # Use a MagicMock cache returning (empty_df, empty_actions, meta).
+
+        mock_cache = MagicMock(spec=OHLCVCache)
+        mock_cache.get.return_value = (
+            pd.DataFrame(),  # empty ohlcv
+            pd.DataFrame(),  # empty actions
+            {},  # meta
+        )
+
+        called = {"n": 0}
+
+        def fake_download(*_a: object, **_kw: object) -> pd.DataFrame:
+            called["n"] += 1
+            return _make_yf_response_frame()
+
+        monkeypatch.setattr(prov_mod.yf, "download", fake_download)
+        provider = YFinanceProvider(cache=mock_cache)
+        provider.fetch_ohlcv(
+            "AAPL",
+            start=date(2024, 1, 2),
+            end=date(2024, 1, 13),
+            frequency="daily",
+        )
+        # Network was hit (proof that _from_cache returned None on empty).
+        assert called["n"] == 1
+
+    # ----------------- Bucket C — _normalise_yf_frame branches -------
+    def test_normalise_yf_frame_no_rename_when_splits_already_present(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 292 False side: a frame already carrying ``splits`` (lower-case,
+        no `Stock Splits` upstream) is left as-is — no rename branch taken."""
+        from trader_bot.data import providers as prov_mod
+
+        idx = pd.bdate_range("2024-01-02", periods=10, freq="B")
+        base = np.linspace(100, 110, len(idx))
+        # Frame with `Splits` (capitalised, lowercases to `splits`) already.
+        # No `Stock Splits` ⇒ rename guard False side.
+        df = pd.DataFrame(
+            {
+                "Open": base,
+                "High": base + 1,
+                "Low": base - 1,
+                "Close": base + 0.5,
+                "Adj Close": base + 0.5,
+                "Volume": np.full(len(idx), 1_000_000, dtype="int64"),
+                "Dividends": 0.0,
+                "Splits": 0.0,  # already named splits (post-lowercase)
+            },
+            index=idx,
+        )
+        df.index.name = "Date"
+        monkeypatch.setattr(prov_mod.yf, "download", lambda *a, **kw: df.copy())
+
+        provider = YFinanceProvider(cache=None)
+        bundle = provider.fetch_ohlcv(
+            "AAPL",
+            start=date(2024, 1, 2),
+            end=date(2024, 1, 13),
+            frequency="daily",
+        )
+        # No `stock_splits` was present so no rename happened — but the
+        # frame should still parse correctly.
+        assert isinstance(bundle, OHLCVBundle)
+        assert bundle.actions.empty  # all events are 0.0
+
+    def test_normalise_yf_frame_coerces_non_datetime_index(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 294-295: a frame whose index is not a `DatetimeIndex` is
+        coerced via `pd.to_datetime`."""
+        from trader_bot.data import providers as prov_mod
+
+        # Build a frame with a plain Index of date strings (not DatetimeIndex).
+        date_strs = [f"2024-01-{d:02d}" for d in (2, 3, 4, 5, 8, 9, 10, 11, 12, 15)]
+        plain_idx = pd.Index(date_strs)
+        base = np.linspace(100, 110, len(plain_idx))
+        df = pd.DataFrame(
+            {
+                "Open": base,
+                "High": base + 1,
+                "Low": base - 1,
+                "Close": base + 0.5,
+                "Adj Close": base + 0.5,
+                "Volume": np.full(len(plain_idx), 1_000_000, dtype="int64"),
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            },
+            index=plain_idx,
+        )
+        monkeypatch.setattr(prov_mod.yf, "download", lambda *a, **kw: df.copy())
+
+        provider = YFinanceProvider(cache=None)
+        bundle = provider.fetch_ohlcv(
+            "AAPL",
+            start=date(2024, 1, 2),
+            end=date(2024, 1, 15),
+            frequency="daily",
+        )
+        # The coerced index must now be a DatetimeIndex.
+        assert isinstance(bundle.raw.index, pd.DatetimeIndex)
+
+    def test_normalise_yf_frame_falls_back_adj_close_to_close_when_missing(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 298-299: a frame missing `adj_close` falls back to `close`."""
+        from trader_bot.data import providers as prov_mod
+
+        idx = pd.bdate_range("2024-01-02", periods=10, freq="B")
+        base = np.linspace(100, 110, len(idx))
+        df = pd.DataFrame(
+            {
+                "Open": base,
+                "High": base + 1,
+                "Low": base - 1,
+                "Close": base + 0.5,
+                # NO `Adj Close` — fallback expected
+                "Volume": np.full(len(idx), 1_000_000, dtype="int64"),
+                "Dividends": 0.0,
+                "Stock Splits": 0.0,
+            },
+            index=idx,
+        )
+        df.index.name = "Date"
+        monkeypatch.setattr(prov_mod.yf, "download", lambda *a, **kw: df.copy())
+
+        provider = YFinanceProvider(cache=None)
+        bundle = provider.fetch_ohlcv(
+            "AAPL",
+            start=date(2024, 1, 2),
+            end=date(2024, 1, 13),
+            frequency="daily",
+        )
+        # adj_close was filled from close ⇒ they are equal.
+        np.testing.assert_array_equal(
+            bundle.adj_close.to_numpy(),
+            bundle.raw["close"].to_numpy(),
+        )
+
+    # ----------------- Engagement #2 — OR halves explicit ------------
+    def test_yfinance_returning_none_raises_after_retries(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 258 OR half `df is None`: yfinance returning None must
+        trigger the same RuntimeError path as the empty case (engagement #2
+        anti-monotonicity)."""
+        from trader_bot.data import providers as prov_mod
+
+        monkeypatch.setattr(prov_mod.yf, "download", lambda *a, **kw: None)
+        provider = YFinanceProvider(cache=None, retries=1, backoff_s=0.0)
+        with pytest.raises(RuntimeError, match="exhausted retries"):
+            provider.fetch_ohlcv(
+                "AAPL",
+                start=date(2024, 1, 2),
+                end=date(2024, 1, 13),
+                frequency="daily",
+            )
+
+    def test_from_cache_returns_none_when_cache_starts_after_request_start(
+        self,
+        tmp_cache_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        synthetic_daily: pd.DataFrame,
+    ) -> None:
+        """l. 202 OR half `idx_min > start`: a cache whose first date is
+        AFTER the request start date is unusable — fall back to network
+        (engagement #2 anti-monotonicity)."""
+        from trader_bot.data import providers as prov_mod
+
+        cache = OHLCVCache(root=tmp_cache_dir)
+        # Cache covers only the LAST 5 bars of synthetic_daily.
+        cache.put("AAPL", "daily", synthetic_daily.iloc[-5:])
+
+        called = {"n": 0}
+
+        def fake_download(*_a: object, **_kw: object) -> pd.DataFrame:
+            called["n"] += 1
+            return _make_yf_response_frame()
+
+        monkeypatch.setattr(prov_mod.yf, "download", fake_download)
+        provider = YFinanceProvider(cache=cache)
+        provider.fetch_ohlcv(
+            "AAPL",
+            # Request the FULL range (cache.idx_min > request.start).
+            start=synthetic_daily.index[0].date(),
+            end=synthetic_daily.index[-1].date(),
+            frequency="daily",
+        )
+        assert called["n"] == 1  # network was hit
+
+
+# ---------------------------------------------------------------------------
+# Bucket C — direct unit tests on private helpers
+# ---------------------------------------------------------------------------
+def test_scale_to_adjusted_returns_copy_when_raw_empty() -> None:
+    """l. 317-318: empty raw DataFrame returns a copy (not the original)."""
+    raw = pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    adj_close = pd.Series(dtype=float)
+    result = _scale_to_adjusted(raw, adj_close)
+    assert result.empty
+    assert result is not raw  # `.copy()` returns a distinct frame
+
+
+def test_resample_adj_close_to_weekly_returns_copy_when_empty() -> None:
+    """l. 331-332: empty adj_close series returns a copy."""
+    adj_close = pd.Series(dtype=float)
+    weekly_index = pd.DatetimeIndex([])
+    result = _resample_adj_close_to_weekly(adj_close, weekly_index)
+    assert result.empty
+    assert result is not adj_close
+
+
+def test_extract_actions_no_cols_returns_empty_frame() -> None:
+    """l. 340-341: a frame with neither `dividends` nor `splits` columns
+    yields an empty actions frame with the expected schema."""
+    df = pd.DataFrame(
+        {"open": [100.0], "high": [101.0], "low": [99.0], "close": [100.5]}
+    )
+    result = _extract_actions(df)
+    assert result.empty
+    assert list(result.columns) == ["dividends", "splits"]
+
+
+def test_extract_actions_fills_missing_dividends() -> None:
+    """l. 343-344: a frame with only `splits` gets `dividends = 0.0`."""
+    idx = pd.bdate_range("2024-01-02", periods=3, freq="B")
+    df = pd.DataFrame({"splits": [0.0, 2.0, 0.0]}, index=idx)
+    result = _extract_actions(df)
+    # Only the non-zero split row survives the final mask.
+    assert len(result) == 1
+    assert result["dividends"].iloc[0] == 0.0
+    assert result["splits"].iloc[0] == 2.0
+
+
+def test_extract_actions_fills_missing_splits() -> None:
+    """l. 345-346: a frame with only `dividends` gets `splits = 0.0`."""
+    idx = pd.bdate_range("2024-01-02", periods=3, freq="B")
+    df = pd.DataFrame({"dividends": [0.0, 0.5, 0.0]}, index=idx)
+    result = _extract_actions(df)
+    assert len(result) == 1
+    assert result["dividends"].iloc[0] == 0.5
+    assert result["splits"].iloc[0] == 0.0
