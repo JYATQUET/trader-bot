@@ -29,7 +29,7 @@ Note typage non-bloquante §10.4 : `_no_climax_run` l. 532 retourne `np.bool_`. 
 
 **État working tree** : 18 tests + audit doc rempli. Pas de modif `src/trader_bot/strategy/filters.py`, pas de modif YAML (interdits §13 respectés).
 
-**Hash commit** : à reporter par Trader après commit (Jean-Yves arbitre push).
+**Hash commit** : `970568a` (sur `main`, ahead origin/main de 2 commits avec brief Strategist `114ee95`).
 
 GO Étape 2.1.3 (Strategist review).
 
