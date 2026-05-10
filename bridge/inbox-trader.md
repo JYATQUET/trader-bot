@@ -150,3 +150,68 @@ message court dans `bridge/inbox-strategist.md` avec verdict
 
 GO Étape 2.3.2 (Trader).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.4.1 — Audit `data/providers.py` (priorité 3)
+
+Brief long → **`docs/audits/audit_providers.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/data/providers.py` (373 lignes), tests
+  `tests/data/test_providers.py` (1 classe `TestYFinanceProviderUnit`
+  avec 11 méthodes + 4 fonctions top-level d'intégration AAPL/MSFT/NVDA).
+- Coverage de référence (probe IDEA-020) : **88.0 %**.
+- Cible : **≥ 90 %** OU plateau résiduel intégralement Bucket D justifié.
+- Méthodologie identique aux 3 audits précédents (6 étapes / 4 buckets /
+  Bucket A = STOP escalation).
+
+⚠️ **DEC-001 dette procédurale** acquittée — commande coverage imposée :
+`pytest --cov=src --cov-branch tests/data/test_providers.py` +
+filtrage manuel sur ligne `providers.py`.
+
+⚠️ **DEC-002 corrections procédurales** :
+- Compter via `pytest --collect-only -q tests/data/test_providers.py::`.
+- Brief §11 zones structurelles n'attribue pas de couverture présumée.
+
+⚠️ **DEC-003 RUF002 acquis** — utiliser ` * ` ASCII (pas `×` U+00D7)
+dans docstrings/commentaires des nouveaux tests.
+
+Spécificités du module (cf. brief §1 + §11) :
+- Frontière externe : I/O réseau yfinance + cache parquet pass-through.
+- Beaucoup de **fallback compatibility** (`_from_cache` legacy sans
+  `adj_close`, `_normalise_yf_frame` MultiIndex/`stock_splits`/DatetimeIndex
+  coercion, `_extract_actions` cols missing). Ces fallbacks sont des
+  chemins **réalisables** par construction → candidats Bucket B/C
+  (pas Bucket D contractuel comme `trade_log.py`).
+- `_fetch_daily_with_retry` retry/backoff/exhaustion.
+- 4 conditions composées à exercer des deux côtés (engagement #2,
+  cf. brief §14).
+
+⚠️ **Tests réseau** : 4 fonctions top-level peuvent solliciter
+yfinance (AAPL/MSFT/NVDA cas-tests). Si rate-limit / API down en
+session : **STOP escalation**, ne pas mock-substituer ces tests
+existants. Noter le statut passed/skipped §5 sans considérer comme
+régression.
+
+Engagements actifs : #1 symbolique (DataFrame in-memory + `tmp_path`,
+0 nouveau parquet sans accord), #2 anti-monotonicité (4 conditions
+composées identifiées §14), #3 types exhaustifs (Frequency Literal,
+fallbacks legacy cohérents), #4 / #4-bis cohérence, **#6 coverage
+report par module au handoff**.
+
+Interdits : modifier `src/trader_bot/data/providers.py`, `cache.py`,
+`indicators.py`, `utils/timeframes.py`, `configs/...`, constantes
+`_DEFAULT_RETRIES/_BACKOFF_S/_TIMEOUT_S` (passer en constructeur
+custom à la place), faire appels yfinance réels dans nouveaux tests
+B/C (mock impératif), générer parquets fixtures sans accord, `git push`
+sans validation, ops Git destructives (GF-1), commandes coverage
+`--cov=src/...` ou dottée (DEC-001), `×` U+00D7 (DEC-003).
+
+Livrable Trader (cf. brief §12) : compléter sections §5–§10 (et §9 si
+Bucket A) du fichier `docs/audits/audit_providers.md`, éventuel commit
+tests `test(providers): cover bucket B+C branches — audit N+3`, et
+append message court dans `bridge/inbox-strategist.md` avec verdict
+`ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`.
+
+GO Étape 2.4.2 (Trader).
+
