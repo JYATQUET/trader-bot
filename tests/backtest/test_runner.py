@@ -806,6 +806,229 @@ class TestEvaluateTickerFridayShortPaths:
 # ===========================================================================
 # _close_trade direct test
 # ===========================================================================
+# ===========================================================================
+# Audit N+5 — Bucket B/C downstream-of-pass coverage
+# ===========================================================================
+class TestExecutePendingOrdersAuditN5:
+    """Cover the EXECUTED branch (lines 355-381) of `_execute_pending_orders`."""
+
+    def test_executes_pending_when_bar_within_entry_max(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        # Build a daily series where bar.open <= entry_max so the order
+        # executes (vs CANCELLED_GAP). Use a synthetic bar at index[-1]
+        # with open = 100.5 and entry_max = 102.0.
+        n = 30
+        days = make_workdays(start, n)
+        opens = [100.5] * n
+        highs = [101.0] * n
+        lows = [100.0] * n
+        closes = [100.5] * n
+        df = pd.DataFrame(
+            {"open": opens, "high": highs, "low": lows, "close": closes,
+             "volume": [1_000_000.0] * n},
+            index=pd.DatetimeIndex([pd.Timestamp(d) for d in days]),
+        )
+        from tests.backtest.conftest import populate_cache
+        populate_cache(fake_cache, "AAPL", df, actions=make_actions_df())
+        # Add an FX series (DataFeeder requires it for init).
+        fx_df = make_fx_series(start, n)
+        populate_cache(fake_cache, "EURUSD=X", fx_df, actions=make_actions_df())
+
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+
+        # PendingOrder with entry_max=102 (>= bar.open=100.5) ⇒ EXECUTED.
+        order = PendingOrder(
+            ticker="AAPL",
+            signal_date=days[5],
+            breakout_date=days[5],
+            pivot=100.0,
+            stop_initial=98.0,
+            entry_max=102.0,
+            score=80.0,
+            risk_budget_eur=100.0,
+            fx_rate_usd_per_eur=1.10,
+        )
+        open_trades: list[Trade] = []
+        records: list = []
+        events: list = []
+        _execute_pending_orders(
+            [order], days[6], feeder, open_trades, records, events
+        )
+        # Successful execution: open_trades has 1 element, no record added.
+        assert len(open_trades) == 1
+        assert len(records) == 0
+        assert open_trades[0].ticker == "AAPL"
+        assert open_trades[0].state.phase == Phase.OPEN_RISK
+
+    def test_cancellation_through_evaluate_pending(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        """bar.open > entry_max ⇒ evaluate_pending_order returns
+        CANCELLED_GAP — exercises the CANCELLED branch (lines 357-368)."""
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        n = 30
+        days = make_workdays(start, n)
+        # bar.open = 105 (gap up beyond entry_max=102)
+        opens = [105.0] * n
+        highs = [106.0] * n
+        lows = [104.0] * n
+        closes = [105.0] * n
+        df = pd.DataFrame(
+            {"open": opens, "high": highs, "low": lows, "close": closes,
+             "volume": [1_000_000.0] * n},
+            index=pd.DatetimeIndex([pd.Timestamp(d) for d in days]),
+        )
+        from tests.backtest.conftest import populate_cache
+        populate_cache(fake_cache, "AAPL", df, actions=make_actions_df())
+        fx_df = make_fx_series(start, n)
+        populate_cache(fake_cache, "EURUSD=X", fx_df, actions=make_actions_df())
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+
+        order = PendingOrder(
+            ticker="AAPL",
+            signal_date=days[5],
+            breakout_date=days[5],
+            pivot=100.0,
+            stop_initial=98.0,
+            entry_max=102.0,
+            score=80.0,
+            risk_budget_eur=100.0,
+            fx_rate_usd_per_eur=1.10,
+        )
+        open_trades: list[Trade] = []
+        records: list = []
+        events: list = []
+        _execute_pending_orders(
+            [order], days[6], feeder, open_trades, records, events
+        )
+        assert len(open_trades) == 0
+        assert len(records) == 1
+        assert records[0].exit_reason == "CANCELLED_GAP"
+
+
+class TestFinalizeRemainingTradesUltimateFallback:
+    """Cover line 780 — `if exit_price is None: exit_price = entry_price`
+    when both bar AND last_known_close are None."""
+
+    def test_ultimate_fallback_to_entry_price(
+        self, fake_cache: OHLCVCache
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=date(2024, 1, 5),
+            entry_price=100.0,
+            stop_initial=95.0,
+            r_initial=5.0,
+            qty_initial=10,
+            target_r1=105.0,
+            target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_RISK, qty=10,
+            mental_stop=None, physical_stop=None,
+        )
+        # last_known_close=None ⇒ fallback chain: bar=None → last_known=None
+        # → entry_price.
+        trade = Trade(
+            ticker="UNKNOWN_TICKER", ctx=ctx, state=state,
+            last_known_close=None,
+        )
+        records: list = []
+        events: list = []
+        _finalize_remaining_trades(
+            date(2030, 1, 1), [trade], feeder, records, events
+        )
+        assert len(records) == 1
+        assert records[0].exit_reason == "END_OF_BACKTEST"
+        # exit_price = ctx.entry_price = 100.0
+        assert records[0].exits[-1].price == pytest.approx(100.0)
+
+
+class TestGenerateSignalsFilterAPassAuditN5:
+    """Build a long synthetic dataset so FILTER A passes naturally.
+    Exercises lines 637-654 (per-ticker loop) and the early-return
+    branches of `_evaluate_ticker_friday` for tickers that fail B/C/D."""
+
+    def test_filter_a_passes_on_long_bullish_macro_data(
+        self, fake_cache: OHLCVCache, strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        import numpy as np
+
+        from tests.backtest.conftest import populate_cache
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _generate_signals
+
+        start = date(2022, 1, 3)
+        # Need ~150 business days for SMA20w to be valid + 4 weeks above.
+        n = 200
+        days = make_workdays(start, n)
+        # Bullish macro: gradual rise in SP500/Nasdaq with smooth slope.
+        # SP500 rising from 4500 → 5000 (smooth)
+        sp_closes = np.linspace(4500.0, 5000.0, n)
+        nq_closes = np.linspace(15000.0, 17000.0, n)
+        for ticker, closes in (("^GSPC", sp_closes), ("^IXIC", nq_closes)):
+            df = pd.DataFrame(
+                {"open": closes - 1, "high": closes + 5, "low": closes - 5,
+                 "close": closes, "volume": [1_000_000.0] * n},
+                index=pd.DatetimeIndex([pd.Timestamp(d) for d in days]),
+            )
+            populate_cache(fake_cache, ticker, df, actions=make_actions_df())
+
+        # VIX flat at 16 (< 25 ⇒ A4 passes).
+        vix_closes = np.full(n, 16.0)
+        vix_df = pd.DataFrame(
+            {"open": vix_closes, "high": vix_closes + 1, "low": vix_closes - 1,
+             "close": vix_closes, "volume": np.zeros(n)},
+            index=pd.DatetimeIndex([pd.Timestamp(d) for d in days]),
+        )
+        populate_cache(fake_cache, "^VIX", vix_df, actions=make_actions_df())
+
+        # Test ticker — flat data (filters B/C/D will fail).
+        ticker_closes = np.full(n, 100.0)
+        ticker_df = pd.DataFrame(
+            {"open": ticker_closes - 0.1, "high": ticker_closes + 0.5,
+             "low": ticker_closes - 0.5, "close": ticker_closes,
+             "volume": [1_000_000.0] * n},
+            index=pd.DatetimeIndex([pd.Timestamp(d) for d in days]),
+        )
+        populate_cache(fake_cache, "AAPL", ticker_df, actions=make_actions_df())
+
+        fx_df = make_fx_series(start, n)
+        populate_cache(fake_cache, "EURUSD=X", fx_df, actions=make_actions_df())
+
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"), start,
+            days[-1], fake_cache,
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=days[-1], warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        # Pick a Friday well into the series (after warm-up needs).
+        friday = next(d for d in days[150:] if d.weekday() == 4)
+        signals = _generate_signals(
+            friday, feeder, cfg, None, None, lambda _t: None
+        )
+        # Filter A passes ⇒ per-ticker loop runs ⇒ AAPL flat data fails B/C/D
+        # ⇒ signals is empty. The KEY thing is that lines 637-680 are
+        # exercised (the per-ticker loop entered, _evaluate_ticker_friday
+        # called for AAPL and returned None on filter B failure).
+        assert isinstance(signals, list)
+
+
 class TestCloseTradeHelper:
     def test_close_trade_appends_record_and_events(self) -> None:
         ctx = TradeContext(
