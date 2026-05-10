@@ -1,0 +1,35 @@
+# Backtest engine — Phase 3b module 11 operational config (RUN-Q12 lock).
+#
+# This file ONLY carries operational parameters (dates, warm-up, log level,
+# selection seed, output dir). Strategy parameters (filters, score, regimes,
+# portfolio thresholds) live in `configs/strategy_shl_us_v1.1.yaml` and
+# universe in `configs/universe_sp500_nasdaq100.yaml`.
+#
+# Modification of any field below does NOT affect the locked SHL-US v1.1
+# strategy parameters (DEC-001..006 verrouillent ces derniers).
+
+dates:
+  # Inclusive bounds of the simulation window.
+  start_date: 2020-01-02
+  end_date: 2024-12-31
+
+# Years before signals are emitted (B4.3 lock — 1 year minimum in
+# production). Validator allows 0 for short synthetic tests.
+warm_up_years: 1
+
+# Loguru level for the runner's own emissions (v1.1 lock L1 — aligned
+# on loguru standard ["DEBUG", "INFO", "WARNING"]). BacktestResult.events
+# remain lossless regardless of this level (filtering is a downstream
+# consumer concern, module 14 future).
+log_level: INFO
+
+# Seed for portfolio_engine deterministic tie-break (RUN-Q14 + INV-P4).
+# 2 runs with same seed → identical records (DB11 determinism test).
+selection_seed: 42
+
+# Reserved for module 12 (sérialisation). RUN-Q15 lock: documented but
+# IGNORED by runner v1.0. Set to null for in-memory only.
+output_dir: null
+
+# Universe snapshot YAML path (consumed by load_universe_yaml).
+universe_source: configs/universe_sp500_nasdaq100.yaml
