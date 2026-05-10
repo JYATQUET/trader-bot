@@ -200,3 +200,102 @@
   - `9a385d7` (audit Trader Étape 2.5.2 — doc + inbox)
   - `<DEC-005 commit Strategist>` (cette décision)
 - **Tag(s) impacté(s)** : aucun.
+
+---
+
+## DEC-006 — Acceptance audit `utils/logging.py` + **clôture session N+3** (6/6 audits)
+
+- **Date** : 2026-05-10
+- **Session** : N+3 (clôture)
+- **Contexte** : Sixième et **dernier** audit coverage de la session N+3 sur `src/trader_bot/utils/logging.py` (priorité 4, baseline 46.7 % — gap énorme, +53.3 pp à combler). Trader a livré rapport (commits `0c261a9` création tests + `4c133e5` audit doc + inbox) avec 5 tests ajoutés dans un fichier **créé from scratch** (`tests/utils/test_logging.py` + `tests/utils/__init__.py`). **Coverage final 100.0 % combiné** — deuxième audit à atteindre le maximum après `score.py` (DEC-005). Suite cumulée 582/582, ruff clean, cumul Phase 3b 97.0 % → 97.2 %. Engagement #6 acquitté.
+- **Options évaluées** :
+  - **A — ACCEPTANCE READY** : audit accepté, pattern « pure compute = Bucket D=0 » confirmé pour la 2e fois consécutive.
+  - **B — WORK REQUIRED** : non applicable (100 % atteint).
+  - **C — BLOQUÉ** : non applicable.
+- **Option retenue** : **A — ACCEPTANCE READY**.
+- **Justification** :
+  1. Cible largement dépassée : **100.0 %** stmt+branch combiné (+53.3 pp vs baseline). 0 stmt missing, 0 BrPart résiduel.
+  2. **Bucket A = 0** confirmé.
+  3. **Bucket D = 0** — module ultra-pur (46 lignes, 1 fonction `configure_logging` + state global `_CONFIGURED`). Toutes les branches (idempotency check, cascade level 3-way, side effects loguru) sont trivialement testables.
+  4. **Engagement #2 OR-cascade 3-way strictement honoré** : 3 chemins mutuellement exclusifs exercés (B-3 explicit `level="DEBUG"`, B-4 env `LOG_LEVEL="ERROR"`, B-5 default `"INFO"`).
+  5. Création test file from scratch dans la dérogation §13 explicite du brief.
+- **Impact** :
+  - **Tests** : `tests/utils/test_logging.py` créé (+112 lignes) avec 5 tests + fixture `reset_logging_state` (monkeypatch `_CONFIGURED=False` pour isolation order-independent). `tests/utils/__init__.py` créé vide (package marker pytest discovery).
+  - **Docs** : `docs/audits/audit_logging.md` sections §5–§10 + §15 remplies par Trader.
+  - **Bridge** : `bridge/inbox-strategist.md` entrée 2026-05-10 Étape 2.6.2.
+  - **Source intacte** : `git diff 0dd78f3..4c133e5 -- src/ configs/` = 0 ligne.
+  - **Cumul Phase 3b** : 97.0 % → **97.2 %** (+0.2 pp).
+- **Pattern « pure compute = Bucket D=0 » confirmé (2e fois consécutive)** :
+  - `score.py` (DEC-005) : Bucket D=0, 100 %.
+  - `utils/logging.py` (DEC-006) : Bucket D=0, 100 %.
+  - **Implication méthodologique** : pour les futurs audits / nouveaux modules pure-compute, Bucket D=0 est l'objectif normal. Les modules avec chaîne d'appels caller-validated (filters / trade_log / pivot / providers) restent autorisés à un plateau Bucket D justifié.
+- **Statut** : `active`
+- **Références commits** :
+  - `0dd78f3` (brief Strategist Étape 2.6.1)
+  - `0c261a9` (audit Trader Étape 2.6.2 — création tests)
+  - `4c133e5` (audit Trader Étape 2.6.2 — doc + inbox)
+  - `<DEC-006 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : `v0.3.1-phase-3b-audits-n+3` candidat (à arbitrer post-DEC-006, après push origin/main).
+
+---
+
+## Synthèse session N+3 — clôture (post-DEC-006)
+
+**Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.
+
+### Tableau récapitulatif
+
+| # | Module | Avant | Après | Δ | Tests + | Buckets | DEC |
+|---|---|---|---|---|---|---|---|
+| 1 | `filters.py` | 84.3 % | 97.8 % | +13.5 | 18 | A=0 B=12 C=8 D=4 | DEC-001 |
+| 2 | `trade_log.py` | 85.6 % | 91.7 % | +6.1 | 6 | A=0 B=2 C=2 D=7 | DEC-002 |
+| 3 | `pivot.py` | 87.4 % | 94.6 % | +7.2 | 8 | A=0 B=5 C=3 D=6 | DEC-003 |
+| 4 | `data/providers.py` | 88.0 % | 99.0 % | +11.0 | 12 | A=0 B=1 C=9 D=1 +2 E2 | DEC-004 |
+| 5 | `score.py` | 89.1 % | **100.0 %** | +10.9 | 5 | A=0 B=3 C=2 D=0 | DEC-005 |
+| 6 | `utils/logging.py` | 46.7 % | **100.0 %** | **+53.3** | 5 | A=0 B=5 C=0 D=0 | DEC-006 |
+| **Cumul** | **6 modules** | **93.5 %** | **97.2 %** | **+3.7 pp** | **49** | **A=0 ✅** | — |
+
+### Engagements honorés sur la session
+
+- **#1 symbolique** : 0 fixture / ticker / date inventés hors factories existantes et constantes seed YAML.
+- **#2 anti-monotonicité** : 4 conditions composées `data/providers.py` + 4+4 branches `_linear/_inverse_linear_clamp` `score.py` + 3-way OR cascade `utils/logging.py` toutes exercées (Trader initiative E2-1/E2-2 sur providers).
+- **#3 types exhaustifs** : `EarningsLookup` matrix, `OHLCVBundle` Optional, `PivotSide` Literal, `level: str | None` couverts.
+- **#4 cohérence brief** : 100 %.
+- **#4-bis cohérence brief↔code** : 4 inexactitudes mineures Strategist signalées par Trader (count tests parametrize, lignes 499-500 + 511-515 trade_log, ligne 141 pivot rare). Reclassification Bucket D documentée. **Engagement bidirectionnel fonctionne.**
+- **#6 coverage report par module** : 6/6 audits avec rapport docs/audits/*.md + justification §7-D + verdict §15.
+
+### Décisions verrouillées (DEC-001 → DEC-006)
+
+| ID | Sujet |
+|---|---|
+| DEC-001 | Acceptance filters + dette procédurale brief coverage (commande `--cov=src` exclusive) |
+| DEC-002 | Acceptance trade_log + correction count tests (`pytest --collect-only -q`) + acquittement #4-bis (lignes 499-500 / 511-515 reclassées Bucket D doublement protégé) |
+| DEC-003 | Acceptance pivot + acquittement #4-bis ligne 141 (preuve algorithmique symétrie greedy → Bucket D) + RUF002 procédural |
+| DEC-004 | Acceptance data/providers + initiative #2 stricte Trader (E2-1/E2-2) + I001 import order |
+| DEC-005 | Acceptance score — premier 100 % + pattern « pure compute = pas de Bucket D » |
+| DEC-006 | Acceptance utils/logging — deuxième 100 % + clôture session N+3 |
+
+### IDEAs ouvertes en cascade
+
+- **IDEA-022** (pending) : np.bool_ rugosité typage `_no_climax_run` (P3, à durcir avant Phase 4 mypy strict).
+
+### Conventions durables acquises
+
+- `--cov=src` + filtrage manuel sur le module audité.
+- `pytest --collect-only -q` pour count tests réel.
+- Brief §11 zones structurelles **sans attribution de couverture présumée** (vérification systématique chaîne d'appels avant classification).
+- ` * ` ASCII (pas `×` U+00D7) dans docstrings/commentaires.
+- Import order stdlib → third-party → local (I001).
+- Pattern « pure compute = Bucket D=0 attendu, modules avec chaîne d'appels = plateau Bucket D justifié autorisé ».
+
+### Items reportés / dette ouverte
+
+- **Push origin/main des 24 commits non-pushés** : à arbitrer Jean-Yves.
+- **Tag `v0.3.1-phase-3b-audits-n+3`** : candidat sur HEAD post-DEC-006 (probable). À arbitrer.
+- **Mini-handoff session N+3** : à rédiger (analogue à `docs/phase_3b_session_handoff_2026-05-09_merge.md`).
+- **Charte d'autonomie** `bridge/AUTONOMY_CHARTER.md` : à rédiger pour activation niveau 2a Phase 4 (cf. échange Strategist↔Jean-Yves pendant audit `score.py`).
+- **N+4 brief module 11 runner** : prochaine session, prerequis backtest engine.
+
+### Verdict de clôture
+
+🟢 **Session N+3 clôturée avec succès.** 6/6 audits ACCEPTED, **0 Bug Latent (Bucket A=0)**, méthodologie consolidée, conventions durables acquises, cumul Phase 3b 97.2 % (au-dessus du seuil 90 % avec marge confortable). Le bot est prêt structurellement pour le brief module 11 (runner backtest) en N+4.
