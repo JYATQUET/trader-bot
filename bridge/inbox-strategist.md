@@ -221,6 +221,128 @@ Cumul Phase 3b : **93.5 % → 97.2 %** sur la session N+3 entière (+3.7 pp). To
 
 GO Étape 2.6.3 (Strategist review + DEC-006 + clôture session N+3).
 
+---
+
+## 2026-05-10 — N+4 Round 2 — Pre-code review brief_backtest_runner_v1_0.md
+
+### §1 HEAD pré-code
+
+`a7ef282` (commit Strategist du brief Round 1, post-DEC-006 + handoff N+3 + charte autonomie). Working tree clean (1 untracked toléré `docs/probes/migration_github_push.md`). Pas de divergence avec attente brief §dépendances ligne 29.
+
+### §2 Pre-flight grep #4-bis (13 API + universe)
+
+| # | Module | API attendue brief | Réalité (grep) | État |
+|---|---|---|---|---|
+| 1 | `strategy/filters.py` | `evaluate_filter_a/b/c/d` | l. 60 / 142 / 206 / 272 — 4 fonctions présentes | ✅ |
+| 2 | `strategy/score.py` | `compute_score` | l. 82 | ✅ |
+| 3 | `strategy/levels.py` | `compute_trade_levels` | l. 87, signature `(daily, pivot, *, config, breakout_date) → TradeLevels`, `Raises ValueError` si daily < 5 bars OR breakout_date absent OR pivot.value ≤ 0 OR r_usd ≤ 0 | ✅ |
+| 4 | `strategy/exit_engine.py` | `update_position_daily/weekly` | l. 72 / 142 — les 2 fonctions présentes (+ `_apply_gap_down_p4`, `_update_p4_*`, etc. helpers privés) | ✅ |
+| 5 | `strategy/order_engine.py` | `evaluate_pending_order` | l. 50 (+ helper `_cancel` l. 184) | ✅ |
+| 6 | `strategy/corporate_actions.py` | `evaluate_corporate_actions` | l. 60 (+ helpers `_apply_split`, `_forced_exit_earnings`, `_forced_exit_delisted`) | ✅ |
+| 7 | `strategy/trade_log.py` | `build_trade_record` | l. 95 (+ `serialize_record_jsonl`, `serialize_event_jsonl` audit N+3 DEC-002) | ✅ |
+| 8 | `strategy/portfolio_engine.py` | `build_portfolio_state, select_orders` | l. 69 / 183 (+ `build_pending_orders` l. 134 — fonction supplémentaire non citée brief, à clarifier §6) | ✅ |
+| 9 | `strategy/pivot.py` | `detect_pivot_horizontal` | l. 67 (audit N+3 DEC-003) | ✅ |
+| 10 | `strategy/swing_lows.py` | brief : « `detect_swing_lows` » | **réalité : `find_validated_swing_low`** l. 28 — **discrepance nominale** (cf. §6) | ⚠️ |
+| 11 | `strategy/regimes.py` | brief : « `compute_indicators_at_close, detect_regime` » | **réalité : `amplitude_r, gain_r, detect_regime`** — pas de `compute_indicators_at_close` (cf. §6) | ⚠️ |
+| 12 | `strategy/state_machine.py` | `Phase, TradeContext, TradeState` (types) | l. 53 `__all__`, types définis dans `strategy/types.py` (Phase l. 253, TradeContext l. 280, TradeState l. 334). state_machine.py expose `create_initial_state`, `update_position_daily` (overlap apparent avec exit_engine), `apply_gap_at_open`, etc. | ✅ |
+| 13 | `backtest/clock.py` | `Clock` | l. 32, init `__init__(trading_dates: Iterable[date])` l. 61, méthodes `is_friday(day)` l. 102, propriété `trading_dates` (sur DataFeeder pas sur Clock — vérifier) | ✅ |
+| 14 | `backtest/data_feeder.py` | `DataFeeder` | l. 48, init `__init__(...)` l. 86, propriété `trading_dates` l. 191, `bar_at(ticker, day) → DailyBar | None` l. 202, `weekly_history(...)` l. 226 | ✅ |
+| 15 | `data/providers.py` | via DataFeeder | DataFeeder consomme `OHLCVCache` (audit N+3 DEC-004 verrouille `providers.py`) | ✅ |
+| 16 | **`data/universe.py`** | RUN-Q11 EXISTENCE À VÉRIFIER | **EXISTE** — `Universe` dataclass l. 50, `load_universe_yaml(path)` l. 66, `save_universe_yaml(...)` l. 84, `fetch_sp500_constituents()` l. 122, `fetch_nasdaq100_constituents()` l. 139, `refresh_universe_yaml(target)` l. 167. Existence également de `configs/universe_sp500_nasdaq100.yaml`. | ✅ |
+
+**Conclusion §2** : 14/16 API confirmées sans réserve. 2 discrepances nominales mineures (§6). **`data/universe.py` existe** — pas de STOP escalation RUN-Q11.
+
+### §3 Réponses RUN-Q1..15
+
+| ID | Reco Strategist | Réponse Trader | Justification |
+|---|---|---|---|
+| **RUN-Q1** | B (dataclass mutable `Trade(ticker, ctx, state, events)`) | **AGREE** | Cohérent style Phase 3b (modules fonctionnels purs sans méthode) ; auto-documenté ; `BacktestResult` final reste tuple-frozen de `TradeRecord` immutables. |
+| **RUN-Q2** | Liste mutable `pending_orders: list[PendingOrder]` réinitialisée chaque lundi | **AGREE** | Cohérent design §3.1 ligne 127. Pattern « accumulator pattern reset » classique. |
+| **RUN-Q3** | log level `WARNING` (« MEDIUM » dans BacktestConfig) | **AGREE sur le contenu, MAIS contre-proposition nominale** : remplacer la valeur `Literal["DEBUG", "MEDIUM", "WARNING"]` par `Literal["DEBUG", "INFO", "WARNING"]` (utils/logging.py audit N+3 DEC-006 utilise les niveaux loguru standard ; `MEDIUM` n'est pas un niveau loguru, ce serait une invention contraire à l'engagement #1). | `MEDIUM` n'existe pas dans loguru (`DEBUG=10/INFO=20/WARNING=30/ERROR=40/CRITICAL=50`). Si on garde `MEDIUM`, on doit ajouter une translation custom dans le runner — overhead inutile. Standard `INFO` couvre exactement le besoin sémantique « niveau intermédiaire informatif non bloquant ». |
+| **RUN-Q4** | `run_id = uuid4()` strict + `config_hash` séparé dans metadata | **AGREE** | Sémantique distincte (identité unique vs. équivalence configurationnelle) cohérente DB11 determinism (même `selection_seed` → records identiques mais `run_id` différents). |
+| **RUN-Q5** | Nouveau fichier `backtest/types.py` (vs `strategy/types.py` existant 957 l.) | **AGREE** | Séparation couche backtest / couche métier. `strategy/types.py` est déjà à 957 lignes — l'engorgement aggraverait le maintien. Pattern cohérent avec architecture en couches design §2. |
+| **RUN-Q6** | `warm_up_years: int = 1`, validator `>= 0` | **AGREE** | Default 1 (B4.3 lock), `>= 0` admet `0` pour tests synthétiques courts (e.g. test integration mini-backtest 6 mois). Validator strict `>= 0` ; pas `>= 1` (sinon on bloque les tests). |
+| **RUN-Q7** | `bar.close` du `last_date` si bar dispo, sinon `state.last_known_close` fallback | **AGREE** | Cohérent design §3.1 lignes 204-208. Garde-fou contre delisting du dernier jour : si bar manque le `last_date`, on a déjà eu ≥ 1 bar valide (sinon le trade aurait été clos via DB3 `EXIT_DELISTING` après 5 j). |
+| **RUN-Q8** | Union (toutes les dates où ≥ 1 ticker a une bar) | **AGREE** | Cohérent design §5.1 / §5.2.4. Tickers IPO/delisted gérés naturellement via `bar_at(...) → None`. Intersection serait trop restrictive (1 ticker delisted dropperait toutes les dates suivantes du calendrier). |
+| **RUN-Q9** | Cache déjà dans `DataFeeder` (module 10) ; ne pas re-implémenter ; profiler avant d'optimiser | **AGREE** | Confirmé par grep : `weekly_history(ticker, as_of)` est exposée par `DataFeeder` l. 226. IDEA-016 (pre-resampling weekly à l'init) est Closed adopté Round 2 R2-6 — cache eager déjà en place. Si performance < 30 min non atteinte (B4.6), profiler `psutil.Process().memory_info()` + `cProfile` avant toute optimisation. |
+| **RUN-Q10** | `loguru.logger` central via `from trader_bot.utils.logging import logger` | **AGREE** | Convention modules 1-10 stricte. DI inutile (loguru permet de capturer/mocker via `monkeypatch.setattr` comme pattern audit N+3 DEC-006). |
+| **RUN-Q11** | `data/universe.py` existence à vérifier | **VERIFIED ✅ — module existe.** API : `Universe` dataclass + `load_universe_yaml(path)` + `configs/universe_sp500_nasdaq100.yaml`. Pas de STOP escalation. | `BacktestConfig.universe_source` peut être typé `str | Path` pointant vers le YAML, le runner appelle `load_universe_yaml(config.universe_source)` au snapshot. |
+| **RUN-Q12** | Nouveau fichier `configs/backtest.yaml` (vs section dans `strategy_shl_us_v1.1.yaml`) | **AGREE** | Séparation propre : `backtest.yaml` (config opérationnelle : start/end/warm_up/log_level/output_dir/perf_target) ≠ `strategy_shl_us_v1.1.yaml` (paramètres SHL-US v1.1 verrouillés DEC-001..005). Aucun risque de pollution. |
+| **RUN-Q13** | Fail-fast (laisser crasher) sur erreurs structurelles ; try/except local uniquement pour erreurs externes documentées (yfinance fetch fail) | **AGREE** | Cohérent philosophie Phase 3b « erreurs métier remontent, erreurs réseau retry+raise ». Pas de `BacktestResult` partiel — si crash, on relance. Try/except global serait un anti-pattern (masque les bugs). |
+| **RUN-Q14** | `selection_seed` propagé tel quel à `portfolio_engine.select_orders` | **AGREE** | Cohérent INV-P4 portfolio_engine. Test `test_db11_determinism_same_config_same_records` doit valider l'égalité tuple complète des records sur 2 runs. |
+| **RUN-Q15** | NON, pas de stub `serialize_result` ; module 12 futur ; `BacktestConfig.output_dir` documenté mais ignoré v1.0 | **AGREE** | Discipline scope strict (engagement #1). Test smoke en intégration validera juste `result.records` non-vide. |
+
+### §4 API à étendre (types nouveaux à confirmer)
+
+Types à ajouter dans **`backtest/types.py`** (nouveau, RUN-Q5 lock) :
+
+1. `BacktestConfig` — `frozen=True, slots=True`. Champs : `start_date: date, end_date: date, warm_up_years: int = 1, universe_source: str | Path, strategy: StrategyConfig, portfolio: PortfolioConfig, log_level: Literal["DEBUG", "INFO", "WARNING"] = "INFO" (RUN-Q3 contre-proposition), selection_seed: int, output_dir: Path | None = None`. Validators : `start_date <= end_date`, `warm_up_years >= 0`, `universe_source` chemin existant.
+2. `BacktestMetadata` — `frozen=True, slots=True`. Champs : 11 listés brief §3.2 (run_id, config_hash, universe_snapshot_date, universe_size, start_date, end_date, started_at, completed_at, duration_seconds, n_trades_total/_executed/_cancelled/_end_of_backtest).
+3. `BacktestResult` — `frozen=True, slots=True`. Champs : `records: tuple[TradeRecord, ...], events: tuple[TradeEvent, ...], metadata: BacktestMetadata`.
+4. `Trade` — `slots=True` **pas frozen** (state évolue). Champs : `ticker: str, ctx: TradeContext, state: TradeState, events: list[StateMachineEvent]` (mutable list pour append au fil de la boucle), `last_known_close: float | None` (pour RUN-Q7 fallback).
+
+**Aucune extension de types existants** (`strategy/types.py` reste verrouillé). `BacktestEvent` distinct de `StateMachineEvent` / `TradeEvent` n'est PAS nécessaire — la boucle accumule des `StateMachineEvent` produits par les modules 4-7 et appelle `build_trade_record(...)` qui les enrichit en `TradeEvent`. Cohérent A.5 v1.1 lock trade_log.
+
+**Configs/YAML** : nouveau fichier `configs/backtest.yaml` (cf. RUN-Q12) avec sections `dates`, `warm_up`, `logging`, `portfolio_seed`, `output`, `perf`. Nouvelle classe Pydantic `BacktestYamlConfig` à ajouter dans `backtest/types.py` (ou helper loader `load_backtest_yaml(path) → BacktestConfig`).
+
+### §5 Effort estimé
+
+**L (Large) — 2-3 cycles agent.**
+
+Décomposition :
+
+| Livrable | Lignes estimées | Effort | Notes |
+|---|---|---|---|
+| `backtest/types.py` (4 dataclasses + validators + helper loader YAML) | 150-200 | S | Pattern dataclass connu (cf. trade_log) |
+| `backtest/runner.py` (run_backtest + boucle event-driven + helpers) | 350-500 | M | Cœur de la complexité ; orchestration 13 modules |
+| `configs/backtest.yaml` | 30-50 | XS | Schema simple |
+| `tests/backtest/test_runner.py` (DB1-DB11 + structurels ~14 tests) | 600-800 | L | Fixtures lourds, tickers réels via cache parquet |
+| `tests/backtest/test_runner_integration.py` (mini-backtest 6 mois) | 100-150 | S | 1 test smoke |
+| `tests/backtest/test_determinism.py` (DB11 dédié) | 50-80 | XS | 1 test d'égalité tuple |
+| Coverage adjustments + #4-bis pre-code re-grep en début Round 3 | — | S | Convention DEC-002 |
+| **Total** | **~1300-1800 lignes** | **L** | **Heures cible : 8-12 h** réparties sur 2-3 sessions Trader |
+
+Phase pré-vérification 6/6 audits N+3 close donne confiance haute sur les API consommées (audit a verrouillé filters/trade_log/pivot/providers/score/logging). Risque résiduel principal = orchestration des 13 modules en boucle — tests integration `test_mini_backtest_3_tickers_6_months` est le canari.
+
+### §6 Écarts design↔réalité
+
+3 écarts mineurs détectés, **aucun bloquant** :
+
+1. **Brief §dépendances ligne 15** : `strategy/swing_lows.py — detect_swing_lows (module 2)` ⇒ **réalité l. 28** : `find_validated_swing_low(weekly_bars, as_of, k_max) → SwingLow | None`. Nominal différent. Le runner v1.0 n'appelle pas directement `swing_lows.py` (consommé en interne par `exit_engine.py`), donc impact runner = **nul**, mais le brief Round 1 est légèrement inexact. **Recommandation** : Strategist met à jour la liste §dépendances dans le brief v1.1 lock.
+
+2. **Brief §dépendances ligne 16** : `strategy/regimes.py — compute_indicators_at_close, detect_regime (module 3)` ⇒ **réalité** : `amplitude_r, gain_r, detect_regime`. **`compute_indicators_at_close` n'existe pas**. Les helpers `amplitude_r` et `gain_r` (cf. IDEA-009 v1.2 close-close gain pour HYPER_CLIMAX) sont les fonctions actuelles. Idem que ci-dessus : runner n'appelle pas directement (consommé via `exit_engine.py` / `state_machine.py`), impact = **nul**. **Recommandation** : Strategist corrige §dépendances dans v1.1 lock.
+
+3. **Brief §3.2 ligne 102** : `log_level: Literal["DEBUG", "MEDIUM", "WARNING"]` ⇒ `MEDIUM` n'est pas un niveau loguru standard (ni dans `utils/logging.py` audit N+3 DEC-006). **Contre-proposition Trader** (cf. RUN-Q3) : `Literal["DEBUG", "INFO", "WARNING"]`. **Recommandation** : Strategist arbitre v1.1 lock.
+
+**Bonus — observation supplémentaire (non-blocking)** :
+
+- `strategy/portfolio_engine.py` expose **3 fonctions** `build_portfolio_state` / `build_pending_orders` / `select_orders` ; brief §dépendances cite seulement les 2 premières et `select_orders`. La fonction `build_pending_orders` (l. 134) n'est pas citée mais existe. À clarifier : le runner doit-il l'appeler en plus de `select_orders` (pipeline en 3 étapes) OU `select_orders` la call en interne ? À regarder en Round 3 lecture détaillée du module 9. Probable : `select_orders` consomme déjà le résultat de `build_pending_orders` en interne — pas d'impact sur l'API runner.
+
+- `state_machine.py` expose `update_position_daily` ET `exit_engine.py` aussi (overlap apparent — l. 72 exit_engine vs l. 400 state_machine). À clarifier en Round 3 : qui le runner appelle ? Probable : `exit_engine.update_position_daily` est la fonction publique, `state_machine.update_position_daily` est un helper interne. À vérifier par lecture des `__all__` et docstrings au début Round 3.
+
+### §7 Verdict
+
+**`READY`** ✅
+
+- Toutes les API critiques pour l'orchestration sont présentes et appelables.
+- `data/universe.py` existe (RUN-Q11 résolu, pas de STOP escalation).
+- 15 réponses RUN-Q1..15 alignées avec recos Strategist sauf 1 contre-proposition (RUN-Q3 « MEDIUM » → « INFO » loguru standard).
+- 3 écarts brief↔code mineurs documentaires (à corriger en lock v1.1) : nominal `swing_lows`, nominal `regimes`, valeur Literal `log_level`.
+- Effort L (2-3 cycles, 8-12 h) — lourd mais fini, tests integration servent de canari.
+
+**Demandes Strategist pour lock v1.1** :
+
+1. Confirmer / arbitrer la contre-proposition RUN-Q3 (Literal `log_level` valeurs `["DEBUG", "INFO", "WARNING"]`).
+2. Mettre à jour le brief §dépendances avec les noms réels `find_validated_swing_low` (module 2) et la trinité `amplitude_r/gain_r/detect_regime` (module 3) — sans impact métier, juste correction documentaire.
+3. Confirmer (ou clarifier) le rôle de `portfolio_engine.build_pending_orders` (interne à `select_orders` ou pipeline runner explicite).
+4. Confirmer que `update_position_daily` à appeler côté runner = `exit_engine.update_position_daily` (et non `state_machine.update_position_daily`).
+
+Pas de modification source à ce stade (charte autonomie §4.3 + interdits §9 brief). Stand-by pour lock v1.1, ensuite Round 3 implémentation.
+
+---
+
+*Round 2 pre-code review livré le 2026-05-10 par Claude Trader. HEAD `a7ef282`. Working tree clean. Pas de commit ni push.*
+
 
 
 
