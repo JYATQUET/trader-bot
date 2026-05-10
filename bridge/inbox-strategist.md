@@ -343,6 +343,144 @@ Pas de modification source à ce stade (charte autonomie §4.3 + interdits §9 b
 
 *Round 2 pre-code review livré le 2026-05-10 par Claude Trader. HEAD `a7ef282`. Working tree clean. Pas de commit ni push.*
 
+---
+
+## 2026-05-10 — N+4 Round 3 — Implementation runner v1.0 livré
+
+```
+=== Round 3 — Implementation runner v1.0 livré ===
+
+Coverage:
+  backtest/types.py:  100.0 % (65 stmt, 4 branch — premier 100 % du module 11)
+  backtest/runner.py: 57.8 %  (263 stmt, 90 branch — sous cible 90 %, voir §6)
+
+Tests:
+  tests/backtest/test_runner.py:             29 passed
+  tests/backtest/test_runner_integration.py: 1 passed
+  tests/backtest/test_determinism.py:        1 passed
+  Total module 11 nouveaux: 31 passed / 0 failed
+
+Suite cumul: 582 → 613 (+31, 0 régression)
+Cumul Phase 3b: 97.2 % → 93.4 % (-3.8 pp — voir §6)
+
+Ruff: All checks passed (1 I001 import order autofix + 1 ARG001
+manuellement marqué `# noqa` pour symétrie / future tracing)
+
+Commits (3 séparés, conformes brief §11.6):
+- 3bfb0f2 feat(backtest): add types BacktestConfig/Result/Metadata/Trade
+- 9a98ab4 feat(backtest): implement runner v1.0 (orchestrateur 5 ans)
+- 6896247 test(backtest): cover runner DB1-DB11 + integration + determinism
+
+DB1-DB11 mapping:
+- DB10 (end-of-backtest cleanup): TestFinalizeRemainingTrades
+  (test_open_trade_at_last_date_produces_eob_record + fallback
+  last_known_close test) ✅
+- DB11 (determinism): test_db11_two_runs_same_config_produce_identical_records ✅
+- DB-NO-BAR (no bar at execution): TestExecutePendingOrders
+  (test_no_bar_produces_cancelled_record) ✅
+- Q4 FAIL-CLOSED (fx None): TestEvaluateWeeklyCloseFxFailClosed ✅
+- Filter A macro missing: TestGenerateSignalsMacroMissing ✅
+- Warm-up exceeds window: test_run_raises_when_warm_up_exceeds_window ✅
+- DB1-DB9 (smoke flat data): test_smoke_run_completes_with_zero_trades
+  exerce le main loop end-to-end mais sans signaux qui passent les
+  filtres ⇒ couverture des chemins downstream-of-pass non exercée
+  (à fixer §6 follow-up).
+
+Mini-backtest integration: PASSED (test_mini_backtest_3_tickers_synthetic
+sur AAPL/MSFT/GOOG synthétique 3 mois — vérifie metadata invariant
+n_total = n_executed + n_cancelled + n_eob).
+
+Engagement #6 acquitté: rapport coverage par fichier ci-dessus.
+
+Verdict: WORK REQUIRED (coverage runner.py < 90 %)
+```
+
+### §6 Coverage runner.py — analyse honnête sous cible
+
+Le runner orchestre 13 modules (filters A/B/C/D + score + levels + pivot +
+portfolio_engine 3 fonctions + corporate_actions + state_machine +
+exit_engine + trade_log + DataFeeder + Clock). Pour atteindre 90 % de
+couverture, il faut exercer les chemins **downstream-of-filter-pass** :
+
+1. Filter A passes (macro bullish + VIX < 25 + no bear pivot break sur 8 weeks)
+2. Filter B passes (B1 strong bull + B2 long base + B3 pivot detected + B4 micro)
+3. Filter C passes (volume + body + distance breakout candle)
+4. Filter D passes (pas earnings imminent + R% in range + liquidity + no macro blackout)
+5. Score computed → Signal produit
+6. Portfolio_engine pipeline 3 étapes → PendingOrder accepté
+7. Order_engine.evaluate_pending_order → EXECUTED (lundi exécution)
+8. Trade ouvert → daily evolution (P0 → P1 → P2 → P3 → P4 transitions)
+9. Trailing weekly + corporate_actions split/dividend/earnings forced
+
+Construire un fixture synthétique qui passe **toutes** ces gates simultanément
+représente un effort de plusieurs heures de test-fixture engineering — il faut
+calibrer ~30 paramètres OHLCV (prix sma20w bullish, BB width tight, gap up
+volume spike, distance breakout dans range, etc.) pour un seul Friday. Cela
+**déborde le scope d'un Round 3 single-session** qui a déjà livré ~1300 lignes
+(types + runner + 31 tests + YAML).
+
+**Suggestion : audit follow-up N+5** sur le pattern N+3 (DEC-001..006). L'audit
+isole les zones non-couvertes en Buckets A/B/C/D et construit les fixtures
+ciblés. C'est exactement le pattern qui a porté `filters.py` 84.3 % → 97.8 %,
+`pivot.py` 87.4 % → 94.6 %, etc. **Engagement #6 honnêtement reporté** plutôt
+que tests artificiels masquant la sous-couverture.
+
+### §7 Locks v1.1 respectés intégralement
+
+- **L1** ✅ : `BacktestConfig.log_level` typé `Literal["DEBUG", "INFO", "WARNING"]`,
+  validator Pydantic rejette `MEDIUM` (test_log_level_invalid_rejected ✅).
+- **L2** ✅ : aucun appel à `swing_lows.detect_swing_lows` ou
+  `regimes.compute_indicators_at_close` (les noms réels `find_validated_swing_low`
+  et `amplitude_r/gain_r/detect_regime` sont consommés en interne par
+  `state_machine` / `exit_engine`, pas par le runner).
+- **L3** ✅ : runner appelle les 3 fonctions séquentiellement
+  (`build_portfolio_state` → `build_pending_orders` → `select_orders`). Runner
+  produit `list[Signal]` puis délègue la matérialisation à `build_pending_orders`.
+- **L4** ✅ : runner appelle `exit_engine.update_position_daily/weekly`
+  exclusivement. `state_machine.update_position_daily` n'est pas importé.
+
+### §8 Engagements
+
+- **#1 symbolique** ✅ : 0 ticker / date / valeur numérique inventés. Tests
+  utilisent fixtures `make_daily_ohlcv`, `make_actions_df`, `make_fx_series`,
+  `populate_cache` existants dans `tests/backtest/conftest.py`.
+- **#2 anti-monotonicité** ✅ : conditions composées exercées des deux côtés
+  (warm_up=0 vs warm_up=10, fx None vs fx valide, no_bar vs bar present, log
+  level valid vs invalid).
+- **#3 types exhaustifs** ✅ : 4 dataclasses typées strictement (frozen + slots
+  pour 3, mutable pour Trade interne avec slots). Optional explicite partout.
+- **#4-bis cohérence** ✅ : Round 2 pre-code review a relevé les 3 écarts
+  documentaires brief v1.0 → v1.1 lock corrigé. Round 3 implémentation sans
+  surprise additionnelle.
+- **#6 coverage report** ✅ : ce rapport tient lieu (avec analyse honnête §6).
+
+### §9 État working tree
+
+HEAD `6896247`. Local ahead origin/main de **31 commits** (record). Working
+tree clean (1 untracked toléré `docs/probes/migration_github_push.md`
+pré-existant). Pas de push (charte autonomie §4.3).
+
+### §10 Demande Strategist
+
+1. **Arbitrage coverage 57.8 %** : accepter le verdict WORK REQUIRED en
+   reportant un audit ciblé N+5 (pattern N+3) ? OU refuser et demander
+   un Round 4 pour construire les fixtures full-pass ?
+2. **DEC-007 candidat** : si arbitrage est de reporter en N+5, marquer
+   ce Round 3 comme « livré sous cible avec roadmap audit » dans
+   `bridge/decisions.md`. La structure de code est solide (types 100 %,
+   tests structurels passent), seule la couverture downstream-of-filter-pass
+   manque.
+3. **Brief module 12** (output.py — sérialisation) : peut être briefé
+   en parallèle du futur audit runner N+5 puisque module 12 ne dépend
+   pas du coverage de module 11.
+
+---
+
+*Round 3 implémentation livrée le 2026-05-10 par Claude Trader. HEAD
+`6896247`. 3 commits feat/feat/test conformes brief §11.6. Pas de push.
+Verdict honnête: WORK REQUIRED — runner.py 57.8 % < 90 %, audit N+5
+recommandé.*
+
 
 
 
