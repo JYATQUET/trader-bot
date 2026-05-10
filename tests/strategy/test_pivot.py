@@ -341,3 +341,284 @@ class TestDeterminism:
         first, _, _ = _detect(slug, side=side, min_separation_weeks=sep)
         second, _, _ = _detect(slug, side=side, min_separation_weeks=sep)
         assert first == second
+
+
+# ===========================================================================
+# Audit N+3 — coverage gap fixes (Bucket B + C, see docs/audits/audit_pivot.md)
+# ===========================================================================
+# Synthetic in-memory weekly fixtures only — no new parquets per §13.
+# ---------------------------------------------------------------------------
+def _build_weekly_synthetic(
+    highs: list[float],
+    *,
+    lows: list[float] | None = None,
+    closes: list[float] | None = None,
+    start: str = "2025-01-03",
+) -> pd.DataFrame:
+    """Build a synthetic weekly OHLCV DataFrame for audit-N3 tests.
+
+    Defaults: ``low = high - 2``, ``close = (high+low)/2``, ``open = close``.
+    Index is a strict ``W-FRI`` range starting at ``start``.
+    """
+    n = len(highs)
+    idx = pd.date_range(start, periods=n, freq="W-FRI")
+    if lows is None:
+        lows = [h - 2.0 for h in highs]
+    if closes is None:
+        closes = [(h + lo) / 2 for h, lo in zip(highs, lows, strict=True)]
+    opens = list(closes)
+    return pd.DataFrame(
+        {
+            "open": opens,
+            "high": highs,
+            "low": lows,
+            "close": closes,
+            "volume": [1_000_000] * n,
+        },
+        index=idx,
+    )
+
+
+class TestNaNGuardsAuditN3:
+    """Bucket C — `_detect_swings` NaN guards (lines 203, 206, 221)."""
+
+    def test_left_window_nan_skips_swing(self) -> None:
+        """l. 202-203: NaN in the left window of a candidate swing position
+        triggers ``continue`` — the swing is not detected."""
+        n = 30
+        highs = [98.0] * n
+        highs[3] = float("nan")  # in left window of position 5
+        highs[5] = 100.0  # would-be swing if left were valid
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=1,
+            max_spread_pct=0.05,
+            min_separation_weeks=1,
+            side="bullish",
+            swing_order_k=2,
+        )
+        # No swing detected anywhere ⇒ no pivot.
+        assert result is None
+
+    def test_center_value_nan_skips_swing(self) -> None:
+        """l. 205-206: NaN at the candidate center triggers ``continue``."""
+        n = 30
+        highs = [98.0] * n
+        highs[5] = float("nan")
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=1,
+            max_spread_pct=0.05,
+            min_separation_weeks=1,
+            side="bullish",
+            swing_order_k=2,
+        )
+        assert result is None
+
+    def test_right_window_nan_skips_swing(self) -> None:
+        """l. 220-221: NaN in the (full) right window of a swing position
+        triggers ``continue`` — note position must NOT be at the right edge
+        (``has_full_right`` True), otherwise the right constraint is
+        relaxed entirely (status ``tentative_right_edge``)."""
+        n = 30
+        highs = [98.0] * n
+        highs[5] = 100.0  # would-be swing
+        highs[6] = float("nan")  # in right window of position 5
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=1,
+            max_spread_pct=0.05,
+            min_separation_weeks=1,
+            side="bullish",
+            swing_order_k=2,
+        )
+        assert result is None
+
+
+class TestOutlierLoggingAuditN3:
+    """Bucket B — outlier swing warning (lines 237-238)."""
+
+    def test_outlier_swing_emits_warning(self, monkeypatch) -> None:
+        """l. 237-238: a swing with ``ratio > OUTLIER_RATIO`` (vs window
+        median) emits a warning. ``OUTLIER_RATIO`` is monkeypatched (not
+        modified in source) and a single extreme high is injected.
+        """
+        from unittest.mock import MagicMock
+
+        from trader_bot.strategy import pivot as pivot_mod
+
+        # Lower OUTLIER_RATIO via monkeypatch so a moderate outlier triggers.
+        monkeypatch.setattr(pivot_mod, "OUTLIER_RATIO", 1.5)
+        mock_logger = MagicMock()
+        monkeypatch.setattr(pivot_mod, "logger", mock_logger)
+
+        # 30 weekly bars: 29 with high=100, 1 spike at 250 (ratio 2.5 > 1.5).
+        n = 30
+        highs = [100.0] * n
+        highs[15] = 250.0  # mid-window so it has full neighbours ⇒ confirmed swing
+        weekly = _build_weekly_synthetic(highs, lows=[h - 1.0 for h in highs])
+
+        detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=1,
+            max_spread_pct=0.10,
+            min_separation_weeks=1,
+            side="bullish",
+            swing_order_k=2,
+        )
+        # At least one warning must include the outlier signature.
+        warning_calls = [
+            c.args[0]
+            for c in mock_logger.warning.call_args_list
+            if c.args and "outlier swing" in str(c.args[0])
+        ]
+        assert warning_calls, (
+            f"expected an 'outlier swing' warning, got {mock_logger.warning.call_args_list}"
+        )
+
+
+class TestStructuralFiltersAuditN3:
+    """Bucket B — `_build_candidates` post-collapse filters (lines 309, 316)."""
+
+    def test_all_tentative_right_edge_cluster_rejected(self) -> None:
+        """l. 308-309: a cluster whose all members are ``tentative_right_edge``
+        (locked v5 §1: at least one ``confirmed`` touch required) is rejected.
+
+        Construction: only the last 2 bars (positions n-2, n-1 with k=2)
+        produce strict-greater-than-left swings, both at the right edge ⇒
+        both ``tentative_right_edge``. They cluster together (gap ~1 %)
+        and survive collapse (separation 7 days < 7 * min_separation_weeks=7
+        is False at boundary, so use min_separation_weeks=1 ⇒ < 7 days
+        threshold ⇒ adjacent W-FRI bars at exactly 7 days do NOT collapse).
+        """
+        n = 30
+        highs = [100.0] * (n - 2) + [101.0, 102.0]
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=2,
+            max_spread_pct=0.05,
+            min_separation_weeks=1,  # adjacent W-FRI bars stay distinct
+            side="bullish",
+            swing_order_k=2,
+        )
+        # All-tentative cluster filtered ⇒ no pivot.
+        assert result is None
+
+    def test_chain_cluster_rejected_when_post_collapse_spread_exceeds(self) -> None:
+        """l. 315-316: a chain cluster (consecutive gaps each below the
+        threshold but cumulative spread above) is rejected post-collapse.
+        Greedy joins all 4 swings; ``spread = (max-min)/median`` ≈ 12 %
+        exceeds ``max_spread_pct=0.05``.
+        """
+        n = 30
+        highs = [99.0] * n
+        # 4 distinct swings, separated by 4 weeks (> min_separation_weeks=3),
+        # values 100, 104, 108, 113 — each consecutive gap ≤ 4.6 %.
+        highs[10] = 100.0
+        highs[14] = 104.0
+        highs[18] = 108.0
+        highs[22] = 113.0
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=2,
+            max_spread_pct=0.05,
+            min_separation_weeks=3,  # 21 days < 28 days inter-touch ⇒ no collapse
+            side="bullish",
+            swing_order_k=2,
+        )
+        assert result is None
+
+
+class TestStaleAndStatusAuditN3:
+    """Bucket B — stale pivot info log (l. 320) + status inheritance wrap (l. 372)."""
+
+    def test_stale_pivot_emits_info_log(self, monkeypatch) -> None:
+        """l. 319-320: a pivot whose last touch is > 20 weeks before
+        ``last_window_ts`` triggers ``logger.info(...)``."""
+        from unittest.mock import MagicMock
+
+        from trader_bot.strategy import pivot as pivot_mod
+
+        mock_logger = MagicMock()
+        monkeypatch.setattr(pivot_mod, "logger", mock_logger)
+
+        n = 30
+        highs = [98.0] * n
+        # Two confirmed touches early in the window, no later swings.
+        highs[3] = 100.0  # bar 3
+        highs[7] = 100.0  # bar 7 — separated by 4 weeks (> min_separation_weeks=3)
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=2,
+            max_spread_pct=0.05,
+            min_separation_weeks=3,
+            side="bullish",
+            swing_order_k=2,
+        )
+        # Pivot should be detected (2 confirmed touches at value 100).
+        assert result is not None
+        # weeks_since_last_touch = (bar29 - bar7) // 7 = 22 weeks
+        assert result.weeks_since_last_touch > 20
+        info_calls = [
+            c.args[0]
+            for c in mock_logger.info.call_args_list
+            if c.args and "stale pivot" in str(c.args[0])
+        ]
+        assert info_calls, (
+            f"expected a 'stale pivot' info log, got {mock_logger.info.call_args_list}"
+        )
+
+    def test_status_inheritance_wraps_kept_swing_when_bucket_has_confirmed_member(
+        self,
+    ) -> None:
+        """l. 371-372: in `_collapse_close_in_time`, if the bucket contains
+        a mix of ``confirmed`` + ``tentative_right_edge`` and the kept
+        (most-extreme) swing is the tentative one, ``bucket_status`` is
+        ``confirmed`` (any) and the kept swing is wrapped in a new
+        ``_Swing`` with the inherited status.
+
+        Construction (bullish, k=2, n=30):
+        - bar 26 confirmed @ value=100 (full neighbours, left/right ≤ 100)
+        - bar 29 tentative_right_edge @ value=102 (right relaxed)
+        - distance 21 days, ``min_separation_weeks=4`` ⇒ < 28 days ⇒
+          same bucket
+        - kept = max(bucket, key=value) = bar 29 @ 102 (tentative)
+        - bucket_status = "confirmed" (any) ⇒ mismatch ⇒ wrap kept with
+          status="confirmed"
+        - resulting Pivot has touch_statuses == ("confirmed",) and
+          touches[0][1] == 102.0
+        """
+        n = 30
+        highs = [98.0] * n
+        highs[26] = 100.0  # confirmed (right neighbours 27, 28 are 98 ≤ 100)
+        highs[29] = 102.0  # tentative_right_edge (only left checked)
+        # Make sure highs[27], highs[28] stay 98 to keep bar 26 confirmed
+        # AND keep bar 29 left valid (highs[27,28]=98 < 102).
+        weekly = _build_weekly_synthetic(highs)
+        result = detect_pivot_horizontal(
+            weekly,
+            lookback_weeks=30,
+            min_touches=1,
+            max_spread_pct=0.05,
+            min_separation_weeks=4,  # 28 days threshold ⇒ 21-day gap collapses
+            side="bullish",
+            swing_order_k=2,
+        )
+        assert result is not None
+        # Single touch (the wrapped tentative kept) — value should be 102.0
+        assert result.touches[0][1] == pytest.approx(102.0)
+        # Inherited "confirmed" status proves the wrap path was taken.
+        assert result.touch_statuses == ("confirmed",)
