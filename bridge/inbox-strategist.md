@@ -132,5 +132,43 @@ Plateau résiduel = 1 ligne (192) — `_from_cache` cache None guard doublement 
 
 GO Étape 2.4.3 (Strategist review).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.5.2 — Audit `score.py` rapport Trader
+
+Rapport complet rempli dans **[`docs/audits/audit_score.md`](../docs/audits/audit_score.md)** §5 → §10 + §15.
+
+**Verdict synthétique : `ACCEPTANCE READY`** — premier module 100 % de la session.
+
+- Coverage initial : 89.1 % (probe IDEA-020) → final **100.0 %** (combiné stmt + branch). Cible ≥ 90 % atteinte LARGEMENT (+10.9 pp).
+- Buckets : **A=0**, B=3 entrées (sufficient-history tightness, mm_ceiling truncated daily, value ≤ best inverse), C=2 entrées (helpers `_linear_clamp` / `_inverse_linear_clamp` degenerate config), **D=0 entrée** (aucun plateau résiduel — score.py est pure-compute sans chaîne d'appels externe stricte).
+- 5 tests ajoutés à `tests/strategy/test_score.py` (1 nouvelle classe `TestSufficientHistoryAuditN3` pour les chemins via `compute_score`, 3 tests top-level pour appels directs aux helpers privés).
+- Suite complète : **577 passed / 0 failed**, ruff clean. Cumul Phase 3b : 96.6 % → **97.0 %** (+0.4 pp).
+- **Pas de Bucket A** ⇒ aucune escalation, aucun bug latent détecté.
+- Engagement #6 acquitté.
+
+**Engagement #2 — 4 branches `_linear_clamp` + 4 branches `_inverse_linear_clamp` exercées** :
+- `_linear_clamp` : `high <= low` (C-1 ✅), `value <= low` (existing), `value >= high` (existing), linéaire (existing).
+- `_inverse_linear_clamp` : `worst <= best` (C-2 ✅), `value <= best` (B-3 ✅), `value >= worst` (existing), linéaire (existing).
+- `_normalise_weights` 3 raises : déjà couverts par `test_invalid_weights_raise` parametrize (engagement #2 satisfait par tests existants).
+
+**Engagement #4-bis — 0 écart matériel** : count `pytest --collect-only -q` = 10 (8 def + 2 parametrize sur `test_invalid_weights_raise`), conforme convention DEC-002.
+
+**Discipline brief §13 strictement respectée** :
+- Pas de modif `score.py` / `levels.py` / `types.py` / `config.py` / `data/indicators.py`.
+- Pas de modif `DEFAULT_WEIGHTS` constante — custom weights passés via argument `weights=` de `compute_score`.
+- 0 nouveau parquet, 0 fixture inventée hors `_build_realistic_inputs` + `_pivot` factories existantes.
+
+**DEC-001/002/003/004 acquittés** : `--cov=src` exclusivement, count via `pytest --collect-only -q`, 0 caractère `×` U+00D7, import order stdlib → third-party → local (pattern `numpy/pandas/pytest` puis `trader_bot.*` respecté).
+
+Plateau résiduel = **0 entrée** — `score.py` atteint 100 % coverage. Premier module Phase 3b à ce niveau post-audit N+3.
+
+**État working tree** : 5 tests + 2 imports privés + audit doc rempli. Pas de modif source (interdits §13 respectés).
+
+**Hash commit tests** : `a5a4d0e` — `test(score): cover bucket B+C branches — audit N+3` (commit séparé conforme brief §12 point 2).
+
+GO Étape 2.5.3 (Strategist review).
+
+
 
 
