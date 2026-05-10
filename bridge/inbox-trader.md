@@ -457,3 +457,78 @@ review #4-bis.
 
 GO Round 3 (Trader implémentation).
 
+---
+
+## 2026-05-10 — Sessions N+5 et N+5-bis (en parallèle, post-DEC-007)
+
+Deux briefs livrés simultanément, **2 tracks indépendants côté repo** —
+Jean-Yves arbitre l'ordre d'exécution Trader.
+
+### Track N+5 — Audit `backtest/runner.py` (follow-up DEC-007)
+
+Brief long → **`docs/audits/audit_runner.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/backtest/runner.py` (~880 lignes), tests
+  `tests/backtest/test_runner.py` + `test_runner_integration.py` +
+  `test_determinism.py` (~31 tests collectés).
+- Coverage post-Round 3 : **57.8 %** (sub-cible).
+- Cible : ≥ 90 % OU plateau Bucket D justifié.
+- Méthodologie identique aux 6 audits N+3 (6 étapes / 4 buckets /
+  Bucket A = STOP).
+- **Premier audit module orchestrateur** (vs audits N+3 sur modules
+  pure compute / I/O frontière). Bucket B/C probablement majoritaires
+  (chemins downstream-of-filter-pass réalisables avec fixtures
+  synthétiques full-pass calibrés).
+- **Effort estimé 3-4h** (vs 1-2h audits N+3).
+
+### Track N+5-bis — Brief implémentation `backtest/output.py` (Round 1)
+
+Brief long → **`docs/briefs/brief_backtest_output_v1_0.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/backtest/output.py` (à créer, ~150-250
+  lignes attendues).
+- Source spec : `docs/backtest_engine_design.md` v1.0 §8.4.
+- 1 fonction publique : `serialize_result(result, output_dir) →
+  SerializeReport`.
+- Produit 4 fichiers : `records.jsonl`, `events.jsonl`,
+  `metadata.json`, `config.yaml` avec atomicité (write-temp-then-rename).
+- 6 questions ouvertes OUT-Q1..6 (cf. brief §6) avec recos Strategist.
+- Module simple, **pure compute + file I/O** — Bucket D = 0 attendu
+  (cf. pattern DEC-005/006).
+- **Effort estimé S** (3-5h, ~400-650 lignes tests inclus).
+
+### Indépendance des 2 tracks
+
+- L'audit N+5 (runner) ne nécessite **pas** que module 12 soit livré.
+- Le brief 12 (output) ne nécessite **pas** que l'audit runner soit
+  fait (output dépend uniquement de `BacktestResult`/`Metadata`/`Config`,
+  déjà 100 % covered dans `types.py`).
+- **Choix Trader** : enchaîner les 2 dans l'ordre (audit puis output,
+  ou inverse) selon ta préférence. Stand-by Strategist sur les deux.
+
+### DEC-001..007 acquittés sur les deux briefs
+
+- `pytest --cov=src --cov-branch` exclusif (DEC-001).
+- `pytest --collect-only -q` pour count tests réel (DEC-002).
+- Brief §11 sans présomption de couverture (DEC-002).
+- ` * ` ASCII (DEC-003).
+- Import order stdlib → third-party → local (DEC-004).
+- Pattern « pure compute = Bucket D=0 » applicable à output.py
+  (DEC-005/006).
+- Pattern « modules orchestrateurs = audit follow-up » appliqué à
+  runner audit N+5 (DEC-007).
+
+### Interdits transversaux maintenus
+
+- Pas de modif `src/trader_bot/strategy/*.py`, `data/*.py`,
+  `utils/logging.py`, `backtest/{clock,data_feeder}.py`,
+  `backtest/runner.py` (audit N+5 hors scope code), 4 dataclasses
+  existantes de `backtest/types.py`.
+- Pas de modif `configs/strategy_shl_us_v1.1.yaml`.
+- Pas de génération de fixtures parquet sans accord Jean-Yves.
+- Pas de `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+GO N+5 (audit runner) ET/OU N+5-bis (Round 2 output, pre-code review).
+
