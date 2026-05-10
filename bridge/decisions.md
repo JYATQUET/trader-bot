@@ -126,3 +126,42 @@
   - `a85b498` (audit Trader Étape 2.3.2 — doc + inbox)
   - `<DEC-003 commit Strategist>` (cette décision)
 - **Tag(s) impacté(s)** : aucun.
+
+---
+
+## DEC-004 — Acceptance audit `data/providers.py` + initiative #2 stricte Trader
+
+- **Date** : 2026-05-10
+- **Session** : N+3
+- **Contexte** : Quatrième audit coverage de la session N+3 sur `src/trader_bot/data/providers.py` (priorité 3, baseline 88.0 % probe IDEA-020). Trader a livré rapport complet (commits `10e9404` tests + `7be107c` audit doc + inbox) avec 12 tests ajoutés (1 Bucket B, 9 Bucket C, **+2 tests E2 dédiés à l'engagement #2** au-delà du minimum). Suite cumulée 572/572, ruff clean, cumul Phase 3b 95.9 % → 96.6 %. Engagement #6 acquitté. **Coverage final 99.0 % combiné — la plus haute des 4 audits clos.**
+- **Options évaluées** :
+  - **A — ACCEPTANCE READY** : audit accepté, plateau Bucket D=1 ligne intégralement justifié.
+  - **B — WORK REQUIRED** : refus du plateau Bucket D (non applicable ici, justification très solide).
+  - **C — BLOQUÉ** : escalation Jean-Yves (réservée Bucket A ≥ 1).
+- **Option retenue** : **A — ACCEPTANCE READY**.
+- **Justification** :
+  1. Cible ≥ 90 % atteinte avec marge **exceptionnelle** : **99.0 %** combiné stmt+branch (+11.0 pp vs baseline). La plus haute des 4 audits N+3.
+  2. **Bucket A = 0** confirmé par audit Trader §9 + relecture Strategist du source (fallbacks legacy explicitement documentés dans la docstring du module Q7 adjustment strategy).
+  3. Plateau Bucket D = 1 entrée (l. 192 `if self.cache is None: return None` dans `_from_cache`) justifié : caller `fetch_ohlcv` au l. 134-135 vérifie déjà `self.cache is not None` avant d'invoquer `_from_cache`. Guard défensif doublement protégé (même pattern que Bucket D plateau de `trade_log.py`).
+  4. Coverage théorique max combiné ≈ 99.5 % ; mesure observée 99.0 % — match cohérent (1 stmt missing + 1 BrPart sur 145+46 = 99.5 % ≈ 99.0 %).
+  5. Option B refusée : la branche est inatteignable via le pipeline normal d'API publique — l'exiger demanderait soit un test artificiel via appel direct au helper privé sans le caller-guard (anti-pattern défensif), soit modifier le source (interdit §13). La justification §7-D est aligné sur les conventions DEC-001 → DEC-003.
+  6. Option C non applicable.
+- **Impact** :
+  - **Tests** : `tests/data/test_providers.py` +12 tests : classe `TestProvidersAuditN3` (7 tests fetch end-to-end, dont B-1, C-1, C-2, C-3, C-4, E2-1, E2-2) + 5 tests top-level pour helpers privés isolés (C-5 à C-9 sur `_scale_to_adjusted`, `_resample_adj_close_to_weekly`, `_extract_actions`).
+  - **Docs** : `docs/audits/audit_providers.md` sections §5–§10 + §15 remplies par Trader. Engagement #2 explicitement acquitté §7 récap.
+  - **Bridge** : `bridge/inbox-strategist.md` entrée 2026-05-10 Étape 2.4.2.
+  - **Source intacte** : `git diff 9de514f..7be107c -- src/trader_bot/data/providers.py src/trader_bot/data/cache.py src/trader_bot/data/indicators.py src/trader_bot/utils/timeframes.py configs/` = 0 ligne. Constantes `_DEFAULT_RETRIES/_BACKOFF_S/_TIMEOUT_S` non modifiées (constructeur custom utilisé). 0 nouveau parquet (`tests/fixtures/` intact).
+  - **Cumul Phase 3b** : 95.9 % → 96.6 % (+0.7 pp).
+- **Initiative remarquable Trader — engagement #2 strict (E2-1, E2-2)** :
+  - Trader a ajouté **2 tests dédiés** au-delà du minimum Bucket B/C (= 1 + 9 = 10) pour exercer explicitement les deux moitiés des OR composés `df is None or df.empty` (l. 258) et `idx_min > start or idx_max < end` (l. 202).
+  - Ces lignes n'étaient PAS dans le `term-missing` baseline (coverage tool considérait les deux branches couvertes statistiquement), mais l'engagement #2 brief §14 demandait l'exercice explicite des deux moitiés.
+  - **Application stricte de l'engagement, sans nécessité formelle** — bonne discipline. Pattern à reconnaître pour les 2 audits restants : si une condition composée est marquée engagement #2 dans le brief, vérifier l'exercice explicite des deux moitiés même si coverage tool dit "OK".
+- **Note procédurale I001** :
+  - Trader a relevé un I001 import order ruff dans son propre code de tests ajouté (`unittest.mock` mal placé après les imports `trader_bot`, isort convention violée) puis corrigé inline. **Pas RUF002** (DEC-003 sans incident sur cet audit). 0 modif source. Convention durable : pour les tests, respecter l'ordre stdlib → third-party → local.
+- **Statut** : `active`
+- **Références commits** :
+  - `9de514f` (brief Strategist Étape 2.4.1)
+  - `10e9404` (audit Trader Étape 2.4.2 — tests)
+  - `7be107c` (audit Trader Étape 2.4.2 — doc + inbox)
+  - `<DEC-004 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun.
