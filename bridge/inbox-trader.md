@@ -215,3 +215,55 @@ append message court dans `bridge/inbox-strategist.md` avec verdict
 
 GO Étape 2.4.2 (Trader).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.5.1 — Audit `score.py` (priorité 3)
+
+Brief long → **`docs/audits/audit_score.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/strategy/score.py` (249 lignes), tests
+  `tests/strategy/test_score.py` (4 classes / 8 méthodes visibles).
+- Coverage de référence (probe IDEA-020) : **89.1 %** — **le plus
+  proche du seuil 90 %** (à 0.9 pp près).
+- Cible : **≥ 90 %** OU plateau résiduel intégralement Bucket D justifié.
+- Méthodologie identique aux 4 audits précédents (6 étapes / 4 buckets /
+  Bucket A = STOP escalation).
+
+⚠️ **DEC-001 / DEC-002 / DEC-003 / DEC-004 acquittés** :
+- DEC-001 : `pytest --cov=src --cov-branch tests/strategy/test_score.py`.
+- DEC-002 : count via `pytest --collect-only -q`, brief §11 sans
+  présomption.
+- DEC-003 : ` * ` ASCII (pas `×` U+00D7).
+- DEC-004 : import order stdlib → third-party → local (I001).
+
+Spécificités du module (cf. brief §1 + §11) :
+- **Pure compute**, aucun I/O — tests trivialement déterministes.
+- 5 composantes scorées avec guards (`len < N`, `prior > 0`,
+  `vol_avg > 0`, `mean_price > 0`).
+- 3 helpers : `_linear_clamp` (4 branches), `_inverse_linear_clamp`
+  (4 branches symétriques), `_normalise_weights` (3 raises).
+- Composite final clamping `[0, 1]` vraisemblablement défensif
+  (composantes ∈ [0, 1] par construction → Bucket D probable).
+
+Engagements actifs : #1 symbolique (DataFrame in-memory + StrategyConfig
+existant), #2 anti-monotonicité (4 branches `_linear_clamp` + 4
+symétriques + 3 raises mutuellement exclusifs `_normalise_weights`),
+#3 types exhaustifs, #4 / #4-bis cohérence, **#6 coverage report
+par module au handoff**.
+
+Interdits : modifier `src/trader_bot/strategy/score.py`,
+`levels.py`, `types.py`, `config.py`, `data/indicators.py`,
+`configs/...`, `DEFAULT_WEIGHTS` constante (passer custom weights
+via argument), inventer fixtures, `git push` sans validation, ops
+Git destructives, commandes coverage `--cov=src/...` (DEC-001),
+`×` U+00D7 (DEC-003), I001 (DEC-004).
+
+Livrable Trader (cf. brief §12) : compléter sections §5–§10 (et §9 si
+Bucket A) du fichier `docs/audits/audit_score.md`, éventuel commit
+tests `test(score): cover bucket B+C branches — audit N+3`, et append
+message court dans `bridge/inbox-strategist.md` avec verdict
+`ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`.
+
+GO Étape 2.5.2 (Trader).
+
