@@ -34,6 +34,7 @@ from trader_bot.strategy import trade_log
 from trader_bot.strategy.trade_log import (
     _PHASE_RANK,
     _enrich_event,
+    _scalar_to_json,
     build_trade_record,
     serialize_event_jsonl,
     serialize_record_jsonl,
@@ -905,3 +906,108 @@ def test_extra_trade_record_event_buildresult_frozen_slots() -> None:
         rec.trade_id = "MUT"  # type: ignore[misc]
     with pytest.raises((FrozenInstanceError, AttributeError)):
         ev.trade_id = "MUT"  # type: ignore[misc]
+
+
+# ---------------------------------------------------------------------------
+# Audit N+3 — coverage gap fixes (Bucket B + C, see docs/audits/audit_trade_log.md)
+# ---------------------------------------------------------------------------
+# Bucket B — pre-conditions of `build_trade_record` (lines 162-170, 173-177)
+# ---------------------------------------------------------------------------
+def test_38_build_record_raises_when_cancelled_with_ctx_set() -> None:
+    """l. 162-170 raise: cancellation_reason set + ctx non-None violates the
+    CANCELLED ↔ ctx/state invariant. Covers the OR-half ``ctx is not None``.
+    """
+    order = make_pending_order()
+    ctx = make_trade_context()
+    with pytest.raises(ValueError, match="ctx/final_state are non-None"):
+        build_trade_record(
+            order=order,
+            ctx=ctx,
+            final_state=None,
+            events=(),
+            event_dates=(),
+            exit_actions=(),
+            trade_id=TRADE_ID,
+            cancellation_reason="CANCELLED_GAP",
+        )
+
+
+def test_39_build_record_raises_when_cancelled_with_state_set() -> None:
+    """l. 162-170 raise: cancellation_reason set + final_state non-None violates
+    the same invariant. Covers the OR-half ``final_state is not None``.
+    """
+    order = make_pending_order()
+    state = make_trade_state(phase=Phase.CLOSED)
+    with pytest.raises(ValueError, match="ctx/final_state are non-None"):
+        build_trade_record(
+            order=order,
+            ctx=None,
+            final_state=state,
+            events=(),
+            event_dates=(),
+            exit_actions=(),
+            trade_id=TRADE_ID,
+            cancellation_reason="CANCELLED_GAP",
+        )
+
+
+def test_40_build_record_raises_on_executed_without_ctx() -> None:
+    """l. 173-177 raise: EXECUTED path (cancellation_reason=None) requires
+    both ctx and final_state. Covers the OR-half ``ctx is None``.
+    """
+    order = make_pending_order()
+    state = make_trade_state(phase=Phase.CLOSED)
+    with pytest.raises(ValueError, match="EXECUTED path requires both"):
+        build_trade_record(
+            order=order,
+            ctx=None,
+            final_state=state,
+            events=(),
+            event_dates=(),
+            exit_actions=(),
+            trade_id=TRADE_ID,
+        )
+
+
+def test_41_build_record_raises_on_executed_without_final_state() -> None:
+    """l. 173-177 raise: EXECUTED path requires both ctx and final_state.
+    Covers the OR-half ``final_state is None``.
+    """
+    order = make_pending_order()
+    ctx = make_trade_context()
+    with pytest.raises(ValueError, match="EXECUTED path requires both"):
+        build_trade_record(
+            order=order,
+            ctx=ctx,
+            final_state=None,
+            events=(),
+            event_dates=(),
+            exit_actions=(),
+            trade_id=TRADE_ID,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Bucket C — `_scalar_to_json` dispatch tail (lines 550-551, 557-558)
+# ---------------------------------------------------------------------------
+def test_42_scalar_to_json_dispatches_plain_enum_to_name() -> None:
+    """l. 550-551: a plain ``Enum`` (non-StrEnum) hits the dedicated dispatch
+    and is serialised as ``.name``. In the current data flow ``Phase`` and
+    ``Regime`` are ``StrEnum`` and are caught earlier at l. 542 — this test
+    exercises the documented filet for future ``Enum``-typed payload values.
+    """
+    from enum import Enum
+
+    class _PlainEnum(Enum):
+        FOO = 1
+
+    result = _scalar_to_json(_PlainEnum.FOO)
+    assert result == "FOO"
+
+
+def test_43_scalar_to_json_raises_on_unsupported_type() -> None:
+    """l. 557-558: any value outside the dispatch matrix triggers the final
+    ``TypeError`` — signal that a new serialiser case is missing.
+    """
+    with pytest.raises(TypeError, match="not JSON-serialisable"):
+        _scalar_to_json(complex(1, 2))
