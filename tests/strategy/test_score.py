@@ -13,6 +13,8 @@ from trader_bot.strategy.levels import compute_trade_levels
 from trader_bot.strategy.score import (
     DEFAULT_WEIGHTS,
     StrategyScore,
+    _inverse_linear_clamp,
+    _linear_clamp,
     compute_score,
 )
 from trader_bot.strategy.types import Pivot
@@ -328,3 +330,115 @@ def _with_breakout_volume(daily: pd.DataFrame, vol: int) -> pd.DataFrame:
     out = daily.copy()
     out.iloc[-1, out.columns.get_loc("volume")] = vol
     return out
+
+
+# ===========================================================================
+# Audit N+3 — coverage gap fixes (Bucket B + C, see docs/audits/audit_score.md)
+# ===========================================================================
+class TestSufficientHistoryAuditN3:
+    """Bucket B — `compute_score` else branches reachable with realistic
+    breakout windows that the existing `_build_realistic_inputs` (80 weeks
+    starting 2024-01-05) does not provide, given the daily fixture's
+    breakout_date in May 2025 (which truncates the weekly slice)."""
+
+    def test_tightness_else_path_with_long_weekly_history(
+        self, strategy_config: StrategyConfig
+    ) -> None:
+        """l. 143-149: with bb_widths post-dropna ≥ 60 (bb_period=20,
+        bb_width_lookback_weeks=60 ⇒ need ≥ ~80 raw weekly bars in
+        weekly_close), tightness is computed via percentile rank rather
+        than the 0.0 fallback."""
+        n = 100
+        weekly_idx = pd.date_range("2023-01-06", periods=n, freq="W-FRI")
+        rng = np.random.RandomState(0)
+        # Smooth uptrend with mild volatility for non-degenerate BB widths.
+        closes = 100.0 + np.linspace(0, 70, n) + rng.uniform(-1.5, 1.5, n)
+        weekly = pd.DataFrame(
+            {
+                "open": np.concatenate([[closes[0]], closes[:-1]]),
+                "high": closes + 1.0,
+                "low": closes - 1.0,
+                "close": closes,
+                "volume": np.full(n, 5_000_000, dtype="int64"),
+            },
+            index=weekly_idx,
+        )
+        _, daily = _build_realistic_inputs()
+        pivot = _pivot(100.0)
+        levels = compute_trade_levels(
+            daily=daily,
+            pivot=pivot,
+            config=strategy_config,
+            breakout_date=daily.index[-1],
+        )
+        score = compute_score(
+            weekly=weekly,
+            daily=daily,
+            pivot=pivot,
+            levels=levels,
+            config=strategy_config,
+            breakout_date=daily.index[-1],
+        )
+        # Sufficient history ⇒ percentile rank computed (proof of else
+        # branch). In the True (insufficient) branch this would be None.
+        assert score.details["bb_width_percentile_rank"] is not None
+        assert 0.0 <= score.tightness <= 1.0
+
+    def test_mm_align_uses_ceiling_when_daily_truncated_below_5(
+        self, strategy_config: StrategyConfig
+    ) -> None:
+        """l. 159-160: when the daily slice up to breakout_date has < 5
+        bars, mm_align falls back to mm_ceiling and the
+        `_inverse_linear_clamp(mm_ceiling, 0, mm_ceiling)` returns 0.0."""
+        weekly, daily_full = _build_realistic_inputs()
+        pivot = _pivot(100.0)
+        # Compute levels with the full daily fixture (compute_trade_levels
+        # needs >= 21 bars for entry_max calc).
+        levels = compute_trade_levels(
+            daily=daily_full,
+            pivot=pivot,
+            config=strategy_config,
+            breakout_date=daily_full.index[-1],
+        )
+        # Truncate daily to 4 bars for compute_score — sub_daily.tail(5)
+        # will return only 4 bars ⇒ `len < 5` True branch hits.
+        daily_short = daily_full.iloc[-4:]
+        score = compute_score(
+            weekly=weekly,
+            daily=daily_short,
+            pivot=pivot,
+            levels=levels,
+            config=strategy_config,
+            breakout_date=daily_short.index[-1],
+        )
+        mm_ceiling = strategy_config.score.mm_align_range_ceiling_pct
+        assert score.details["micro_range_pct"] == mm_ceiling
+        # _inverse_linear_clamp(mm_ceiling, 0.0, mm_ceiling) ⇒ value >= worst
+        # ⇒ returns 0.0 (already-covered branch).
+        assert score.mm_align == 0.0
+
+
+# ---------------------------------------------------------------------------
+# Bucket B + C — direct helper unit tests (DEC-002 convention admis :
+# imports privés acceptés pour couvrir les branches helper)
+# ---------------------------------------------------------------------------
+def test_inverse_linear_clamp_value_at_or_below_best_returns_one() -> None:
+    """l. 219-220 (Bucket B): `_inverse_linear_clamp` returns 1.0 when
+    value <= best (chemin optimal — e.g. r_quality avec r_pct ≤ d3.min_pct,
+    OR mm_align avec micro_range = 0)."""
+    result = _inverse_linear_clamp(value=0.01, best=0.02, worst=0.08)
+    assert result == 1.0
+
+
+def test_linear_clamp_returns_zero_when_high_le_low() -> None:
+    """l. 203-204 (Bucket C): defensive guard against degenerate config
+    where ceiling <= floor returns 0.0."""
+    result = _linear_clamp(value=0.5, low=10.0, high=5.0)
+    assert result == 0.0
+
+
+def test_inverse_linear_clamp_returns_zero_when_worst_le_best() -> None:
+    """l. 217-218 (Bucket C): defensive guard against degenerate config
+    where worst <= best returns 0.0 (mirror of `_linear_clamp` guard)."""
+    result = _inverse_linear_clamp(value=0.5, best=10.0, worst=5.0)
+    assert result == 0.0
