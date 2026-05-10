@@ -267,3 +267,72 @@ message court dans `bridge/inbox-strategist.md` avec verdict
 
 GO Étape 2.5.2 (Trader).
 
+---
+
+## 2026-05-10 — Session N+3, Étape 2.6.1 — Audit `utils/logging.py` (priorité 4, **DERNIER**)
+
+Brief long → **`docs/audits/audit_logging.md`**.
+
+Synthèse :
+- Module : `src/trader_bot/utils/logging.py` (**46 lignes** seulement —
+  le plus petit des 6).
+- **Aucun fichier test dédié** (`tests/utils/` n'existe pas) —
+  **création de `tests/utils/test_logging.py` requise** (et
+  `tests/utils/__init__.py` si besoin).
+- Coverage de référence (probe IDEA-020) : **46.7 %** — gap énorme
+  (~25 pp à combler), due au fait que `configure_logging` n'est
+  jamais explicitement appelée par les tests existants.
+- Cible : **≥ 90 %** OU plateau résiduel intégralement Bucket D justifié.
+- Méthodologie identique aux 5 audits précédents (6 étapes / 4 buckets /
+  Bucket A = STOP escalation).
+
+⚠️ **DEC-001/002/003/004 acquittés** :
+- `pytest --cov=src --cov-branch tests/utils/test_logging.py`.
+- Count via `pytest --collect-only -q`, brief §11 sans présomption.
+- ` * ` ASCII (pas `×`).
+- Import order stdlib → third-party → local.
+
+⚠️ **DEC-005 pattern attendu** : `score.py` audit a confirmé que
+pure-compute → Bucket D=0. `utils/logging.py` est encore plus pur
+(46 lignes, 1 fonction) — **Bucket D=0 attendu**.
+
+Spécificités du module (cf. brief §1 + §11) :
+- 1 fonction publique `configure_logging(level=None)`.
+- Idempotency check via global `_CONFIGURED`.
+- Cascade level : argument explicite > `os.getenv("LOG_LEVEL")` >
+  default `"INFO"` (engagement #2 OR-chained 3-way).
+- Side effects loguru : `logger.remove()` + `logger.add(sys.stderr, …)`
+  avec format coloré multi-tag.
+
+⚠️ **Spécificité audit #6** : la création d'un fichier test from
+scratch est **explicitement autorisée** (dérogation au pattern des
+5 autres audits qui étendaient des fichiers existants).
+
+⚠️ **Variable globale `_CONFIGURED`** : utiliser la fixture
+`reset_logging_state` proposée brief §4.3, ou `monkeypatch.setattr(
+log_mod, "_CONFIGURED", False)` pour isoler chaque test. Sinon
+ordre-dépendant.
+
+Engagements actifs : #1 symbolique, #2 anti-monotonicité (cascade
+3-way OR), #3 types exhaustifs (Optional `level`), #4 / #4-bis
+cohérence, **#6 coverage report par module au handoff**.
+
+Interdits : modifier `src/trader_bot/utils/logging.py`,
+`_CONFIGURED` initial en source (monkeypatch admis), format string
+loguru en source, `conftest.py` (fixture `caplog_loguru` hors scope),
+inventer fixtures, `git push` sans validation, ops Git destructives,
+commandes coverage `--cov=src/...` (DEC-001), `×` U+00D7 (DEC-003),
+I001 (DEC-004).
+
+Livrable Trader (cf. brief §12) : compléter sections §5–§10 (et §9
+si Bucket A) du fichier `docs/audits/audit_logging.md`, **créer**
+`tests/utils/test_logging.py` (+ `tests/utils/__init__.py` si
+nécessaire), commit `test(logging): cover bucket B+C branches —
+audit N+3`, et append message court dans `bridge/inbox-strategist.md`
+avec verdict `ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`.
+
+**Post-acceptance audit #6** : DEC-006 + clôture session N+3 + tag
+éventuel `v0.3.1-phase-3b-audits-n+3` à arbitrer côté Strategist.
+
+GO Étape 2.6.2 (Trader, **dernier audit de la session**).
+
