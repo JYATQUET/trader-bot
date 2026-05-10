@@ -47,3 +47,41 @@
   - `<DEC-001 commit Strategist>` (cette décision)
   - `<IDEA-022 commit Strategist>` (chore(ideas))
 - **Tag(s) impacté(s)** : aucun. Post `v0.3.0-phase-3b-complete` (`6d2f73a`), pré-tag éventuel post-audits N+3 complet (à arbitrer en fin de session).
+
+---
+
+## DEC-002 — Acceptance audit `trade_log.py` + correction procédurale brief + acquittement #4-bis Strategist←Trader
+
+- **Date** : 2026-05-10
+- **Session** : N+3
+- **Contexte** : Deuxième audit coverage de la session N+3 sur `src/trader_bot/strategy/trade_log.py` (priorité 2, baseline 85.6 % probe IDEA-020). Trader a livré rapport complet (commits `ae28eb2` tests + `1b17b02` audit doc + inbox) avec 6 tests ajoutés (Bucket B=4 sur 2 raises × 2 sous-cas OR, Bucket C=2 sur dispatch `_scalar_to_json` Enum + TypeError), suite cumulée 552/552, ruff clean, cumul Phase 3b 95.0 % → 95.4 %. Engagement #6 acquitté. **3 inexactitudes mineures du brief Strategist signalées par Trader §5.1**, sans impact métier.
+- **Options évaluées** :
+  - **A — ACCEPTANCE READY** : audit accepté (cible atteinte, plateau Bucket D=7 lignes intégralement justifié), corrections procédurales actées en cascade pour les 4 briefs restants.
+  - **B — WORK REQUIRED** : demander Trader d'ajouter tests sur lignes Bucket D malgré justification.
+  - **C — BLOQUÉ** : escalation Jean-Yves (réservée Bucket A ≥ 1 ou bloqueur tooling).
+- **Option retenue** : **A — ACCEPTANCE READY**.
+- **Justification** :
+  1. Cible ≥ 90 % atteinte : **91.7 %** combiné stmt+branch (+6.1 pp vs baseline). Marge confortable.
+  2. **Bucket A = 0** confirmé par audit Trader §9 + relecture Strategist directe de la chaîne d'appels `build_trade_record` → `_build_executed_record` → helpers privés.
+  3. Plateau Bucket D = 7 entrées (l. 401, 417, 427, 434, 437, 500, 511-515) **intégralement doublement protégé** : tous helpers privés sont uniquement appelés depuis `_build_executed_record`, qui lève à l. 304-310 si `exit_actions` vide ; et `_derive_exit_reason` est invoqué avec `cancellation_reason=None` hardcodé (l. 343), rendant la branche `if cancellation_reason is not None` (l. 499) inatteignable via l'API publique.
+  4. Coverage théorique max calculé `(129-7+52-7) / (129+52) ≈ 92.3 %` ; mesure observée 91.7 % (écart -0.6 pp expliqué §10.5 du rapport — correspondance 1↔1 stmt-missing ↔ BrPart sur 7 guards Bucket D). Plus rien à couvrir sans modifier `src/trader_bot/strategy/trade_log.py` (interdit §13).
+  5. Option C non applicable.
+- **Impact** :
+  - **Tests** : `tests/strategy/test_trade_log.py` +6 tests (`test_38` → `test_43`), top-level `def` (TL-Q1 strict respecté, pas de classes). Import `_scalar_to_json` ajouté à côté de `_enrich_event` et `_PHASE_RANK` déjà importés (convention privée déjà admise dans le test file).
+  - **Docs** : `docs/audits/audit_trade_log.md` sections §5–§10 + §15 remplies par Trader.
+  - **Bridge** : `bridge/inbox-strategist.md` entrée 2026-05-10 Étape 2.2.2 (deuxième message Trader → Strategist).
+  - **Source intacte** : `git diff cc3c9a4..1b17b02 -- src/ configs/` = 0 ligne (interdits §13 respectés).
+  - **Cumul Phase 3b** : 95.0 % → 95.4 % (+0.4 pp).
+- **Engagement #4-bis acquittement Strategist←Trader (3 inexactitudes brief §11.6)** :
+  1. Brief §2 et §4.1 « ~34 tests » → count `def` = 34 ✅, mais pytest collecte 38 (parametrize `test_d1_to_d5`). **Correction procédurale** : pour les 4 briefs restants (`pivot`, `data/providers`, `score`, `utils/logging`), utiliser le count pytest réel via `pytest --collect-only -q tests/<file>::` plutôt que `grep ^def test_`.
+  2. Brief §11.6 « lignes 499-500 (`_derive_exit_reason` Priority 1 CANCELLED) couvertes par tests d1-d5 » : **incorrect**. Le chemin CANCELLED dispatch sur `_build_cancelled_record` (l. 188-192) qui assigne `exit_reason=cancellation_reason` directement (l. 275) ; `_derive_exit_reason` n'est appelé qu'au l. 343 dans `_build_executed_record` avec `cancellation_reason=None` hardcodé. La branche True du `if cancellation_reason is not None:` au l. 499 est dead code via l'API publique. Reclassification Trader Bucket D correcte.
+  3. Brief §11.6 « ligne 511-515 (raise final) couverte par test n° 31 » : **incorrect**. Test 31 lève dans `_build_executed_record` l. 304-310 avant d'atteindre `_derive_exit_reason`. Reclassification Trader Bucket D correcte.
+  - **Action procédurale ajoutée** : pour les 4 briefs restants, vérifier explicitement les chaînes d'appels (depth ≥ 2 helpers) avant d'attribuer une couverture présumée à un test existant. La méthode "lecture du code + remontée des invariants amont" appliquée par Trader §7-D devient le standard d'évaluation Strategist en pré-rédaction du brief.
+- **Méta — Bucket A latent débusqué par #4-bis** : le rapport Trader §9 souligne qu'un brief annonçant à tort la couverture d'un code en réalité inatteignable peut, dans un autre contexte, signaler un vrai dead code (Bucket A). Ici le Trader a remonté la chaîne et conclu defense in depth volontaire. **Pattern à surveiller** dans les 4 audits restants : si Strategist annonce une couverture, Trader vérifie avant de classer.
+- **Statut** : `active`
+- **Références commits** :
+  - `cc3c9a4` (brief Strategist Étape 2.2.1)
+  - `ae28eb2` (audit Trader Étape 2.2.2 — tests)
+  - `1b17b02` (audit Trader Étape 2.2.2 — doc + inbox)
+  - `<DEC-002 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun.
