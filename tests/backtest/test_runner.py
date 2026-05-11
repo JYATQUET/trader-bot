@@ -1508,6 +1508,199 @@ class TestTrailingFixRound4:
         assert captured[1]["phase_in"] is Phase.TRAILING
         assert captured[1]["current_regime"] == Regime.STAIRS
 
+    # ===========================================================================
+    # Round 6 — DEC-010 Bucket A #3 daily TRAILING fix (Option A 1-ligne)
+    # ===========================================================================
+    def test_daily_close_passes_current_regime_to_exit_engine_on_trailing(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+    ) -> None:
+        """B-10 — DEC-010: `_evaluate_daily_close` now passes
+        `current_regime=trade.current_regime` to
+        `exit_engine.update_position_daily` (avoids the ValueError raise
+        that crashed the runner on daily close for TRAILING trades).
+        Mock captures the kwarg to prove propagation."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import Regime, UpdateResult
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 30)
+
+        # Mock update_position_daily to capture the current_regime kwarg.
+        captured: dict = {}
+
+        def mock_update_daily(state, ctx, ohlcv, config, *, current_regime=None):
+            captured["current_regime"] = current_regime
+            captured["phase_in"] = state.phase
+            return UpdateResult(new_state=state, events=[], exit_action=None)
+
+        runner_mod.update_position_daily = mock_update_daily  # type: ignore[assignment]
+        try:
+            ctx = TradeContext(
+                ticker="AAPL", entry_date=days[5],
+                entry_price=100.0, stop_initial=95.0,
+                r_initial=5.0, qty_initial=10,
+                target_r1=105.0, target_r2=110.0,
+            )
+            state = TradeState(
+                phase=Phase.TRAILING, qty=10,
+                mental_stop=95.0, physical_stop=99.0,
+            )
+            trade = Trade(
+                ticker="AAPL", ctx=ctx, state=state,
+                last_known_close=100.0,
+                current_regime=Regime.STAIRS,  # populated by prior weekly
+            )
+            records: list = []
+            events: list = []
+            # Must NOT raise — proof DEC-010 fix passes current_regime.
+            _evaluate_daily_close(
+                days[10], [trade], records, events, feeder,
+                cal, strategy_cfg.exit_engine, clock,
+            )
+            assert captured["phase_in"] is Phase.TRAILING
+            assert captured["current_regime"] == Regime.STAIRS
+        finally:
+            # Restore real update_position_daily for other tests.
+            from trader_bot.strategy.exit_engine import update_position_daily
+            runner_mod.update_position_daily = update_position_daily  # type: ignore[assignment]
+
+    def test_full_chain_round4_5_6_open_free_to_trailing_then_daily_re_evaluation(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+    ) -> None:
+        """B-11 — DEC-010 integration: end-to-end Round 4 + 5 + 6 chained.
+
+        Sequence:
+        1. Trade in OPEN_FREE on Friday #1.
+        2. Weekly close fires _enter_trailing mock (Round 5 unblocked)
+           → REGIME_ENTERED event with payload['regime']='STAIRS'
+           → trade.state.phase = TRAILING, trade.current_regime = STAIRS
+           (Round 4 event scanner propagation).
+        3. Monday daily close fires update_position_daily mock
+           (Round 6 passes current_regime=Regime.STAIRS) — no ValueError,
+           captured kwarg confirms propagation.
+
+        Validates the complete workflow: OPEN_FREE promotion (Round 5) +
+        regime event propagation (Round 4) + daily TRAILING update with
+        kwarg (Round 6).
+        """
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import (
+            _evaluate_daily_close,
+            _evaluate_weekly_close,
+        )
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+        # Find the monday following `friday` (next trading day).
+        monday = next(d for d in days if d > friday)
+
+        # Mocks captured.
+        weekly_captured: dict = {}
+        daily_captured: dict = {}
+
+        def mock_update_weekly(state, ctx, weekly, config, *, current_regime=None):
+            weekly_captured["phase_in"] = state.phase
+            weekly_captured["current_regime"] = current_regime
+            # _enter_trailing-style transition (OPEN_FREE → TRAILING).
+            new_state = TradeState(
+                phase=Phase.TRAILING, qty=state.qty,
+                mental_stop=state.mental_stop, physical_stop=state.physical_stop,
+            )
+            event = StateMachineEvent(
+                event_type="REGIME_ENTERED",
+                payload={"regime": "STAIRS", "mental_stop": 95.0},
+            )
+            return UpdateResult(new_state=new_state, events=[event], exit_action=None)
+
+        def mock_update_daily(state, ctx, ohlcv, config, *, current_regime=None):
+            daily_captured["phase_in"] = state.phase
+            daily_captured["current_regime"] = current_regime
+            return UpdateResult(new_state=state, events=[], exit_action=None)
+
+        # Backup originals.
+        from trader_bot.strategy.exit_engine import (
+            update_position_daily as real_daily,
+        )
+        from trader_bot.strategy.exit_engine import (
+            update_position_weekly as real_weekly,
+        )
+        runner_mod.update_position_weekly = mock_update_weekly  # type: ignore[assignment]
+        runner_mod.update_position_daily = mock_update_daily  # type: ignore[assignment]
+        try:
+            ctx = TradeContext(
+                ticker="AAPL", entry_date=days[5],
+                entry_price=100.0, stop_initial=95.0,
+                r_initial=5.0, qty_initial=10,
+                target_r1=105.0, target_r2=110.0,
+            )
+            state = TradeState(
+                phase=Phase.OPEN_FREE, qty=10,
+                mental_stop=95.0, physical_stop=99.0,
+            )
+            trade = Trade(
+                ticker="AAPL", ctx=ctx, state=state,
+                last_known_close=100.0,
+                current_regime=None,
+            )
+            cfg = BacktestConfig(
+                start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+                universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+            )
+
+            # Friday #1: OPEN_FREE → TRAILING promotion (Round 5) +
+            # REGIME_ENTERED propagation to trade.current_regime (Round 4).
+            _evaluate_weekly_close(
+                friday, [trade], [], feeder, cfg, portfolio_cfg,
+                strategy_cfg.exit_engine,
+                None, None, lambda _t: None, [],
+            )
+            assert trade.state.phase == Phase.TRAILING
+            assert trade.current_regime == Regime.STAIRS
+            assert weekly_captured["phase_in"] is Phase.OPEN_FREE
+
+            # Monday daily close: TRAILING with current_regime=STAIRS
+            # propagated (Round 6). Mock captures kwarg, no ValueError.
+            _evaluate_daily_close(
+                monday, [trade], [], [], feeder,
+                cal, strategy_cfg.exit_engine, clock,
+            )
+            assert daily_captured["phase_in"] is Phase.TRAILING
+            assert daily_captured["current_regime"] == Regime.STAIRS
+        finally:
+            runner_mod.update_position_weekly = real_weekly  # type: ignore[assignment]
+            runner_mod.update_position_daily = real_daily  # type: ignore[assignment]
+
     def test_regime_changed_event_updates_trade_current_regime(
         self,
         fake_cache: OHLCVCache,
