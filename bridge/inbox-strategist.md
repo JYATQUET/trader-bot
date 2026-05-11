@@ -1273,6 +1273,174 @@ Sweep `output.py` (grep raise|state.phase|current_regime) :
 
 *Round 3 implémentation output.py livrée le 2026-05-11 par Claude Trader. HEAD pré-Round 3 : `75498b5`. **Cible 90 % atteinte (100.0 %)**. **Bucket A NON DETECTÉ**. ACCEPTANCE READY. Pas de push.*
 
+---
+
+## 2026-05-11 — Round 2 — Pre-code review brief_reporting_metrics_v1_0.md (module 13)
+
+### §1 HEAD pré-code
+
+`82f4891` (commit Strategist DEC-013 addendum + GF-8). Working tree clean (1 untracked toléré `docs/probes/migration_github_push.md`). 3 nouveaux commits Strategist depuis ma dernière livraison output.py — tous lus et compris.
+
+### §2 Pre-flight grep #4-bis impératif
+
+**1. `TradeRecord` fields (31 fields confirmés via `dataclasses.fields`)** :
+
+```
+trade_id, ticker, signal_date, breakout_date, entry_date | None,
+exit_date | None, duration_days | None, duration_weeks | None,
+entry_price | None, stop_initial | None, r_initial | None,
+qty_initial | None, target_r1 | None, target_r2 | None,
+entry_max, pivot, exit_price_avg | None,
+exits: tuple[ExitLeg, ...],
+pnl_r, pnl_dollars, pnl_eur, pnl_pct,
+max_phase_reached: Phase | None,
+final_regime: Regime | None,
+n_regime_changes,
+exit_reason: TradeRecordExitReason,
+splits_applied: tuple[SplitEvent, ...],
+event_ids: tuple[str, ...],
+score_at_signal, risk_budget_eur, fx_rate_usd_per_eur
+```
+
+Tous les fields consommés par le brief existent (`pnl_eur, pnl_r, max_phase_reached, final_regime, entry_date, signal_date, exit_date, exit_reason, duration_days`). ✅
+
+**2. `Phase` enum (6 values)** :
+
+```
+OPEN_RISK, OPEN_HALF_BE, OPEN_HALF_BE_PHYSICAL, OPEN_FREE, TRAILING, CLOSED
+```
+
+`PhaseReachRates` fields mapping (cohérent `_PHASE_TRANSITIONS` audit N+3 DEC-002 `trade_log.py:80-89`) :
+- `pct_reached_r1` ⟷ `max_phase_reached >= OPEN_HALF_BE` (P1, R1_HIT).
+- `pct_reached_be_traversed` ⟷ `>= OPEN_HALF_BE_PHYSICAL` (P2, BE_TRAVERSED).
+- `pct_reached_r2` ⟷ `>= OPEN_FREE` (P3, R2_HIT).
+- `pct_reached_p4` ⟷ `>= TRAILING` (P4, REGIME_ENTERED).
+- ✅ Convention claire si on adopte un `_PHASE_RANK` symétrique à `trade_log._PHASE_RANK`.
+
+**3. `Regime` enum (3 values)** :
+
+```
+STAIRS, CLIMAX, HYPER_CLIMAX
+```
+
+`PhaseReachRates.pct_p4_*` mapping :
+- `pct_p4_stairs` ⟷ `final_regime == Regime.STAIRS`
+- `pct_p4_climax` ⟷ `final_regime == Regime.CLIMAX`
+- `pct_p4_hyper` ⟷ `final_regime == Regime.HYPER_CLIMAX`
+- ✅ Distinction sémantique claire vs. `RegimeLabel = Literal["BULL", "BEAR", "UNKNOWN"]` (market regimes via SPY ≷ SMA200) qui est un concept distinct nommé identiquement par hasard.
+
+**4. `BacktestResult.records: tuple[TradeRecord, ...]`** ✅ conforme brief §3.1 signatures `(records: tuple[TradeRecord, ...], ...)`.
+
+**5. `BacktestMetadata` (13 fields)** : `run_id, config_hash, universe_snapshot_date, universe_size, start_date, end_date, started_at, completed_at, duration_seconds, n_trades_*`. ✅ Tous exploitables pour les sections globales du rapport.
+
+### §3 Réponses REP-Q1..10
+
+| ID | Reco Strategist | Réponse Trader | Justification |
+|---|---|---|---|
+| **REP-Q1** | Modules individuels Phase 3b, `generate_report` arrive module 14 | **AGREE** | Discipline scope strict + cohérent §9 interdit module 14 ici. |
+| **REP-Q2** | `reporting/types.py` (cohérent `backtest/types.py`) | **AGREE** | Pattern « N dataclasses dans `types.py` » validé modules 11/12. |
+| **REP-Q3** | `spy_history` input (pas de fetch yfinance) | **AGREE** | Cohérent design pur compute Phase 3b. Caller (module 14 ou runner) fournit la DataFrame via DataFeeder existant. |
+| **REP-Q4** | `capital_eur` explicite en argument | **AGREE** | Cohérent INV-P2 + convention modules 9/11 (capital fixe injecté). |
+| **REP-Q5** | `rf_annual: float = 0.0` kwarg | **AGREE** | Phase 3 simplification, override Phase 4 si Fed > 4 %. |
+| **REP-Q6** | Daily resample forward-fill | **AGREE** | Cohérence Sharpe monthly returns + drawdown duration en jours calendaires. ~1250 points/run négligeable. |
+| **REP-Q7** | `capital_reference` fixe (10k€) | **AGREE** | Cohérent INV-P2 + convention « equity réalisée » §2.5. |
+| **REP-Q8** | Duration unrecovered = `(end_date - dernier_high).days` | **AGREE** | Convention claire, sera documentée dans la docstring. |
+| **REP-Q9** | Implémenter bucketing CANCELLED via `signal_date` | **AGREE** | Cohérent design lock B5.2 §3.2. Info disponible, caller peut filtrer. |
+| **REP-Q10** | Perf OK pour 500-1000 trades typiques, ré-instruire si Phase 4 > 5000 | **AGREE** | Acceptable pour scope Phase 3. |
+
+**10/10 AGREE strict.** Aucune contre-proposition.
+
+### §4 Convention dataclass à confirmer
+
+**Réponse Trader** : **`@dataclass(frozen=True, slots=True)` standard** (cohérent les 5 dataclasses de `backtest/types.py` : `BacktestConfig` est l'unique Pydantic v2 BaseModel, les autres — `BacktestMetadata`, `BacktestResult`, `Trade`, `SerializeReport` — sont des dataclasses standard).
+
+Pour `reporting/types.py`, **pas de validation runtime nécessaire** (inputs déjà validés par les modules amont). Standard dataclass frozen+slots :
+- ✅ Plus léger que Pydantic (pas de validation overhead inutile).
+- ✅ Cohérent BacktestMetadata/Result/SerializeReport.
+- ✅ `@dataclass(frozen=True, slots=True)` standard pour les 4 nouveaux types (`PerformanceMetrics`, `PhaseReachRates`, `ReportSection`, `EquityCurve`).
+
+**Note pratique** : `PhaseReachRates.pct_p4_stairs/climax/hyper` sont des floats normaux (0.0-1.0). Pas besoin de Decimal ni Pydantic.
+
+### §5 Effort estimé
+
+**M (Medium) — 6-9h cohérent estimation Strategist §12.**
+
+Décomposition :
+
+| Livrable | Lignes estimées | Effort | Notes |
+|---|---|---|---|
+| `reporting/__init__.py` | 5-10 | XS | Package marker, optional re-exports |
+| `reporting/types.py` (4 dataclasses + RegimeLabel Literal) | 80-120 | S | Pattern dataclass connu |
+| `reporting/metrics.py` (compute_performance + phase_reach + 3 build_sections) | 250-350 | M | 7 fonctions publiques + helpers (`_sharpe`, `_max_dd`, `_phase_rank`) |
+| `reporting/regimes.py` (compute_market_regimes + bucket_trades_by_regime) | 100-150 | S | SMA200 + forward-fill + bucketing per entry_date |
+| `reporting/equity_curve.py` (build + max_dd + monthly_returns) | 150-200 | S | Cumul chrono + resample daily + drawdown |
+| `tests/reporting/__init__.py` | 0 | XS | Empty package |
+| `tests/reporting/test_metrics.py` (~12-15 tests) | 350-450 | M | DR1-DR2 + winrate + Sharpe + expectancy + profit_factor + reach rates |
+| `tests/reporting/test_regimes.py` (~7-10 tests) | 150-200 | S | BULL/BEAR/UNKNOWN + forward-fill + bucketing |
+| `tests/reporting/test_equity_curve.py` (~10-12 tests) | 250-350 | S | Cumul + DR5 + DR8 + DD duration unrecovered |
+| **Total** | **~1335-1830 lignes** | **M** | **Heures cible : 6-9 h** |
+
+Pattern « pure compute = Bucket D=0 » (DEC-005/006/013) ⇒ **100 % atteignable** sans audit follow-up. Pas de I/O, pas de réseau, pas de phase-conditional raise externe.
+
+### §6 Écarts design↔réalité
+
+**0 écart bloquant.** Le brief est globalement très précis. 3 petits points d'attention non-bloquants à clarifier en implémentation :
+
+1. **Mapping `pct_reached_be_traversed` ⟷ `Phase.OPEN_HALF_BE_PHYSICAL`** : le nom "be_traversed" du field correspond bien à la phase P2 `OPEN_HALF_BE_PHYSICAL` (post-BE_TRAVERSED event), pas à `OPEN_HALF_BE` (P1 post-R1_HIT). Implémentation utilisera un `_PHASE_RANK` symétrique à `trade_log._PHASE_RANK` (audit N+3 DEC-002, vu §2 grep). Pas d'écart, juste cohérence à respecter.
+
+2. **`RegimeLabel` vs `Regime`** : le brief introduit `RegimeLabel = Literal["BULL", "BEAR", "UNKNOWN"]` (market regimes via SPY/SMA200) qui est **un concept distinct** de l'enum `Regime` (P4 trade regimes STAIRS/CLIMAX/HYPER_CLIMAX). Distinction claire dans le brief mais à documenter explicitement dans `reporting/types.py` (docstring du Literal) pour éviter toute confusion future.
+
+3. **`ReportSection.period_start: date | None`** : `Optional[date]` pour la section "Global" (qui n'a pas de bornes annuelles). Convention claire mais à mentionner dans la docstring `ReportSection`.
+
+Aucun de ces points ne requiert un lock v1.1. Implémentation au Round 3 directement.
+
+### §7 Verdict
+
+**`READY` ✅** — pas de RFC, pas de BLOQUÉ.
+
+- 10/10 REP-Q AGREE strict, 0 contre-proposition.
+- Grep #4-bis complet sans surprise (toutes API consommées existent dans Phase 3b).
+- Pas de Pydantic BaseModel piège (vs module 12 où BacktestConfig était Pydantic).
+- Pas de Bucket A risk anticipé (module pur compute, aucun phase-conditional raise externe).
+- Pattern « pure compute = 100 % » bien établi (DEC-005/006/013).
+
+**Round 3 peut démarrer directement** sans lock v1.1. Effort M (6-9h, ~1335-1830 lignes total).
+
+### Engagements vérifiés sur la revue
+
+- **#1 symbolique** ✅ : 0 invention. Tests prévus avec factories existantes `tests/backtest/test_runner.py` + `test_output.py` (`_build_minimal_record/_event/_metadata` ad-hoc patterns).
+- **#2 anti-monotonicité** ✅ : `profit_factor` formule (all-positive / all-negative / mixed / all-zero NaN cases) plan dans §7.2.
+- **#3 types exhaustifs** ✅ : `RegimeLabel` Literal exhaustif, `Optional` partout (entry_date, exit_date, max_phase_reached, etc.).
+- **#4 cohérence interne brief** ✅ : structure §1-§12 cohérente, exemples REP-Q ↔ tests §7 ↔ DR1-DR10 §5.
+- **#4-bis cohérence brief↔code** ✅ : grep impératif effectué et documenté §2.
+- **#6 coverage report** ✅ : sera rapporté par fichier au handoff Round 3.
+
+### DEC-001..013 acquis sur ce brief
+
+- `--cov=src --cov-branch` exclusif (DEC-001) — Round 3.
+- Count via `pytest --collect-only -q` (DEC-002) — Round 3.
+- 0 caractère `×` U+00D7 (DEC-003) — vérifié dans ce rapport.
+- Import order stdlib → third-party → local (DEC-004) — Round 3.
+- Pattern « pure compute = Bucket D=0 » (DEC-005/006/013) directement applicable.
+
+### Demande Strategist (lock v1.1 ou GO Round 3 direct)
+
+**Recommandation Trader** : `READY` → **GO Round 3 directement, pas de lock v1.1 nécessaire**.
+
+Si Strategist préfère écrire un lock v1.1 pour acquittement formel des 10 AGREE + 3 implementation notes §6 (mapping be_traversed, RegimeLabel distinction, ReportSection.period_start Optional), c'est trivial — mais le brief v1.0 est déjà suffisamment précis pour démarrer Round 3 sans clarification supplémentaire.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Comme convention output.py Round 2 : pas de modif source/tests/yaml en Round 2. Cette section vit uniquement dans `bridge/inbox-strategist.md`. Commit suivant possible (ce rapport).
+
+GF-8 (review #4-bis exige diff source) : N/A en Round 2 — pas de modif source à diff. Le GF-8 s'applique au handoff Round 3 où le fix exclude raw output.py avait été oublié.
+
+⏸️ HEAD pré-Round 2 : `82f4891`. Working tree clean (1 untracked toléré pré-existant). Pas de push. Stand-by Strategist pour décision lock v1.1 vs GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_reporting_metrics_v1_0.md livré le 2026-05-11 par Claude Trader. Verdict : **READY ✅**. 10/10 REP-Q AGREE, 0 écart bloquant, effort M (6-9h Round 3). Pas de commit ni push.*
+
 
 
 
