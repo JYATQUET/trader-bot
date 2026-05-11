@@ -532,3 +532,137 @@ Synthèse :
 
 GO N+5 (audit runner) ET/OU N+5-bis (Round 2 output, pre-code review).
 
+---
+
+## 2026-05-10 — Session N+6, Mandate Round 4 — Fix Bucket A TRAILING runner (Option A)
+
+🚨 **Audit N+5 BLOQUÉ → arbitrage Strategist + Jean-Yves verrouillé.**
+
+DEC-008 logguée dans `bridge/decisions.md`. IDEA-022bis ouverte dans
+`IDEAS.md`. Mandate fix **Option A** (`Trade.current_regime` field).
+
+### Contexte (rappel synthétique)
+
+- Bucket A localisé : `src/trader_bot/backtest/runner.py:488-502`
+  (`_evaluate_weekly_close`).
+- Appel `update_position_weekly(state, ctx, weekly, exit_cfg)` SANS
+  kwarg `current_regime` quand `state.phase is Phase.TRAILING`.
+- `exit_engine.py:182-188` raise `ValueError` dans ce cas.
+- Severity HIGH : crash garanti backtest 5 ans avec ≥ 1 trade en P4.
+- Confirmé par lecture directe Strategist (pas d'ambiguïté).
+
+### Mandate Round 4 (action Trader)
+
+**1. Modifier `src/trader_bot/backtest/types.py`**
+
+Ajouter au dataclass `Trade` (mutable, slots) :
+
+```python
+from trader_bot.strategy.types import Regime  # nouvel import
+
+@dataclass(slots=True)
+class Trade:
+    # ... champs existants ...
+    current_regime: Regime | None = None  # NEW
+```
+
+**2. Modifier `src/trader_bot/backtest/runner.py`** dans
+`_evaluate_weekly_close` (lignes 488-502) :
+
+- Avant l'appel `update_position_weekly`, passer
+  `current_regime=trade.current_regime` en kwarg.
+- Après l'appel, scanner `update.events` (ou `update_result.events`,
+  selon le nommage local) pour mettre à jour `trade.current_regime`
+  via `Regime(event.payload["regime"])` (event_type
+  `REGIME_ENTERED`) ou `Regime(event.payload["to"])` (event_type
+  `REGIME_CHANGED`). Cohérent convention `trade_log.py:_derive_regime_info`
+  (audit N+3 DEC-002).
+
+**3. Tests Round 4** dans `tests/backtest/test_runner.py` (ajout dans
+classe existante ou nouvelle `TestTrailingFixRound4`) :
+
+- `test_trailing_transition_passes_current_regime_to_exit_engine` :
+  trade en TRAILING avec `current_regime=Regime.NORMAL` → appel
+  réussi (pas de ValueError raise).
+- `test_regime_entered_event_updates_trade_current_regime` : event
+  REGIME_ENTERED dans `update.events` → `trade.current_regime` mis
+  à jour via `payload["regime"]`.
+- `test_regime_changed_event_updates_trade_current_regime` : event
+  REGIME_CHANGED dans `update.events` → `trade.current_regime` mis
+  à jour via `payload["to"]`.
+
+**4. Re-run coverage** :
+
+```bash
+pytest --cov=src --cov-branch --cov-report=term-missing \
+       tests/backtest/
+```
+
+Cible Round 4 : runner.py > 75 % combiné après fix + 3 tests
+TRAILING. Audit follow-up complet visera 90 %.
+
+### Audit follow-up (post Round 4 fix)
+
+Après fix mergé Round 4, audit suite (N+6-bis ou plus tard) pour
+couvrir les 3 zones Bucket B reportées du rapport audit N+5 §8 :
+
+- B-4 : full DAILY CLOSE happy path (exit_engine.update_position_daily).
+- B-5 : corporate_actions split mid-trade.
+- B-6 : portfolio_engine 3-call sequence + FX None (Q4 FAIL-CLOSED).
+
+Cible cumulée 90 % combiné sur runner.py.
+
+### Interdits Round 4 (rappels stricts)
+
+- ❌ Modifier `src/trader_bot/strategy/exit_engine.py` (audit séparé,
+  hors scope).
+- ❌ Modifier `src/trader_bot/strategy/types.py` (verrouillé Phase 3a).
+- ❌ Modifier `src/trader_bot/strategy/state_machine.py` (verrouillé
+  Phase 3a, module 4).
+- ❌ Modifier `configs/strategy_shl_us_v1.1.yaml`.
+- ❌ Toucher l'API publique de `update_position_weekly` (signature
+  inchangée).
+- ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+### Livrables Round 4 (3 commits séparés conformes convention)
+
+```
+fix(backtest): add Trade.current_regime field for TRAILING phase
+feat(backtest): runner propagates current_regime to exit_engine on TRAILING
+test(backtest): cover TRAILING fix + REGIME_ENTERED/CHANGED event propagation
+```
+
+Append rapport dans `bridge/inbox-strategist.md` avec verdict
+`ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`. Coverage runner.py
+post-fix + suite cumul + ruff status.
+
+### Format rapport Round 4 attendu
+
+```
+=== Round 4 — Fix Bucket A TRAILING runner.py ===
+
+Modifications source :
+  - backtest/types.py : Trade.current_regime field (Option A DEC-008)
+  - backtest/runner.py : _evaluate_weekly_close kwarg + event propagation
+
+Tests : __ ajoutés (3 attendus minimum)
+Coverage runner.py post-fix : __ % (cible > 75 %)
+Coverage cumul Phase 3b : __ %
+Suite : __ passed / __ failed / __ total / __ régression
+Lint : ruff All checks passed / ECHEC
+Commits : <3 hashes>
+
+Bucket A status : RESOLU / RESIDUEL / NEW (signal escalation)
+Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+### Note méta
+
+Tu as fait du **très bon travail** sur l'audit N+5 : détection rigoureuse
+du Bucket A, refus discipliné d'écrire des tests qui auraient masqué le
+bug, documentation complète §9 avec preuve code + 3 options de fix. La
+méthodologie 6 étapes / 4 buckets a fait exactement son travail. Sans
+ton audit, ce bug serait passé en production paper trading Phase 4.
+
+GO Round 4 fix.
+

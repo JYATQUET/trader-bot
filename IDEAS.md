@@ -400,3 +400,35 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Idée de fix** : envelopper la comparaison ligne 532 dans `bool(...)` comme les retours l. 526/530, OU forcer `gain = float(closes[-1] / closes[0] - 1)` en amont. Sweep similaire sur les autres `to_numpy()` du module à envisager.
 - **Phase de validation** : Pré-Phase 4 (durcissement mypy strict + audit sérialisation `FilterDResult`). Pas avant — modifier la logique `filters.py` pendant la Phase 3 audit-only contrevient à l'invariant "pas de modif src/ pendant audit coverage".
 - **Décision** : `pending` (ouverte par Strategist en review #4-bis Étape 2.1.3 N+3 ; arbitrage propriétaire requis pour scheduler le fix Phase 4).
+
+### IDEA-022bis — Bucket A latent runner.py TRAILING : `current_regime` non propagé à `exit_engine.update_position_weekly`
+- **Statut** : **Active — fix mandaté DEC-008 (Option A)**
+- **Priorité** : P0 BLOQUANT (Phase 3b modules 11-14 close impossible sans fix)
+- **Origine** : Audit `backtest/runner.py` session N+5 (Trader rapport `2edf7b1`, audit doc `docs/audits/audit_runner.md` §9). **Premier Bucket A détecté en 8 audits cumulés** (6 N+3 + 1 Round 3 N+4 sub-cible + N+5).
+- **Description du bug** :
+  - **Localisation** : `src/trader_bot/backtest/runner.py:488-502`, fonction `_evaluate_weekly_close`.
+  - **Symptôme** : appel `exit_engine.update_position_weekly(trade.state, trade.ctx, weekly, exit_cfg)` **sans le kwarg `current_regime`** quand `state.phase is Phase.TRAILING`.
+  - **Crash trigger** : `src/trader_bot/strategy/exit_engine.py:182-188` raise `ValueError("update_position_weekly requires current_regime when state.phase == TRAILING")` quand `current_regime is None` (default kwarg).
+  - **Impact production** : tout backtest qui voit ≥ 1 trade transitionner P3 → P4 (TRAILING) crashera à la prochaine Friday close avec `ValueError` non-récupérable (fail-fast RUN-Q13 lock v1.1).
+  - **Severity** : **HIGH**. P4 (TRAILING) est la phase normale post-R2 hit pour un trade gagnant. Le bug bloque tout backtest 5 ans avec ≥ 1 signal performant. Backtest 5 ans complet sur S&P 500 + Nasdaq 100 = quasi certitude qu'au moins 1 trade atteint TRAILING → quasi certitude de crash.
+- **Pourquoi non détecté en Round 3 N+4** :
+  - Tests Round 3 (commit `6896247`) driven par fixtures synthétiques **flat** où aucun trade ne franchit R1/R2.
+  - Branche TRAILING dans `_evaluate_weekly_close` inatteignable dans les tests existants.
+  - Coverage runner.py 57.8 % combiné acceptée DEC-007 — dette de couverture **masquait précisément** ce Bucket A.
+- **Confirmation Strategist** : bug vérifié par lecture directe des deux sources (`grep` + `sed` ranges) — pas de doute, pas d'ambiguïté, pas d'interprétation symbolique. Le call site `runner.py:488-502` n'a pas de kwarg `current_regime` ; le callee `exit_engine.py:182-188` raise quand le kwarg est `None`. Bug 100 % reproductible.
+- **Roadmap fix** (mandaté DEC-008 Option A) :
+  - Ajout `Trade.current_regime: Regime | None = None` (mutable dataclass `backtest/types.py`).
+  - Update du runner pour passer `current_regime=trade.current_regime` en kwarg.
+  - Update post-call pour scanner `update.events` et mettre à jour `trade.current_regime` via events `REGIME_ENTERED` / `REGIME_CHANGED`.
+  - 3 tests Round 4 : TRAILING transition + event propagation REGIME_ENTERED + event propagation REGIME_CHANGED.
+  - Coverage runner.py : 68.5 % → > 75 % après fix + tests (estimation Trader §9.5).
+  - Audit follow-up complet : 3 zones Bucket B reportées (B-4/B-5/B-6) couvertes → cible finale 90 %.
+- **Risque** :
+  - **Faible côté implémentation** : Option A cohérente avec lock v1.1 RUN-Q1 (Trade mutable dataclass déjà prévu pour étendre).
+  - **Élevé en l'absence de fix** : Phase 3 close impossible. Backtest 5 ans crashera. Phase 4 IBKR paper bloqué.
+- **Phase de validation** : Round 4 fix immédiat (N+6), puis audit follow-up post-fix.
+- **Décision** : **Active — fix mandaté DEC-008 Option A**.
+- **Leçons méthodologiques** :
+  - Les modules **orchestrateurs/intégrateurs** (vs pure compute / I/O frontière) peuvent masquer des Bucket A derrière des gaps de coverage. **Pattern « pure compute = Bucket D=0 » n'est pas extensible à tous les modules.**
+  - Une **dette de couverture acceptée** (DEC-007) peut **camoufler un Bucket A**. Convention durable : tout module orchestrateur livré sub-cible doit être audité en follow-up sans complaisance.
+  - L'engagement #4-bis « brief hedge → Trader vérifie chaîne d'appels → reclassification Bucket D » fonctionne empiriquement et a maintenant validé sa raison d'être en débusquant un **vrai Bucket A**.

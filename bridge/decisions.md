@@ -292,6 +292,63 @@
 
 ---
 
+## DEC-008 — Arbitrage Bucket A TRAILING bug latent runner.py — Fix Option A mandaté
+
+- **Date** : 2026-05-10
+- **Session** : N+5 (audit BLOCKED) + Round 4 fix à venir (N+6 candidat)
+- **Contexte** : Audit N+5 du runner.py a détecté **un Bucket A** (premier de toutes les sessions N+3 + N+4 + N+5 — 14 modules audités). Bug latent confirmé par lecture directe Strategist du source. Commits Trader `4337e62` (4 tests Bucket B+C limited scope) + `2edf7b1` (audit doc + escalation §9). Verdict audit Trader : 🚨 **BLOQUÉ**. Coverage runner.py 57.8 → 68.5 % (+10.8 pp partiel, plafond imposé par Bucket A).
+- **Bug latent identifié** :
+  - Localisation : `src/trader_bot/backtest/runner.py:488-502`, fonction `_evaluate_weekly_close`.
+  - Symptôme : appel `exit_engine.update_position_weekly(trade.state, trade.ctx, weekly, exit_cfg)` **sans le kwarg `current_regime`** quand `state.phase is Phase.TRAILING`.
+  - Source du crash : `src/trader_bot/strategy/exit_engine.py:182-188` raise explicitement `ValueError("update_position_weekly requires current_regime when state.phase == TRAILING")` quand `current_regime is None`.
+  - Impact : **tout backtest qui voit ≥ 1 trade transitionner P3 → P4 (TRAILING) crashera** à la prochaine Friday close avec `ValueError` non-récupérable (fail-fast RUN-Q13 lock v1.1).
+  - Severity : **HIGH** — P4 (TRAILING) est la phase normale post-R2 hit pour un trade gagnant. Le bug bloque tout backtest 5 ans avec ≥ 1 signal performant.
+- **Pourquoi non détecté en Round 3** : tests Round 3 (commit `6896247`) driven par fixtures synthétiques flat → aucun trade n'atteint TRAILING → branche dead. La dette de couverture acceptée DEC-007 (57.8 %) masquait précisément ce bug. **Confirmation empirique du pattern « brief signale zone rare → audit révèle Bucket A »** que je hedgeais théoriquement dans DEC-003 et DEC-005 (note méta engagement #4-bis).
+- **Options évaluées** (cf. audit Trader §9.4) :
+  - **A — Ajouter `Trade.current_regime: Regime | None`** : champ optionnel dans dataclass `Trade` mutable (`backtest/types.py`), mis à jour par le runner via les events `REGIME_ENTERED` / `REGIME_CHANGED` émis par `update_position_weekly`. Passé en kwarg lors de l'appel suivant.
+  - **B — Extraction depuis events history** : scanner backward `trade.events` pour le dernier event `REGIME_ENTERED` ou `REGIME_CHANGED` au moment de l'évaluation Friday. Pas de schema change mais logique défensive à chaque tick.
+  - **C — Refonte API `exit_engine`** : intégrer `regime` dans `TradeState`. Modifie `src/trader_bot/strategy/types.py` — **interdit §13 audit** + nécessite audit parallèle modules 1-10. **Non viable.**
+- **Option retenue** : **A — `Trade.current_regime: Regime | None`** (recommandation Trader §9.4 + Strategist).
+- **Justification** :
+  1. **Cohérent avec lock v1.1 RUN-Q1** : `Trade` est déjà un dataclass **mutable** (vs `TradeContext` / `TradeState` / `TradeRecord` frozen). Ajouter un champ optionnel mutable s'intègre nativement.
+  2. **Traçabilité** : `Trade.current_regime` est explicite, debuggable, inspectable, testable.
+  3. **Coût Option B** : scan list events backwards à chaque tick Friday TRAILING = O(events) inutile alors qu'on peut maintenir l'état au fur et à mesure.
+  4. **Coût Option C** : modifie `TradeState` qui est dans `strategy/types.py` (verrouillé Phase 3a). Impose audit régression sur tous les callers (modules 4 state_machine, 5 exit_engine, 8 trade_log, 9 portfolio_engine). Hors scope.
+  5. Option A est minimum invasive, maximale traçabilité, alignée pattern existant.
+- **Action mandatée Round 4 (Trader)** :
+  1. **Modifier `src/trader_bot/backtest/types.py`** : ajouter champ `current_regime: Regime | None = None` au dataclass `Trade` (mutable, slots). Import `Regime` depuis `strategy.types`.
+  2. **Modifier `src/trader_bot/backtest/runner.py`** dans `_evaluate_weekly_close` (l. 488-502) :
+     - Avant l'appel `update_position_weekly`, passer `current_regime=trade.current_regime` en kwarg.
+     - Après l'appel, scanner `update.events` pour `event.event_type in {"REGIME_ENTERED", "REGIME_CHANGED"}` : mettre à jour `trade.current_regime` via `Regime(event.payload["regime"])` ou `Regime(event.payload["to"])` selon le type.
+  3. **Tests Round 4** dans `tests/backtest/test_runner.py` :
+     - `test_trailing_transition_passes_current_regime_to_exit_engine` (B-4 — TRAILING path no longer raises).
+     - `test_regime_entered_event_updates_trade_current_regime` (B-5 — event propagation).
+     - `test_regime_changed_event_updates_trade_current_regime` (B-6 — event propagation symétrique).
+  4. **Re-run coverage runner.py** : cible > 75 % combiné après fix + 3 tests TRAILING (estimation Trader §9.5).
+  5. **Audit follow-up complet** : reprendre les 3 zones Bucket B reportées (B-4/B-5/B-6) du rapport audit N+5 §8 + zones additionnelles découvertes lors du fix. Cible finale 90 % combiné.
+- **Interdits Round 4 (rappels stricts)** :
+  - ❌ Modifier `src/trader_bot/strategy/exit_engine.py` (cible 90 % audit séparé, hors scope ce fix).
+  - ❌ Modifier `src/trader_bot/strategy/types.py` (verrouillé Phase 3a).
+  - ❌ Modifier `src/trader_bot/strategy/state_machine.py` (verrouillé Phase 3a + module 4).
+  - ❌ Modifier `configs/strategy_shl_us_v1.1.yaml`.
+  - ❌ Toucher l'API publique de `update_position_weekly` (signature inchangée).
+  - ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+- **IDEA-022bis** ouverte en cascade dans `IDEAS.md` (convention Bucket A) : documente la découverte du bug + roadmap fix + leçons méthodologiques.
+- **Méta — Engagement #4-bis empirique** :
+  - Pour la **première fois** sur 8 audits cumulés (6 N+3 + 1 N+4 runner Round 3 sub-cible + N+5), la méthodologie 6 étapes / 4 buckets a détecté un **vrai Bucket A**.
+  - Le pattern « pure compute = pas de Bucket D / chaîne d'appels = plateau Bucket D justifié » de DEC-005/006 ne suffit pas pour les **modules orchestrateurs** où le coverage gap peut masquer un bug réel.
+  - **Renforcement méthodologique acquis** : audits follow-up systématiques sur modules orchestrateurs/intégrateurs (vs pure compute), même quand le module est livré « avec couverture acceptable ». Pas de complaisance sur les sub-cibles cumulées — chaque trou de coverage est un Bucket A potentiel jusqu'à preuve du contraire.
+- **Statut** : `active` (Round 4 mandaté, post-Round 4 attendu)
+- **Références commits** :
+  - `c1383ac` (brief audit N+5 + brief output N+5-bis Strategist)
+  - `4337e62` (audit Trader Round 5 — tests Bucket B/C limited scope)
+  - `2edf7b1` (audit Trader Round 5 — doc + escalation §9)
+  - `77f60da` (STATUS.md + charte v1.1 + GF-7 Strategist, en parallèle)
+  - `<DEC-008 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun. Tag candidat post-Round 4 fix + audit follow-up complet : `v0.4.1-phase-3b-runner-fixed-and-audited`.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.
