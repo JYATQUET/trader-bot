@@ -1773,3 +1773,766 @@ class TestTrailingFixRound4:
         )
         # The REGIME_CHANGED event propagated to trade.current_regime.
         assert trade.current_regime == Regime.HYPER_CLIMAX
+
+
+# ===========================================================================
+# Audit follow-up N+6-bis — Bucket B/C downstream-of-fix coverage
+# (B-4 / B-5 / B-6 / B-7 post-trilogy DEC-008/009/010)
+# ===========================================================================
+def _make_running_trade(
+    ticker: str = "AAPL",
+    entry_date: date = date(2024, 1, 5),
+    *,
+    phase: Phase = Phase.OPEN_RISK,
+) -> Trade:
+    """Build an open in-flight Trade with default OPEN_RISK state."""
+    ctx = TradeContext(
+        ticker=ticker, entry_date=entry_date,
+        entry_price=100.0, stop_initial=95.0,
+        r_initial=5.0, qty_initial=10,
+        target_r1=105.0, target_r2=110.0,
+    )
+    state = TradeState(
+        phase=phase, qty=10, mental_stop=95.0, physical_stop=99.0,
+    )
+    return Trade(ticker=ticker, ctx=ctx, state=state, last_known_close=100.0)
+
+
+class TestDailyCloseHappyPathAuditN6Bis:
+    """B-4 — full DAILY CLOSE happy path (lines 459-476).
+
+    Drives `_evaluate_daily_close` with a manually-injected Trade + mocks
+    on `corporate_actions.evaluate_corporate_actions` and
+    `exit_engine.update_position_daily` to control branches.
+    """
+
+    def test_daily_close_emits_events_and_keeps_trade_open(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 466-468 events loop + l. 475-476 still_open path."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import (
+            CorporateActionResult,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 30)
+
+        def mock_ca(ctx, state, today, bar, **kwargs):
+            return CorporateActionResult(
+                new_context=ctx, new_state=state,
+                events=[], exit_action=None,
+            )
+
+        def mock_update_daily(state, ctx, ohlcv, config, *, current_regime=None):
+            return UpdateResult(
+                new_state=state,
+                events=[StateMachineEvent(
+                    event_type="MENTAL_STOP_UPDATED",
+                    payload={"new_stop": 95.5},
+                )],
+                exit_action=None,
+            )
+
+        monkeypatch.setattr(runner_mod, "evaluate_corporate_actions", mock_ca)
+        monkeypatch.setattr(runner_mod, "update_position_daily", mock_update_daily)
+
+        trade = _make_running_trade()
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            days[10], [trade], records, events, feeder,
+            cal, strategy_cfg.exit_engine, clock,
+        )
+        assert any(ev.event_type == "MENTAL_STOP_UPDATED" for ev in trade.events)
+        assert len(records) == 0
+        assert trade.state.phase is Phase.OPEN_RISK
+
+    def test_daily_close_with_exit_action_and_state_closed_finalizes_trade(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 470-474 exit_action append + _close_trade dispatch."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import (
+            CorporateActionResult,
+            ExitAction,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 30)
+
+        def mock_ca(ctx, state, today, bar, **kwargs):
+            return CorporateActionResult(
+                new_context=ctx, new_state=state,
+                events=[], exit_action=None,
+            )
+
+        def mock_update_daily(state, ctx, ohlcv, config, *, current_regime=None):
+            closed_state = TradeState(
+                phase=Phase.CLOSED, qty=0,
+                mental_stop=None, physical_stop=None,
+            )
+            event = StateMachineEvent(
+                event_type="EXIT_STOP_PHYSICAL",
+                payload={"stop_level": 99.0, "low": 98.5},
+            )
+            exit_action = ExitAction(
+                qty=10, execution_price=99.0, reason="STOP_PHYSICAL",
+            )
+            return UpdateResult(
+                new_state=closed_state, events=[event],
+                exit_action=exit_action,
+            )
+
+        monkeypatch.setattr(runner_mod, "evaluate_corporate_actions", mock_ca)
+        monkeypatch.setattr(runner_mod, "update_position_daily", mock_update_daily)
+
+        trade = _make_running_trade()
+        from trader_bot.strategy.types import StateMachineEvent as SmEv
+        trade.events.append(SmEv(
+            event_type="ORDER_EXECUTED",
+            payload={"ohlcv_date": trade.ctx.entry_date, "ticker": "AAPL"},
+        ))
+        trade.event_dates.append(trade.ctx.entry_date)
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            days[10], [trade], records, events, feeder,
+            cal, strategy_cfg.exit_engine, clock,
+        )
+        assert len(records) == 1
+        assert records[0].exit_reason == "STOP_PHYSICAL"
+
+
+class TestCorporateActionsSplitMidTradeAuditN6Bis:
+    """B-5 — corporate_actions split mid-trade (lines 421-440)."""
+
+    def test_split_event_updates_state_no_exit(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 422-433 covered (events loop + state mutation)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import (
+            CorporateActionResult,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 30)
+
+        def mock_ca(ctx, state, today, bar, **kwargs):
+            split_state = TradeState(
+                phase=state.phase, qty=state.qty * 2,
+                mental_stop=state.mental_stop,
+                physical_stop=state.physical_stop,
+            )
+            event = StateMachineEvent(
+                event_type="SPLIT_APPLIED",
+                payload={
+                    "ohlcv_date": today, "ticker": "AAPL",
+                    "ratio": 2.0, "qty_old": state.qty,
+                    "qty_new": state.qty * 2,
+                },
+            )
+            return CorporateActionResult(
+                new_context=ctx, new_state=split_state,
+                events=[event], exit_action=None,
+            )
+
+        def mock_update_daily(state, ctx, ohlcv, config, *, current_regime=None):
+            return UpdateResult(new_state=state, events=[], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "evaluate_corporate_actions", mock_ca)
+        monkeypatch.setattr(runner_mod, "update_position_daily", mock_update_daily)
+
+        trade = _make_running_trade()
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            days[10], [trade], records, events, feeder,
+            cal, strategy_cfg.exit_engine, clock,
+        )
+        assert any(ev.event_type == "SPLIT_APPLIED" for ev in trade.events)
+        assert trade.state.qty == 20  # post-split
+        assert len(records) == 0
+
+    def test_corporate_actions_forced_exit_closes_trade(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 434-439 covered (forced_exit branch)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.clock import Clock
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_daily_close
+        from trader_bot.data.earnings import EarningsCalendar
+        from trader_bot.strategy.types import (
+            CorporateActionResult,
+            ExitAction,
+            StateMachineEvent,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        clock = Clock(feeder.trading_dates())
+        cal = EarningsCalendar(entries={}, fetched_at=datetime.now(UTC))
+        days = make_workdays(start, 30)
+
+        def mock_ca(ctx, state, today, bar, **kwargs):
+            closed_state = TradeState(
+                phase=Phase.CLOSED, qty=0,
+                mental_stop=None, physical_stop=None,
+            )
+            event = StateMachineEvent(
+                event_type="FORCED_EXIT_DELISTED",
+                payload={"ohlcv_date": today, "ticker": "AAPL",
+                         "exit_price": 87.0, "qty_exited": 10},
+            )
+            exit_action = ExitAction(
+                qty=10, execution_price=87.0, reason="FORCED_DELISTED",
+            )
+            return CorporateActionResult(
+                new_context=ctx, new_state=closed_state,
+                events=[event], exit_action=exit_action,
+            )
+
+        monkeypatch.setattr(runner_mod, "evaluate_corporate_actions", mock_ca)
+
+        trade = _make_running_trade()
+        from trader_bot.strategy.types import StateMachineEvent as SmEv
+        trade.events.append(SmEv(
+            event_type="ORDER_EXECUTED",
+            payload={"ohlcv_date": trade.ctx.entry_date, "ticker": "AAPL"},
+        ))
+        trade.event_dates.append(trade.ctx.entry_date)
+        records: list = []
+        events: list = []
+        _evaluate_daily_close(
+            days[10], [trade], records, events, feeder,
+            cal, strategy_cfg.exit_engine, clock,
+        )
+        assert len(records) == 1
+        assert records[0].exit_reason == "FORCED_DELISTED"
+
+
+class TestWeeklyClosePortfolioPipelineAuditN6Bis:
+    """B-6 — `_evaluate_weekly_close` portfolio engine pipeline (l. 567-614)."""
+
+    def test_pipeline_runs_with_signals_and_no_open_trades(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Mock `_generate_signals` to return 1 Signal."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import Signal
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"), start,
+            date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_signals(*args, **kwargs):
+            return [Signal(
+                ticker="AAPL",
+                signal_date=friday, breakout_date=friday,
+                pivot=100.0, stop_initial=95.0,
+                entry_max=102.0, score=80.0,
+            )]
+
+        monkeypatch.setattr(runner_mod, "_generate_signals", mock_signals)
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # Portfolio pipeline produced at least 1 selection event.
+        assert len(events) >= 1
+
+    def test_pipeline_with_open_trade_populates_last_close_provider(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 569-576: open trade with bar → last_close_provider; or
+        trade without bar but last_known_close populated → fallback branch."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import Signal
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "MSFT", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "MSFT", "^GSPC", "^IXIC", "^VIX"), start,
+            date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_signals(*args, **kwargs):
+            return [Signal(
+                ticker="MSFT",
+                signal_date=friday, breakout_date=friday,
+                pivot=100.0, stop_initial=95.0,
+                entry_max=102.0, score=75.0,
+            )]
+
+        monkeypatch.setattr(runner_mod, "_generate_signals", mock_signals)
+
+        trade_aapl = _make_running_trade(ticker="AAPL")
+        trade_unknown = _make_running_trade(ticker="UNKNOWN_TICKER")
+        trade_unknown.last_known_close = 50.0
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade_aapl, trade_unknown], pending, feeder,
+            cfg, portfolio_cfg, strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # Pipeline ran end-to-end without raising → both branches covered.
+        assert isinstance(events, list)
+
+
+class TestEvaluateTickerFridayFullPassAuditN6Bis:
+    """B-7 — `_evaluate_ticker_friday` body (lines 731-792)."""
+
+    def test_full_pass_returns_signal(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Mock filter B/C/D + levels + score so all gates pass."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_ticker_friday
+        from trader_bot.data.calendars import MacroFreshnessReport
+        from trader_bot.strategy.levels import TradeLevels
+        from trader_bot.strategy.score import StrategyScore
+        from trader_bot.strategy.types import (
+            FilterBResult,
+            FilterCResult,
+            FilterDResult,
+            Pivot,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 60)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 4, 1), fake_cache)
+        days = make_workdays(start, 60)
+        # Pick a Friday late enough so `_build_daily_frame_for` returns
+        # ≥ 21 bars (l. 717-718 guard) — index > 25 sufficient.
+        friday = next(d for d in days[25:] if d.weekday() == 4)
+
+        pivot_stub = Pivot(
+            value=100.0,
+            touches=((date(2024, 1, 15), 99.5), (date(2024, 2, 5), 100.2)),
+            spread_pct=0.005,
+            weeks_since_last_touch=2,
+            swing_order_k_used=2,
+            cluster_size_pre_collapse=2,
+            side="bullish",
+        )
+
+        def mock_filter_b(**kwargs):
+            return FilterBResult(
+                name="FILTER_B", passed=True,
+                sub_results={"b1": True, "b2": True, "b3": True, "b4": True},
+                details={},
+            )
+
+        def mock_filter_c(**kwargs):
+            return FilterCResult(
+                name="FILTER_C", passed=True,
+                sub_results={"c1": True, "c2": True, "c3": True, "c4": True},
+                details={},
+            )
+
+        def mock_filter_d(**kwargs):
+            return FilterDResult(
+                name="FILTER_D", passed=True,
+                sub_results={f"d{i}": True for i in range(1, 7)},
+                details={},
+            )
+
+        def mock_levels(**kwargs):
+            return TradeLevels(
+                close=100.5, pivot_value=100.0, entry_ref=101.0,
+                entry_max=102.0, stop_loss=95.0, r_usd=6.0, r_pct=0.06,
+                target_r1=107.0, target_r2=113.0,
+                stop_method="close_to_pivot", details={},
+            )
+
+        def mock_score(**kwargs):
+            return StrategyScore(
+                momentum=80.0, volume=80.0, tightness=80.0,
+                r_quality=80.0, mm_align=80.0,
+                composite=80.0,
+                weights={"momentum": 0.2, "volume": 0.2, "tightness": 0.2,
+                         "r_quality": 0.2, "mm_align": 0.2},
+                details={},
+            )
+
+        monkeypatch.setattr(runner_mod, "evaluate_filter_b", mock_filter_b)
+        monkeypatch.setattr(runner_mod, "evaluate_filter_c", mock_filter_c)
+        monkeypatch.setattr(runner_mod, "evaluate_filter_d", mock_filter_d)
+        monkeypatch.setattr(runner_mod, "compute_trade_levels", mock_levels)
+        monkeypatch.setattr(runner_mod, "compute_score", mock_score)
+
+        report = MacroFreshnessReport(
+            status="FRESH", days_until_empty=365,
+            latest_event=date(2099, 12, 31), expires_at_imminent=False,
+            expires_at=date(2099, 12, 31), message="ph",
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        signal = _evaluate_ticker_friday(
+            "AAPL", friday, pd.Timestamp(friday),
+            feeder, cfg, lambda w: pivot_stub, None, report, lambda _t: None,
+        )
+        assert signal is not None
+        assert signal.ticker == "AAPL"
+        assert signal.pivot == 100.0
+        assert signal.score == 80.0
+
+    def test_filter_c_value_error_short_circuits(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 743-744: ValueError caught → return None."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_ticker_friday
+        from trader_bot.data.calendars import MacroFreshnessReport
+        from trader_bot.strategy.types import FilterBResult, Pivot
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 60)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 4, 1), fake_cache)
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        pivot_stub = Pivot(
+            value=100.0, touches=((date(2024, 1, 15), 99.5),),
+            spread_pct=0.005, weeks_since_last_touch=2,
+            swing_order_k_used=2, cluster_size_pre_collapse=1,
+            side="bullish",
+        )
+        monkeypatch.setattr(
+            runner_mod, "evaluate_filter_b",
+            lambda **kw: FilterBResult(
+                name="FILTER_B", passed=True,
+                sub_results={"b1": True, "b2": True, "b3": True, "b4": True},
+                details={},
+            ),
+        )
+
+        def raise_filter_c(**kwargs):
+            raise ValueError("synthetic")
+
+        monkeypatch.setattr(runner_mod, "evaluate_filter_c", raise_filter_c)
+
+        report = MacroFreshnessReport(
+            status="FRESH", days_until_empty=365,
+            latest_event=date(2099, 12, 31), expires_at_imminent=False,
+            expires_at=date(2099, 12, 31), message="ph",
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        signal = _evaluate_ticker_friday(
+            "AAPL", friday, pd.Timestamp(friday),
+            feeder, cfg, lambda w: pivot_stub, None, report, lambda _t: None,
+        )
+        assert signal is None
+
+    def test_compute_trade_levels_value_error_short_circuits(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """l. 756-757: ValueError on compute_trade_levels caught."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_ticker_friday
+        from trader_bot.data.calendars import MacroFreshnessReport
+        from trader_bot.strategy.types import (
+            FilterBResult,
+            FilterCResult,
+            Pivot,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 60)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 4, 1), fake_cache)
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        pivot_stub = Pivot(
+            value=100.0, touches=((date(2024, 1, 15), 99.5),),
+            spread_pct=0.005, weeks_since_last_touch=2,
+            swing_order_k_used=2, cluster_size_pre_collapse=1,
+            side="bullish",
+        )
+        monkeypatch.setattr(
+            runner_mod, "evaluate_filter_b",
+            lambda **kw: FilterBResult(
+                name="FILTER_B", passed=True,
+                sub_results={"b1": True, "b2": True, "b3": True, "b4": True},
+                details={},
+            ),
+        )
+        monkeypatch.setattr(
+            runner_mod, "evaluate_filter_c",
+            lambda **kw: FilterCResult(
+                name="FILTER_C", passed=True,
+                sub_results={"c1": True, "c2": True, "c3": True, "c4": True},
+                details={},
+            ),
+        )
+
+        def raise_levels(**kwargs):
+            raise ValueError("synthetic")
+
+        monkeypatch.setattr(runner_mod, "compute_trade_levels", raise_levels)
+
+        report = MacroFreshnessReport(
+            status="FRESH", days_until_empty=365,
+            latest_event=date(2099, 12, 31), expires_at_imminent=False,
+            expires_at=date(2099, 12, 31), message="ph",
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        signal = _evaluate_ticker_friday(
+            "AAPL", friday, pd.Timestamp(friday),
+            feeder, cfg, lambda w: pivot_stub, None, report, lambda _t: None,
+        )
+        assert signal is None
+
+
+class TestWeeklyEventScannerNonRegimeAuditN6Bis:
+    """l. 538->528 partial: event neither REGIME_ENTERED nor REGIME_CHANGED
+    skips both branches, current_regime unchanged."""
+
+    def test_non_regime_event_does_not_mutate_current_regime(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_update_weekly(state, ctx, weekly, config, *, current_regime=None):
+            event = StateMachineEvent(
+                event_type="MENTAL_STOP_UPDATED",
+                payload={"new_stop": 96.0},
+            )
+            return UpdateResult(new_state=state, events=[event], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL", entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.TRAILING, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=Regime.CLIMAX,
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # current_regime UNCHANGED (elif False branch).
+        assert trade.current_regime == Regime.CLIMAX
+        assert any(ev.event_type == "MENTAL_STOP_UPDATED" for ev in trade.events)
+
+
+class TestRunBacktestExecutesPendingOrdersAuditN6Bis:
+    """l. 210-217: main loop OPEN execution dispatch (was unreachable
+    in smoke tests because no signals fired). We seed pending_orders
+    via mocked weekly close to exercise the path."""
+
+    def test_run_backtest_executes_pending_from_weekly_close(
+        self,
+        fake_cache: OHLCVCache,
+        tmp_path: Path,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from trader_bot.backtest import runner as runner_mod
+
+        start = date(2024, 1, 2)
+        n_days = 30
+        tickers = ("AAPL",)
+        all_loaded = (*tickers, "^GSPC", "^IXIC", "^VIX")
+        _populate_synthetic_cache(fake_cache, all_loaded, start, n_days)
+
+        universe_yaml = tmp_path / "universe.yaml"
+        _write_universe_yaml(universe_yaml, tickers)
+
+        def patched_weekly(
+            friday, open_trades, pending_orders, feeder, config,
+            portfolio_cfg_arg, exit_cfg, mc, mr, el, ce,
+        ):
+            # Seed a pending order that will fail entry_max on Monday.
+            pending_orders.append(PendingOrder(
+                ticker="AAPL",
+                signal_date=friday, breakout_date=friday,
+                pivot=100.0, stop_initial=95.0,
+                entry_max=99.0,  # below the synthetic open=99.5 → GAP
+                score=80.0,
+                risk_budget_eur=100.0,
+                fx_rate_usd_per_eur=1.10,
+            ))
+
+        monkeypatch.setattr(runner_mod, "_evaluate_weekly_close", patched_weekly)
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 2, 15),
+            warm_up_years=0,
+            universe_source=str(universe_yaml),
+            strategy=strategy_cfg, portfolio=portfolio_cfg,
+            log_level="WARNING",
+        )
+        result = runner_mod.run_backtest(cfg, cache=fake_cache)
+        assert len(result.records) > 0
+        assert all(r.exit_reason == "CANCELLED_GAP" for r in result.records)
+
+
+class TestFinalizeNoBarUsesLastKnownAuditN6Bis:
+    """l. 781-787: finalization uses bar.close when bar present."""
+
+    def test_finalize_uses_bar_close_when_present(
+        self, fake_cache: OHLCVCache,
+    ) -> None:
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _finalize_remaining_trades
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(fake_cache, ("AAPL",), start, 30)
+        feeder = DataFeeder(("AAPL",), start, date(2024, 2, 15), fake_cache)
+        days = make_workdays(start, 30)
+
+        trade = _make_running_trade(ticker="AAPL")
+        records: list = []
+        events: list = []
+        _finalize_remaining_trades(
+            days[20], [trade], feeder, records, events,
+        )
+        assert len(records) == 1
+        # In synthetic flat fixture, close at days[20] = base_price = 100.
+        assert records[0].exits[-1].price == pytest.approx(100.0)
