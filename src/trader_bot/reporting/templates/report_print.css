@@ -1,0 +1,111 @@
+/* CSS print media for PDF rendering via weasyprint.
+   Hides interactive controls and adapts layout for one-pager exec summary.
+   Per brief_reporting_reports_v1_0.md §7.1 + design v1.0 §7.2.
+*/
+
+@page {
+  size: A4;
+  margin: 1.5cm;
+  @top-right {
+    content: "Trader-Bot — backtest report";
+    font-size: 9pt;
+    color: #666;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-size: 9pt;
+    color: #666;
+  }
+}
+
+body {
+  font-family: "Helvetica", "Arial", sans-serif;
+  font-size: 10pt;
+  color: #000;
+  max-width: 100%;
+  margin: 0;
+}
+
+h1 {
+  font-size: 16pt;
+  page-break-after: avoid;
+}
+
+h2 {
+  font-size: 13pt;
+  page-break-after: avoid;
+  page-break-before: always;
+  margin-top: 0;
+}
+
+h2:first-of-type, h1 + section h2 {
+  page-break-before: avoid;
+}
+
+h3 {
+  font-size: 11pt;
+  page-break-after: avoid;
+}
+
+/* Hide interactive elements not relevant for printed media. */
+script,
+.plotly-controls,
+.dataTables_filter,
+.dataTables_length,
+.dataTables_paginate,
+.dataTables_info,
+#trades-table_wrapper .dataTables_filter,
+#trades-table_wrapper .dataTables_length {
+  display: none !important;
+}
+
+/* Tables: compact + page-break safe. */
+table.metrics, table.trades {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+  page-break-inside: avoid;
+}
+
+table.metrics td, table.metrics th,
+table.trades td, table.trades th {
+  padding: .2rem .35rem;
+  border: 0.5pt solid #555;
+}
+
+table.trades thead {
+  display: table-header-group;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: .4rem;
+  margin: .5rem 0;
+}
+
+.kpi {
+  background: #eef1f7;
+  padding: .3rem;
+  border-radius: 3px;
+}
+
+.kpi .label { font-size: 8pt; color: #555; }
+.kpi .value { font-size: 11pt; font-weight: bold; }
+
+/* Plotly figure containers — shrink and prevent splits across pages. */
+.plotly-graph-div {
+  max-width: 100%;
+  page-break-inside: avoid;
+  margin: .5rem 0;
+}
+
+.delisted {
+  color: #b04545;
+  font-weight: bold;
+}
+
+.empty-msg {
+  font-style: italic;
+  color: #666;
+}
