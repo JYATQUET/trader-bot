@@ -110,6 +110,43 @@ class BacktestResult:
     metadata: BacktestMetadata
 
 
+@dataclass(frozen=True, slots=True)
+class SerializeReport:
+    """Report returned by :func:`output.serialize_result` (module 12).
+
+    Per DEC-013 v1.1 lock §L3 (5ème dataclass de ``backtest/types.py``,
+    cohérent pattern « ajout autorisé » établi par Round 4 fix Bucket A
+    avec ``Trade.current_regime``).
+
+    Attributes:
+        output_dir: Directory containing the 4 serialised files.
+        records_path: Absolute path to ``records.jsonl``.
+        events_path: Absolute path to ``events.jsonl``.
+        metadata_path: Absolute path to ``metadata.json``.
+        config_path: Absolute path to ``config.yaml``.
+        n_records: Number of ``TradeRecord`` written (== len(records.jsonl)).
+        n_events: Number of ``TradeEvent`` written (== len(events.jsonl)).
+        bytes_written: Sum of the 4 files' sizes in bytes.
+        records_sha256: SHA256 hex digest of ``records.jsonl``.
+        events_sha256: SHA256 hex digest of ``events.jsonl``.
+        metadata_sha256: SHA256 hex digest of ``metadata.json``.
+        config_sha256: SHA256 hex digest of ``config.yaml``.
+    """
+
+    output_dir: Path
+    records_path: Path
+    events_path: Path
+    metadata_path: Path
+    config_path: Path
+    n_records: int
+    n_events: int
+    bytes_written: int
+    records_sha256: str
+    events_sha256: str
+    metadata_sha256: str
+    config_sha256: str
+
+
 @dataclass(slots=True)
 class Trade:
     """Mutable in-flight trade record used during the event loop.
@@ -178,6 +215,7 @@ __all__ = [
     "BacktestMetadata",
     "BacktestResult",
     "LogLevel",
+    "SerializeReport",
     "Trade",
     "load_backtest_yaml",
 ]
