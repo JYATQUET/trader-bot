@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-11 (post-DEC-014 — Module 13 reporting 98.8 % ACCEPTED, brief module 14 DERNIER Phase 3b lancé)
+**Dernière mise à jour** : 2026-05-11 (post-Round 2 module 14 — GO Round 3 émis, lock v1.1 NON requis, 10/10 REPRT-Q AGREE strict)
 
 ---
 
@@ -11,11 +11,12 @@
 
 | | |
 |---|---|
-| **Phase courante** | 3b modules 11-14 (mai 2026) |
-| **Module en cours** | 11 (runner) livré sub-cible → audit N+5 ; 12 (output) briefé Round 1 |
-| **HEAD origin/main** | `8cddd21` |
-| **Tag latest** | `v0.4.0-phase-3b-runner-soft-lock` |
-| **Local Strategist** | (à mettre à jour à chaque commit non-pushé) |
+| **Phase courante** | 3b module 14 — DERNIER Phase 3b (mai 2026) |
+| **Module en cours** | 14 (reports HTML/PDF/JSON) — Round 2 ACCEPTÉ ✅, GO Round 3 implémentation émis |
+| **HEAD origin/main** | `51a3482` (Round 2 `f56527a` non pushé) |
+| **HEAD local** | `f56527a` (Trader Round 2 pre-code review) |
+| **Tag latest** | `v0.6.0-phase-3b-reporting-complete` |
+| **Local Strategist** | un commit Strategist GO Round 3 à venir (append `bridge/inbox-trader.md` + STATUS.md) |
 
 ---
 
@@ -33,13 +34,23 @@
 | `score.py` | 89.1 % | **100.0 %** | ✅ DEC-005 (premier 100 %) |
 | `utils/logging.py` | 46.7 % | **100.0 %** | ✅ DEC-006 (deuxième 100 %) |
 
-- **Modules livrés N+4** :
-  - `backtest/types.py` : **100 %** (Round 3 N+4, 173 lignes)
-  - `backtest/runner.py` : 57.8 % → 68.5 % → 72.5 % → 72.5 % → 76.1 % → **92.5 %** ✅ (N+6-bis ACCEPTANCE READY, trilogy Bucket A clôturée définitivement, sweep #5 clean, module 11 production-ready)
+- **Modules livrés N+4 / N+5-bis / N+7** :
+  - `backtest/types.py` : **100 %** (Round 3 N+4, 173 lignes) ✅ DEC-013
+  - `backtest/runner.py` : 57.8 % → 68.5 % → 72.5 % → 72.5 % → 76.1 % → **92.5 %** ✅ DEC-012 (trilogy Bucket A clôturée, sweep #5 clean, production-ready)
+  - `backtest/output.py` : **100 %** ✅ DEC-013 (addendum recovery + GF-8 GF établi)
+  - `reporting/types.py` : **100 %** ✅ DEC-014 (4 dataclasses : PerformanceMetrics, PhaseReachRates, ReportSection, EquityCurve)
+  - `reporting/metrics.py` : **97.7 %** ✅ DEC-014
+  - `reporting/regimes.py` : **100 %** ✅ DEC-014
+  - `reporting/equity_curve.py` : **98.8 %** ✅ DEC-014
+
+- **Module 14 (en cours, N+8)** :
+  - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
+  - Round 2 pre-code review : ✅ READY (`f56527a`) — 10/10 REPRT-Q AGREE strict, 0 écart bloquant
+  - Round 3 implémentation : ⏳ pending (effort M, 8-12h ; cible ≥ 90 % combiné)
 
 ---
 
-## Décisions actives (DEC-001 → DEC-007)
+## Décisions actives (DEC-001 → DEC-014)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -73,10 +84,11 @@ Détail complet : `bridge/decisions.md`.
 | **N+5-bis** | module 12 `backtest/output.py` Round 1+2+3 | Trader | ✅ ACCEPTANCE READY 100 % (DEC-013) |
 | **N+7** | module 13 reporting Round 1 → Round 2 → Round 3 | Trader/Strategist | ✅ ACCEPTANCE READY 98.8 % (DEC-014) |
 | **N+8** | module 14 reports HTML/PDF/JSON Round 1 brief | Strategist | ✅ posé `docs/briefs/brief_reporting_reports_v1_0.md` |
-| **N+8-suite** | module 14 Round 2 pre-code review | Trader | ⏳ pending (3 deps nouvelles à valider : jinja2/plotly/weasyprint) |
-| **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ post-DEC-015 module 14 acceptance |
-| **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | post modules 12-14 |
-| **N+5-bis** | brief implémentation `backtest/output.py` Round 2 ([`docs/briefs/brief_backtest_output_v1_0.md`](docs/briefs/brief_backtest_output_v1_0.md)) | Trader | ⏳ pending |
+| **N+8-suite** | module 14 Round 2 pre-code review | Trader | ✅ READY (10/10 REPRT-Q AGREE, deps confirmés absents) — commit `f56527a` |
+| **N+8-review** | Strategist review Round 2 + GO Round 3 | Strategist | ✅ GO Round 3 émis (4 mini-directives R3-D1..D4 dans `bridge/inbox-trader.md`) |
+| **N+8-end** | module 14 Round 3 implémentation + tests | Trader | ⏳ pending (effort M, 8-12h) |
+| **Phase 3 close** | DEC-015 acceptance module 14 + mini-handoff | Strategist | ⏳ post-Round 3 |
+| **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ post-DEC-015 (push terminal local, GF-1) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

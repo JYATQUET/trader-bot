@@ -1500,3 +1500,180 @@ Module 14 = **dernier module Phase 3b**. Post-DEC-015 :
 
 GO Round 2 (pre-code review brief_reporting_reports_v1_0.md).
 
+---
+
+## 2026-05-11 — Round 2 review Strategist module 14 → **GO Round 3 direct (pas de lock v1.1)**
+
+### Verdict Strategist post review #4-bis
+
+Rapport Round 2 Trader (HEAD `f56527a`) **ACCEPTÉ**. Pas de lock v1.1
+émis. Trader peut entamer Round 3 implémentation immédiatement.
+
+**Synthèse cross-check #4-bis Strategist** (cohérent GF-8 — pas de
+confiance aveugle au rapport) :
+
+| Claim Trader | Réalité code | Statut |
+|---|---|---|
+| `serialize_result(result, config, output_dir) -> SerializeReport` @ `backtest/output.py:68-72` | exact (3 args positionnels) | ✅ |
+| `SerializeReport` 12 fields @ `backtest/types.py:114-147` | exact (les 12 fields listés correspondent) | ✅ |
+| `ReportSection` 6 fields @ `reporting/types.py:109` | exact (`name, metrics, phase_reaches, n_trades, period_start, period_end`) | ✅ |
+| `EquityCurve` 3 fields tuples @ `reporting/types.py:126` | exact (`dates, capital_eur, drawdown_pct`) | ✅ |
+| `PhaseReachRates` 7 fields @ `reporting/types.py:82` | exact | ✅ |
+| `PerformanceMetrics` **20 fields** @ `reporting/types.py:26` | recompté : **19 fields** | ⚠️ écart cosmétique (+1) |
+| `pyproject.toml` deps `jinja2`/`plotly`/`weasyprint` ABSENTS | confirmé (ni `[project.dependencies]` ni `[dev]`) | ✅ |
+| Hatch wheel pkg ne couvre pas `*.j2`/`*.css` par défaut | observation correcte (`packages = ["src/trader_bot"]` seul) | ✅ |
+
+### Écart cosmétique PerformanceMetrics (non bloquant)
+
+Trader rapporte 20 fields ; je recompte 19 (n_trades_executed,
+n_trades_cancelled, n_wins, n_losses, n_breakeven, winrate, expectancy_r,
+expectancy_eur, profit_factor, avg_win_r, avg_loss_r, largest_win_r,
+largest_loss_r, sharpe_annualized, max_drawdown_eur, max_drawdown_pct,
+max_drawdown_duration_days, avg_duration_days, median_duration_days =
+**19**). Pas d'impact sur le contrat puisque la sérialisation utilise
+`dataclasses.asdict(metrics)` (REPRT-Q4) qui ne dépend pas du count.
+Mention pour rigueur future : compter les fields directement par
+`len(fields(PerformanceMetrics))` si besoin de chiffre dans tests.
+
+### REPRT-Q1..10 — décisions strategist confirmées (lock v1.0)
+
+10/10 AGREE strict. Les 10 recos brief §6 deviennent **contrat verrouillé
+Round 3** sans modification. Aucun lock v1.1 émis.
+
+### 3 mini-directives Round 3 (arbitrages anticipés)
+
+Sur la base des notes implémentation §6 du rapport Round 2, j'arbitre
+les 3 points suivants pour éviter ambiguïté Round 3 :
+
+**Directive R3-D1 — `_scalar_to_json` duplication (REPRT-Q4)** : AGREE
+duplication 5-10 lignes dans `reporting/json_export.py` avec commentaire
+explicite `# Mirror of backtest.output._scalar_to_json (DEC-013) — kept
+private to each module to preserve encapsulation.`. **PAS d'import du
+private symbol** `from trader_bot.backtest.output import _scalar_to_json`
+— l'import d'un `_underscore` cross-module est un anti-pattern Python.
+Si le helper diverge un jour, ouvrir IDEA pour promouvoir en public
+(`scalar_to_json`) côté `backtest/output.py` ; mais ce n'est PAS Round 3.
+
+**Directive R3-D2 — pyproject.toml deps add (REPRT-Q3)** :
+
+Ajouter dans `[project.dependencies]` (PAS `[project.optional-dependencies]`,
+car module 14 = core Phase 3) :
+
+```toml
+"jinja2>=3.1",
+"plotly>=5.20",
+"weasyprint>=61.0",
+```
+
+Contraintes de version cohérent rapport Trader. Si install local
+Windows weasyprint échoue (GTK+/Pango/Cairo manquants), accepter
+fallback `pytest.importorskip("weasyprint")` dans
+`tests/reporting/test_pdf_report.py` SEULEMENT. La dépendance reste
+déclarée comme requise pour packaging — l'install Linux/PILOT
+réussit avec `apt install libpango-1.0-0 libcairo2`.
+
+**Directive R3-D3 — Hatch wheel templates inclusion (NOUVEAU lock procédural)** :
+
+Le rapport Round 2 §4 signale correctement que
+`[tool.hatch.build.targets.wheel] packages = ["src/trader_bot"]`
+**n'embedde pas** les fichiers `*.j2` / `*.css` par défaut (hatchling
+n'inclut que `*.py` dans les Python packages). Recette à appliquer
+Round 3 :
+
+```toml
+[tool.hatch.build.targets.wheel]
+packages = ["src/trader_bot"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/trader_bot/reporting/templates" = "trader_bot/reporting/templates"
+```
+
+OU équivalent (alternative) :
+
+```toml
+[tool.hatch.build]
+include = [
+    "src/trader_bot/**/*.py",
+    "src/trader_bot/reporting/templates/*.j2",
+    "src/trader_bot/reporting/templates/*.css",
+]
+```
+
+Test de validation Round 3 : `pip install -e .` puis `python -c
+"from importlib.resources import files; print(files('trader_bot.reporting').joinpath('templates/report.html.j2').read_text()[:100])"` doit imprimer le début du template. Si template
+introuvable, recette wheel à corriger avant ACCEPTANCE READY claim.
+
+**Directive R3-D4 — `formats` validation runtime (REPRT-Q10 extension)** :
+
+Trader note §3 que validation `formats` doit vérifier chaque élément ∈
+`{"html","pdf","json"}`. AGREE. Test
+`test_generate_report_invalid_format_raises_value_error` à ajouter en
+plus du `test_generate_report_empty_formats_raises_value_error`. Deux
+tests distincts (empty vs invalid string).
+
+### Engagements obligatoires Round 3
+
+- **#1 symbolique** : factories existantes pour `BacktestResult` /
+  `TradeRecord`. Possibles golden files HTML/PDF mais en mode contains-string
+  pas diff exact (jinja2 / weasyprint génèrent du whitespace volatil).
+- **#2 anti-monotonicité** : exercer subsets multiples de `formats`
+  (`["html"]`, `["pdf"]`, `["json"]`, `["html","pdf"]`, défaut full).
+- **#3 types** : `Literal["html","pdf","json"]` exhaustif. `Path | None`
+  pour `html_path`/`pdf_path`.
+- **#4-bis** : git diff `<f56527a..trader_head>` avant claim, git status
+  clean obligatoire (GF-8).
+- **#6 coverage report par fichier au handoff** : **4 fichiers code +
+  les 2 templates** (non testables = OK) — donner coverage stmt+branch
+  par fichier. Si plateau < 90 % sur un fichier (weasyprint stack
+  défensif), justifier par catégorisation Bucket D documentée
+  `# pragma: no cover`.
+
+### Cible coverage Round 3
+
+≥ 90 % **combiné** sur les 4 nouveaux fichiers code
+(`json_export.py`, `html_report.py`, `pdf_report.py`, extension
+`__init__.py`). Plateau Bucket D acceptable individuellement :
+- `pdf_report.py` peut descendre sous 90 % si weasyprint runtime errors
+  défensifs (font fallback, broken HTML edge cases) — Bucket D documenté.
+- `html_report.py` peut descendre sous 90 % si plotly figure construction
+  edge cases (NaN handling internal) — Bucket D documenté.
+
+### Effort estimé Round 3
+
+**M (8-12h)** confirmé. Décomposition Trader §5 cohérente :
+- Templates HTML/CSS : 3-4h (chronophage)
+- json_export.py : 1-2h
+- pdf_report.py : 1h
+- __init__.py + ReportArtifacts : 1-2h
+- Tests 4 fichiers : 2-3h
+- Install deps + pyproject.toml + hatch include : 0.5-1h
+
+Si dépassement 12h ou blocage critique (weasyprint install Windows
+impossible avec fallback insuffisant, ou un design v1.0 conflict
+émerge in-vivo) → **STOP escalation** dans `bridge/inbox-strategist.md`
+au lieu de poursuivre.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux seulement. `git push origin main` réservé
+Jean-Yves terminal local après DEC-015 acceptance Strategist.
+
+### DEC-XXX prévu
+
+DEC-015 émis sur acceptance Round 3 (pattern DEC-013/014). Pas de
+DEC pour ce GO Round 3 (procédural, pas d'engagement technique
+substantiel au-delà du brief v1.0 + 4 mini-directives ci-dessus).
+
+### Workflow Phase 3 close (post-DEC-015)
+
+```
+Round 3 Trader (impl + tests) → handoff bridge/inbox-strategist.md
+Strategist DEC-015 acceptance module 14
+Strategist mini-handoff (docs/phase_3b_session_handoff_2026-05-XX_phase_3_close.md)
+Jean-Yves push origin/main + tag v1.0.0-phase-3-complete (terminal local)
+🎉 PHASE 3 CLOSE
+GO Phase 4 (Trader brief module IBKR paper trader)
+```
+
+GO Round 3 (implémentation module 14 — DERNIER Phase 3b).
+
