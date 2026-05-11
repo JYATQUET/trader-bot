@@ -1445,3 +1445,96 @@ GF-8 (review #4-bis exige diff source) : N/A en Round 2 — pas de modif source 
 
 
 
+
+---
+
+## 2026-05-11 — Round 3 module 13 reporting v1.0 livré
+
+=== Round 3 — Implementation module 13 reporting v1.0 livré ===
+
+Coverage (cov=src --cov-branch tests/reporting/) :
+  reporting/__init__.py:      100.0 %
+  reporting/types.py:         100.0 %
+  reporting/metrics.py:        97.7 % (2 stmt manquants L130-131 = duration None fallback Bucket D — défensif post-build_executed_record raise)
+  reporting/regimes.py:       100.0 %
+  reporting/equity_curve.py:   98.8 % (1 branch 96->100 manquant = end_date passé explicitement, Bucket B mineur, défensif)
+  TOTAL reporting/*:           98.8 % (Stmts 276, Miss 2, Branch 58, BrPart 2)
+
+Tests: 51 passed / 0 failed (test_metrics 24 + test_regimes 13 + test_equity_curve 14)
+Suite cumul: 660 → 711 (51 nouveaux, 0 régression)
+Ruff: All checks passed (DEC-003 acquitté — ×→x dans 2 docstrings, F401/I001/N802 corrigés)
+
+Commits (5 séparés conformes convention §11.6) :
+  0389711 feat(reporting): add PerformanceMetrics/PhaseReachRates/ReportSection/EquityCurve dataclasses
+  a0c325a feat(reporting): implement metrics.py (compute_performance + phase_reach + sections)
+  48988a6 feat(reporting): implement regimes.py (compute_market_regimes + bucket_trades)
+  141f5d6 feat(reporting): implement equity_curve.py (build + max_drawdown + monthly_returns)
+  c4ea7ee test(reporting): cover metrics + regimes + equity_curve bucket B+C branches
+
+Vigilance Bucket A : **NON DETECTÉ**
+  - Pure compute, aucun I/O réseau (REP-Q3 spy_history INPUT only).
+  - Aucun raise non protégé en amont, aucun div-by-zero non guardé
+    (profit_factor 4 branches, Sharpe std==0 guard, capital_reference==0
+    guard, equity_curve empty/all-cancelled anchor).
+  - Mapping `_PHASE_RANK` aligné trade_log.py DEC-002 (vérifié grep #4-bis).
+  - Distinction `RegimeLabel` (BULL/BEAR/UNKNOWN market) vs
+    `strategy.types.Regime` (STAIRS/CLIMAX/HYPER_CLIMAX trade) propre,
+    documentée dans `types.py` commentaire.
+
+Vigilance GF-8 : **git status --short clean confirmé** (seul untracked
+toléré `docs/probes/migration_github_push.md` pré-existant N+2).
+
+### Décisions implémentation (cohérent §6 Round 2 + REP-Q1..10)
+
+- REP-Q1: 1 fonction `compute_performance_metrics` qui renvoie tout
+  `PerformanceMetrics` (pas de séparation winrate/expectancy/sharpe).
+- REP-Q2: 4 dataclasses dans `types.py` unique (cohérent backtest/types.py).
+- REP-Q3: `spy_history` argument explicite, jamais de fetch yfinance.
+- REP-Q4: `@dataclass(frozen=True, slots=True)` (cohérent BacktestMetadata).
+- REP-Q5: `capital_eur` argument explicite (pas lu depuis BacktestResult).
+- REP-Q6: daily resample + forward-fill (pd.date_range business days).
+- REP-Q7: monthly_pnl / capital_reference fixe (pas mark-to-market).
+- REP-Q8: max_dd_days = (end_date - last_high_pre_DD) si unrecovered.
+- REP-Q9: CANCELLED → signal_date, EXECUTED → entry_date or signal_date.
+- REP-Q10: 3 buckets toujours présents (BULL/BEAR/UNKNOWN), même si vides.
+
+3 implementation notes §6 appliquées :
+- mapping `be_traversed` ↔ `OPEN_HALF_BE_PHYSICAL` via `_PHASE_RANK`
+  (constante mirror trade_log audit N+3 DEC-002).
+- `RegimeLabel = Literal["BULL", "BEAR", "UNKNOWN"]` exporté depuis
+  `types.py`, distinct de `strategy.types.Regime` (commentaire doc).
+- `ReportSection.period_start: date | None` (None pour Global, daté
+  pour Yearly/Regime).
+
+### Engagement #6 — coverage report par fichier
+
+Conformément à l'engagement, joint ci-dessus. Aucun module < 90 %.
+Les 2 miss `metrics.py L130-131` et le branch `equity_curve L96->100`
+sont défensifs Bucket D (duration_days None / end_date explicite passé)
+— non testables sans fixture artificielle. `regimes.py` 100 % grâce à
+2 tests ajoutés (ref_date avant historique + sma_period=1 no-warmup) +
+2 `# pragma: no cover` justifiés (defensive against malformed Series).
+
+### DEC-001..013 acquis
+
+- DEC-001 (`--cov=src --cov-branch`) ✅
+- DEC-002 (collect-only) ✅
+- DEC-003 (0 caractère `×` U+00D7) ✅ — corrigé via ruff
+- DEC-004 (import order I001) ✅ — corrigé
+- DEC-005/006/013 (pure compute = Bucket D=0) ✅ — confirmé
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 13 reporting v1.0 livré conformément brief, 51/51 tests passent,
+98.8 % coverage combiné, 0 Bucket A détecté, 0 régression suite, 5
+commits séparés conformes, ruff clean. Bridge handoff ci-présent.
+HEAD post-livraison : `c4ea7ee`. Pas de push (GF-1).
+
+⏸️ Stand-by Strategist pour DEC-014 acceptance + brief module 14
+(HTML/PDF/JSON reports) Round 1.
+
+---
+
+*Round 3 implémentation module 13 reporting v1.0 livré le 2026-05-11 par
+Claude Trader. Verdict : **ACCEPTANCE READY ✅**. 51 tests / 98.8 %
+coverage / 5 commits / 0 Bucket A / 0 régression / ruff clean. Pas de push.*
