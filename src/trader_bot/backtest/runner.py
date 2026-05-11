@@ -484,17 +484,25 @@ def _evaluate_weekly_close(
     closed_events: list[TradeEvent],
 ) -> None:
     """Trailing weekly + Friday signal generation."""
-    # 3a. Trailing weekly update for trades in TRAILING (P4).
+    # 3a. Trailing weekly update for trades in TRAILING (P4)
+    #     + promote OPEN_FREE (P3) → TRAILING (P4) via _enter_trailing
+    #     (EXE-Q10 transition). update_position_weekly dispatches the
+    #     two cases internally; the runner just routes both phases to it.
     #
-    # DEC-008 Bucket A fix Round 4 — propagate `current_regime` to
+    # DEC-008 Bucket A #1 fix Round 4 — propagate `current_regime` to
     # `exit_engine.update_position_weekly` (it raises ValueError when
     # state.phase is TRAILING and current_regime is None,
     # cf. exit_engine.py:182-188). The kwarg is read from the Trade
     # dataclass's `current_regime` field (populated below from the
     # REGIME_ENTERED / REGIME_CHANGED events emitted by exit_engine
     # itself, cohérent trade_log._derive_regime_info convention).
+    #
+    # DEC-009 Bucket A #2 fix Round 5 — without OPEN_FREE in the guard
+    # set, the P3 → P4 transition was dead code and the entire TRAILING
+    # phase unreachable in production (cohérent pattern interne
+    # exit_engine.py:537 qui utilise déjà {OPEN_FREE, TRAILING}).
     for trade in open_trades:
-        if trade.state.phase is not Phase.TRAILING:
+        if trade.state.phase not in {Phase.OPEN_FREE, Phase.TRAILING}:
             continue
         weekly = feeder.weekly_history(trade.ticker, friday)
         if weekly is None or weekly.empty:
