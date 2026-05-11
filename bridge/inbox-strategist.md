@@ -535,6 +535,109 @@ Effort estimé : 2-3 fichiers touchés (`backtest/types.py` 1 champ ajouté, `ba
 
 *Audit `backtest/runner.py` livré le 2026-05-10 par Claude Trader. HEAD pré-commit : `c1383ac`. **🚨 BUCKET A détecté** — STOP escalation. Pas de push.*
 
+---
+
+## 2026-05-11 — N+6 Round 4 — Fix Bucket A TRAILING runner.py ✅
+
+```
+=== Round 4 — Fix Bucket A TRAILING runner.py ===
+
+Modifications source :
+  - backtest/types.py : Trade.current_regime: Regime | None = None (Option A DEC-008)
+  - backtest/runner.py : _evaluate_weekly_close passes current_regime=
+    + scans update.events for REGIME_ENTERED / REGIME_CHANGED to keep
+    trade.current_regime in sync (cohérent A.2 v1.1 trade_log convention).
+
+Tests : 3 ajoutés (TestTrailingFixRound4)
+  - test_trailing_transition_passes_current_regime_to_exit_engine
+  - test_regime_entered_event_updates_trade_current_regime
+  - test_regime_changed_event_updates_trade_current_regime
+
+Coverage runner.py post-fix : 72.5 % (vs 68.5 % pré-fix ⇒ +4.0 pp)
+  - juste sous le target Round 4 > 75 % §4 brief
+  - le gap résiduel correspond aux B-4/B-5/B-6 déjà reportés audit
+    N+5 §8 ("audit follow-up dédié")
+Coverage backtest/types.py : 100.0 % (champ current_regime ajouté = couvert)
+Coverage cumul Phase 3b : 94.5 % → 94.8 % (+0.3 pp)
+Suite : 90 / 90 passed sur tests/backtest/ ; 620 / 620 cumul (+3, 0 régression)
+Lint : ruff All checks passed
+Commits (3 séparés, conformes brief §4) :
+  - 4cb04f3 fix(backtest): add Trade.current_regime field for TRAILING phase
+  - ebf0810 feat(backtest): runner propagates current_regime to exit_engine on TRAILING
+  - 16cc993 test(backtest): cover TRAILING fix + REGIME_ENTERED/CHANGED event propagation
+
+Bucket A status : ✅ RESOLU
+Verdict : ACCEPTANCE READY (Bucket A fixé)
+        + WORK REQUIRED (coverage 72.5 % < 75 % target — gap == B-4/B-5/B-6 N+5 §8)
+```
+
+### Détail technique du fix
+
+**`backtest/types.py`** (+10 lignes) :
+- Nouvel import : `Regime` from `trader_bot.strategy.types`.
+- Nouveau champ : `Trade.current_regime: Regime | None = None`.
+- Docstring documentant le champ + référence DEC-008.
+
+**`backtest/runner.py`** (+19 lignes) :
+- Nouvel import : `Regime` ajouté à l'import block existant.
+- `_evaluate_weekly_close` ligne 501-520 :
+  - `update = update_position_weekly(..., current_regime=trade.current_regime)` (kwarg ajouté).
+  - Boucle sur `update.events` : si `REGIME_ENTERED` → `trade.current_regime = Regime(ev.payload["regime"])` ; si `REGIME_CHANGED` → `trade.current_regime = Regime(ev.payload["to"])`.
+- Conventions cohérent A.2 v1.1 trade_log audit N+3 DEC-002 (verbatim).
+- API publique `exit_engine.update_position_weekly` inchangée (mandate §interdits respecté).
+
+### Validation du fix
+
+Tests de régression spécifiques :
+
+1. **`test_trailing_transition_passes_current_regime_to_exit_engine`** : trade TRAILING avec `current_regime=Regime.STAIRS` ⇒ runner appelle `update_position_weekly(..., current_regime=Regime.STAIRS)` ⇒ pas de ValueError raise (la fix valide le contrat `exit_engine.py:182-188`). Mock capture les kwargs pour assertion.
+
+2. **`test_regime_entered_event_updates_trade_current_regime`** : événement `REGIME_ENTERED` avec `payload["regime"]="CLIMAX"` propagé ⇒ `trade.current_regime == Regime.CLIMAX` après le call. Bootstrap path (OPEN_FREE → TRAILING transition via _enter_trailing).
+
+3. **`test_regime_changed_event_updates_trade_current_regime`** : événement `REGIME_CHANGED` avec `payload["to"]="HYPER_CLIMAX"` ⇒ `trade.current_regime == Regime.HYPER_CLIMAX`. Cohérent IDEA-009 HYPER_CLIMAX rectification v1.2.
+
+### Gap coverage 72.5 % vs 75 % target Round 4
+
+Le mandate §4 fixe **runner.py > 75 % combiné après fix + 3 tests TRAILING** comme cible Round 4. Mesure observée **72.5 %**. Le delta de 2.5 pp correspond exactement aux zones B-4/B-5/B-6 déjà reportées dans le rapport audit N+5 §8.2 :
+
+- **B-4** : `_evaluate_daily_close` exit_engine call path (l. 441-465) — full DAILY CLOSE happy path
+- **B-5** : `_evaluate_weekly_close` portfolio engine pipeline (l. 548-595) — filters A+B+C+D pass simultanés
+- **B-6** : `_evaluate_ticker_friday` body complet (l. 712-773) — full per-ticker pipeline
+
+Ces 3 zones nécessitent les fixtures synthétiques full-pass calibrés (~30 paramètres OHLCV) qui dépassent le scope du Round 4 fix. **Audit follow-up dédié** recommandé (cohérent §6 du rapport audit N+5 et §audit follow-up du mandate Round 4).
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : 0 ticker / date inventés ; tests utilisent fixtures synthétiques + mocks `monkeypatch.setattr(runner_mod, "update_position_weekly", ...)`. 0 nouveau parquet.
+- **#2 anti-monotonicité** ✅ : événements REGIME_ENTERED et REGIME_CHANGED testés indépendamment (les 2 paths d'update).
+- **#3 types exhaustifs** ✅ : `Regime | None` couvert (None default + str non-None Regime.STAIRS/CLIMAX/HYPER_CLIMAX).
+- **#4-bis cohérence** ✅ : mandate Strategist appliqué verbatim (sans extension scope au-delà des 3 fichiers cibles).
+
+### DEC-001/002/003/004/005/006/007 acquittés
+
+- `--cov=src --cov-branch` exclusif.
+- Count via `pytest --collect-only -q`.
+- 0 caractère `×` U+00D7.
+- Import order respecté (Regime ajouté à l'import block existant alphabétique).
+
+### Demandes Strategist (priorité décroissante)
+
+1. **Acceptance DEC-008** : Bucket A TRAILING **résolu**. ACCEPTANCE READY sur le fix lui-même.
+2. **Verdict global** : ACCEPTANCE READY (fix Bucket A) avec **suite WORK REQUIRED** pour les B-4/B-5/B-6 reportés (audit follow-up dédié).
+3. **Plan post-Round 4** : nouvel audit follow-up N+6-bis (ou intégré N+5 closure) pour combler B-4/B-5/B-6 avec fixtures full-pass calibrés.
+4. **Hash commits produits ce cycle** :
+   - `4cb04f3` fix(backtest): add Trade.current_regime field
+   - `ebf0810` feat(backtest): runner propagates current_regime to exit_engine on TRAILING
+   - `16cc993` test(backtest): cover TRAILING fix + REGIME_ENTERED/CHANGED event propagation
+
+### Observation méta (non-blocking)
+
+Pendant la lecture du fix, j'ai observé que le runner skip explicitement les trades en phase `OPEN_FREE` au weekly close (`if trade.state.phase is not Phase.TRAILING: continue`). Or `exit_engine.update_position_weekly` gère explicitement le `state.phase is Phase.OPEN_FREE` → transition vers TRAILING via `_enter_trailing` (qui émet REGIME_ENTERED). Si le runner ne loop pas sur les OPEN_FREE trades au weekly, **la transition P3 → P4 ne peut pas se produire via le runner**. C'est une **observation séparée** (bug latent potentiel, à investiguer en audit follow-up dédié), pas une demande de fix dans ce Round 4.
+
+---
+
+*Round 4 fix Bucket A TRAILING livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `e9a452c`. **Bucket A RESOLU**. ACCEPTANCE READY sur le fix + WORK REQUIRED sur les B-4/B-5/B-6 reportés. Pas de push.*
+
 
 
 
