@@ -885,6 +885,129 @@ Captured assertions :
 
 *Round 6 fix Bucket A #3 DAILY TRAILING livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `0df5cdf`. **Bucket A #3 RESOLU**. **Bucket A #4 NON DETECTÉ** après sweep API surface complète. ACCEPTANCE READY sur le fix + sweep. Pas de push (GF-1).*
 
+---
+
+## 2026-05-11 — N+6-bis — Audit follow-up runner.py post-trilogy ✅
+
+```
+=== Audit follow-up N+6-bis backtest/runner.py — verdict ===
+Coverage initial post-trilogy : 76.1 %
+Coverage final               : 92.5 % (+16.4 pp, cible 90 % ATTEINTE ✅)
+Tests ajoutés                : 12 (8 Bucket B + 4 Bucket C)
+Bucket A #5                  : NON DETECTÉ (sweep post-trilogy)
+Plateau résiduel             : ~7.5 % (partial branches setup defaults
+                              + sub-paths defensives Bucket C/D low-value)
+Engagement #6 acquitté       : OUI
+Suite                        : 637 / 637 passed (+12, 0 régression)
+Lint                         : ruff All checks passed
+Cumul Phase 3b               : 95.2 % → 96.8 % (+1.6 pp)
+Commits                      : 5738757
+Verdict                      : ACCEPTANCE READY ✅
+```
+
+### Détail des 12 tests ajoutés
+
+**7 nouvelles classes dans `tests/backtest/test_runner.py`** :
+
+| Classe | Tests | Zone ciblée |
+|---|---|---|
+| `TestDailyCloseHappyPathAuditN6Bis` | 2 | B-4 daily close events + exit_action + _close_trade (l. 466-474) |
+| `TestCorporateActionsSplitMidTradeAuditN6Bis` | 2 | B-5 split mid-trade + forced exit (l. 422-439) |
+| `TestWeeklyClosePortfolioPipelineAuditN6Bis` | 2 | B-6 portfolio_engine pipeline 3-call post-FX (l. 567-614) |
+| `TestEvaluateTickerFridayFullPassAuditN6Bis` | 3 | B-7 full pass Signal + 2 ValueError catches (l. 731-792, 743-744, 756-757) |
+| `TestWeeklyEventScannerNonRegimeAuditN6Bis` | 1 | C partial branch (l. 538→528 elif False side) |
+| `TestRunBacktestExecutesPendingOrdersAuditN6Bis` | 1 | B main loop OPEN dispatch (l. 210-218) |
+| `TestFinalizeNoBarUsesLastKnownAuditN6Bis` | 1 | C finalize bar present (l. 781-784) |
+
+### Pattern technique adopté
+
+**Mocks monkeypatch ciblés sur l'API surface du runner** (corporate_actions,
+exit_engine.update_position_daily/weekly, _generate_signals, evaluate_filter_b/c/d,
+compute_trade_levels, compute_score) plutôt que fixtures full-pass calibrés
+sur ~30 paramètres OHLCV. ROI bien meilleur :
+
+- Effort : ~2h (vs 4-8h pour fixtures full-pass calibrés).
+- Coverage gain : +16.4 pp.
+- Maintenance : tests robustes (mocks contrôlés, pas de calibration fragile).
+- Bonus : isolation parfaite — chaque test cible une zone spécifique sans dépendre du comportement réel des modules 1-10 (déjà audités N+3 DEC-001..006).
+
+### Vigilance Bucket A #5 — sweep post-trilogy
+
+Sweep complet refait sur `runner.py` :
+
+```
+$ grep "raise ValueError|current_regime|state.phase is" runner.py
+- 2 commentaires DEC-008/010 (pas de code)
+- l. 455: defensive guard skip exit_engine if bar None or CLOSED
+- l. 464: current_regime=trade.current_regime → Round 6 fix ✅
+- l. 473: close trade dispatch on Phase.CLOSED ✅
+- l. 526: current_regime=trade.current_regime → Round 4 fix ✅
+- l. 537/539: event scanner regime → Round 4 chain ✅
+```
+
+**Aucun nouveau Bucket A détecté.** Les 2 call sites `exit_engine` sont fixés
+(Round 4 + 6). Les `state.phase is` restants (l. 455, 473) sont des guards
+défensifs internes au runner sans API externe sous-jacente qui raise.
+
+**🟢 Bucket A #5 NON DETECTÉ — la trilogy Bucket A #1/#2/#3 est définitivement clôturée.**
+
+### Plateau résiduel ~7.5 %
+
+Branches restantes (Bucket C/D, low-value) :
+- 162→164, 196→198, 198→202 : setup defaults injectés (partial branches).
+- 456-457 : guard `bar=None OR Phase.CLOSED` False branch (état pathologique post-CA).
+- 520 : `weekly None for TRAILING` defensive guard.
+- 574→569 : open_trade sans bar AND sans last_known_close (caller responsability).
+- 650→662 : per-ticker `if signal is not None` False branch déjà couvert par mock_signals returning [signal].
+- 691, 714, 733, 743-744, 746, 756-757, 765-766 : sub-paths `if not filter.passed: return None` après mocks (False sides quand mock retourne passed=True).
+- 780 : ultimate fallback déjà partiellement couvert.
+
+Atteindre 100 % exigerait 5-7 tests low-value supplémentaires. Pattern « audit follow-up converge à 92.5 % avec marge confortable + plateau Bucket C/D résiduel ».
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : 0 ticker / date inventés. Mocks contrôlés via monkeypatch + helpers conftest existants. 0 nouveau parquet.
+- **#2 anti-monotonicité** ✅ : tests B-4 (no exit) vs B-4-bis (with exit_action), B-5 split-only vs forced-exit, B-6 with/without open trades, B-7 full-pass vs filter_c_raise vs levels_raise.
+- **#3 types exhaustifs** ✅ : `Regime | None`, `UpdateResult`, `CorporateActionResult` tous typés strictement.
+- **#4-bis cohérence** ✅ : mandate respecté (12 tests, audit doc complété §bis, sweep vigilance §X documenté).
+- **#6 coverage report** ✅ : ce rapport tient lieu + audit doc complet.
+
+### DEC-001/002/003/004/005/006/007/008/009/010/011 acquittés
+
+- `--cov=src --cov-branch` exclusif.
+- Count via `pytest --collect-only -q` : 637 tests cumul.
+- 0 caractère `×` U+00D7.
+- Import order respecté (1 I001 + 2 N817 acronyme corrigés).
+- Pattern audit follow-up validé (76.1 % → 92.5 % en 1 cycle, 12 tests, mocks ciblés).
+
+### Commit produit (NON pushé)
+
+- `5738757` — `test(runner): cover bucket B-4/B-5/B-6 + full-pass fixtures — audit N+6-bis` (2 fichiers, +886 lignes : tests + audit doc §bis).
+
+### Demandes Strategist
+
+1. **Acceptance audit follow-up N+6-bis** : runner.py 92.5 % combiné (cible 90 % atteinte avec marge). Trilogy Bucket A clôturée + sweep #5 clean.
+2. **DEC-012 candidat** : « audit follow-up runner.py 92.5 % combiné post-trilogy, ACCEPTANCE READY ». Module 11 désormais complet pour Phase 3b.
+3. **Plan post-N+6-bis** : reprendre N+5-bis (brief module 12 output.py Round 2 pre-code review) qui était mis en attente depuis l'audit N+5 (BLOCKED → trilogy → maintenant clos).
+
+### Synthèse cumulative Phase 3b module 11 (Round 3 → audit N+6-bis)
+
+| Étape | Coverage runner.py | Verdict | Lien |
+|---|---|---|---|
+| Round 3 livraison | 57.8 % | WORK REQUIRED | DEC-007 (acceptance différée) |
+| Audit N+5 | 68.5 % (+10.8) | 🚨 BLOCKED Bucket A #1 | DEC-008 (mandate Round 4) |
+| Round 4 fix #1 | 72.5 % (+4.0) | ACCEPTED + 🚨 #2 | DEC-009 (mandate Round 5) |
+| Round 5 fix #2 | 72.5 % | ACCEPTED + 🚨 #3 | DEC-010 (mandate Round 6) |
+| Round 6 fix #3 | 76.1 % (+3.6) | ACCEPTED + sweep #4 OK | DEC-011 (GO N+6-bis) |
+| **Audit N+6-bis** | **92.5 % (+16.4)** | **ACCEPTANCE READY ✅** | (DEC-012 candidat) |
+
+**Module 11 cumul session N+4 → N+6-bis : 57.8 % → 92.5 % (+34.7 pp).**
+**3 Bucket A fixés en 3 rounds + 12 tests audit follow-up — module désormais robuste sur tous les chemins critiques.**
+
+---
+
+*Audit follow-up N+6-bis livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `bdd085b`. **Cible 90 % atteinte (92.5 %)**. **Bucket A #5 NON DETECTÉ**. ACCEPTANCE READY. Pas de push (GF-1).*
+
 
 
 
