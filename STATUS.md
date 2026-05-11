@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-10 (post-DEC-007 + N+5/N+5-bis briefs + amendement charte v1.1)
+**Dernière mise à jour** : 2026-05-10 (post-DEC-009 acceptance Round 4 + mandate Round 5 Bucket A #2)
 
 ---
 
@@ -35,7 +35,7 @@
 
 - **Modules livrés N+4** :
   - `backtest/types.py` : **100 %** (Round 3 N+4, 173 lignes)
-  - `backtest/runner.py` : **57.8 %** ⚠️ sub-cible → audit N+5 en attente
+  - `backtest/runner.py` : 57.8 % → 68.5 % (audit N+5) → **72.5 %** (Round 4 Bucket A #1 RESOLU ✅) → Round 5 mandaté Bucket A #2 fix (DEC-009) → N+6-bis audit cible 90 %
 
 ---
 
@@ -52,6 +52,8 @@ Détail complet : `bridge/decisions.md`.
 | DEC-005 | Acceptance score — premier 100 % | `score.py` |
 | DEC-006 | Acceptance utils/logging — deuxième 100 % + clôture N+3 | `utils/logging.py` |
 | DEC-007 | Acceptance différée Round 3 runner + audit N+5 follow-up | `backtest/runner.py` |
+| DEC-008 | 🚨 Bucket A #1 TRAILING fix mandate Option A (`Trade.current_regime`) | `backtest/runner.py` |
+| DEC-009 | Acceptance Round 4 Bucket A #1 RESOLU ✅ + Mandate Round 5 fix Bucket A #2 OPEN_FREE skip | `backtest/runner.py` |
 
 ---
 
@@ -59,7 +61,9 @@ Détail complet : `bridge/decisions.md`.
 
 | Track | Brief / Audit | Auteur attendu | Statut |
 |---|---|---|---|
-| **N+5** | audit `backtest/runner.py` ([`docs/audits/audit_runner.md`](docs/audits/audit_runner.md)) | Trader | ⏳ pending |
+| **N+5** | audit `backtest/runner.py` ([`docs/audits/audit_runner.md`](docs/audits/audit_runner.md)) | Trader | ✅ BLOCKED (Bucket A #1 détecté, fix Round 4 livré) |
+| **Round 5** | fix Bucket A #2 OPEN_FREE skip (DEC-009 Option A) | Trader | ⏳ pending |
+| **N+6-bis** | audit follow-up runner.py post-fix (B-4/B-5/B-6 + cible 90 %) | Trader | ⏳ pending post-Round 5 |
 | **N+5-bis** | brief implémentation `backtest/output.py` Round 2 ([`docs/briefs/brief_backtest_output_v1_0.md`](docs/briefs/brief_backtest_output_v1_0.md)) | Trader | ⏳ pending |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
@@ -84,6 +88,8 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 | ID | Priorité | Sujet | Phase validation |
 |---|---|---|---|
 | IDEA-022 | P3 | `np.bool_` rugosity `_no_climax_run` | Pré-Phase 4 mypy strict |
+| IDEA-022bis | **P0** | 🚨 Bucket A #1 TRAILING crash runner.py (RESOLU Round 4) | Closed post-DEC-009 |
+| IDEA-022ter | **P0** | 🚨 Bucket A #2 OPEN_FREE skip runner.py (fix Round 5 mandaté) | Active DEC-009 |
 
 Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 

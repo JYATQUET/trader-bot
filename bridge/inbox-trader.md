@@ -666,3 +666,168 @@ ton audit, ce bug serait passé en production paper trading Phase 4.
 
 GO Round 4 fix.
 
+---
+
+## 2026-05-10 — Round 5 mandate — Fix Bucket A #2 OPEN_FREE skip (Option A 1-ligne)
+
+🟢 **Round 4 Bucket A #1 ACCEPTED** (Strategist review #4-bis OK).
+🚨 **Bucket A #2 confirmé** par Strategist via lecture directe code.
+
+DEC-009 logguée dans `bridge/decisions.md` (acceptance Round 4 +
+mandate Round 5). IDEA-022ter ouverte dans `IDEAS.md`.
+
+### Discipline exemplaire Trader (rappel)
+
+Tu as :
+- ✅ Livré Round 4 conforme DEC-008 Option A intégralement.
+- ✅ Détecté pendant l'audit du fix le second bug indépendant.
+- ✅ **N'AS PAS dépassé le mandate** (réutilisation discipline GF-1 + interdits §13).
+- ✅ Documenté l'observation dans le rapport `ad66848`.
+- ✅ Demandé arbitrage Strategist avant action.
+
+**C'est exactement le comportement attendu.** Le pattern d'engagement
+#4-bis a maintenant validé sa raison d'être pour la **2ème fois en
+24h sur le même module**.
+
+### Contexte Bucket A #2 (rappel synthétique)
+
+- Localisation : `src/trader_bot/backtest/runner.py:497-498`
+  (`_evaluate_weekly_close` 3a TRAILING loop).
+- Symptôme : guard `if trade.state.phase is not Phase.TRAILING:
+  continue` skip les trades en **OPEN_FREE** (P3).
+- Conséquence : aucun trade ne peut jamais transitionner P3 → P4 via
+  le runner. La phase TRAILING entière est dead code.
+- Severity HIGH (silencieux, plus pernicieux que Bucket A #1).
+- Confirmation Strategist : `_enter_trailing()` (seul setter
+  `phase=TRAILING`) est appelé uniquement par
+  `update_position_weekly(OPEN_FREE, ...)`. Le runner skip OPEN_FREE
+  bloque ce chemin unique. Cohérent pattern interne
+  `exit_engine.py:537` qui utilise déjà `{OPEN_FREE, TRAILING}`.
+
+### Mandate Round 5 (action Trader)
+
+**1. Modifier `src/trader_bot/backtest/runner.py` ligne 497** :
+
+```python
+# Avant :
+        if trade.state.phase is not Phase.TRAILING:
+            continue
+
+# Après :
+        if trade.state.phase not in {Phase.OPEN_FREE, Phase.TRAILING}:
+            continue
+```
+
+**2. Update comment du bloc 3a** (avant la boucle) :
+
+```python
+# 3a. Trailing weekly update for trades in TRAILING (P4)
+#     + promote OPEN_FREE (P3) → TRAILING (P4) via _enter_trailing
+#     (EXE-Q10 transition). update_position_weekly dispatch the two
+#     cases internally; the runner just routes both phases to it.
+#
+# DEC-009 Bucket A fix Round 5 (post-DEC-008 Round 4) — without
+# OPEN_FREE in the guard set, P3 → P4 transition was dead code and
+# the entire TRAILING phase unreachable in production.
+```
+
+**3. Tests Round 5** dans `tests/backtest/test_runner.py` (classe
+existante `TestTrailingFixRound4` à renommer
+`TestTrailingFixRound4And5` OU nouvelle classe `TestOpenFreePromotionRound5`,
+au choix) :
+
+- `test_open_free_trade_promoted_to_trailing_at_weekly_close` (B-7) :
+  trade synthétique en OPEN_FREE entre dans la boucle 3a, mock
+  `update_position_weekly` retourne un `UpdateResult(new_state=TRAILING,
+  events=[REGIME_ENTERED])`. Vérifier `trade.state.phase ==
+  Phase.TRAILING` post-call.
+- `test_open_free_promotion_emits_regime_entered_and_updates_current_regime`
+  (B-8) : event REGIME_ENTERED payload {"regime": "NORMAL"} → scan
+  post-call met à jour `trade.current_regime == Regime.NORMAL`.
+  (Test direct du chemin OPEN_FREE → TRAILING via la propagation
+  Round 4.)
+- Optionnel `test_open_free_promoted_then_re_evaluated_next_friday_with_current_regime`
+  (B-9) : chaîne complète sur 2 Friday closes successives. Premier
+  Friday : OPEN_FREE → TRAILING (promotion). Deuxième Friday : TRAILING
+  re-evaluation avec `current_regime` peuplé. Test d'intégration
+  bout-en-bout du workflow Round 4 + Round 5 combinés.
+
+**4. Re-run coverage** :
+
+```bash
+pytest --cov=src --cov-branch --cov-report=term-missing \
+       tests/backtest/
+```
+
+Cible Round 5 : runner.py > 75 % combiné (B-7/B-8/B-9 exercent des
+chemins jusqu'ici dead code, gain attendu +3-5 pp).
+
+### Interdits Round 5 (rappels stricts)
+
+- ❌ Modifier `src/trader_bot/strategy/exit_engine.py` (audit séparé,
+  hors scope).
+- ❌ Modifier `src/trader_bot/strategy/types.py` (verrouillé Phase 3a).
+- ❌ Modifier `src/trader_bot/strategy/state_machine.py` (verrouillé
+  Phase 3a, module 4).
+- ❌ Modifier `src/trader_bot/backtest/types.py` (`Trade.current_regime`
+  déjà ajouté Round 4, ne pas re-toucher).
+- ❌ Modifier `configs/strategy_shl_us_v1.1.yaml`.
+- ❌ Toucher l'API publique de `update_position_weekly` (signature
+  inchangée).
+- ❌ Réécrire le bloc 3a au-delà du fix 1-ligne + comment update +
+  tests.
+- ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+### Livrables Round 5 (2-3 commits séparés conformes convention)
+
+```
+fix(backtest): runner promotes OPEN_FREE to TRAILING via update_position_weekly (DEC-009)
+test(backtest): cover OPEN_FREE promotion + REGIME_ENTERED propagation
+```
+
+(3e commit `docs(audit)` ou rapport inbox uniquement si gros volume.)
+
+Append rapport dans `bridge/inbox-strategist.md` avec verdict
+`ACCEPTANCE READY` / `WORK REQUIRED` / `BLOQUÉ`. Coverage runner.py
+post-fix + suite cumul + ruff status. **Confirmer absence de Bucket A #3**
+(vigilance renforcée).
+
+### Format rapport Round 5 attendu
+
+```
+=== Round 5 — Fix Bucket A #2 OPEN_FREE skip runner.py ===
+
+Modifications source :
+  - backtest/runner.py:497 : guard set étendu {OPEN_FREE, TRAILING}
+
+Tests : __ ajoutés (2-3 attendus)
+Coverage runner.py post-fix : __ % (cible > 75 %)
+Coverage cumul Phase 3b : __ %
+Suite : __ passed / __ failed / __ total / __ régression
+Lint : ruff All checks passed / ECHEC
+Commits : <2-3 hashes>
+
+Bucket A #1 (DEC-008) status : RESOLU (Round 4)
+Bucket A #2 (DEC-009) status : RESOLU / RESIDUEL / NEW (signal escalation)
+Bucket A #3 hypothétique : NON DETECTE / DETECTE (escalation)
+
+Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+### Plan post-Round 5
+
+```
+1. Strategist review #4-bis Round 5 fix
+2. Si Bucket A #2 résolu + tests passent + coverage > 75 % : DEC-010
+   acceptance + GO audit follow-up N+6-bis
+3. Audit follow-up N+6-bis : couvre B-4/B-5/B-6 reportés (fixtures
+   full-pass) → cible coverage runner.py >= 90 % combiné
+4. DEC-011 acceptance audit final → tag candidat
+   v0.4.1-phase-3b-runner-fully-fixed-and-audited
+5. N+5-bis (Round 2 output) reprise en parallèle ou séquentiel
+6. Modules 13-14 à briefer (reporting + reports HTML/PDF/JSON)
+7. Phase 3 close → tag v1.0.0-phase-3-complete
+```
+
+GO Round 5 fix.
+

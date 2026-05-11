@@ -349,6 +349,85 @@
 
 ---
 
+## DEC-009 — Acceptance Round 4 Bucket A #1 RESOLU + Mandate Round 5 fix Bucket A #2 (Option A)
+
+- **Date** : 2026-05-10
+- **Session** : Round 4 livré (Bucket A #1 résolu) + Round 5 mandate (Bucket A #2 à fixer)
+- **Contexte** : Trader Round 4 (commits `4cb04f3` + `ebf0810` + `16cc993` + `ad66848`) a livré le fix Bucket A #1 conforme DEC-008 Option A. Pendant l'audit Round 4, le Trader a détecté un **deuxième Bucket A** dans la même fonction `_evaluate_weekly_close` du runner. Strategist a confirmé par lecture directe source : bug réel et indépendant du premier.
+- **PARTIE 1 — Acceptance Round 4 Bucket A #1** :
+  - **Bucket A #1 (DEC-008) statut** : **RESOLU** ✅.
+  - **Métriques Round 4** :
+    - Coverage runner.py : 68.5 % → **72.5 %** (+4.0 pp, sous cible 75 % en raison des B-4/B-5/B-6 reportés).
+    - Coverage types.py : **100 %** (champ `current_regime` couvert).
+    - Cumul Phase 3b : 94.5 % → **94.8 %** (+0.3 pp).
+    - Suite cumul : 617 → **620** (+3 tests TRAILING, 0 régression).
+    - Lint : ruff All checks passed.
+  - **Modifications source vérifiées** : `src/trader_bot/backtest/types.py` (+10) + `src/trader_bot/backtest/runner.py` (+19) + `tests/backtest/test_runner.py` (+229). 0 modif fichiers interdits (vérifié `git diff e9a452c..ad66848 -- src/trader_bot/strategy/ ... configs/strategy_*.yaml = 0`).
+  - **Locks DEC-008 respectés** :
+    - Trade.current_regime ajouté (mutable dataclass).
+    - kwarg current_regime= passé à update_position_weekly.
+    - Events REGIME_ENTERED / REGIME_CHANGED scannés et propagés.
+    - 3 tests Round 4 présents : `test_trailing_transition_passes_current_regime_to_exit_engine`, `test_regime_entered_event_updates_trade_current_regime`, `test_regime_changed_event_updates_trade_current_regime`.
+    - API publique `update_position_weekly` inchangée.
+- **PARTIE 2 — Mandate Round 5 fix Bucket A #2** :
+  - **Bucket A #2 localisation** : `src/trader_bot/backtest/runner.py:497-498`, fonction `_evaluate_weekly_close` 3a TRAILING loop.
+  - **Symptôme** : guard `if trade.state.phase is not Phase.TRAILING: continue` skip les trades en **OPEN_FREE** (P3). Or `update_position_weekly` est conçu pour gérer la transition `OPEN_FREE → TRAILING` via `_enter_trailing` (`exit_engine.py:181`).
+  - **Conséquence** : aucun trade ne peut jamais transitionner P3 → P4 via le runner. La phase TRAILING entière est dead code en production. Le bot ne fait **pas** de trailing-stop comme spécifié SHL-US v1.1 EXE-Q10.
+  - **Severity** : HIGH — silencieux (pas de crash), donc plus pernicieux que Bucket A #1. Backtest 5 ans produit des résultats incomplets sans trailing-stop, contredisant la spec.
+  - **Preuve indirecte par cohérence interne** : `exit_engine.py:537` utilise déjà le pattern correct `if state.phase not in {Phase.OPEN_FREE, Phase.TRAILING}: continue` dans une autre fonction. Le runner contredit ce pattern.
+  - **Confirmation Strategist** : lecture directe + grep `Phase.TRAILING` dans `exit_engine.py` confirme : (a) `update_position_daily` ne produit jamais `phase=TRAILING` ; (b) `_enter_trailing()` est le seul setter `phase=TRAILING` ; (c) `_enter_trailing()` est appelé uniquement par `update_position_weekly(OPEN_FREE, ...)`.
+- **Options évaluées pour Bucket A #2** :
+  - **A — Élargir le check du runner à `{OPEN_FREE, TRAILING}`** : 1 ligne dans `runner.py:497`. Pattern identique à `exit_engine.py:537` (cohérent). Round 4 fix existant déjà compatible (propagation REGIME_ENTERED via scan events).
+  - **B — Splitter 3a en deux loops séquentielles** (promote + re-evaluate) : plus verbeux, redondant avec dispatch interne `update_position_weekly`.
+  - **C — Investigation supplémentaire avant fix** : défensif, mais évidence claire déjà.
+  - **D — Inscrire dans audit follow-up N+6-bis** : retarde la résolution.
+- **Option retenue** : **A — fix 1-ligne `runner.py:497`** (arbitrage Jean-Yves 10 mai 2026).
+- **Justification Option A** :
+  1. **Minimal invasive** : 1 ligne modifiée, cohérent pattern interne `exit_engine.py:537`.
+  2. **Round 4 fix complet par construction** : la propagation REGIME_ENTERED post-call est déjà en place. Un OPEN_FREE trade passé à `update_position_weekly` dispatch sur `_enter_trailing` → emit REGIME_ENTERED → scan post-call met à jour `trade.current_regime` → prochain Friday weekly close, le trade est TRAILING avec current_regime valide.
+  3. **Le premier appel** OPEN_FREE → `_enter_trailing` n'utilise PAS `current_regime` (cf. `exit_engine.py:180`, dispatch direct sur `_enter_trailing(state, ctx, weekly_history, config)` sans regime). Passer `current_regime=None` est OK.
+  4. **Pattern existant validé** : `exit_engine.py:537` confirme que `{OPEN_FREE, TRAILING}` est l'union sémantiquement correcte.
+- **Action mandatée Round 5 (Trader)** :
+  1. **Modifier `src/trader_bot/backtest/runner.py`** ligne 497 :
+     - **Avant** : `if trade.state.phase is not Phase.TRAILING: continue`
+     - **Après** : `if trade.state.phase not in {Phase.OPEN_FREE, Phase.TRAILING}: continue`
+  2. **Update comment du bloc 3a** (avant la boucle) pour refléter le double scope : « TRAILING update + OPEN_FREE → TRAILING promotion (EXE-Q10) ».
+  3. **Tests Round 5** dans `tests/backtest/test_runner.py` :
+     - `test_open_free_trade_promoted_to_trailing_at_weekly_close` (B-7) — trade en OPEN_FREE entre dans la loop, `update_position_weekly` dispatch sur `_enter_trailing`, state final = TRAILING.
+     - `test_open_free_promotion_emits_regime_entered_and_updates_current_regime` (B-8) — l'event REGIME_ENTERED émis par `_enter_trailing` est scanné post-call et met à jour `trade.current_regime`.
+     - Optionnel `test_open_free_promoted_then_re_evaluated_next_friday_with_current_regime` (B-9) — chaîne complète sur 2 Friday closes : promotion + re-evaluation.
+  4. **Re-run coverage** : cible runner.py > 75 % après fix + 2-3 tests. (B-7/B-8/B-9 exercent des chemins jusqu'ici dead code.)
+- **Interdits Round 5 (rappels stricts)** :
+  - ❌ Modifier `src/trader_bot/strategy/exit_engine.py` (cible audit séparé, hors scope).
+  - ❌ Modifier `src/trader_bot/strategy/types.py` (verrouillé Phase 3a).
+  - ❌ Modifier `src/trader_bot/strategy/state_machine.py` (verrouillé Phase 3a, module 4).
+  - ❌ Modifier `src/trader_bot/backtest/types.py` (`Trade.current_regime` déjà ajouté Round 4, ne pas re-toucher).
+  - ❌ Modifier `configs/strategy_shl_us_v1.1.yaml`.
+  - ❌ Toucher l'API publique de `update_position_weekly` (signature inchangée).
+  - ❌ Réécrire le bloc 3a au-delà du fix 1-ligne + comment update + tests.
+  - ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+- **IDEA-022ter** ouverte en cascade dans `IDEAS.md` (convention Bucket A) : documente le second bug + roadmap fix + leçons méthodologiques renforcées.
+- **Méta — 2 Bucket A en 24h sur le même module** :
+  - Premier Bucket A (DEC-008) = **crash explicite** détectable par fail-fast.
+  - Second Bucket A (DEC-009) = **silencieux** (skip muet), encore plus pernicieux.
+  - Les **2 bugs co-localisés** dans la même fonction `_evaluate_weekly_close` du runner, livrée Round 3 N+4 avec 57.8 % de coverage. La sub-couverture acceptée DEC-007 masquait **les deux**.
+  - **Renforcement engagement #4-bis** : les modules orchestrateurs doivent passer audit follow-up systématique post-livraison Round 3, jamais accepter sub-cible comme livré définitif.
+- **Audit follow-up N+6-bis post-Round 5 fix** :
+  - Couvrir les zones Bucket B reportées B-4 / B-5 / B-6 (cf. audit N+5 §8.2) avec fixtures synthétiques full-pass.
+  - Cible finale : coverage runner.py ≥ 90 % combiné.
+  - Confirmer absence de Bucket A #3 (vigilance maintenue).
+- **Statut** : `active` (Round 5 mandaté, post-Round 5 attendu)
+- **Références commits** :
+  - `e9a452c` (DEC-008 mandate Strategist Round 4)
+  - `4cb04f3` (Round 4 fix Trader — types)
+  - `ebf0810` (Round 4 fix Trader — runner)
+  - `16cc993` (Round 4 tests Trader)
+  - `ad66848` (Round 4 report Trader)
+  - `<DEC-009 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun. Tag candidat post-Round 5 fix + N+6-bis audit : `v0.4.1-phase-3b-runner-fully-fixed-and-audited`.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.

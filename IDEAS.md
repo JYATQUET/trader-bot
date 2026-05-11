@@ -432,3 +432,42 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   - Les modules **orchestrateurs/intégrateurs** (vs pure compute / I/O frontière) peuvent masquer des Bucket A derrière des gaps de coverage. **Pattern « pure compute = Bucket D=0 » n'est pas extensible à tous les modules.**
   - Une **dette de couverture acceptée** (DEC-007) peut **camoufler un Bucket A**. Convention durable : tout module orchestrateur livré sub-cible doit être audité en follow-up sans complaisance.
   - L'engagement #4-bis « brief hedge → Trader vérifie chaîne d'appels → reclassification Bucket D » fonctionne empiriquement et a maintenant validé sa raison d'être en débusquant un **vrai Bucket A**.
+
+### IDEA-022ter — Bucket A latent runner.py OPEN_FREE skip : transition P3 → P4 impossible
+- **Statut** : **Active — fix mandaté DEC-009 (Option A)**
+- **Priorité** : P0 BLOQUANT (Phase 3b modules 11-14 close impossible sans fix ; complémentaire au fix Bucket A #1)
+- **Origine** : Audit Round 4 `backtest/runner.py` post-fix Bucket A #1 — observation méta Trader signalée dans rapport `ad66848`. **Second Bucket A en 24h sur le même module**, confirmation Strategist par lecture directe `exit_engine.py` + grep `Phase.TRAILING`.
+- **Description du bug** :
+  - **Localisation** : `src/trader_bot/backtest/runner.py:497-498`, fonction `_evaluate_weekly_close` 3a TRAILING loop.
+  - **Symptôme** : guard `if trade.state.phase is not Phase.TRAILING: continue` skip les trades en **OPEN_FREE** (P3) au weekly close.
+  - **Conséquence** : `update_position_weekly` n'est jamais appelé sur les trades OPEN_FREE, donc `_enter_trailing()` (`exit_engine.py:181`) n'est jamais exécuté pour eux, donc aucun trade ne peut transitionner P3 → P4 (TRAILING).
+  - **Impact production** : la phase TRAILING (P4) entière est dead code. Backtest 5 ans produit des résultats incomplets : aucune position trailing-stop, contredisant la spec SHL-US v1.1 EXE-Q10. Trades performants restent OPEN_FREE jusqu'à exit via autre mécanisme (R2 hit, gap, dormant, fin de backtest, etc.), perdant les gains trailing-stop qu'aurait dû produire la phase P4.
+  - **Severity** : **HIGH** — silencieux (pas de crash), donc plus pernicieux que Bucket A #1. Détectable uniquement par audit méthodique de la chaîne d'appels (ce que la méthodologie 6 étapes a fait).
+- **Pourquoi non détecté en Round 3 N+4 ni en audit N+5** :
+  - Round 3 : tests flat (aucun trade n'atteint R2 → pas de OPEN_FREE → pas de question).
+  - Audit N+5 : focus Bucket A #1 (TRAILING crash). Trader a stoppé l'écriture de tests TRAILING (convention Bucket A) — donc le chemin OPEN_FREE-au-weekly n'a pas été exercé.
+  - Round 4 fix Bucket A #1 : Trader a écrit 3 tests TRAILING (mock-based, bypass le runner skip). Les tests passent **parce qu'ils injectent directement un trade en TRAILING**, ils ne testent pas la transition.
+  - **Le bug a été révélé par lecture statique post-fix** quand le Trader a tracé la chaîne d'appels et constaté que le runner skip empêche d'atteindre `_enter_trailing`.
+- **Confirmation Strategist** : lecture directe `exit_engine.py:72-188 + 363-400` (zone `_enter_trailing`) + grep `Phase.TRAILING` partout dans `exit_engine.py`. Résultat sans ambiguïté :
+  - `update_position_daily` (l. 72-140) : dispatch P0-P3 → state_machine ; P4 → `_update_p4_daily` ; CLOSED → raise. **Ne produit JAMAIS `phase=TRAILING`.**
+  - Le seul setter `phase=Phase.TRAILING` est ligne 377 dans `_enter_trailing()`.
+  - `_enter_trailing()` est appelé uniquement par `update_position_weekly(state.phase=OPEN_FREE, ...)` (l. 181).
+  - Le runner skip OPEN_FREE bloque ce chemin unique.
+- **Roadmap fix** (mandaté DEC-009 Option A) :
+  - **1 ligne modifiée** : `runner.py:497` `is not Phase.TRAILING` → `not in {Phase.OPEN_FREE, Phase.TRAILING}`.
+  - Update comment du bloc 3a pour refléter le double scope (TRAILING update + OPEN_FREE → TRAILING promotion).
+  - 2-3 tests Round 5 :
+    - `test_open_free_trade_promoted_to_trailing_at_weekly_close` (B-7).
+    - `test_open_free_promotion_emits_regime_entered_and_updates_current_regime` (B-8).
+    - Optionnel `test_open_free_promoted_then_re_evaluated_next_friday_with_current_regime` (B-9).
+  - Coverage runner.py post-fix : > 75 % visé (B-7/B-8/B-9 exercent des chemins jusqu'ici dead code).
+- **Risque** :
+  - **Quasi nul côté implémentation** : pattern identique à `exit_engine.py:537` qui est déjà en production avec ce check.
+  - **Round 4 fix est complémentaire par construction** : la propagation REGIME_ENTERED post-call est déjà en place pour propager le `current_regime` après la promotion `_enter_trailing`.
+  - **Élevé en l'absence de fix** : Phase 3 close impossible. Backtest 5 ans produit résultats faux (sans trailing-stop). Phase 4 IBKR paper bloqué.
+- **Phase de validation** : Round 5 fix immédiat (post-acceptance Round 4), puis audit follow-up N+6-bis post-fix complet.
+- **Décision** : **Active — fix mandaté DEC-009 Option A**.
+- **Leçons méthodologiques renforcées (au-delà IDEA-022bis)** :
+  - **2 Bucket A en 24h sur le même module** confirme la criticité de l'audit follow-up systématique pour les **modules orchestrateurs**.
+  - Le pattern « Trader détecte pendant Round 4 un bug indépendant lié à la chaîne d'appels » illustre la **valeur de l'audit ligne-par-ligne** (l'engagement #1 symbolique + #4-bis cohérence brief↔code + lecture statique combiné détecte les bugs invisibles au coverage tool).
+  - **Convention durable acquise** : tout fix Bucket A doit être suivi d'un re-audit complet de la fonction touchée (pas juste de la branche fixée). Le scope « fix uniquement la branche reportée » est trop étroit.
