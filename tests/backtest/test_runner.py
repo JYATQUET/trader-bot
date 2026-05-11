@@ -1072,3 +1072,232 @@ class TestCloseTradeHelper:
         assert len(records) == 1
         assert records[0].exit_reason == "STOP_PHYSICAL"
         assert len(events) == 2  # 1-for-1 enrichment per trade_log invariant
+
+
+# ===========================================================================
+# Round 4 — DEC-008 Bucket A TRAILING fix (Option A)
+# ===========================================================================
+class TestTrailingFixRound4:
+    """Cover the DEC-008 Bucket A fix — `_evaluate_weekly_close` now passes
+    `current_regime=trade.current_regime` kwarg to
+    `exit_engine.update_position_weekly` (avoids the ValueError raise that
+    crashed the runner on TRAILING phase) and scans `update.events` for
+    REGIME_ENTERED / REGIME_CHANGED to keep `trade.current_regime` in sync.
+    """
+
+    def test_trailing_transition_passes_current_regime_to_exit_engine(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Trade in TRAILING with `current_regime=Regime.STAIRS` ⇒ the
+        runner calls `update_position_weekly(..., current_regime=...)` and
+        does NOT raise ValueError (the pre-fix behaviour)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import Regime, UpdateResult
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        # Capture the kwargs received by the (mocked) update_position_weekly.
+        captured: dict = {}
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            captured["current_regime"] = current_regime
+            # Return a no-event UpdateResult (no regime mutation).
+            return UpdateResult(new_state=state, events=[], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.TRAILING, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=Regime.STAIRS,  # set so kwarg propagates
+        )
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        # Must NOT raise — proof DEC-008 fix passes current_regime kwarg.
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # Mock captured the kwarg.
+        assert captured.get("current_regime") == Regime.STAIRS
+
+    def test_regime_entered_event_updates_trade_current_regime(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An UpdateResult.events containing REGIME_ENTERED with
+        payload['regime']='CLIMAX' must propagate to
+        `trade.current_regime = Regime.CLIMAX` (cohérent
+        trade_log._derive_regime_info convention, A.2 v1.1 lock)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            event = StateMachineEvent(
+                event_type="REGIME_ENTERED",
+                payload={"regime": "CLIMAX", "mental_stop": 95.0},
+            )
+            return UpdateResult(new_state=state, events=[event], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.TRAILING, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        # Initial current_regime=Regime.STAIRS so the kwarg is not None.
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=Regime.STAIRS,
+        )
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # The REGIME_ENTERED event propagated to trade.current_regime.
+        assert trade.current_regime == Regime.CLIMAX
+
+    def test_regime_changed_event_updates_trade_current_regime(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """An UpdateResult.events containing REGIME_CHANGED with
+        payload['to']='HYPER_CLIMAX' must propagate to
+        `trade.current_regime = Regime.HYPER_CLIMAX` (A.2 v1.1 convention
+        from trade_log)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            event = StateMachineEvent(
+                event_type="REGIME_CHANGED",
+                payload={"from": "CLIMAX", "to": "HYPER_CLIMAX"},
+            )
+            return UpdateResult(new_state=state, events=[event], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.TRAILING, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=Regime.CLIMAX,
+        )
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # The REGIME_CHANGED event propagated to trade.current_regime.
+        assert trade.current_regime == Regime.HYPER_CLIMAX
