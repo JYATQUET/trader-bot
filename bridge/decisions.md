@@ -625,6 +625,75 @@ Les **2 zones du runner appellent exit_engine** (`_evaluate_daily_close` + `_eva
 
 ---
 
+## DEC-012 — Acceptance audit final `backtest/runner.py` (post-trilogy, 92.5 %) — Module 11 prêt à tag
+
+- **Date** : 2026-05-10
+- **Session** : N+6-bis audit follow-up livré (cible 90 % atteinte avec marge, Trilogy Bucket A définitivement clôturée)
+- **Contexte** : Trader N+6-bis (commits `5738757` + `8a30ae3`) a livré l'audit follow-up runner.py post-trilogy. Coverage atteint **92.5 %** combiné stmt+branch (+16.4 pp vs baseline 76.1 % post-Round 6, **cible 90 % dépassée**). 12 tests ajoutés via approche monkeypatch (vs fixtures full-pass calibrés) — choix pragmatique ROI supérieur. Sweep Bucket A #5 confirmé NON DETECTÉ. Verdict `ACCEPTANCE READY`.
+- **Métriques N+6-bis** :
+  - Coverage runner.py : 76.1 % → **92.5 %** (+16.4 pp, cible 90 % dépassée avec marge 2.5 pp).
+  - Cumul Phase 3b : 95.2 % → **96.8 %** (+1.6 pp).
+  - Suite cumul : 625 → **637** (+12 tests, 0 régression).
+  - Lint : ruff All checks passed.
+- **Modifications scope strict** : `tests/backtest/test_runner.py` +763 lignes (12 tests / 7 classes `Test*AuditN6Bis`) + `docs/audits/audit_runner.md` +123 lignes (sections §5.bis → §10.bis + §15 verdict). 0 modif src/ ni configs (vérifié `git diff bdd085b..HEAD -- src/ configs/strategy_*.yaml = 0`).
+- **Pattern monkeypatch ciblé** : Trader a choisi de mocker l'API surface du runner (corporate_actions, exit_engine, _generate_signals, filter_b/c/d, compute_trade_levels, compute_score) plutôt que de calibrer des fixtures OHLCV full-pass ~30 paramètres. **ROI** : +16.4 pp en ~2h vs estimation initiale 3-4h pour full-pass. Isolation parfaite + tests robustes.
+- **Justification acceptance** :
+  1. **Cible 90 % atteinte avec marge** : 92.5 % > 90 % ✅.
+  2. **Bucket A #5 NON DETECTÉ** : sweep clean post-trilogy.
+  3. **Plateau résiduel ~7.5 %** : Bucket C/D low-value (partial branches setup defaults + sub-paths defensives). Atteindre 100 % exigerait 5-7 tests low-value additionnels (loi des rendements décroissants).
+  4. **Locks v1.1 + DEC-008/009/010/011 respectés intégralement** : aucune modif source production, aucune modif fichiers interdits.
+
+### Synthèse cumulative module 11 — Round 3 → N+6-bis
+
+| Étape | Coverage | Delta | Tests cumul | Verdict |
+|---|---|---|---|---|
+| Round 3 livraison (DEC-007) | 57.8 % | — | 613 | WORK REQUIRED |
+| Audit N+5 (DEC-008) | 68.5 % | +10.8 | 617 | 🚨 BLOCKED Bucket A #1 |
+| Round 4 fix (DEC-008→DEC-009) | 72.5 % | +4.0 | 620 | + Bucket A #2 |
+| Round 5 fix (DEC-009→DEC-010) | 72.5 % | — | 623 | + Bucket A #3 |
+| Round 6 fix + sweep #4 (DEC-010→DEC-011) | 76.1 % | +3.6 | 625 | Trilogy clôturée |
+| **N+6-bis audit (DEC-012)** | **92.5 %** | **+16.4** | **637** | ✅ **ACCEPTANCE READY** |
+
+**Total cumulé** : **+34.7 pp en 6 cycles**, **3 Bucket A détectés + fixés** (toutes co-localisées dans `_evaluate_daily_close` + `_evaluate_weekly_close`), **24 tests ajoutés** au total module 11.
+
+### Module 11 — état final
+
+- ✅ Code production stable (3 fixes Bucket A intégrés, locks v1.1 respectés)
+- ✅ Coverage 92.5 % (au-dessus seuil 90 %)
+- ✅ Tests robustes 637 cumul, 0 régression sur 6 cycles
+- ✅ Lint clean
+- ✅ Conventions DEC-001..011 acquises et appliquées
+- ✅ Sweep Bucket A complet (4 call sites verified)
+- ✅ Bucket A #5 NON DETECTÉ
+
+### Tag candidat post-DEC-012
+
+**`v0.4.1-phase-3b-runner-fully-fixed-and-audited`** sur HEAD post-DEC-012.
+
+Justification : marque la livraison définitive du module 11 (runner orchestrateur backtest 5 ans) avec trilogy Bucket A close et coverage cible atteinte. Précède modules 12-14.
+
+### Plan post-DEC-012
+
+1. **Push origin/main** des 20 commits accumulés + apposer tag (terminal Jean-Yves, charte §4.3).
+2. **N+5-bis Round 2 brief output** (`docs/briefs/brief_backtest_output_v1_0.md` déjà livré) → Trader peut enchaîner immédiatement (track parallèle indépendant). Pre-code review attendu.
+3. **Modules 13** (reporting metrics + regimes + equity_curve) à briefer ensuite.
+4. **Module 14** (reports HTML/PDF/JSON) à briefer.
+5. **Phase 3 close** → tag `v1.0.0-phase-3-complete`.
+
+### Note méta — validation finale méthodologie
+
+Module 11 est le **premier module orchestrateur** complètement audité de Phase 3b. La méthodologie 6 étapes / 4 buckets + Bucket A escalation + audit follow-up systématique a transformé un livrable sub-cible (57.8 % avec 3 bugs latents) en module production-ready (92.5 % sans bug détecté) en **6 cycles successifs**. **Convention durable validée empiriquement** pour modules orchestrateurs Phase 4-5.
+
+- **Statut** : `active` (clôt audit N+5/N+6-bis, ouvre track tag + modules 12-14)
+- **Références commits** :
+  - `bdd085b` (DEC-011 + GO N+6-bis Strategist)
+  - `5738757` (N+6-bis tests + audit doc Trader)
+  - `8a30ae3` (N+6-bis report Trader)
+  - `<DEC-012 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : `v0.4.1-phase-3b-runner-fully-fixed-and-audited` candidat sur HEAD post-DEC-012.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.
