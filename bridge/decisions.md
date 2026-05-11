@@ -749,6 +749,45 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
 
 ---
 
+## DEC-014 — Acceptance Round 3 module 13 reporting (98.8 % coverage)
+
+- **Date** : 2026-05-11
+- **Session** : Round 3 implémentation module 13 (post-GO Round 3 direct `091fbab`, pas de v1.1 lock car Round 2 READY 10/10 AGREE)
+- **Contexte** : Trader Round 3 (commits `0389711` types + `a0c325a` metrics + `48988a6` regimes + `141f5d6` equity_curve + `c4ea7ee` tests + `0b60962` report) a livré l'implémentation complète des 4 fichiers code + 3 fichiers tests + 2 `__init__.py` conformément au brief v1.0. **Coverage 98.8 % combiné** sur les 4 modules. 51 tests, 0 régression sur 711 tests cumulés.
+- **Métriques Round 3** :
+  - Coverage `reporting/types.py` : **100.0 %**
+  - Coverage `reporting/metrics.py` : **97.7 %** (2 lignes Bucket D `# pragma: no cover` documentées — guards défensifs contre Series malformée)
+  - Coverage `reporting/regimes.py` : **100.0 %**
+  - Coverage `reporting/equity_curve.py` : **98.8 %**
+  - **Coverage combiné Phase 3b reporting** : **98.8 %** (cible 90 % dépassée avec marge 8.8 pp)
+  - Suite cumul : 660 → **711** (+51 tests, 0 régression).
+  - Cumul Phase 3b : 96.9 % → estimé **97.2 %** (+0.3 pp).
+  - Lint : ruff All checks passed (DEC-003 `×→x` corrigé + F401/I001/N802 auto-fixés).
+- **Modifications scope strict** :
+  - 5 fichiers `src/trader_bot/reporting/*` créés (+897 lignes : __init__ 18 + types 144 + metrics 346 + regimes 161 + equity_curve 228).
+  - 3 fichiers `tests/reporting/*` + 1 `__init__.py` (+763 lignes : __init__ 0 + test_metrics 345 + test_regimes 185 + test_equity_curve 233).
+  - 0 modif fichiers interdits (vérifié `git diff 091fbab..HEAD -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ configs/ = 0`).
+- **GF-8 respecté** : `git status --short` clean (sauf untracked `docs/probes/migration_github_push.md` pré-existant toléré). Pas de fix uncommitted en working tree post-livraison (leçon DEC-013 addendum acquise).
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **Bucket A** : **NON DÉTECTÉ**. Pas de raise `ValueError` ni `state.phase`/`current_regime` (module pur compute, pas de state machine).
+- **Pattern « pure compute = ≥98 % » confirmé pour la 4ème fois consécutive** : DEC-005 score (100 %), DEC-006 utils/logging (100 %), DEC-013 output (100 %), DEC-014 reporting (98.8 %). Les 2 lignes Bucket D justifiées `# pragma: no cover` documentent une convention durable acquise.
+- **5 commits Trader séparés conformes convention** :
+  - `0389711` feat(reporting): types dataclasses
+  - `a0c325a` feat(reporting): metrics
+  - `48988a6` feat(reporting): regimes
+  - `141f5d6` feat(reporting): equity_curve
+  - `c4ea7ee` test(reporting): tests
+  - `0b60962` trader: report
+- **Statut** : `active` (module 13 production-ready, GO module 14 reports HTML/PDF/JSON wrapper)
+- **Références commits** :
+  - `091fbab` (GO Round 3 Strategist sans v1.1 lock)
+  - `0389711` + `a0c325a` + `48988a6` + `141f5d6` + `c4ea7ee` (Trader Round 3)
+  - `0b60962` (Trader Round 3 report)
+  - `<DEC-014 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat global post-module 14 : `v0.6.0-phase-3b-reporting-complete` ou `v1.0.0-phase-3-complete`.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.

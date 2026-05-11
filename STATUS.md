@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-10 (post-DEC-013 — Module 12 output 100 %, brief module 13 reporting Round 1 lancé)
+**Dernière mise à jour** : 2026-05-11 (post-DEC-014 — Module 13 reporting 98.8 % ACCEPTED, brief module 14 DERNIER Phase 3b lancé)
 
 ---
 
@@ -57,7 +57,8 @@ Détail complet : `bridge/decisions.md`.
 | DEC-010 | Acceptance Round 5 Bucket A #2 RESOLU ✅ + Mandate Round 6 fix Bucket A #3 DAILY TRAILING (symétrique #1) | `backtest/runner.py` |
 | DEC-011 | 🎉 Acceptance Round 6 Bucket A #3 RESOLU ✅ + Trilogy clôturée + Bucket A #4 NON DETECTÉ + GO audit follow-up N+6-bis | `backtest/runner.py` |
 | DEC-012 | ✅ Acceptance audit final runner.py 92.5 % + tag candidat `v0.4.1-phase-3b-runner-fully-fixed-and-audited` | `backtest/runner.py` |
-| DEC-013 | ✅ Acceptance module 12 output.py 100 % + types.py 100 % + IDEA-023 ouverte | `backtest/output.py` |
+| DEC-013 | ✅ Acceptance module 12 output.py 100 % + types.py 100 % + IDEA-023 ouverte + addendum recovery + GF-8 | `backtest/output.py` |
+| DEC-014 | ✅ Acceptance module 13 reporting 98.8 % (types 100 / metrics 97.7 / regimes 100 / equity_curve 98.8) | `reporting/{types,metrics,regimes,equity_curve}.py` |
 
 ---
 
@@ -70,9 +71,10 @@ Détail complet : `bridge/decisions.md`.
 | **Round 6** | fix Bucket A #3 DAILY TRAILING (DEC-010 Option A) | Trader | ✅ RESOLU |
 | **N+6-bis** | audit follow-up runner.py post-trilogy (B-4/B-5/B-6 + cible 90 %) | Trader | ✅ ACCEPTANCE READY 92.5 % |
 | **N+5-bis** | module 12 `backtest/output.py` Round 1+2+3 | Trader | ✅ ACCEPTANCE READY 100 % (DEC-013) |
-| **N+7** | module 13 reporting metrics + regimes + equity_curve Round 2 pre-code review | Trader | ⏳ pending |
-| **N+7-suite** | module 13 Round 3 implémentation (post lock v1.1 si besoin) | Trader | à venir |
-| **N+8** | brief module 14 (reports HTML/PDF/JSON) Round 1 | Strategist | à venir post module 13 |
+| **N+7** | module 13 reporting Round 1 → Round 2 → Round 3 | Trader/Strategist | ✅ ACCEPTANCE READY 98.8 % (DEC-014) |
+| **N+8** | module 14 reports HTML/PDF/JSON Round 1 brief | Strategist | ✅ posé `docs/briefs/brief_reporting_reports_v1_0.md` |
+| **N+8-suite** | module 14 Round 2 pre-code review | Trader | ⏳ pending (3 deps nouvelles à valider : jinja2/plotly/weasyprint) |
+| **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ post-DEC-015 module 14 acceptance |
 | **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | post modules 12-14 |
 | **N+5-bis** | brief implémentation `backtest/output.py` Round 2 ([`docs/briefs/brief_backtest_output_v1_0.md`](docs/briefs/brief_backtest_output_v1_0.md)) | Trader | ⏳ pending |
 

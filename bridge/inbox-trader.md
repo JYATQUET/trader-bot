@@ -1408,3 +1408,95 @@ Verdict: ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
 
 GO Round 3 implémentation.
 
+---
+
+## 2026-05-11 — DEC-014 module 13 ACCEPTED + Brief module 14 reports (Round 1 v1.0)
+
+🟢 **DEC-014 Module 13 reporting ACCEPTANCE READY** ✅
+🎉 **Pattern « pure compute = ≥98 % » 4ème confirmation** (DEC-005/006/013/014)
+
+Module 13 production-ready (98.8 % combiné, 51 tests, 0 régression). Track
+suivant : **module 14 reports HTML/PDF/JSON + wrapper `generate_report`**
+— **DERNIER module Phase 3b**.
+
+### Brief Round 1 v1.0
+
+Long brief → **`docs/briefs/brief_reporting_reports_v1_0.md`** (~630 lignes).
+
+Synthèse :
+- **Module 14** = `reporting/json_export.py` + `reporting/html_report.py` +
+  `reporting/pdf_report.py` + wrapper `generate_report` dans `__init__.py`
+  + 2 templates (`report.html.j2` + `report_print.css`).
+- **Source spec** : `docs/reporting_design.md` v1.0 §5 + §6 + §7 + §8 +
+  §9 (DR1-DR10) + §10.
+- Coverage cible : ≥ 90 % combiné (plateau Bucket D acceptable sur stack
+  templating jinja2/plotly/weasyprint).
+
+### Spécificités (cf. brief §1 + §3)
+
+- **3 dépendances Python nouvelles** : `jinja2`, `plotly`, `weasyprint`.
+  Vérifier `pyproject.toml` en pre-code review (REPRT-Q3).
+- **Wrapper `generate_report(result, config, spy_history, output_dir,
+  formats=[...])`** orchestre les 3 formats + réutilise `output.serialize_result`
+  (REPRT-Q1).
+- **`spy_history` passé en input** (cohérent REP-Q3 module 13 — pas de
+  fetch yfinance interne).
+- 10 questions ouvertes REPRT-Q1..10 avec recos Strategist.
+
+### Dépendances (toutes existantes Phase 3b modules 1-13)
+
+- `reporting/types.py` + `metrics.py` + `regimes.py` + `equity_curve.py`
+  (DEC-014, lecture-only)
+- `backtest/types.py` (DEC-012) + `backtest/output.py` (DEC-013, **réutiliser**)
+- `strategy/types.py` (verrouillé Phase 3a)
+- jinja2, plotly, weasyprint (NEW — vérifier)
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `output.serialize_result(result, config, output_dir)` signature (DEC-013 L1).
+- `SerializeReport` fields.
+- `ReportSection` / `EquityCurve` / `PerformanceMetrics` / `PhaseReachRates`
+  fields (DEC-014).
+- **`pyproject.toml` deps** : jinja2 + plotly + weasyprint présents ?
+
+### Engagements
+
+#1 symbolique, #2 anti-monotonicité (formats subsets), #3 types exhaustifs
+(Literal + Optional Path), #4 / #4-bis cohérence, **#6 coverage report par
+fichier**. **GF-7 + GF-8 obligatoires** (acquis post-DEC-013 lesson).
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*.py` / `backtest/*.py` / `reporting/types.py /
+  metrics.py / regimes.py / equity_curve.py` (verrouillés DEC-014).
+- Pas de modif `data/*.py` / `utils/*.py` / `configs/*.yaml`.
+- Pas de fetch yfinance dans module 14 (REPRT-Q2 lock).
+- Pas de réécriture `output.serialize_result` (REUTILISER tel quel — REPRT-Q1).
+- Pas de push (GF-1).
+
+### Effort estimé
+
+**M (medium, 8-12h)**. 4 fichiers code + 2 templates + 4 fichiers tests =
+~1500-2200 lignes total.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis + REPRT-Q1..10 + verdict
+Lock v1.1 (Strategist) → si besoin de clarifications/locks (probable car
+                           3 deps nouvelles à valider)
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-015 (Strategist) → acceptance module 14 = Phase 3 close ✅
+```
+
+### Note méta — Phase 3 close en vue
+
+Module 14 = **dernier module Phase 3b**. Post-DEC-015 :
+1. Mini-handoff Phase 3 close
+2. Tag `v1.0.0-phase-3-complete`
+3. GO Phase 4 (IBKR paper trader)
+4. Phase 4 → Phase 5 → paper trading 6-8 semaines → bascule réel possible
+   (cf. calendrier v0.3.1 charte v1.1)
+
+GO Round 2 (pre-code review brief_reporting_reports_v1_0.md).
+
