@@ -1145,6 +1145,134 @@ Round 2 est une revue qui s'inscrit uniquement dans `bridge/inbox-strategist.md`
 
 *Round 2 pre-code review livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `4e5f5db`. Verdict : **RFC** (2 corrections de spec requises avant lock v1.1 → Round 3). Pas de commit ni push.*
 
+---
+
+## 2026-05-11 — N+5-bis Round 3 — Implementation output.py v1.1 livré ✅
+
+```
+=== Round 3 — Implementation output.py v1.1 livré ===
+
+Coverage:
+  backtest/output.py: 100.0 % ✅ (64 stmt, 10 branch)
+  backtest/types.py:  100.0 % ✅ (80 stmt, 4 branch, cumulé full suite)
+Tests: 23 passed / 0 failed (tests/backtest/test_output.py)
+Suite cumul: 637 → 660 (+23, 0 régression)
+Ruff: All checks passed (1 F401 SplitEvent unused removed)
+Commits (3 séparés conformes brief §4):
+  - 92f6c87 feat(backtest): add SerializeReport dataclass to types
+  - 478ef1e feat(backtest): implement output.py serialize_result
+  - 6ed61d6 test(backtest): cover output bucket B+C branches
+
+Locks v1.1 acquittés :
+  L1 signature serialize_result(result, config, output_dir): ✅
+  L2 config.model_dump(mode='json'): ✅ (+ discovery exclude raw, voir §X)
+  L3 SerializeReport ajouté types.py: ✅
+
+Vigilance Bucket A potentiel : NON DETECTÉ
+Verdict: ACCEPTANCE READY ✅
+```
+
+### Détail technique livraison
+
+**`backtest/types.py`** (+38 lignes, commit `92f6c87`) :
+- 5ème dataclass `SerializeReport(frozen=True, slots=True)` ajoutée.
+- 12 fields : 5 `Path`, 3 `int`, 4 `str` SHA256 hex digests.
+- Ajout à `__all__`.
+
+**`backtest/output.py`** (217 lignes, commit `478ef1e`) :
+- Fonction publique `serialize_result(result, config, output_dir) -> SerializeReport`.
+- 3 helpers atomiques privés : `_write_atomic_jsonl/_json/_yaml` (pattern `<name>.tmp` + `Path.replace` atomique POSIX + Windows depuis Py3.3).
+- Helper `_json_default` (date/datetime/Path coercion + TypeError fallback).
+- Helper `_sha256_file` (chunks 64KB).
+- Pas de classe, pas d'état module-level mutable (cohérent convention Phase 3b).
+
+**`tests/backtest/test_output.py`** (438 lignes, commit `6ed61d6`) :
+- **23 tests, 10 classes** :
+  - `TestSerializeResultSanity` (3) : 4 fichiers créés, mkdir parents, report counts.
+  - `TestSerializeResultJsonl` (4) : 1 line/record/event + empty file cases.
+  - `TestSerializeResultMetadataJson` (2) : JSON valid + counters.
+  - `TestSerializeResultConfigYaml` (2) : YAML valid + Path coercion via `model_dump(mode='json')`.
+  - `TestSerializeResultSha256` (1) : digests match `hashlib.sha256(file_bytes)`.
+  - `TestSerializeResultAtomicity` (2) : pas de `.tmp` résiduel + re-serialize overwrite.
+  - `TestJsonDefault` (4) : date/datetime/Path/TypeError.
+  - `TestSha256File` (2) : hashlib match + 128KB chunked read.
+  - `TestRoundtripIntegration` (1) : reload via parsers JSONL/JSON/YAML.
+  - `TestSerializeReportDataclass` (2) : frozen + slots invariants.
+
+### ⚠️ Discovery engagement #4-bis (Round 3 implémentation)
+
+**Lock L2 `config.model_dump(mode='json')` ne fonctionne PAS sans exclusion**.
+
+Lors de la première exécution des tests, Pydantic v2 a levé `ValueError: Circular reference detected (id repeated)` au sein de `BacktestConfig.model_dump(mode='json')`. Investigation :
+
+- `model_dump(mode='python')` fonctionne correctement.
+- `model_dump_json()` et `model_dump(mode='json')` échouent.
+- Localisation : `BacktestConfig.strategy.raw` (champ `dict` snapshot du YAML original).
+- Cause probable : `StrategyConfig.raw` contient des sous-dicts partagés/référencés que Pydantic JSON serialiser détecte comme cycles (même sans cycle vrai sémantique).
+
+**Fix appliqué** : `config.model_dump(mode="json", exclude={"strategy": {"raw"}})`. Le champ `raw` est un snapshot redondant des params déjà typés ; son exclusion ne perd aucune info sémantique.
+
+**Pas de modif `StrategyConfig.raw`** (interdit §13 modif strategy/config.py). Le fix vit dans `output.py` avec commentaire explicatif inline.
+
+**Suggestion v1.2 lock futur (NON BLOQUANT)** : Strategist pourrait considérer `StrategyConfig.raw` `Field(default_factory=dict, exclude=True)` pour exclude permanente lors de tout `model_dump`. À arbitrer si autre consumer rencontre le même problème.
+
+### Vigilance Bucket A — NON DETECTÉ
+
+Sweep `output.py` (grep raise|state.phase|current_regime) :
+
+- 1 seul `raise TypeError` dans `_json_default` (l. 210) — défensif documenté pour types non-JSON-serialisables, testé par `test_unknown_type_raises_type_error`.
+- 0 `state.phase` (module ne touche pas au state machine).
+- 0 `current_regime` (module ne touche pas au regime).
+
+**Aucune branche défensive avec phase-conditional raise.** Pattern « pure compute + I/O = Bucket D=0 / A=0 » confirmé pour la **3ème fois consécutive** (DEC-005 score, DEC-006 logging, DEC-013 output).
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : 0 ticker / date inventés. Tests utilisent `tmp_path` pytest + factories `_build_minimal_record/_event/_metadata` ad-hoc (pas de parquet, pas de yfinance).
+- **#2 anti-monotonicité** ✅ : conditions composées exercées des 2 côtés (output_dir exists/missing, records vides/non, events vides/non, atomicité OK/idempotence).
+- **#3 types exhaustifs** ✅ : `Path` partout (pas de `str`), `SerializeReport frozen+slots`, `int` bytes_written, `str` SHA256 hex.
+- **#4-bis cohérence brief↔code** ✅ : 1 discovery documentée (lock L2 exclude raw) + signalée dans le commit message + dans ce rapport.
+- **#6 coverage report** ✅ : output.py 100 %, types.py 100 %.
+
+### DEC-001..013 acquittés
+
+- `--cov=src --cov-branch` exclusif.
+- Count via `pytest --collect-only -q` : 660 tests cumul.
+- 0 caractère `×` U+00D7.
+- Import order respecté (stdlib → third-party → local pour `output.py` et `test_output.py`).
+- 1 F401 SplitEvent unused supprimé via Edit.
+- Pattern pure compute = Bucket D=0 / A=0 (DEC-005/006) confirmé.
+
+### Synthèse — Module 12 complet
+
+| Étape | Coverage | Verdict |
+|---|---|---|
+| Round 1 brief v1.0 | N/A | Strategist livré (commit `c1383ac`) |
+| Round 2 pre-code review | N/A | Trader RFC (2 écarts détectés, commit `6340037`) |
+| v1.1 lock L1-L3 | N/A | Strategist livré (commit `75498b5`) |
+| **Round 3 implémentation** | **100.0 %** | **ACCEPTANCE READY ✅** |
+
+**Module 12 complet en 3 cycles** (brief → RFC → lock → implémentation). 23 tests + 100 % coverage + 0 régression + lint clean.
+
+### Demandes Strategist
+
+1. **Acceptance DEC-014 candidat** : module 12 output.py ACCEPTANCE READY (100 % coverage atteint avec marge).
+2. **Optional** : v1.2 lock futur sur `StrategyConfig.raw Field(exclude=True)` pour permanent fix de la discovery #4-bis (autre consumer pourra rencontrer le même issue).
+3. **Plan post-Round 3** : tag candidat `v0.5.0-phase-3b-output-complete` ? Ou attente tag global Phase 3b post-module 13/14.
+
+### Commit hashes produits ce cycle
+
+- `92f6c87` — `feat(backtest): add SerializeReport dataclass to types`
+- `478ef1e` — `feat(backtest): implement output.py serialize_result`
+- `6ed61d6` — `test(backtest): cover output bucket B+C branches`
+- (rapport inbox à venir au commit suivant)
+
+⏸️ HEAD pré-commit rapport : `6ed61d6`. Pas de push (GF-1, charte §4.3). Stand-by — arbitrage Strategist via `bridge/inbox-strategist.md`.
+
+---
+
+*Round 3 implémentation output.py livrée le 2026-05-11 par Claude Trader. HEAD pré-Round 3 : `75498b5`. **Cible 90 % atteinte (100.0 %)**. **Bucket A NON DETECTÉ**. ACCEPTANCE READY. Pas de push.*
+
 
 
 
