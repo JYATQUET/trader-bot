@@ -1,0 +1,118 @@
+# Trader-Bot — STATUS
+
+> **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
+> jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
+
+**Dernière mise à jour** : 2026-05-10 (post-DEC-007 + N+5/N+5-bis briefs + amendement charte v1.1)
+
+---
+
+## Où on en est
+
+| | |
+|---|---|
+| **Phase courante** | 3b modules 11-14 (mai 2026) |
+| **Module en cours** | 11 (runner) livré sub-cible → audit N+5 ; 12 (output) briefé Round 1 |
+| **HEAD origin/main** | `8cddd21` |
+| **Tag latest** | `v0.4.0-phase-3b-runner-soft-lock` |
+| **Local Strategist** | (à mettre à jour à chaque commit non-pushé) |
+
+---
+
+## Coverage Phase 3b
+
+- **Cumul** : **93.4 %** (était 97.2 % avant Round 3 runner ; -3.8 pp acceptable)
+- **Modules audités N+3 (6/6 ACCEPTED, Bucket A=0)** :
+
+| Module | Avant | Après | Statut |
+|---|---|---|---|
+| `filters.py` | 84.3 % | **97.8 %** | ✅ DEC-001 |
+| `trade_log.py` | 85.6 % | **91.7 %** | ✅ DEC-002 |
+| `pivot.py` | 87.4 % | **94.6 %** | ✅ DEC-003 |
+| `data/providers.py` | 88.0 % | **99.0 %** | ✅ DEC-004 |
+| `score.py` | 89.1 % | **100.0 %** | ✅ DEC-005 (premier 100 %) |
+| `utils/logging.py` | 46.7 % | **100.0 %** | ✅ DEC-006 (deuxième 100 %) |
+
+- **Modules livrés N+4** :
+  - `backtest/types.py` : **100 %** (Round 3 N+4, 173 lignes)
+  - `backtest/runner.py` : **57.8 %** ⚠️ sub-cible → audit N+5 en attente
+
+---
+
+## Décisions actives (DEC-001 → DEC-007)
+
+Détail complet : `bridge/decisions.md`.
+
+| ID | Sujet bref | Module |
+|---|---|---|
+| DEC-001 | Acceptance filters + dette procédurale `--cov=src` | `filters.py` |
+| DEC-002 | Acceptance trade_log + count `--collect-only -q` + #4-bis | `trade_log.py` |
+| DEC-003 | Acceptance pivot + ligne 141 reclass + RUF002 | `pivot.py` |
+| DEC-004 | Acceptance data/providers + I001 import order | `data/providers.py` |
+| DEC-005 | Acceptance score — premier 100 % | `score.py` |
+| DEC-006 | Acceptance utils/logging — deuxième 100 % + clôture N+3 | `utils/logging.py` |
+| DEC-007 | Acceptance différée Round 3 runner + audit N+5 follow-up | `backtest/runner.py` |
+
+---
+
+## En cours / en attente
+
+| Track | Brief / Audit | Auteur attendu | Statut |
+|---|---|---|---|
+| **N+5** | audit `backtest/runner.py` ([`docs/audits/audit_runner.md`](docs/audits/audit_runner.md)) | Trader | ⏳ pending |
+| **N+5-bis** | brief implémentation `backtest/output.py` Round 2 ([`docs/briefs/brief_backtest_output_v1_0.md`](docs/briefs/brief_backtest_output_v1_0.md)) | Trader | ⏳ pending |
+
+Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
+
+---
+
+## Prochains milestones
+
+1. **N+5 audit runner ACCEPTED** → tag candidat `v0.4.1-phase-3b-runner-audited`
+2. **Module 12 (output) livré ACCEPTED** → tag candidat `v0.4.2-phase-3b-output`
+3. **Modules 13 (reporting) + 14 (reports HTML/PDF/JSON)** à briefer N+6, N+7
+4. **Phase 3 close** → tag `v1.0.0-phase-3-complete`
+5. **Phase 4 IBKR paper** → juin-juillet 2026
+6. **Phase 5 dashboard FastAPI + safety** → juillet 2026
+7. **Paper trading 6-8 semaines** → août-septembre 2026
+8. **Possible bascule réel** (Go/No-Go) → oct-nov 2026 tentatif
+
+---
+
+## IDEAs ouvertes (sélection)
+
+| ID | Priorité | Sujet | Phase validation |
+|---|---|---|---|
+| IDEA-022 | P3 | `np.bool_` rugosity `_no_climax_run` | Pré-Phase 4 mypy strict |
+
+Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
+
+---
+
+## Conventions UI Code Desktop (depuis charte v1.1)
+
+- **Tasks panel** : utilisé côté Strategist ET Trader pour to-dos de session courante. Pas partagé via git.
+- **Plan panel** : ignoré (overlap avec briefs durables `docs/briefs/*.md`).
+- **Preview panel** : Phase 5 only (dashboard FastAPI).
+- **Worktree/git panel** : surveiller diff avant commit.
+
+---
+
+## Garde-fous récents
+
+- **GF-7** (depuis 2026-05-10) : vérifier l'architecture opérationnelle réelle en début de session (capture d'écran ou question explicite si ambiguïté). Cf. `bridge/context/garde_fous.md`.
+
+---
+
+## Calendrier projet (rappel révisé)
+
+| Période | Phase / Action | Statut |
+|---|---|---|
+| Mai 2026 | Phase 3b modules 11-14 | **en cours** |
+| Juin-juillet 2026 | Phase 4 IBKR paper + Phase 5 safety/dashboard | planifié |
+| Août-septembre 2026 | Paper trading 6-8 semaines | planifié |
+| Octobre-novembre 2026 | Possible bascule réel | tentatif |
+
+---
+
+*Maintenu par Claude Strategist. Auto-actualisé à chaque DEC-XXX milestone. Pour le contexte complet et historique : `bridge/context/project_state.md`, `bridge/decisions.md`, `docs/phase_3b_session_handoff_2026-05-*.md`.*

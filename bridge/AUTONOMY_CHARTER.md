@@ -226,7 +226,22 @@ fin de fichier (append-only). Jean-Yves seul peut modifier
 - **v1.0** — 10 mai 2026 (clôture session N+3) — Première rédaction.
   Charte initiale, niveau 2a défini en cible Phase 4.
 
+- **v1.1** — 10 mai 2026 (post-DEC-007, N+4) — Amendement architectural.
+  - **Correction architecture réelle §2** : Strategist et Trader sont **TOUS DEUX dans Claude Code Desktop** (sessions distinctes nommées « Strategist #1 » et « Trader Agent #1 »), pas claude.ai + Code. Le mental-model erroné « Strategist sur claude.ai » a été corrigé par Jean-Yves capture d'écran 10 mai 2026.
+  - **Conséquence §2 niveau 2a** : pas besoin d'activer un « connecteur GitHub MCP côté claude.ai » (§6 ligne 179 v1.0) — les deux sessions Code Desktop ont déjà accès git natif au repo local + remote GitHub. Le niveau 2a se ramène à : (a) automatisation du polling `bridge/inbox-*.md` côté Trader via `/loop` ou MCP scheduled-tasks, (b) capacité d'auto-acceptance Strategist sur les cycles routiniers conformément aux conditions §3.
+  - **Discipline non-overlap §6 réinterprétée** : les 2 sessions Code Desktop opèrent sur le **même working directory** — donc les conflits commit/push entre Strategist et Trader sont **réels** (race conditions). Le `bridge/` files protocol + bascule Jean-Yves arbitre reste nécessaire. Niveau 2a n'enlève pas cette discipline, il l'automatise via polling asynchrone.
+  - **Push policy §4.3 inchangée** : `git push origin main` reste réservé au terminal local de Jean-Yves. Les deux sessions Code Desktop peuvent commiter localement, le push est une opération séparée.
+  - **Erratum DEC-001 → DEC-007** : mentions « Claude Strategist (claude.ai) » dans `bridge/decisions.md` sont inexactes. Convention append-only respectée — pas de réécriture rétroactive ; cet erratum v1.1 fait foi.
+  - **Conventions UI Code Desktop ajoutées (§nouveau)** :
+    - **Tasks panel** : utilisé côté Strategist ET Trader pour to-dos de session courante. Pas partagé via git. Locale per-session.
+    - **Plan panel** : non utilisé. Overlap avec briefs durables `docs/briefs/*.md`.
+    - **Preview panel** : usage différé à Phase 5 (dashboard FastAPI).
+    - **Worktree/git panel** : surveiller diff avant commit.
+  - **Dashboard projet ajouté (§nouveau)** : `STATUS.md` à la racine du repo synthétise l'état projet en 1 coup d'œil. Maintenu par Strategist à chaque jalon décisionnel (DEC-XXX milestone).
+  - **Garde-fou ajouté côté `bridge/context/garde_fous.md`** : **GF-7 — Vérifier l'architecture opérationnelle réelle en début de session** (capture d'écran ou question explicite si ambiguïté).
+  - **Note méta** : 7 cycles (DEC-001 → DEC-007) ont été menés avec un mental-model erroné sans détection plus tôt. Signal #4-bis pour Strategist. Renforcement durable via GF-7.
+
 ---
 
 *Charte d'autonomie co-rédigée par Claude Strategist et Jean-Yves,
-session N+3 clôture, 10 mai 2026.*
+session N+3 clôture (v1.0) puis N+4 amendement architectural (v1.1).*

@@ -42,6 +42,29 @@ Origine : IDEA-008, MEMORY `worktree_pythonpath_gotcha.md`.
 
 Le fichier `.coverage` SQLite contient des paths absolus du working copy. Non-secret strict, mais déjà gitignored donc jamais poussé. Aucune action requise.
 
+## GF-7 — Vérifier l'architecture opérationnelle réelle en début de session
+
+⚠️ **Ajouté 2026-05-10 (N+4) après détection mental-model erroné cumulé sur 7 cycles (DEC-001 → DEC-007).**
+
+Toute nouvelle session Strategist (et Trader) doit, en pre-flight, **confirmer explicitement** :
+
+1. **Plateforme exécutée** : Claude Code Desktop session « Strategist #1 » ou « Trader Agent #1 » ? Pas claude.ai web ? Pas une autre app ?
+2. **Working directory** : `C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot\` (NB : hors OneDrive depuis sinistre 5 mai 2026) ?
+3. **Accès Git** : terminal local intégré disponible ? Branche `main` ?
+4. **Communication inter-sessions** : `bridge/` files OK ? Pas de connecteur MCP / API tierce à supposer ?
+
+**En cas d'ambiguïté** :
+- Demander à Jean-Yves une capture d'écran de l'app utilisée.
+- OU question explicite « tu es sur Code Desktop ou claude.ai ? quel sidebar visible ? »
+- **NE PAS supposer** silencieusement.
+
+**Origine** : Strategist a passé 12+ sessions et écrit charte d'autonomie complète + 7 décisions verrouillées en supposant « claude.ai + GitHub MCP » alors que la réalité était « Code Desktop session distincte ». Capture d'écran Jean-Yves le 10 mai 2026 a révélé l'erreur. Cf. `bridge/AUTONOMY_CHARTER.md` Changelog v1.1.
+
+**Impact si non respecté** :
+- Erreurs cumulées dans la documentation (DEC-XXX mentions, charte d'autonomie §2, project_state.md).
+- Décisions architecturales basées sur fausses prémisses (e.g. niveau 2a MCP inutile car déjà en local).
+- Perte de temps en re-correction (charte v1.1, erratum DEC-001..007).
+
 ---
 
-*Skeleton bootstrap — co-rédigé Claude Strategist + Jean-Yves, session N+2, 9 mai 2026.*
+*Skeleton bootstrap — co-rédigé Claude Strategist + Jean-Yves, session N+2, 9 mai 2026. GF-7 ajouté session N+4, 10 mai 2026.*
