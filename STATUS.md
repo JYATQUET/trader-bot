@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-11 (🚀 **Phase 4 ouverte** — module 15 broker/ib_paper brief Round 1 v1.0 posé, post-tag `v1.0.0-phase-3-complete` push GitHub)
+**Dernière mise à jour** : 2026-05-11 (🚀 **Phase 4 ouverte** — module 15 broker/ib_paper brief + intercalation script demo backtest yfinance pour visibilité Jean-Yves)
 
 ---
 
@@ -97,6 +97,7 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 3 close** | push origin/main + tag `v1.0.0-phase-3-complete` | Jean-Yves | ✅ tag `b149d0d8` annoté → `59d7ad7` (2026-05-11 21:04 +0200) |
 | **Phase 4 open** | plan Phase 4 + brief module 15 broker/ib_paper Round 1 | Strategist | ✅ `docs/phase_4_plan.md` + `docs/briefs/brief_broker_ib_paper_v1_0.md` |
 | **Phase 4 N+9** | module 15 broker/ib_paper Round 2 pre-code review | Trader | ⏳ pending (1 dep nouvelle ib_insync + 10 IB-Q à arbitrer) |
+| **Phase 4 N+9-bis** | script demo backtest yfinance (Track A intercalation visibilité Jean-Yves) | Trader | ⏳ pending (brief express `docs/briefs/brief_backtest_demo_script_v1_0.md` — 3-4h Round 3 direct) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

@@ -52,6 +52,9 @@ data/runtime/
 logs/
 *.log
 
+# Local backtest report outputs (run-of-the-day artifacts, not for repo)
+out/
+
 # Parquet artifacts (cache) — but allow test fixtures
 *.parquet
 !tests/fixtures/*.parquet

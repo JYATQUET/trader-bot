@@ -1909,3 +1909,83 @@ review Round 2.
 
 GO Round 2 (pre-code review brief_broker_ib_paper_v1_0.md).
 
+---
+
+## 2026-05-11 — 🎯 INTERCALATION mini-cycle express : script demo backtest yfinance (Track A) + module 15 IBKR Round 2 (Track B)
+
+### Contexte
+
+Post-démo Phase 3b validation HTML (synthétique), Jean-Yves souhaite
+voir le bot tourner sur **cours réels yfinance** avant Phase 4 IBKR
+paper. Pas de pivot du plan Phase 4 (dashboard reste Phase 5).
+Solution : 1 mini-cycle Trader express avant ou en parallèle module 15
+Round 2 pre-code review.
+
+### 2 tracks parallèles ou séquentiels (Trader choisit)
+
+**Track A — Script demo backtest yfinance (priorité 1 visibilité Jean-Yves)**
+
+Brief express → **[`docs/briefs/brief_backtest_demo_script_v1_0.md`](../docs/briefs/brief_backtest_demo_script_v1_0.md)**
+(~300 lignes).
+
+Synthèse :
+- `scripts/run_backtest_demo.py` (~150-200 lignes, argparse standard).
+- Vraies données yfinance, 20 mega-caps S&P 500, période 2022-2024 (3 ans).
+- `run_backtest()` + `generate_report()` end-to-end → `out/backtest_<ts>/report.html`.
+- **Pas une commande CLI** (Phase 5 portera une vraie commande), pas
+  de tests automatisés (cohérent autres scripts/).
+- **Aucune modification `src/`** (verrouillé Phase 3b).
+- **Aucune modification `pyproject.toml`** (toutes deps déjà installées).
+- Effort **S (3-4h)**.
+- Format Round 3 direct (pas de pre-code review formel — script utilitaire).
+- Append report dans `bridge/inbox-strategist.md` avec stdout summary
+  + path absolu HTML produit.
+
+**Track B — module 15 broker/ib_paper.py Round 2 pre-code review (priorité 2 path critique Phase 4)**
+
+Brief actif → **[`docs/briefs/brief_broker_ib_paper_v1_0.md`](../docs/briefs/brief_broker_ib_paper_v1_0.md)**
+
+Cycle classique (Round 2 pre-code review + 10 IB-Q + verdict).
+Effort pre-code review S-M (3-5h). Cf. message Strategist précédent
+(GO Phase 4 + 4 mini-directives à venir).
+
+### Ordre recommandé
+
+```
+1. Track A (3-4h) → Jean-Yves voit rapport HTML sur vraies données yfinance
+   ↓
+2. Track B (pre-code review module 15, 3-5h)
+   ↓
+3. Strategist v1.1 lock module 15 si besoin (ou GO Round 3 direct)
+   ↓
+4. Track B Round 3 (impl module 15, 10-14h)
+   ↓
+5. DEC-016 acceptance module 15
+   ↓
+6. ... suite Phase 4 (modules 18 / 16 / 17 / 19 / 20) ...
+```
+
+Track A peut être fait en premier (3-4h) puis Track B (rapide pre-code
+review). Total ~1 jour Trader avant Round 3 module 15.
+
+Si Trader préfère B avant A : OK aussi, Strategist patient.
+
+### Path critique Phase 4 inchangé
+
+Track A n'allonge **pas** le path critique Phase 4. Le tag candidat
+`v1.1.0-phase-4-paper-trader` reste cible juillet 2026.
+
+### Vigilance Bucket A héritée
+
+Le script demo (Track A) lance `runner.run_backtest()` sur **vraies
+données yfinance** — première exposition production. Si crash non
+observé dans la suite mockée 755 tests → **STOP escalation** vers
+Strategist (probable Bucket A latent caché par fixtures synthetic
+DEC-007 → DEC-012 trilogy). C'est aussi un test de production-readiness
+Phase 3b.
+
+Si tout passe sans crash → confirmation Phase 3b end-to-end stable
+sur vraies données. Cohérent réutilisation Phase 4 module 19 pipeline live.
+
+GO Track A puis Track B (ou ordre Trader). 🚀
+
