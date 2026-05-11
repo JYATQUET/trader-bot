@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-11 (post-DEC-015 — 🎉 PHASE 3 CLOSE — module 14 ACCEPTED 96.4 % combiné, suite 755 PASS / 0 FAIL)
+**Dernière mise à jour** : 2026-05-11 (🚀 **Phase 4 ouverte** — module 15 broker/ib_paper brief Round 1 v1.0 posé, post-tag `v1.0.0-phase-3-complete` push GitHub)
 
 ---
 
@@ -11,12 +11,13 @@
 
 | | |
 |---|---|
-| **Phase courante** | 🎉 **Phase 3 CLOSE** — 14 modules + 15 DEC, prêt pour Phase 4 |
-| **Module en cours** | aucun — Phase 3b clôturée. Prochaine action : brief Phase 4 IBKR paper trader |
-| **HEAD origin/main** | `51a3482` (multiples commits non-pushés depuis — à push terminal local Jean-Yves) |
-| **HEAD local** | `bbcab85` (Trader Round 3 module 14) + commit Strategist DEC-015 à venir |
-| **Tag latest** | `v0.6.0-phase-3b-reporting-complete` ; tag candidat post-push : **`v1.0.0-phase-3-complete`** |
-| **Suite tests** | **755 PASS / 2 SKIP / 0 FAIL** (full pytest, ruff clean) |
+| **Phase courante** | 🚀 **Phase 4** — IBKR paper trader + pipeline live (mai-juillet 2026) |
+| **Module en cours** | 15 (`broker/ib_paper.py`) — brief Round 1 v1.0 posé, attente Trader Round 2 pre-code review |
+| **HEAD origin/main** | `59d7ad7` ✅ (post-push Phase 3 close) |
+| **Tag latest GitHub** | **`v1.0.0-phase-3-complete`** → `59d7ad7` (`b149d0d8` annoté) ✅ |
+| **Suite tests** | **755 PASS / 2 SKIP / 0 FAIL** (post-Phase 3b, ruff clean) |
+| **Plan Phase 4** | [`docs/phase_4_plan.md`](docs/phase_4_plan.md) — 5 modules core + 1 optionnel, ~62-90h sur 6-10 semaines |
+| **Brief actif** | [`docs/briefs/brief_broker_ib_paper_v1_0.md`](docs/briefs/brief_broker_ib_paper_v1_0.md) |
 
 ---
 
@@ -93,8 +94,9 @@ Détail complet : `bridge/decisions.md`.
 | **N+8-review** | Strategist review Round 2 + GO Round 3 | Strategist | ✅ GO Round 3 émis (4 mini-directives R3-D1..D4 dans `bridge/inbox-trader.md`) |
 | **N+8-end** | module 14 Round 3 implémentation + tests | Trader | ✅ ACCEPTANCE READY 96.4 % (DEC-015) — commit `bbcab85` |
 | **Phase 3 close** | DEC-015 acceptance module 14 + mini-handoff | Strategist | ✅ émis (`docs/phase_3b_session_handoff_2026-05-11_phase_3_close.md`) |
-| **Phase 3 close** | push origin/main + tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ terminal local (GF-1) |
-| **Phase 4 GO** | brief Trader IBKR paper trader (`broker/ib_paper.py` + scheduler) | Strategist | ⏳ post-tag Phase 3 close |
+| **Phase 3 close** | push origin/main + tag `v1.0.0-phase-3-complete` | Jean-Yves | ✅ tag `b149d0d8` annoté → `59d7ad7` (2026-05-11 21:04 +0200) |
+| **Phase 4 open** | plan Phase 4 + brief module 15 broker/ib_paper Round 1 | Strategist | ✅ `docs/phase_4_plan.md` + `docs/briefs/brief_broker_ib_paper_v1_0.md` |
+| **Phase 4 N+9** | module 15 broker/ib_paper Round 2 pre-code review | Trader | ⏳ pending (1 dep nouvelle ib_insync + 10 IB-Q à arbitrer) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
@@ -102,14 +104,16 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
 ## Prochains milestones
 
-1. **N+5 audit runner ACCEPTED** → tag candidat `v0.4.1-phase-3b-runner-audited`
-2. **Module 12 (output) livré ACCEPTED** → tag candidat `v0.4.2-phase-3b-output`
-3. **Modules 13 (reporting) + 14 (reports HTML/PDF/JSON)** à briefer N+6, N+7
-4. **Phase 3 close** → tag `v1.0.0-phase-3-complete`
-5. **Phase 4 IBKR paper** → juin-juillet 2026
-6. **Phase 5 dashboard FastAPI + safety** → juillet 2026
-7. **Paper trading 6-8 semaines** → août-septembre 2026
-8. **Possible bascule réel** (Go/No-Go) → oct-nov 2026 tentatif
+1. ✅ **Phase 3 close** → tag `v1.0.0-phase-3-complete` (2026-05-11)
+2. **Phase 4 N+9** module 15 (`broker/ib_paper.py`) Round 2 pre-code review → Round 3 implémentation → DEC-016
+3. **Phase 4 N+10** module 18 (`state/persistence.py`) brief + cycle Round 1/2/3
+4. **Phase 4 N+11** module 16 (`broker/orders.py`) brief + cycle
+5. **Phase 4 N+12** module 17 (`scheduler/jobs.py`) brief + cycle
+6. **Phase 4 N+13** module 19 (`pipeline/live.py`) brief + cycle + **audit follow-up obligatoire** (pattern Trilogy Bucket A)
+7. **Phase 4 close** → tag candidat `v1.1.0-phase-4-paper-trader` (juillet 2026 cible)
+8. **Phase 5** kill switches + alertes + dashboard FastAPI → juillet 2026
+9. **Paper trading 6-8 semaines** → août-septembre 2026
+10. **Possible bascule réel** (Go/No-Go) → oct-nov 2026 tentatif
 
 ---
 
@@ -121,7 +125,8 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 | IDEA-022bis | **P0** | 🚨 Bucket A #1 TRAILING crash runner.py (RESOLU Round 4) | Closed post-DEC-009 |
 | IDEA-022ter | **P0** | 🚨 Bucket A #2 OPEN_FREE skip runner.py (RESOLU Round 5) | Closed post-DEC-010 |
 | IDEA-022quater | **P0** | 🚨 Bucket A #3 DAILY TRAILING runner.py (RESOLU Round 6) | Closed post-DEC-011 |
-| IDEA-023 | P3 | `StrategyConfig.raw Field(exclude=True)` permanent fix circular reference | Pending post-Phase 3 close |
+| IDEA-023 | P3 | `StrategyConfig.raw Field(exclude=True)` permanent fix circular reference | Pending Phase 4+ |
+| IDEA-024 | P3 | Docstring `_build_jinja_env` cohérent R3-D3 déviation (cosmétique) | Pending Phase 4+ |
 
 Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 
@@ -139,6 +144,8 @@ Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 ## Garde-fous récents
 
 - **GF-7** (depuis 2026-05-10) : vérifier l'architecture opérationnelle réelle en début de session (capture d'écran ou question explicite si ambiguïté). Cf. `bridge/context/garde_fous.md`.
+- **GF-8** (depuis 2026-05-11) : Strategist review #4-bis exige `git diff <prev>..<trader_head> -- src/` et `git status --short` clean avant ACCEPTANCE claim. Origine DEC-013 addendum recovery.
+- **GF-2 (Phase 4, candidate brief module 15)** : refus dur du démarrage du client broker si `operating_mode != "PAPER_TRADING"`. Premier garde-fou Phase 4 spécifique. Sera officialisé au moment de DEC-016 acceptance.
 
 ---
 

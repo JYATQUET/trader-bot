@@ -1771,3 +1771,141 @@ Trader Agent #1 en stand-by jusqu'à brief module IBKR Phase 4
 **Bravo pour ce dernier livrable Phase 3b 🎉** — module 14 reports
 clôt 14 modules backtest engine + reporting layer production-ready.
 
+---
+
+## 2026-05-11 — 🚀 GO PHASE 4 — module 15 broker/ib_paper.py Round 1 brief posé
+
+### Contexte Phase 4 ouverte
+
+Tag `v1.0.0-phase-3-complete` sur origin (`b149d0d8` annoté → `59d7ad7`).
+Phase 3 close officielle GitHub. Jean-Yves a déclenché GO Phase 4.
+
+### Plan Phase 4 (lecture obligatoire avant Round 2)
+
+Long plan → **[`docs/phase_4_plan.md`](../docs/phase_4_plan.md)**
+(~250 lignes).
+
+Synthèse :
+- 5 modules core + 1 optionnel sur 6-10 semaines (~62-90h total).
+- Ordre : **15 (ib_paper)** → 18 (state persistence) → 16 (orders) →
+  17 (scheduler) → 19 (pipeline live) → 20 (daily summary optionnel).
+- Mode `PAPER_TRADING` uniquement (contrainte CLAUDE.md immuable).
+- Aucun appel IBKR réel dans pytest (mocks exclusifs).
+- Stack : `ib_insync` (NEW dep) + `apscheduler` (NEW dep Phase 4
+  module 17) + `sqlite3` stdlib + `loguru` (déjà acquis).
+
+### Brief module 15 Round 1 v1.0 actif
+
+Long brief → **[`docs/briefs/brief_broker_ib_paper_v1_0.md`](../docs/briefs/brief_broker_ib_paper_v1_0.md)**
+(~600 lignes).
+
+Synthèse module 15 :
+- **`broker/ib_paper.py`** = façade thin autour `ib_insync.IB`.
+  Primitives : `connect/disconnect/place_order/cancel_order/get_positions/
+  get_open_orders/get_account_summary`.
+- **Aucune business logic** (réservée module 16 orders).
+- **6 dataclasses publiques** : `IBPaperConfig`, `IBPlacementResult`,
+  `IBPositionSnapshot`, `IBAccountSummary` + exception `IBConnectionError`
+  + Protocol `IBLike`.
+- **Mode validation à l'init** : refus dur si `operating_mode != "PAPER_TRADING"`
+  (kill switch GF-2 nouveau, premier garde-fou Phase 4 spécifique
+  introduit par le brief).
+- **MockIB stateful** dans `tests/broker/_factories.py` pour tester
+  sans connexion IB réelle.
+- **10 questions IB-Q1..10** ouvertes (avec recos Strategist).
+- **8 cas extrêmes CE1-CE8** mappés sur tests.
+- Effort estimé **M (10-14h)**.
+
+### Spécificités (cf. brief §1 + §3)
+
+- **1 nouvelle dépendance Python** : `ib_insync>=0.9.86`. Vérifier
+  version PyPI latest stable en pre-code review Round 2 (IB-Q3 si
+  on bascule async un jour).
+- **Façade thin uniquement** — pas de bracket OCA, pas de conversion
+  adjusted→non-adjusted, pas de mapping ticker→Contract intelligent.
+  Tout ça module 16 (`broker/orders.py`).
+- **Sync API** (pas async) — IB-Q3 recommandation. Plus simple à
+  tester + à orchestrer dans `pipeline/live.py`.
+- **GF-2 introduit** : refus dur du démarrage si mode != PAPER_TRADING.
+  Premier garde-fou Phase 4 spécifique (les autres GF-1..GF-8 hérités
+  Phase 3b).
+
+### Dépendances (toutes existantes Phase 3b + 1 nouvelle)
+
+- `utils/logging.py` (DEC-006, 100 %) — réutilisation logger JSON
+  loguru.
+- `ib_insync>=0.9.86` (NEW — vérifier latest PyPI Round 2).
+- stdlib uniquement pour le reste.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `ib_insync` package version PyPI latest stable.
+- Signatures `ib_insync.IB.connect(host, port, clientId, timeout)`,
+  `placeOrder(contract, order)`, `cancelOrder(order)`, `positions()`,
+  `openOrders()`, `accountSummary(account="")`.
+- Import paths `Contract` / `Order` / `Stock` / `LimitOrder` /
+  `StopOrder` / `MarketOrder` dans `ib_insync` namespace.
+- `pyproject.toml` actuelle post-DEC-015 (vérifier jinja2/plotly/
+  weasyprint déjà présents, ib_insync à ajouter).
+
+### Engagements
+
+#1 symbolique, #2 anti-monotonicité (3 statuts SUBMITTED/PENDING_SUBMIT/
+REJECTED exercés), #3 types exhaustifs (Literals + Optional), #4 / #4-bis
+cohérence, **#6 coverage report par fichier**. **GF-2 nouveau, GF-7 +
+GF-8 obligatoires** (acquis Phase 3b).
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*.py` / `backtest/*.py` / `reporting/*.py`
+  / `data/*.py` / `utils/*.py` (verrouillés).
+- Pas de modif `configs/strategy_*.yaml`.
+- **Pas de connexion live IB** (paper uniquement — contrainte CLAUDE.md
+  immuable).
+- **Pas de credentials IBKR dans le code ou les configs versionnés**.
+- **Pas d'appels IBKR réels dans pytest** (mocks uniquement, smoke
+  manuel acceptable hors CI).
+- Pas de push (GF-1).
+
+### Effort estimé
+
+**M (medium, 10-14h)**. ~700-1000 lignes total (code + tests +
+factories + yaml).
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis ib_insync API +
+                   réponses IB-Q1..10 + verdict
+Lock v1.1 (Strategist) → si besoin de clarifications (probable car
+                          1 dep nouvelle à valider + signatures IB API
+                          à confirmer en réalité)
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-016 (Strategist) → acceptance module 15
+```
+
+### Note méta — Phase 4 = 5 modules core sur 6-10 semaines
+
+Module 15 = **premier module Phase 4**. Post-DEC-016 :
+1. Brief module 18 (state persistence SQLite — avant 16 pour des
+   raisons de contrat)
+2. Brief module 16 (orders mapping StrategyOrder → IB)
+3. Brief module 17 (scheduler apscheduler)
+4. Brief module 19 (pipeline live — orchestrateur final, audit
+   follow-up obligatoire)
+5. Brief module 20 optionnel (daily summary reporting)
+6. Mini-handoff Phase 4 close
+7. Tag `v1.1.0-phase-4-paper-trader`
+8. GO Phase 5 (kill switches + alertes + dashboard FastAPI)
+
+### Vigilance Trilogy Bucket A héritée Phase 3b
+
+Pattern « modules orchestrateurs = audit follow-up sans complaisance »
+acquis DEC-007/DEC-012. `pipeline/live.py` (module 19) sera
+l'orchestrateur Phase 4 — vigilance maximale à appliquer même après
+livraison Round 3 « ACCEPTANCE READY ». Module 15 lui-même est une
+façade thin (faible risque Bucket A) mais reste à sweep en pre-code
+review Round 2.
+
+GO Round 2 (pre-code review brief_broker_ib_paper_v1_0.md).
+
