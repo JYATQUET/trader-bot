@@ -114,7 +114,15 @@ def serialize_result(
         (serialize_event_jsonl(evt) for evt in result.events),
     )
     _write_atomic_json(metadata_path, _metadata_to_json_dict(result.metadata))
-    _write_atomic_yaml(config_path, config.model_dump(mode="json"))
+    # `strategy.raw` is excluded from the YAML dump: it is a redundant
+    # snapshot of the original YAML payload (cohérent
+    # `strategy.config.load_strategy_config`) which Pydantic v2's JSON
+    # serialiser flags as containing a circular reference (shared
+    # sub-dict references in the loaded YAML). All semantic information
+    # lives in the typed fields already; the `raw` snapshot is for
+    # internal diagnostics only and does not need to round-trip.
+    config_dict = config.model_dump(mode="json", exclude={"strategy": {"raw"}})
+    _write_atomic_yaml(config_path, config_dict)
 
     records_sha = _sha256_file(records_path)
     events_sha = _sha256_file(events_path)
