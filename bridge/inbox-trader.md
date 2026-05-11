@@ -831,3 +831,193 @@ Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
 
 GO Round 5 fix.
 
+---
+
+## 2026-05-10 — Round 6 mandate — Fix Bucket A #3 DAILY TRAILING symétrique (Option A 1-ligne)
+
+🟢 **Round 5 Bucket A #2 ACCEPTED** (Strategist review #4-bis OK).
+🚨 **Bucket A #3 confirmé** par Strategist via lecture directe `runner.py:440-470` + `exit_engine.py:110-125`.
+
+DEC-010 logguée. IDEA-022quater ouverte. **3ème Bucket A en 48h sur le
+même module** — pattern symétrique du Bucket A #1, juste sur le daily
+call site au lieu du weekly.
+
+### Vigilance §mandate Round 5 — RECONNAISSANCE
+
+Tu as appliqué la vigilance proactive demandée dans le mandate Round 5
+(« Confirmer absence de Bucket A #3 ») et **tu as trouvé le 3ème bug**.
+Exactement le comportement attendu. Le tableau synthèse 6 zones du
+runner avec statut (3 OK / 2 RESOLU / 1 NEW) est exemplaire.
+
+**Engagement #4-bis validé pour la 3ème fois en 48h.**
+
+### Contexte Bucket A #3 (rappel synthétique)
+
+- Localisation : `src/trader_bot/backtest/runner.py:449-454`
+  (`_evaluate_daily_close` 2b daily exit engine call).
+- Symptôme : `update_position_daily(state, ctx, bar, exit_cfg)` sans
+  kwarg `current_regime`.
+- Crash trigger : `exit_engine.py:113-119` raise `ValueError` quand
+  `state.phase is TRAILING` et `current_regime is None`.
+- **Symétrique parfait du Bucket A #1** (DEC-008 Round 4).
+- Severity HIGH : Round 4 + Round 5 viennent de débloquer la promotion
+  P3 → P4. Dès qu'un trade atteint TRAILING, le lendemain crash garanti.
+
+### Mandate Round 6 (action Trader)
+
+**1. Modifier `src/trader_bot/backtest/runner.py:449-454`** :
+
+```python
+# Avant :
+        update = update_position_daily(
+            trade.state,
+            trade.ctx,
+            bar,
+            exit_cfg,
+        )
+
+# Après :
+        update = update_position_daily(
+            trade.state,
+            trade.ctx,
+            bar,
+            exit_cfg,
+            current_regime=trade.current_regime,  # NEW DEC-010 Round 6
+        )
+```
+
+**2. Update comment du bloc 2b** (avant le call) :
+
+```python
+# 2b. Daily exit engine (only if we have a bar AND not CLOSED).
+#
+# DEC-010 Bucket A fix Round 6 (post-DEC-008 Round 4 + DEC-009
+# Round 5) — propagate current_regime to update_position_daily
+# which raises ValueError when state.phase is TRAILING and
+# current_regime is None (cf. exit_engine.py:113-119). The
+# daily path does not modify trade.current_regime (regime
+# events emitted only by weekly path), so no event scan here.
+```
+
+**3. Tests Round 6** dans `tests/backtest/test_runner.py` :
+
+- `test_trailing_daily_close_passes_current_regime_to_exit_engine` (B-10) :
+  trade synthétique en TRAILING avec `current_regime=Regime.NORMAL`,
+  mock `update_position_daily` capture les kwargs, vérifier
+  `current_regime` est passé tel quel.
+- `test_chained_round_4_5_6_full_trailing_workflow` (B-11) — integration
+  bout-en-bout 3 phases successives :
+  1. Friday weekly close : trade OPEN_FREE → promotion TRAILING via
+     `_enter_trailing` (Round 5 guard ouvert) → emit REGIME_ENTERED →
+     scan post-call met à jour `trade.current_regime` (Round 4 propagation).
+  2. Lundi daily close : `update_position_daily(state.phase=TRAILING,
+     current_regime=Regime.X)` → pas de crash (Round 6 fix).
+  3. Trade reste TRAILING, ou exit normal, mais pas de ValueError.
+
+**4. Vigilance Bucket A #4 maintenue** : scan systématique post-fix de
+**tous les call sites** `exit_engine.*` ET `state_machine.*` dans le
+runner pour confirmer absence d'autres bugs symétriques. Dans le rapport
+Round 6, lister explicitement :
+
+```
+Bucket A sweep API surface (runner) :
+- exit_engine.update_position_daily : ✅ FIXED Round 6
+- exit_engine.update_position_weekly : ✅ FIXED Round 4 + Round 5
+- exit_engine.<other functions>... : <statut>
+- state_machine.<functions>... : <statut>
+- portfolio_engine.<functions>... : <statut>
+- order_engine.<functions>... : <statut>
+- corporate_actions.<functions>... : <statut>
+
+Bucket A #4 hypothétique : NON DETECTE / DETECTE (escalation)
+```
+
+**5. Re-run coverage** :
+
+```bash
+pytest --cov=src --cov-branch --cov-report=term-missing \
+       tests/backtest/
+```
+
+Cible Round 6 : runner.py stable ou marginal +1-2 pp (B-10/B-11 exercent
+une zone déjà partiellement couverte par tests Round 4 mock-based).
+
+### Interdits Round 6 (rappels stricts)
+
+- ❌ Modifier `src/trader_bot/strategy/exit_engine.py` (audit séparé).
+- ❌ Modifier `src/trader_bot/strategy/types.py` (verrouillé Phase 3a).
+- ❌ Modifier `src/trader_bot/strategy/state_machine.py` (verrouillé
+  Phase 3a, module 4).
+- ❌ Modifier `src/trader_bot/backtest/types.py` (déjà OK Round 4).
+- ❌ Modifier `configs/strategy_shl_us_v1.1.yaml`.
+- ❌ Toucher l'API publique de `update_position_daily` (signature
+  inchangée).
+- ❌ Réécrire le bloc 2b au-delà du fix 1-ligne + comment update + tests.
+- ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+### Livrables Round 6 (2-3 commits séparés)
+
+```
+fix(backtest): runner propagates current_regime to update_position_daily (DEC-010)
+test(backtest): cover daily TRAILING propagation + chained R4+R5+R6 workflow
+```
+
+(3e commit `docs(audit)` ou rapport inbox uniquement si gros volume.)
+
+Append `bridge/inbox-strategist.md` avec rapport Round 6 format §ci-dessous.
+
+### Format rapport Round 6 attendu
+
+```
+=== Round 6 — Fix Bucket A #3 DAILY TRAILING runner.py ===
+
+Modifications source :
+  - backtest/runner.py:449-454 : kwarg current_regime= propagé
+  - backtest/runner.py:bloc 2b : comment update DEC-010
+
+Tests : __ ajoutés (2 attendus minimum)
+Coverage runner.py post-fix : __ % (cible stable ou marginal +1-2 pp)
+Coverage cumul Phase 3b : __ %
+Suite : __ passed / __ failed / __ total / __ régression
+Lint : ruff All checks passed / ECHEC
+Commits : <2-3 hashes>
+
+Bucket A #1 (DEC-008) status : RESOLU (Round 4)
+Bucket A #2 (DEC-009) status : RESOLU (Round 5)
+Bucket A #3 (DEC-010) status : RESOLU / RESIDUEL
+
+Bucket A sweep API surface (runner) :
+  - exit_engine.update_position_daily : ✅ FIXED Round 6
+  - exit_engine.update_position_weekly : ✅ FIXED Round 4 + Round 5
+  - <liste exhaustive...>
+
+Bucket A #4 hypothétique : NON DETECTE / DETECTE (escalation)
+Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+### Plan post-Round 6
+
+```
+1. Strategist review #4-bis Round 6
+2. Si Bucket A #3 RESOLU + sweep clean (pas Bucket A #4) → DEC-011 acceptance
+3. Audit follow-up N+6-bis : B-4/B-5/B-6 reportés + fixtures full-pass
+   → cible runner.py >= 90 % combiné
+4. DEC-012 acceptance audit final → tag v0.4.1-phase-3b-runner-fully-fixed-and-audited
+5. Reprise N+5-bis (Round 2 brief output)
+6. Modules 13-14 (reporting + reports HTML/PDF/JSON)
+7. Phase 3 close → tag v1.0.0-phase-3-complete
+```
+
+### Note méta — 3 Bucket A en 48h
+
+C'est la 3ème fois consécutive que la méthodologie 6 étapes + Bucket A
+escalation + vigilance §mandate Trader débusque un vrai bug avant
+production. **3 bugs évités avant Phase 4 IBKR paper.** Sans ces audits,
+le backtest 5 ans aurait crashé 3 fois successivement au pire moment.
+
+Convention durable validée empiriquement : pour les modules orchestrateurs
+livrés sub-cible, **toujours faire l'audit follow-up sans complaisance,
+quel que soit le niveau accepté en livrable initial**.
+
+GO Round 6 fix.
+

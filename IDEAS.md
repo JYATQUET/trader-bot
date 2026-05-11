@@ -471,3 +471,49 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   - **2 Bucket A en 24h sur le même module** confirme la criticité de l'audit follow-up systématique pour les **modules orchestrateurs**.
   - Le pattern « Trader détecte pendant Round 4 un bug indépendant lié à la chaîne d'appels » illustre la **valeur de l'audit ligne-par-ligne** (l'engagement #1 symbolique + #4-bis cohérence brief↔code + lecture statique combiné détecte les bugs invisibles au coverage tool).
   - **Convention durable acquise** : tout fix Bucket A doit être suivi d'un re-audit complet de la fonction touchée (pas juste de la branche fixée). Le scope « fix uniquement la branche reportée » est trop étroit.
+
+### IDEA-022quater — Bucket A latent runner.py DAILY close TRAILING : symétrique #1 oublié
+- **Statut** : **Active — fix mandaté DEC-010 (Option A 1-ligne identique pattern Round 4)**
+- **Priorité** : P0 BLOQUANT (Phase 3b modules 11-14 close impossible sans fix ; complémentaire aux fix Bucket A #1 et #2)
+- **Origine** : Vigilance §mandate Round 5 (Trader scan proactif post-fix Bucket A #2). Rapport Trader `6a225f1`. **Troisième Bucket A en 48h sur le même module**. Confirmation Strategist par lecture directe `runner.py:440-470` + `exit_engine.py:110-125`.
+- **Description du bug** :
+  - **Localisation** : `src/trader_bot/backtest/runner.py:449-454`, fonction `_evaluate_daily_close` 2b daily exit engine call.
+  - **Symptôme** : `update_position_daily(trade.state, trade.ctx, bar, exit_cfg)` appelé **sans le kwarg `current_regime`** quel que soit `state.phase`.
+  - **Crash trigger** : `exit_engine.py:113-119` raise `ValueError("update_position_daily requires current_regime when state.phase == TRAILING")`. **Symétrique parfait du Bucket A #1** (qui était sur `update_position_weekly`).
+  - **Impact production** : avec Round 4 + Round 5 fixés (Bucket A #1 et #2 résolus), la transition P3 → P4 (TRAILING) est désormais atteignable. Dès qu'un trade atteint TRAILING via Friday weekly close, le **lendemain au daily close** crashera avec `ValueError` non-récupérable. Round 5 a débloqué la promotion → expose Bucket A #3 systématiquement.
+  - **Severity** : **HIGH** — crash garanti chaque jour après transition TRAILING. Plus exposé que Bucket A #1 (qui crashait au Friday) car le daily close se produit chaque jour de trading.
+- **Pattern symétrique consolidé** :
+
+| Bucket A | Call site (runner) | DEC | Statut |
+|---|---|---|---|
+| #1 | `_evaluate_weekly_close` `update_position_weekly` | DEC-008 | ✅ Round 4 |
+| #2 | `_evaluate_weekly_close` guard set `{OPEN_FREE, TRAILING}` | DEC-009 | ✅ Round 5 |
+| #3 | `_evaluate_daily_close` `update_position_daily` | DEC-010 | ⏳ Round 6 |
+
+- **Confirmation Strategist** : lecture directe sources confirme :
+  1. `runner.py:449-454` (current code) : appel positionnel sans kwarg.
+  2. `exit_engine.py:113-119` : guard raise identique au Bucket A #1.
+  3. Le pattern est mécaniquement le même que Bucket A #1, juste sur l'autre call site (daily vs weekly).
+- **Roadmap fix** (mandaté DEC-010 Option A) :
+  - **1 ligne modifiée** : `runner.py:449-454` ajout `current_regime=trade.current_regime` kwarg.
+  - Update comment du bloc 2b.
+  - 2 tests Round 6 minimum :
+    - `test_trailing_daily_close_passes_current_regime_to_exit_engine` (B-10).
+    - `test_chained_round_4_5_6_full_trailing_workflow` (B-11) — integration bout-en-bout Round 4+5+6 chaînés.
+  - Vigilance Bucket A #4 maintenue : sweep complet API surface `exit_engine` + `state_machine` dans le runner.
+  - Coverage runner.py : stable ou +1-2 pp (zone partiellement couverte par tests Round 4 mock-based).
+- **Risque** :
+  - **Quasi nul côté implémentation** : pattern identique Round 4, 3ème fois.
+  - **Élevé en l'absence de fix** : Round 4 + Round 5 livrent une chaîne incomplète. Le bot crashe après promotion P3 → P4 dès le lendemain. Le travail accumulé Round 4/5 reste inutile sans Round 6.
+- **Phase de validation** : Round 6 fix immédiat, puis audit follow-up N+6-bis post-fix complet (couverture B-4/B-5/B-6 + sweep Bucket A #4).
+- **Décision** : **Active — fix mandaté DEC-010 Option A**.
+- **Analyse root cause Round 3 insuffisance** :
+  - Round 3 (commit `9a98ab4`) a implémenté **2 call sites** `update_position_*` SANS aucun kwarg `current_regime=`. Les 2 sont des Bucket A en attente.
+  - Tests Round 3 (commit `6896247`) drivent fixtures flat → aucun trade n'atteint TRAILING → **aucun des 2 call sites ne crashe** à l'exécution.
+  - La sub-couverture acceptée DEC-007 (57.8 %) masquait **les 2 bugs symétriques co-localisés** + 1 bug indépendant guard scope (Bucket A #2).
+  - **Pattern cause racine** : Round 3 a manqué la discipline « grep exhaustif des call sites consommant API à kwarg défensif raise ValueError » au moment de l'implémentation.
+- **Leçons méthodologiques finales (3 Bucket A consécutifs)** :
+  - **3/3 Bucket A détectés par la méthodologie 6 étapes + vigilance Trader** — pas un seul par hasard.
+  - **Le coverage gap (57.8 % accepté DEC-007) cachait 3 bugs simultanés** sur le même module. La discipline « audit follow-up sans complaisance » a tout débusqué.
+  - **Convention durable potentielle pour modules orchestrateurs Phase 4-5** : pre-code review brief implémentation obligatoire avec grep exhaustif des call sites consommant API à kwargs défensifs (`raise ValueError if X is None`). Type checker strict (mypy strict) pourrait également signaler ces oublis si les signatures sont annotées comme requérant le kwarg.
+  - **Validation engagement #4-bis** : 3 fois la méthodologie a détecté un vrai bug avant production paper trading. Sans ces audits, Phase 4 IBKR aurait probablement révélé les 3 bugs successivement au pire moment.
