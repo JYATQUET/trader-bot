@@ -442,6 +442,16 @@ def _evaluate_daily_close(
         trade.state = ca_result.new_state
 
         # 2b. Daily exit engine (only if we have a bar AND not CLOSED).
+        #
+        # DEC-010 Bucket A #3 fix Round 6 (symétrique DEC-008 Round 4) —
+        # `exit_engine.update_position_daily` requires `current_regime`
+        # when `state.phase is TRAILING` (cf. exit_engine.py:113-119
+        # raise ValueError otherwise). The kwarg is read from the Trade
+        # dataclass's `current_regime` field, already populated by the
+        # weekly close event scanner (Round 4 chain) — no daily event
+        # scanning needed because state_machine.update_position_daily's
+        # P4 path consumes regime read-only (no REGIME_CHANGED emission
+        # at daily granularity per design EXE-Q7 ordering).
         if bar is None or trade.state.phase is Phase.CLOSED:
             still_open.append(trade)
             continue
@@ -451,6 +461,7 @@ def _evaluate_daily_close(
             trade.ctx,
             bar,
             exit_cfg,
+            current_regime=trade.current_regime,
         )
         for ev in update.events:
             trade.events.append(ev)
