@@ -1229,6 +1229,285 @@ class TestTrailingFixRound4:
         # The REGIME_ENTERED event propagated to trade.current_regime.
         assert trade.current_regime == Regime.CLIMAX
 
+    # ===========================================================================
+    # Round 5 — DEC-009 Bucket A #2 OPEN_FREE skip fix (Option A 1-ligne)
+    # ===========================================================================
+    def test_open_free_trade_promoted_to_trailing_at_weekly_close(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """B-7 — DEC-009: a trade in OPEN_FREE now enters the bloc 3a loop
+        and is promoted to TRAILING via update_position_weekly (the
+        exit_engine's OPEN_FREE → _enter_trailing branch). Pre-Round 5
+        the guard `if state.phase is not TRAILING: continue` skipped this
+        path entirely (dead code)."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            # Simulate _enter_trailing: returns a new state with
+            # phase=TRAILING + REGIME_ENTERED event.
+            new_state = TradeState(
+                phase=Phase.TRAILING,
+                qty=state.qty,
+                mental_stop=state.mental_stop,
+                physical_stop=state.physical_stop,
+            )
+            event = StateMachineEvent(
+                event_type="REGIME_ENTERED",
+                payload={"regime": "STAIRS", "mental_stop": 95.0},
+            )
+            return UpdateResult(new_state=new_state, events=[event], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        # Trade starts in OPEN_FREE (P3) — pre-Round 5 the runner would
+        # skip it entirely.
+        ctx = TradeContext(
+            ticker="AAPL",
+            entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_FREE, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=None,  # not yet set — OPEN_FREE pre-promotion
+        )
+
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # The promotion fired — trade is now in TRAILING.
+        assert trade.state.phase == Phase.TRAILING
+
+    def test_open_free_promotion_emits_regime_entered_and_updates_current_regime(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """B-8 — DEC-009: the REGIME_ENTERED event emitted during the
+        OPEN_FREE → TRAILING promotion is scanned (Round 4 event
+        propagation chain) and `trade.current_regime` is set from
+        payload['regime']."""
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        friday = next(d for d in days if d.weekday() == 4)
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            new_state = TradeState(
+                phase=Phase.TRAILING,
+                qty=state.qty,
+                mental_stop=state.mental_stop,
+                physical_stop=state.physical_stop,
+            )
+            event = StateMachineEvent(
+                event_type="REGIME_ENTERED",
+                payload={"regime": "CLIMAX", "mental_stop": 95.0},
+            )
+            return UpdateResult(new_state=new_state, events=[event], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL", entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_FREE, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=None,
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+        pending: list = []
+        events: list = []
+        _evaluate_weekly_close(
+            friday, [trade], pending, feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, events,
+        )
+        # REGIME_ENTERED propagated to trade.current_regime (Round 4 fix
+        # interacts with Round 5 fix — chain validated).
+        assert trade.current_regime == Regime.CLIMAX
+        # State now in TRAILING (Round 5 promotion fired).
+        assert trade.state.phase == Phase.TRAILING
+
+    def test_open_free_promoted_then_re_evaluated_next_friday_with_current_regime(
+        self,
+        fake_cache: OHLCVCache,
+        strategy_cfg: StrategyConfig,
+        portfolio_cfg: PortfolioConfig,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """B-9 — DEC-009 integration: 2 consecutive Friday closes.
+
+        Friday #1: trade OPEN_FREE → TRAILING (promotion via
+                  _enter_trailing mock, REGIME_ENTERED='STAIRS').
+        Friday #2: trade TRAILING with current_regime=Regime.STAIRS
+                  populated ⇒ kwarg propagation OK, no ValueError.
+
+        Validates the end-to-end Round 4 + Round 5 combined workflow.
+        """
+        from trader_bot.backtest import runner as runner_mod
+        from trader_bot.backtest.data_feeder import DataFeeder
+        from trader_bot.backtest.runner import _evaluate_weekly_close
+        from trader_bot.strategy.types import (
+            Regime,
+            StateMachineEvent,
+            UpdateResult,
+        )
+
+        start = date(2024, 1, 2)
+        _populate_synthetic_cache(
+            fake_cache, ("AAPL", "^GSPC", "^IXIC", "^VIX"), start, 60,
+        )
+        feeder = DataFeeder(
+            ("AAPL", "^GSPC", "^IXIC", "^VIX"),
+            start, date(2024, 4, 1), fake_cache,
+        )
+        days = make_workdays(start, 60)
+        fridays = [d for d in days if d.weekday() == 4]
+        assert len(fridays) >= 2
+
+        # Sequence: first call (OPEN_FREE) returns TRAILING + REGIME_ENTERED.
+        # Second call (TRAILING with current_regime) returns no event,
+        # state stays TRAILING. The mock asserts the kwarg is set correctly
+        # on the second call.
+        captured: list[dict] = []
+
+        def mock_update_weekly(
+            state, ctx, weekly, config, *, current_regime=None
+        ):
+            captured.append({
+                "phase_in": state.phase,
+                "current_regime": current_regime,
+            })
+            if state.phase is Phase.OPEN_FREE:
+                new_state = TradeState(
+                    phase=Phase.TRAILING, qty=state.qty,
+                    mental_stop=state.mental_stop,
+                    physical_stop=state.physical_stop,
+                )
+                event = StateMachineEvent(
+                    event_type="REGIME_ENTERED",
+                    payload={"regime": "STAIRS", "mental_stop": 95.0},
+                )
+                return UpdateResult(
+                    new_state=new_state, events=[event], exit_action=None
+                )
+            # TRAILING — re-evaluation, no transition.
+            return UpdateResult(new_state=state, events=[], exit_action=None)
+
+        monkeypatch.setattr(runner_mod, "update_position_weekly", mock_update_weekly)
+
+        ctx = TradeContext(
+            ticker="AAPL", entry_date=days[5],
+            entry_price=100.0, stop_initial=95.0,
+            r_initial=5.0, qty_initial=10,
+            target_r1=105.0, target_r2=110.0,
+        )
+        state = TradeState(
+            phase=Phase.OPEN_FREE, qty=10,
+            mental_stop=95.0, physical_stop=99.0,
+        )
+        trade = Trade(
+            ticker="AAPL", ctx=ctx, state=state,
+            last_known_close=100.0,
+            current_regime=None,
+        )
+        cfg = BacktestConfig(
+            start_date=start, end_date=date(2024, 4, 1), warm_up_years=0,
+            universe_source="x", strategy=strategy_cfg, portfolio=portfolio_cfg,
+        )
+
+        # Friday #1 — promotion.
+        _evaluate_weekly_close(
+            fridays[0], [trade], [], feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, [],
+        )
+        assert trade.state.phase == Phase.TRAILING
+        assert trade.current_regime == Regime.STAIRS
+
+        # Friday #2 — TRAILING re-evaluation; current_regime kwarg
+        # propagates without ValueError (Round 4 fix path).
+        _evaluate_weekly_close(
+            fridays[1], [trade], [], feeder, cfg, portfolio_cfg,
+            strategy_cfg.exit_engine,
+            None, None, lambda _t: None, [],
+        )
+        assert trade.state.phase == Phase.TRAILING
+        # 2 calls captured; second one had current_regime=Regime.STAIRS
+        # (Round 4 + Round 5 chained correctly).
+        assert len(captured) == 2
+        assert captured[0]["phase_in"] is Phase.OPEN_FREE
+        assert captured[0]["current_regime"] is None
+        assert captured[1]["phase_in"] is Phase.TRAILING
+        assert captured[1]["current_regime"] == Regime.STAIRS
+
     def test_regime_changed_event_updates_trade_current_regime(
         self,
         fake_cache: OHLCVCache,
