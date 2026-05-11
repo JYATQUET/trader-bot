@@ -777,6 +777,114 @@ Effort estimé : 2-3 fichiers touchés (runner.py 1-2 lignes, 1-2 tests ciblés)
 
 *Round 5 fix Bucket A #2 OPEN_FREE skip livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `558a4d7`. **Bucket A #2 RESOLU**. **🚨 Bucket A #3 DETECTÉ** au daily close, escalation pour DEC-010. Pas de push (GF-1).*
 
+---
+
+## 2026-05-11 — N+6 Round 6 — Fix Bucket A #3 DAILY TRAILING ✅ + Sweep Bucket A #4
+
+```
+=== Round 6 — Fix Bucket A #3 DAILY TRAILING runner.py ===
+
+Modifications source :
+  - backtest/runner.py:449-466 : ajout kwarg current_regime=trade.current_regime
+    à update_position_daily + comment bloc 2b update (référence DEC-010
+    symétrie DEC-008 + justification absence event scan daily)
+
+Tests : 2 ajoutés (B-10, B-11 dans TestTrailingFixRound4 class)
+Coverage runner.py post-fix : 76.1 % (vs 72.5 % Round 5 ⇒ +3.6 pp)
+  ✅ AU-DESSUS du target Round 6 > 75 % §mandate
+Coverage cumul Phase 3b : 94.8 % → 95.2 % (+0.4 pp)
+Suite : 93 / 93 passed sur tests/backtest/ ; 625 / 625 cumul (+2, 0 régression)
+Lint : ruff All checks passed (1 I001 import order autofix)
+Commits (2 séparés, conformes brief §livrables) :
+  - 6167d4d fix(backtest): runner passes current_regime to update_position_daily on TRAILING (DEC-010)
+  - 4217bb0 test(backtest): cover daily TRAILING fix + Round 4+5+6 chained integration
+
+Bucket A #1 (DEC-008 Round 4) status : ✅ RESOLU
+Bucket A #2 (DEC-009 Round 5) status : ✅ RESOLU
+Bucket A #3 (DEC-010 Round 6) status : ✅ RESOLU
+Bucket A #4 hypothétique           : ✅ NON DETECTÉ (sweep §X ci-dessous)
+
+Verdict : ACCEPTANCE READY (Bucket A #3 résolu + sweep complet API surface)
+```
+
+### Détail technique du fix Round 6
+
+**`backtest/runner.py`** (+11 lignes / -0 ligne nette) :
+- Ligne 459-465 : `update = update_position_daily(state, ctx, bar, exit_cfg, current_regime=trade.current_regime)` (kwarg ajouté).
+- Lignes 444-456 : comment bloc 2b documente DEC-010 symétrie avec DEC-008 + justification de l'absence de scan d'events au daily close (Round 4 weekly close scan déjà gère la propagation REGIME_ENTERED/CHANGED → trade.current_regime ; P4 daily path consume regime read-only sans émission REGIME_CHANGED en daily, cohérent EXE-Q7 ordering design state_machine).
+
+### Validation chain Round 4 + 5 + 6 complète (B-11)
+
+Test `test_full_chain_round4_5_6_open_free_to_trailing_then_daily_re_evaluation` valide **end-to-end les 3 fixes chaînés** sur Friday + Monday consécutifs :
+
+1. **Friday — Round 5 fix** : trade OPEN_FREE entre dans bloc 3a (guard set étendu). Mock `_enter_trailing` retourne TRAILING + REGIME_ENTERED.
+2. **Friday — Round 4 chain** : event scanner met `trade.current_regime = Regime.STAIRS`.
+3. **Monday — Round 6 fix** : `_evaluate_daily_close` appelle `update_position_daily(..., current_regime=Regime.STAIRS)`. Mock capture le kwarg, pas de ValueError.
+
+Captured assertions :
+- `weekly_captured["phase_in"] is Phase.OPEN_FREE` ✅
+- `trade.state.phase == Phase.TRAILING` post-Friday ✅
+- `trade.current_regime == Regime.STAIRS` ✅
+- `daily_captured["phase_in"] is Phase.TRAILING` ✅
+- `daily_captured["current_regime"] == Regime.STAIRS` ✅
+
+**Le workflow complet P3 → P4 (Friday) → P4 daily re-eval (Monday) fonctionne désormais correctement.**
+
+### 🔍 SWEEP Bucket A #4 — API surface complète exit_engine / state_machine / corporate_actions / order_engine
+
+| # | Call site | Ligne runner.py | Module | Phase-conditional raise? | Statut |
+|---|---|---|---|---|---|
+| 1 | `evaluate_pending_order(order, bar, today)` | 356 | `order_engine` | None (3 args positionnels, pas de kwarg phase-conditional, aucun `raise ValueError` dépendant de `state.phase`) | ✅ OK |
+| 2 | `evaluate_corporate_actions(ctx, state, today, bar, ec, aw, cnd, lkc, lkcd, clock)` | 418 | `corporate_actions` | None (10 args positionnels, aucun `raise ValueError` dépendant de `state.phase` ni `current_regime` requirement) | ✅ OK |
+| 3 | `update_position_daily(state, ctx, bar, exit_cfg, current_regime=trade.current_regime)` | 459 | `exit_engine` | ValueError when TRAILING and current_regime=None | ✅ DEC-010 Round 6 RESOLU |
+| 4 | `update_position_weekly(state, ctx, weekly, exit_cfg, current_regime=trade.current_regime)` | 521 | `exit_engine` | ValueError when TRAILING and current_regime=None | ✅ DEC-008 Round 4 RESOLU |
+
+**Pas d'appel direct à `state_machine.*` dans le runner** (cohérent L4 lock v1.1 — `state_machine` est interne, consommé via `exit_engine`).
+
+**Pas d'appel à `build_trade_record` qui aurait un `raise` dépendant de phase** (l'API audit N+3 DEC-002 a fait l'inventaire des raises — 3 pré-conditions sur ctx/state cohérence, indépendantes de regime).
+
+**Conclusion sweep** : **Bucket A #4 NON DETECTÉ**. L'API surface complète des 4 call sites du runner aux modules métier est désormais validée correcte. Pattern Bucket A confiné à `exit_engine.update_position_*` (2 fonctions, 2 fixes — Round 4 et Round 6, parfaitement symétriques).
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : 0 ticker / date inventés. Mocks `runner_mod.update_position_daily/weekly = mock_*` avec try/finally restore. 0 nouveau parquet.
+- **#2 anti-monotonicité** ✅ : tests DAILY + WEEKLY distincts (B-10 daily, B-11 daily + weekly chained). Round 6 fix orthogonal Round 4 fix.
+- **#3 types exhaustifs** ✅ : `Regime | None` exhaustif (None pre-promotion, Regime.STAIRS/CLIMAX/HYPER_CLIMAX post).
+- **#4-bis cohérence** ✅ : mandate Strategist appliqué verbatim. Sweep API surface §X ci-dessus exhaustive (4/4 call sites vérifiés).
+- **#6 coverage report** ✅ : ce rapport tient lieu.
+
+### DEC-001/002/003/004/005/006/007/008/009/010 acquittés
+
+- `--cov=src --cov-branch` exclusif.
+- Count via `pytest --collect-only -q` : 625 tests cumul.
+- 0 caractère `×` U+00D7.
+- Import order respecté (1 I001 import order autofix appliqué pendant la session).
+
+### Demandes Strategist
+
+1. **Acceptance DEC-010** sur le fix Bucket A #3 Round 6 complet.
+2. **Pattern Bucket A #1/#2/#3 trilogy clôturée** : 3 bugs latents fixés en 3 rounds successifs (48-72h). Engagement #4-bis Strategist←Trader **validé empiriquement** sur ce module orchestrateur (4 détections : 1 audit initial N+5 → A#1, 1 Round 4 vigilance → A#2 mandate Round 5, 1 Round 5 vigilance → A#3 mandate Round 6, **0 vigilance Round 6** → sweep clean A#4).
+3. **Plan post-Round 6** : audit follow-up dédié pour combler les B-4/B-5/B-6 reportés audit N+5 §8.2 (fixtures full-pass calibrés pour les chemins downstream-of-filter-pass). Coverage 76.1 % → cible 90 % envisageable post-audit follow-up.
+
+### Vigilance §mandate Round 6 — synthèse complète
+
+| Zone | Vérifiée | Statut |
+|---|---|---|
+| Bloc 3a TRAILING weekly close | ✅ DEC-008 Round 4 | RESOLU |
+| Bloc 3a OPEN_FREE skip | ✅ DEC-009 Round 5 | RESOLU |
+| Bloc 2b DAILY close TRAILING | ✅ DEC-010 Round 6 | **RESOLU** |
+| Bloc 1 OPEN execution `evaluate_pending_order` | ✅ pas de regime kwarg requis | OK |
+| Bloc 2a DAILY corporate_actions | ✅ pas de regime kwarg requis | OK |
+| Bloc finalize `_close_trade` | ✅ pas d'appel exit_engine | OK |
+| Helpers `_generate_signals` / `_evaluate_ticker_friday` | ✅ pas d'appel exit_engine | OK |
+| state_machine.* direct calls | ✅ aucun (L4 lock v1.1 respecté) | OK |
+
+**Trilogy Bucket A clôturée sur ce module. Pattern engagement #4-bis Strategist←Trader complet en 48h.**
+
+---
+
+*Round 6 fix Bucket A #3 DAILY TRAILING livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `0df5cdf`. **Bucket A #3 RESOLU**. **Bucket A #4 NON DETECTÉ** après sweep API surface complète. ACCEPTANCE READY sur le fix + sweep. Pas de push (GF-1).*
+
 
 
 
