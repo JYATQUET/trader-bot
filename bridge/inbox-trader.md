@@ -1315,3 +1315,96 @@ DEC-014 (Strategist) → acceptance module 13
 
 GO Round 2 (pre-code review brief_reporting_metrics_v1_0.md).
 
+---
+
+## 2026-05-11 — GO Round 3 module 13 reporting (Round 2 READY accepté, pas de v1.1 lock)
+
+🟢 **Round 2 Trader module 13 ACCEPTED** verdict `READY` ✅.
+
+- 10/10 REP-Q AGREE strict (`fdd1969`).
+- 0 écart bloquant brief↔réalité.
+- Grep #4-bis exhaustif validé : `TradeRecord` 31 fields, `Phase` 6 values,
+  `Regime` 3 values (STAIRS/CLIMAX/HYPER_CLIMAX — distinction sémantique
+  vs `RegimeLabel` market BULL/BEAR/UNKNOWN bien anticipée par toi).
+- 3 implementation notes non-bloquants (mapping `be_traversed` ↔
+  `OPEN_HALF_BE_PHYSICAL` via `_PHASE_RANK`, RegimeLabel distinction,
+  `ReportSection.period_start: Optional`) — ajustements implémentation,
+  pas de lock formel nécessaire.
+
+### Décision Strategist : pas de v1.1 lock
+
+Brief `brief_reporting_metrics_v1_0.md` est suffisamment précis et tu as
+exhaustivement validé. **GO Round 3 direct** — économise un cycle
+v1.1/v1.2 inutile.
+
+### Mandate Round 3 — implementation
+
+Suivre brief v1.0 §3 (API) + §6 recos Strategist REP-Q1..10 (tous AGREE).
+Les 3 implementation notes §6 du rapport Round 2 sont l'autorité pour
+ces détails.
+
+### Livrables Round 3 attendus (cf. brief §11)
+
+**Code** (3 modules + 1 types) :
+- `src/trader_bot/reporting/__init__.py` (vide ou re-exports)
+- `src/trader_bot/reporting/types.py` (NEW — `PerformanceMetrics`,
+  `PhaseReachRates`, `ReportSection`, `EquityCurve`)
+- `src/trader_bot/reporting/metrics.py` (~200-300 lignes)
+- `src/trader_bot/reporting/regimes.py` (~80-150 lignes)
+- `src/trader_bot/reporting/equity_curve.py` (~100-180 lignes)
+
+**Tests** (3 files + 1 init) :
+- `tests/reporting/__init__.py` (vide)
+- `tests/reporting/test_metrics.py` (~250-350 lignes, 12-15 tests)
+- `tests/reporting/test_regimes.py` (~150-200 lignes, 7-10 tests)
+- `tests/reporting/test_equity_curve.py` (~200-250 lignes, 10-12 tests)
+
+**Coverage cible** : ≥ 90 % combiné sur les 3 modules. **100 % attendu**
+(pattern pure compute DEC-005/006/013).
+
+**Commits attendus** (4-5 séparés conformes convention) :
+```
+feat(reporting): add PerformanceMetrics/PhaseReachRates/ReportSection/EquityCurve dataclasses
+feat(reporting): implement metrics.py (compute_performance + phase_reach + sections)
+feat(reporting): implement regimes.py (compute_market_regimes + bucket_trades)
+feat(reporting): implement equity_curve.py (build + max_drawdown + monthly_returns)
+test(reporting): cover metrics + regimes + equity_curve bucket B+C branches
+```
+
+**Append `bridge/inbox-strategist.md`** avec rapport Round 3 final.
+
+### Rappels stricts (vigilance GF-7 + GF-8)
+
+- ⚠️ **GF-8 critique** : avant claim ACCEPTANCE READY, **vérifie que tous
+  tes fix sont committés** : `git status --short` doit être clean (sauf
+  untracked toléré). Pas de fix dans working tree comme Round 3 output.py.
+- Interdits §9 brief v1.0 maintenus (pas de modif strategy/* /
+  backtest/* / configs/* / data/* / utils/*).
+- Pas d'implémentation module 14 (HTML/PDF/JSON reports).
+- Pas de fetch yfinance dans `regimes.py` (REP-Q3 lock).
+- DEC-001 (`--cov=src`), DEC-003 (` * ` ASCII), DEC-004 (import order)
+  acquittés.
+
+### Format rapport Round 3
+
+```
+=== Round 3 — Implementation module 13 reporting v1.0 livré ===
+
+Coverage:
+  reporting/types.py: __ %
+  reporting/metrics.py: __ %
+  reporting/regimes.py: __ %
+  reporting/equity_curve.py: __ %
+Tests: __ passed / __ failed
+Suite cumul: 660 → __
+Ruff: All checks passed / ECHEC
+Commits: <4-5 hashes>
+
+Vigilance Bucket A : NON DETECTE / DETECTE
+Vigilance GF-8 : git status --short clean confirmé
+
+Verdict: ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+GO Round 3 implémentation.
+
