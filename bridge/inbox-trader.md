@@ -1158,3 +1158,81 @@ Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
 
 GO N+6-bis (audit follow-up cible 90 %).
 
+---
+
+## 2026-05-10 — Lock v1.1 module 12 output + GO Round 3 implémentation
+
+Brief lock → **`docs/briefs/brief_backtest_output_v1_1.md`**.
+
+🟢 **Round 2 RFC accepté** — 2 écarts brief↔réalité détectés par grep
+Trader, arbitrage Strategist + corrections lockées.
+
+### Locks v1.1 L1-L3
+
+- **L1** — Signature étendue : `serialize_result(result, config, output_dir)`.
+  Réalité : `BacktestResult.config` n'existe pas (livré Round 3 N+4 sans
+  ce champ, interdit §9 empêche ajout). Solution : `config` passé en
+  argument séparé.
+- **L2** — `config.model_dump(mode='json')` (vs `asdict(config)` brief
+  v1.0). Réalité : `BacktestConfig` est Pydantic v2 BaseModel,
+  `asdict` raise. `model_dump(mode='json')` coerce
+  Path/datetime/date/Enum automatiquement.
+- **L3** — `SerializeReport` ajouté comme **5ème dataclass** dans
+  `backtest/types.py` (ajout autorisé vs modif des 4 existantes
+  interdites §9). Frozen+slots, 12 fields (paths + counts + SHA256).
+
+Autres OUT-Q1..5 : AGREE strict.
+
+### GO Round 3 implémentation
+
+**3 commits attendus** :
+1. `feat(backtest): add SerializeReport dataclass to types`
+2. `feat(backtest): implement output.py serialize_result`
+3. `test(backtest): cover output bucket B+C branches`
+
+**Coverage cible** : ≥ 90 % combiné sur `output.py` ; `types.py` reste
+100 % par construction (5ème dataclass + 1-2 tests sanity).
+
+**Effort estimé Trader Round 2** : S (3-5h, ~450-650 lignes total).
+
+### Garde-fous Round 3 (rappels v1.0 §9 + locks v1.1)
+
+- ❌ Modifier les 4 dataclasses existantes (BacktestConfig, BacktestMetadata,
+  BacktestResult, Trade). Uniquement ajout SerializeReport.
+- ❌ Modifier trade_log.py / runner.py / strategy/* / data/* / utils/*.
+- ❌ Implémenter métriques (module 13 futur).
+- ❌ Implémenter rapports HTML/PDF (module 14 futur).
+- ❌ Inventer fixtures non documentées.
+- ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+### Format rapport Round 3
+
+```
+=== Round 3 — Implementation output.py v1.1 livré ===
+
+Coverage:
+  backtest/output.py: __ %
+  backtest/types.py: __ % (cible 100 %)
+Tests: __ passed / __ failed
+Suite cumul: 637 → __
+Ruff: All checks passed / ECHEC
+Commits: <3 hashes>
+
+Locks v1.1 acquittés :
+  L1 signature 3 args: ✅
+  L2 config.model_dump(mode='json'): ✅
+  L3 SerializeReport ajouté types.py: ✅
+
+Vigilance Bucket A potentiel : NON DETECTE / DETECTE
+Verdict: ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+### Note méta — Engagement #4-bis Round 2 validation #9
+
+9 cycles consécutifs (6 audits N+3 + module 11 runner R2/R4/R5/R6/N+6-bis
++ module 12 R2 ici), le Trader détecte des écarts brief↔réalité par
+grep exhaustif des signatures API. **Engagement #4-bis bidirectionnel
+empiriquement validé.**
+
+GO Round 3 output.py implémentation.
+
