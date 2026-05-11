@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from trader_bot.strategy.config import PortfolioConfig, StrategyConfig
 from trader_bot.strategy.types import (
+    Regime,
     StateMachineEvent,
     TradeContext,
     TradeEvent,
@@ -134,6 +135,14 @@ class Trade:
             very last bar is missing (RUN-Q7).
         consecutive_no_data_days: Counter for the delisting forced-exit
             (CA-Q12, threshold 5 days).
+        current_regime: P4 regime tracker (DEC-008 Round 4 fix Bucket A
+            TRAILING). Set to ``None`` while ``state.phase`` is not yet
+            ``TRAILING``; populated from the latest ``REGIME_ENTERED``
+            (or ``REGIME_CHANGED``) event emitted by
+            ``exit_engine.update_position_weekly``. The runner reads this
+            field back as the ``current_regime=`` kwarg on the next
+            Friday close to satisfy the API contract (cf.
+            ``exit_engine.py:182-188``).
     """
 
     ticker: str
@@ -144,6 +153,7 @@ class Trade:
     exit_actions: list[tuple[Any, date]] = field(default_factory=list)
     last_known_close: float | None = None
     consecutive_no_data_days: int = 0
+    current_regime: Regime | None = None
 
 
 def load_backtest_yaml(path: str | Path) -> dict[str, Any]:
