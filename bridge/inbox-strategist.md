@@ -1538,3 +1538,190 @@ HEAD post-livraison : `c4ea7ee`. Pas de push (GF-1).
 *Round 3 implémentation module 13 reporting v1.0 livré le 2026-05-11 par
 Claude Trader. Verdict : **ACCEPTANCE READY ✅**. 51 tests / 98.8 %
 coverage / 5 commits / 0 Bucket A / 0 régression / ruff clean. Pas de push.*
+
+---
+
+## 2026-05-11 — Round 2 pre-code review brief_reporting_reports_v1_0.md (module 14)
+
+=== Round 2 — Pre-code review brief_reporting_reports_v1_0.md ===
+
+§1 HEAD pré-code : `51a3482` (strategist DEC-014 + brief module 14).
+
+§2 Pre-flight grep #4-bis :
+   - `output.serialize_result(result, config, output_dir) -> SerializeReport` :
+     **vérifié** `src/trader_bot/backtest/output.py:68-72` — signature
+     exacte DEC-013 L1 lock, 3 args positionnels uniquement.
+   - `SerializeReport` fields (`backtest/types.py:114-147`) : **12 fields
+     vérifiés** : `output_dir, records_path, events_path, metadata_path,
+     config_path, n_records, n_events, bytes_written, records_sha256,
+     events_sha256, metadata_sha256, config_sha256`. Aligned brief §3.1.
+   - `ReportSection` (`reporting/types.py:109`) : 6 fields `name, metrics,
+     phase_reaches, n_trades, period_start, period_end`. **vérifié**
+     DEC-014 lock.
+   - `EquityCurve` (`reporting/types.py:126`) : 3 fields `dates,
+     capital_eur, drawdown_pct` (tous tuples). **vérifié**.
+   - `PerformanceMetrics` (`reporting/types.py:26`) : 20 fields incl.
+     `sharpe_annualized` (NaN si <2 mois ou std=0). **vérifié**.
+   - `PhaseReachRates` (`reporting/types.py:82`) : 7 fields `pct_reached_r1,
+     pct_reached_be_traversed, pct_reached_r2, pct_reached_p4, pct_p4_stairs,
+     pct_p4_climax, pct_p4_hyper`. **vérifié**.
+   - **`pyproject.toml` deps** (REPRT-Q3 critique) :
+     - `jinja2` : **ABSENT** (ni `[project.dependencies]` ni `[dev]`).
+     - `plotly` : **ABSENT**.
+     - `weasyprint` : **ABSENT**.
+     - Probe `import` dans `.venv` Python 3.12 : 3 deps non installées.
+     - **Action Round 3 obligatoire** : `pip install jinja2 plotly
+       weasyprint` + update `pyproject.toml [project.dependencies]`
+       (NOT optional-dependencies — module 14 = core Phase 3 par brief).
+
+§3 Réponses REPRT-Q1..10 :
+
+- **REPRT-Q1** (réutilisation `serialize_result`) : **AGREE strict**.
+  `generate_report` orchestre 6 étapes brief §6 REPRT-Q1. Pas de
+  ré-écriture interne. Le retour `SerializeReport` fournit
+  records_path/events_path/metadata_path/config_path à recopier dans
+  `ReportArtifacts`.
+
+- **REPRT-Q2** (`spy_history` source) : **AGREE strict**. Caller
+  responsibility. Cohérent REP-Q3 module 13 lock (zéro fetch yfinance
+  dans `reporting/*`). Signature `generate_report(..., spy_history:
+  pd.DataFrame, ...)` exposée au caller (Phase 4 paper trader
+  fournira via `DataFeeder.fetch_ohlcv("SPY", ...)`).
+
+- **REPRT-Q3** (deps `jinja2`/`plotly`/`weasyprint`) : **AGREE +
+  ACTION REQUIRED**. Les 3 deps sont **absentes** de `pyproject.toml`.
+  Round 3 ajoutera dans `[project.dependencies]` :
+
+      "jinja2>=3.1",
+      "plotly>=5.20",
+      "weasyprint>=61.0",
+
+  GF-7 alert weasyprint Windows : `weasyprint` requiert GTK+
+  natif sur Windows (Pango/Cairo). Risque tooling lors install — si
+  blocage, Round 3 pourra escalader. Sur Linux/Ubuntu 24.04 LTS (stack
+  cible PILOT), pas de problème (`apt install libpango-1.0-0 libcairo2`).
+  Fallback acceptable : `weasyprint` import lazy dans `pdf_report.py`
+  + skip `test_pdf_report.py` si module non importable (`pytest.importorskip`).
+
+- **REPRT-Q4** (structure `metrics.json`) : **AGREE strict**.
+  Top-level keys `schema_version, global, yearly, regime` exact brief
+  §6 REPRT-Q4. Sérialisation via `dataclasses.asdict` + helper inspiré
+  `output._scalar_to_json` (réutilisation : import depuis
+  `trader_bot.backtest.output` est techniquement possible mais c'est
+  un private helper `_scalar_to_json`. **Proposition** : dupliquer le
+  helper (5-10 lignes) dans `json_export.py` pour éviter dépendance
+  fragile à un `_private`. Alternative : promouvoir
+  `_scalar_to_json` en public dans `output.py` — mais ce serait modifier
+  module 12 verrouillé DEC-013. **Reco Trader** : duplication 5-10
+  lignes, marquée `# mirror output._scalar_to_json DEC-013` en
+  commentaire.
+
+- **REPRT-Q5** (`equity_curve.csv` colonnes) : **AGREE strict**.
+  `date, capital_eur, drawdown_pct`. Format ISO `YYYY-MM-DD`.
+
+- **REPRT-Q6** (`regimes.csv` colonnes) : **AGREE strict**. `date,
+  regime` (BULL/BEAR/UNKNOWN).
+
+- **REPRT-Q7** (visuels Plotly `to_html` vs `offline.plot`) :
+  **AGREE strict**. `fig.to_html(include_plotlyjs=False, full_html=False)`
+  moderne. Plotly CDN référencé 1 fois en `<head>` du template.
+
+- **REPRT-Q8** (PDF HTML string vs Path) : **AGREE strict**.
+  `render_pdf_report(html_path: Path, output_path: Path)`. weasyprint
+  résout assets relatifs depuis `html_path.parent`.
+
+- **REPRT-Q9** (DR9 pagination DataTable) : **AGREE strict**.
+  DataTables.net via CDN. 2 CDN scripts au total (Plotly + DataTables).
+  Cohérent stack single-file.
+
+- **REPRT-Q10** (`formats=[]`) : **AGREE strict**. `raise
+  ValueError("formats must not be empty")`. Test
+  `test_generate_report_empty_formats_raises_value_error` inclus.
+  **Note implémentation** : validation Literal `formats` doit vérifier
+  chaque élément appartient à `{"html", "pdf", "json"}` — sinon
+  `ValueError("invalid format: ...")`.
+
+§4 API à étendre :
+- `reporting/__init__.py` : nouveau `ReportArtifacts` dataclass + nouvelle
+  fonction `generate_report(result, config, spy_history, output_dir, *,
+  formats=["html","pdf","json"], rf_annual=0.0, top_n_trades=10) ->
+  ReportArtifacts`.
+- `reporting/json_export.py` (NEW) : 3 fonctions `serialize_metrics_json`,
+  `serialize_equity_curve_csv`, `serialize_regimes_csv`.
+- `reporting/html_report.py` (NEW) : 1 fonction publique `render_html_report`
+  + helpers privés (`_build_plotly_equity_curve`, `_build_plotly_drawdown`,
+  `_build_plotly_distribution`, etc.).
+- `reporting/pdf_report.py` (NEW) : 1 fonction publique `render_pdf_report`.
+- `reporting/templates/report.html.j2` (NEW asset) : template jinja2.
+- `reporting/templates/report_print.css` (NEW asset) : CSS print.
+- `pyproject.toml` (EXTENSION) : 3 deps + hatch wheel include templates.
+
+Note tooling [tool.hatch.build.targets.wheel] : actuellement
+`packages = ["src/trader_bot"]`. Pour que les templates jinja2 soient
+embeddés dans le wheel, il faut s'assurer que hatchling inclut `*.j2`
+et `*.css`. Probable nécessité d'ajouter `include` ou équivalent.
+Action Round 3.
+
+§5 Effort estimé : **M (medium, 8-12h)**.
+   - Templates HTML/CSS : 3-4h (le plus chronophage — composants Plotly
+     embeds + DataTables wiring + CSS print).
+   - json_export.py : 1-2h (pattern direct).
+   - pdf_report.py : 1h (weasyprint thin wrapper).
+   - __init__.py orchestrator + ReportArtifacts : 1-2h.
+   - Tests 4 fichiers : 2-3h (DR1-DR10 coverage).
+   - Install deps + tooling pyproject.toml + hatch.wheel include : 0.5-1h.
+
+   Cohérent brief §12 estimation M.
+
+§6 Écarts design↔réalité : **3 mineurs (non bloquants Round 3)**.
+
+   1. **`_scalar_to_json` private** dans `backtest/output.py` —
+      réutilisation via duplication 5-10 lignes (REPRT-Q4 §3). Pas
+      d'écart bloquant, juste arbitrage import-private vs duplication.
+
+   2. **`pyproject.toml` deps absentes** (REPRT-Q3) — anticipé par
+      brief §6 ("Si manquantes : ajouter à pyproject.toml"). Pas
+      bloquant, à exécuter Round 3.
+
+   3. **weasyprint Windows tooling risk** (cf. REPRT-Q3) — potentiel
+      blocage install local. Linux/PILOT stack OK. Fallback
+      `pytest.importorskip` documenté ci-dessus si nécessaire.
+
+§7 Verdict : **READY** ✅
+
+   - 10/10 REPRT-Q AGREE strict (3 avec notes implémentation mineures).
+   - 0 écart bloquant brief↔réalité (3 mineurs anticipés par le brief).
+   - Grep #4-bis exhaustif validé : signatures + fields confirmés.
+   - Effort M (8-12h) cohérent brief §12.
+
+### Demande Strategist (lock v1.1 ou GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock v1.1
+nécessaire**. Le brief v1.0 est suffisamment précis et les 3
+notes implémentation §6 (helper duplication, deps add, weasyprint
+Windows fallback) sont des arbitrages que Trader peut prendre seul en
+Round 3 sans risque de divergence avec design v1.0.
+
+Si Strategist préfère écrire un lock v1.1 pour ancrer :
+- `_scalar_to_json` duplication vs import private (REPRT-Q4),
+- weasyprint Windows fallback `pytest.importorskip` (REPRT-Q3),
+- hatch.wheel templates include pyproject.toml,
+
+c'est trivial — mais pas indispensable.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2 (convention output.py /
+reporting metrics Round 2). HEAD reste `51a3482`. Working tree clean
+(seul untracked toléré `docs/probes/migration_github_push.md` N+2).
+Pas de push (GF-1).
+
+⏸️ Stand-by Strategist : décision lock v1.1 OU GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_reporting_reports_v1_0.md livré le
+2026-05-11 par Claude Trader. Verdict : **READY** ✅. 10/10 REPRT-Q
+AGREE strict, 0 écart bloquant, effort M (8-12h Round 3). Action
+Round 3 obligatoire : `pip install jinja2 plotly weasyprint` + update
+pyproject.toml. Pas de commit ni push.*
