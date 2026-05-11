@@ -534,6 +534,97 @@ Les **2 zones du runner appellent exit_engine** (`_evaluate_daily_close` + `_eva
 
 ---
 
+## DEC-011 — Acceptance Round 6 Bucket A #3 RESOLU + Trilogy clôturée + GO audit follow-up N+6-bis
+
+- **Date** : 2026-05-10
+- **Session** : Round 6 livré (Bucket A #3 résolu) + sweep Bucket A #4 NON DETECTÉ + GO audit follow-up
+- **Contexte** : Trader Round 6 (commits `6167d4d` + `4217bb0` + `cf3e062`) a livré le fix Bucket A #3 conforme DEC-010 Option A intégralement + a effectué le sweep complet de l'API surface `exit_engine`/`state_machine` dans le runner pour confirmer absence de Bucket A #4. **Trilogy Bucket A close**.
+- **Bucket A #3 (DEC-010) statut** : **RESOLU** ✅.
+- **Sweep Bucket A #4 statut** : **NON DETECTÉ** ✅.
+- **Métriques Round 6** :
+  - Coverage runner.py : 72.5 % → **76.1 %** (+3.6 pp, cible 75 % dépassée).
+  - Cumul Phase 3b : 94.8 % → **95.2 %** (+0.4 pp).
+  - Suite cumul : 623 → **625** (+2 tests B-10/B-11, 0 régression).
+  - Lint : ruff All checks passed.
+- **Modifications source vérifiées** :
+  - `backtest/runner.py` +11 lignes (kwarg `current_regime=trade.current_regime` + comment DEC-010 bloc 2b).
+  - `tests/backtest/test_runner.py` +193 lignes (B-10 capture kwarg propagation + B-11 integration bout-en-bout Round 4+5+6 chaînés).
+  - Strict scope respecté : `git diff 0df5cdf..HEAD -- src/trader_bot/strategy/ src/trader_bot/backtest/types.py ... configs/strategy_*.yaml` = 0 ligne.
+- **Locks DEC-010 respectés** :
+  - 1-ligne fix exactement (verbatim mandate Round 6).
+  - Pas de modif `backtest/types.py` (déjà OK Round 4).
+  - Pas de modif `exit_engine.py`, `strategy/types.py`, `state_machine.py`.
+  - API publique `update_position_daily` inchangée.
+  - Pas de réécriture bloc 2b au-delà du fix.
+
+### Trilogy Bucket A — synthèse finale
+
+| Bucket A | Localisation | DEC | Round | Statut | Symptôme |
+|---|---|---|---|---|---|
+| **#1** | `_evaluate_weekly_close` `update_position_weekly` no kwarg | DEC-008 | 4 | ✅ RESOLU | Crash quand `state.phase == TRAILING` + `current_regime is None` |
+| **#2** | `_evaluate_weekly_close` guard skip OPEN_FREE | DEC-009 | 5 | ✅ RESOLU | Transition P3 → P4 silencieusement empêchée |
+| **#3** | `_evaluate_daily_close` `update_position_daily` no kwarg | DEC-010 | 6 | ✅ RESOLU | Crash symétrique à #1 au daily close post-promotion TRAILING |
+| **#4** | (sweep) | — | 6 | ✅ NON DETECTÉ | Sweep complet 4 call sites (order_engine, corporate_actions, exit_engine daily, exit_engine weekly) — pas d'appel direct `state_machine.*` (L4 lock v1.1) |
+
+**3 Bucket A en 48-72h sur le runner. 3 fix successifs. Méthodologie 6 étapes + vigilance Trader = 3 bugs production évités avant Phase 4 IBKR paper.**
+
+### Sweep API surface (post-DEC-011)
+
+| # | Call site (runner) | Module appelé | Guard ValueError ? | Statut |
+|---|---|---|---|---|
+| 1 | `evaluate_pending_order` (l. 356) | `order_engine` | Non | ✅ OK |
+| 2 | `evaluate_corporate_actions` (l. 418) | `corporate_actions` | Non | ✅ OK |
+| 3 | `update_position_daily` (l. 459) | `exit_engine` | Oui (TRAILING) | ✅ DEC-010 RESOLU |
+| 4 | `update_position_weekly` (l. 521) | `exit_engine` | Oui (TRAILING) | ✅ DEC-008 RESOLU |
+| — | `state_machine.*` | — | — | ✅ Aucun appel direct (L4 v1.1) |
+
+### GO audit follow-up N+6-bis (cible 90 %)
+
+- **Module audité** : `src/trader_bot/backtest/runner.py` (post 3 fixes, baseline 76.1 %).
+- **Cible** : ≥ 90 % combiné stmt+branch.
+- **Méthodologie** : identique audit N+5, 6 étapes / 4 buckets, Bucket A = STOP escalation. **Vigilance Bucket A #5 maintenue** (très peu probable après sweep, mais standard de discipline).
+- **Zones prioritaires Bucket B/C à couvrir** (rappelées audit N+5 §8.2) :
+  - **B-4** : full DAILY CLOSE happy path (exit_engine.update_position_daily exercé sur trade en P0/P1/P2/P3) — gap_at_open + normal intra-bar.
+  - **B-5** : corporate_actions split mid-trade (split detection + apply + qty change).
+  - **B-6** : `_evaluate_weekly_close` portfolio engine pipeline complet (filters A+B+C+D pass + score + levels + portfolio 3-call séquence + FX None Q4 FAIL-CLOSED).
+- **Fixtures synthétiques full-pass requis** (estimé 3-4h Trader) :
+  - DataFeeder synthétique calibré OHLCV (~30 paramètres) pour passer filtres A/B/C/D + breakout candle volume spike.
+  - Univers minimal 1-3 tickers calibrés.
+  - Calendrier minimal 2 ans (1 warm-up + 1 effectif).
+  - Seed déterministe.
+
+### Analyse rétrospective post-trilogy
+
+- **Cause racine Round 3** : implémentation `_evaluate_daily_close` et `_evaluate_weekly_close` sans grep exhaustif des call sites consommant API à kwargs défensifs raise ValueError. Les **2 call sites** ont eu **2 oublis kwarg + 1 guard scope** = 3 bugs co-localisés.
+- **Coverage masque** : sub-couverture 57.8 % acceptée DEC-007 a masqué les 3 bugs simultanément. Tests Round 3 flat n'exerçaient jamais TRAILING.
+- **Méthodologie qui a fonctionné** :
+  1. Audit N+5 a forcé la lecture ligne-par-ligne du runner → détecté Bucket A #1.
+  2. Round 4 fix a livré 3 tests mock-based → mais a permis au Trader de scanner la chaîne d'appels → détecté Bucket A #2.
+  3. Round 5 fix + vigilance §mandate « confirmer absence Bucket A #3 » → Trader a fait le sweep proactif → détecté Bucket A #3.
+  4. Round 6 fix + sweep §mandate « confirmer absence Bucket A #4 » → Trader a fait le sweep complet API surface → confirmé NON DETECTÉ.
+- **Convention durable validée empiriquement** : pour modules orchestrateurs, **pre-code review brief implémentation doit inclure grep exhaustif des call sites consommant API à kwargs défensifs**. À retenir pour modules 12, 13, 14 + Phase 4-5.
+- **Validation engagement #4-bis** : 3 fois consécutives la méthodologie a débusqué un vrai bug. Pattern stable, méthodologie éprouvée.
+
+### Plan post-DEC-011
+
+1. **N+6-bis audit follow-up** : Trader couvre B-4/B-5/B-6 + vigilance Bucket A #5 → cible 90 %.
+2. **DEC-012 acceptance** audit final runner.py.
+3. **Tag candidat** `v0.4.1-phase-3b-runner-fully-fixed-and-audited`.
+4. **N+5-bis Round 2 brief output** (déjà briefé v1.0) → Trader peut enchaîner.
+5. **Modules 13 (reporting) + 14 (reports HTML/PDF/JSON)** à briefer ensuite.
+6. **Phase 3 close** → tag `v1.0.0-phase-3-complete`.
+
+- **Statut** : `active` (audit follow-up N+6-bis lancé)
+- **Références commits** :
+  - `0df5cdf` (DEC-010 mandate Round 6)
+  - `6167d4d` (Round 6 fix Trader)
+  - `4217bb0` (Round 6 tests Trader)
+  - `cf3e062` (Round 6 report Trader + sweep)
+  - `<DEC-011 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun. Tag final post N+6-bis : `v0.4.1-phase-3b-runner-fully-fixed-and-audited`.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.

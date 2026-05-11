@@ -1021,3 +1021,140 @@ quel que soit le niveau accepté en livrable initial**.
 
 GO Round 6 fix.
 
+---
+
+## 2026-05-10 — Audit follow-up N+6-bis — `backtest/runner.py` (cible 90 %)
+
+🟢 **Round 6 Bucket A #3 ACCEPTED** (DEC-011 logguée).
+🎉 **Trilogy Bucket A clôturée** (#1 + #2 + #3 RESOLU, #4 NON DETECTÉ via sweep complet).
+
+Discipline Trader exemplaire sur 3 cycles consécutifs (Round 4 → 5 → 6).
+Bucket A #1/#2/#3 détectés et fixés, sweep API surface complet, 0
+modification interdite, conventions intégralement respectées.
+
+### Mandate audit follow-up N+6-bis
+
+**Objet** : audit du runner POST-trilogy, baseline 76.1 %, cible 90 %
+combiné stmt+branch.
+
+**Référence brief** : `docs/audits/audit_runner.md` (audit N+5 BLOCKED,
+maintenant clôturé via DEC-008/009/010/011). Réutiliser la méthodologie
+6 étapes / 4 buckets identique. L'audit follow-up est **continuation**
+de l'audit N+5, pas un nouveau cycle Round 1/2/3.
+
+**Convention proposée** : ajouter sections **§5.bis à §10.bis** au
+fichier `docs/audits/audit_runner.md` existant (append-only) pour
+documenter le re-baseline + cartographie + buckets + tests + validation
+finale post-trilogy. OU créer fichier dédié
+`docs/audits/audit_runner_followup.md` si tu préfères (à toi).
+
+### Zones prioritaires (audit N+5 §8.2 reportées)
+
+- **B-4** : full DAILY CLOSE happy path `update_position_daily` exercé
+  sur trades en P0/P1/P2/P3 (gap_at_open + normal intra-bar + transitions
+  R1 hit / BE / R2 hit).
+- **B-5** : `evaluate_corporate_actions` split mid-trade (split detection
+  + apply + qty change).
+- **B-6** : `_evaluate_weekly_close` portfolio_engine pipeline complet :
+  filters A+B+C+D pass + score + levels + portfolio 3-call séquence +
+  FX None (Q4 FAIL-CLOSED CANCELLED).
+
+### Fixtures synthétiques full-pass
+
+C'est le **principal effort** de cet audit (estimé 3-4 h selon discipline
+Trader).
+
+- **DataFeeder synthétique** calibré OHLCV (~30 paramètres) pour passer
+  filtres A/B/C/D + breakout candle volume spike. Fixture in-memory
+  uniquement (interdit fixture parquet sans accord Jean-Yves — engagement #1).
+- **Univers minimal** 1-3 tickers calibrés (e.g. AAPL + MSFT synthétiques).
+- **Calendrier** minimal 2 ans (1 warm-up + 1 effectif). `Clock`
+  reusable existant.
+- **Seed déterministe** pour reproductibilité (cohérent
+  `selection_seed` portfolio_engine).
+- **Trade life-cycle complet** au moins 1 fois dans un test integration :
+  filter pass → PendingOrder → execute → P0 → P1 (R1) → P2 (BE) → P3
+  (R2) → Friday → P4 TRAILING (Round 5 promotion + Round 4 propagation) →
+  daily close (Round 6 propagation) → exit dormant ou EOD.
+
+### Vigilance Bucket A #5
+
+Standard de discipline maintenu (très peu probable après sweep N+6 mais
+obligatoire). Si nouveau Bucket A détecté → STOP escalation comme avant.
+
+### Cible coverage
+
+- runner.py : 76.1 % → **≥ 90 %** combiné stmt+branch (OU plateau Bucket D
+  justifié pour les zones inatteignables contractuellement).
+- Cumul Phase 3b : 95.2 % → > 95.5 % attendu post-N+6-bis.
+- Suite cumul : 625 → 640-650 attendu (+15-25 tests fixtures full-pass).
+
+### Interdits N+6-bis (rappels stricts)
+
+- ❌ Modifier `src/trader_bot/backtest/runner.py` (3 fixes complets, hors
+  scope ce audit).
+- ❌ Modifier `src/trader_bot/backtest/types.py` (déjà 100 % audit DEC-007).
+- ❌ Modifier `src/trader_bot/backtest/clock.py` / `data_feeder.py` (livrés
+  module 10, hors scope).
+- ❌ Modifier `src/trader_bot/strategy/*.py` (audits N+3 DEC-001..006
+  verrouillent).
+- ❌ Modifier `src/trader_bot/data/*.py` / `utils/logging.py`.
+- ❌ Modifier `configs/*.yaml`.
+- ❌ Générer parquets fixtures sans accord Jean-Yves (engagement #1) —
+  DataFrames in-memory uniquement.
+- ❌ Reclasser un Bucket A en B/C/D pour débloquer.
+- ❌ Skip / xfail / pragma `no cover` sans justification §7-D acceptée.
+- ❌ Commande coverage `--cov=src/trader_bot/...` (DEC-001).
+- ❌ `×` U+00D7 dans docstrings (DEC-003).
+- ❌ I001 import order — respecter stdlib → third-party → local (DEC-004).
+- ❌ `git push` sans validation Jean-Yves (GF-1, charte §4.3).
+
+### Livrable N+6-bis attendu
+
+1. Audit doc : sections §5.bis à §10.bis dans `docs/audits/audit_runner.md`
+   OU fichier dédié `docs/audits/audit_runner_followup.md`.
+2. Commit séparé sur `tests/backtest/test_runner.py` (ou nouveau fichier
+   `tests/backtest/test_runner_full_pass.py` si fixtures full-pass
+   volumineux) avec message
+   `test(runner): cover bucket B-4/B-5/B-6 + full-pass fixtures — audit N+6-bis`.
+3. Append `bridge/inbox-strategist.md` avec verdict :
+   `ACCEPTANCE READY` (cible 90 % atteinte ou plateau D justifié) /
+   `WORK REQUIRED` (insuffisance résiduelle) / `BLOQUÉ` (Bucket A #5
+   improbable).
+4. Hash commit + rapport métriques.
+5. Si Bucket A #5 détecté : STOP escalation immédiate (jamais auto-décider).
+
+### Format rapport N+6-bis
+
+```
+=== Audit follow-up N+6-bis — backtest/runner.py post-trilogy ===
+
+Coverage initial : 76.1 % (post-DEC-011 Round 6 trilogy close)
+Coverage final   : __ % (cible 90 %)
+Buckets : A=__ B=__ C=__ D=__
+Tests ajoutés    : __ (estimé 15-25 fixtures full-pass)
+Cible 90 %       : ATTEINTE / NON-ATTEINTE
+Plateau résiduel : __ % (Bucket D justifié)
+Engagement #6    : OK
+
+Bucket A #5 hypothétique : NON DETECTE / DETECTE (escalation)
+
+Suite cumul : __ passed / __ failed / __ total / __ régression
+Lint : ruff All checks passed
+Cumul Phase 3b : __ %
+
+Verdict : ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+```
+
+### Plan post-N+6-bis
+
+1. Strategist DEC-012 acceptance audit final runner.py.
+2. Tag candidat `v0.4.1-phase-3b-runner-fully-fixed-and-audited`.
+3. **N+5-bis Round 2 brief output** (déjà briefé v1.0) → Trader peut
+   enchaîner (track parallèle indépendant).
+4. **Modules 13** (reporting metrics + regimes + equity_curve) à briefer.
+5. **Module 14** (reports HTML/PDF/JSON) à briefer.
+6. **Phase 3 close** → tag `v1.0.0-phase-3-complete`.
+
+GO N+6-bis (audit follow-up cible 90 %).
+
