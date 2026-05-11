@@ -2068,3 +2068,250 @@ Claude Trader. Verdict : **DEMO LIVRÉ ✅**. Pipeline Phase 3b
 production-ready confirmé sans crash sur 5 ans × 23 tickers yfinance.
 0 trades = finding stratégie SHL-US strict sur mega-caps SP500,
 non-bug. 1 commit, 0 Bucket A, pas de push (GF-1).*
+
+---
+
+## 2026-05-11 — Track B Round 2 pre-code review `brief_broker_ib_paper_v1_0.md`
+
+=== Round 2 — Pre-code review brief_broker_ib_paper_v1_0.md ===
+
+§1 HEAD pré-code : `e832354` (post-Track A demo handoff).
+
+§2 Pre-flight grep #4-bis :
+
+- **ib_insync PyPI** : version **0.9.86** est la **latest** sur PyPI
+  (date release 2023-07-02). Pas de version plus récente disponible.
+  Brief constraint `>=0.9.86` se résoud donc à la version unique
+  disponible. Package licence MIT, py.typed marker présent (PEP 561).
+  **Note maintenance** : pas de release depuis 2023-07. ib_insync est
+  considéré stable et largement utilisé dans l'écosystème IB Python
+  malgré l'absence de nouvelles releases. Acceptable Phase 4.
+- **IB.connect signature** (`ib_insync/ib.py:257-280`) : `connect(self,
+  host: str = '127.0.0.1', port: int = 7497, clientId: int = 1,
+  timeout: float = 4, readonly: bool = False, account: str = '')`.
+  Brief signature aligned sur les 4 premiers args. ✅
+- **IB.placeOrder signature** (`ib.py:644`) : `placeOrder(self,
+  contract: Contract, order: Order) -> Trade`. Retourne un objet
+  `Trade` complet (contient `.order`, `.orderStatus`, `.fills`,
+  `.log`) — pas un OrderStatus brut. **Implementation note Round 3** :
+  mapping `Trade → IBPlacementResult` requis dans module 15.
+- **IB.cancelOrder signature** (`ib.py:682`) : `cancelOrder(self,
+  order: Order, manualCancelOrderTime: str = '') -> Optional[Trade]`.
+  **Prend un objet `Order`, PAS un `int orderId`.** Brief signature
+  `cancel_order(self, ib_order_id: int) -> bool` **diverge** — écart
+  noté §6.1.
+- **IB.positions / portfolio / openOrders / openTrades / accountSummary** :
+  - `positions() -> List[Position(account, contract, position,
+    avgCost)]` — minimal.
+  - `portfolio() -> List[PortfolioItem(contract, position, marketPrice,
+    marketValue, averageCost, unrealizedPNL, realizedPNL, account)]`
+    — **complet, à utiliser pour `IBPositionSnapshot`** (écart §6.2).
+  - `openOrders() -> List[Order]` (juste orders) vs `openTrades() ->
+    List[Trade]` (orders + status + fills). **`openTrades()` à utiliser**
+    pour `get_open_orders` (écart §6.3).
+  - `accountSummary(account='') -> List[AccountValue(account, tag,
+    value, currency, modelCode)]` — list de tag/value pairs (tags
+    standards : `NetLiquidation`, `BuyingPower`, `AvailableFunds`,
+    `TotalCashValue`). Unrolling requis vers `IBAccountSummary`.
+- **`Contract`/`Order`/`Stock`/`LimitOrder`/`MarketOrder`/`StopOrder`/
+  `StopLimitOrder`/`BracketOrder`** : tous présents dans `ib_insync`
+  namespace (`__init__.py` lignes 9-13 + 28-34). Re-export OK.
+- **OrderStatus values** (`ib_insync/order.py:218-244`) :
+  `PendingSubmit`, `PendingCancel`, `PreSubmitted`, `Submitted`,
+  `ApiPending`, `ApiCancelled`, `Cancelled`, `Filled`, `Inactive`.
+  **Pas de `"REJECTED"`** natif. IB utilise `Inactive` pour les ordres
+  rejetés par le risk-check API server. Écart §6.4.
+- **pyproject.toml** : post-DEC-015 état vérifié. `[project.dependencies]`
+  contient jinja2/plotly/weasyprint (R3-D2 module 14). **`ib_insync`
+  à ajouter** Round 3.
+- **utils/logging.py** (DEC-006) : logger loguru configuré pour
+  format **plain coloré** (stderr sink, format `{time} | {level} |
+  {name}:{function}:{line} - {message}`). **PAS de format JSON
+  natif.** Phase 5 prévue pour JSON file rotation (docstring ligne 5
+  + comment ligne 41 commenté `backtrace=False`). Écart §6.5.
+
+§3 Réponses IB-Q1..10 :
+
+- **IB-Q1** (port 7497 vs 4002) : **AGREE strict** — 7497 TWS paper
+  par défaut. Override via YAML. Trader testera connexion en Round 3
+  installation locale TWS Jean-Yves (smoke test).
+
+- **IB-Q2** (clientId 42 fixe) : **AGREE strict** — 42 cohérent slot
+  unique. Documenté dans YAML.
+
+- **IB-Q3** (sync vs async) : **AGREE strict** — sync (`ib.connect()`,
+  pas `connectAsync()`). Simplifie tests + orchestration pipeline
+  module 19. Async re-évalué Phase 5 si dashboard FastAPI live.
+
+- **IB-Q4** (re-export Contract/Order) : **AGREE strict** — re-export
+  direct. Pas de wrapper. Module 16 utilisera `Stock("AAPL","SMART",
+  "USD")`, `LimitOrder("BUY", 100, 195.50)` etc.
+
+- **IB-Q5** (`get_open_orders` retour) : **AGREE strict** sur même
+  dataclass `IBPlacementResult`. **Implementation note** : utiliser
+  `ib.openTrades()` (List[Trade]) au lieu de `ib.openOrders()`
+  (List[Order]) pour avoir status + fills (écart §6.3).
+
+- **IB-Q6** (logging niveaux) : **AGREE strict** sur INFO/WARN/ERROR/
+  DEBUG décomposition. **Implementation note** : utils/logging.py
+  actuel est plain-text coloré, pas JSON natif. Module 15 utilisera
+  `logger.bind(event="connect", client_order_id=...)` pour attacher
+  structured fields. Loguru ingère les bind() comme record extras —
+  JSON sink Phase 5 prendra ces extras tel quel. Écart §6.5.
+
+- **IB-Q7** (MockIB dédié) : **AGREE strict** — MockIB stateful dans
+  `tests/broker/_factories.py`. Implements `IBLike` Protocol. Track
+  placed_orders + positions + portfolio + account_values etc. Cohérent
+  pattern `tests/reporting/_factories.py` DEC-014.
+
+- **IB-Q8** (connect idempotent) : **AGREE strict** — no-op si
+  `is_connected()` True. Log DEBUG. Doc explicite.
+
+- **IB-Q9** (place_order timeout raise) : **AGREE strict** — raise
+  `IBConnectionError` sur timeout total. Distinct des status REJECTED
+  (réponse IB) vs Inactive (rejection silencieuse — voir §6.4).
+
+- **IB-Q10** (tests intégration) : **AGREE strict** — mocks only dans
+  pytest. Smoke-test manuel `scripts/smoke_test_ib_paper.py` côté
+  Jean-Yves avec TWS paper ouvert. Pas de container ib-gateway-docker.
+
+§4 API à étendre :
+
+- `src/trader_bot/broker/__init__.py` (NEW) : re-exports
+  `IBPaperClient`, `IBPaperConfig`, `IBConnectionError`,
+  `IBPlacementResult`, `IBPositionSnapshot`, `IBAccountSummary`.
+- `src/trader_bot/broker/ib_paper.py` (NEW, ~350-450 lignes) : 4
+  dataclasses + IBConnectionError + IBLike Protocol + IBPaperClient
+  classe avec 8 méthodes publiques (`__init__`, `connect`,
+  `disconnect`, `is_connected`, `place_order`, `cancel_order`,
+  `get_positions`, `get_open_orders`, `get_account_summary`,
+  `__enter__`, `__exit__`).
+- `configs/broker_ib_paper.yaml` (NEW, ~25 lignes) : connection +
+  retry params.
+- `tests/broker/__init__.py` (NEW, 0 lignes).
+- `tests/broker/_factories.py` (NEW, ~80-120 lignes) : MockIB
+  stateful + builders (build_contract, build_limit_order, etc.).
+- `tests/broker/test_ib_paper.py` (NEW, ~250-350 lignes, ~20-25
+  tests).
+- `pyproject.toml` (EXTENSION) : `[project.dependencies]` +
+  `"ib_insync>=0.9.86"`.
+
+§5 Effort estimé : **M (medium, 10-14h)**.
+   - Dataclasses + IBLike Protocol + Config : 1-2h.
+   - IBPaperClient implementation (8 méthodes, connect retry logic,
+     place_order replay-on-drop, openTrades mapping, portfolio
+     mapping, accountSummary unrolling) : 4-6h.
+   - MockIB stateful factory + builders : 2-3h.
+   - Tests CE1-CE8 + 20-25 tests : 3-4h.
+   - YAML config + pyproject + ruff/typecheck cleanup : 0.5-1h.
+
+   Cohérent brief §12. Légèrement plus que module 14 (mapping
+   ib_insync types est non-trivial).
+
+§6 Écarts design↔réalité : **4 mineurs / moyens (non bloquants Round 3)**.
+
+   1. **`cancel_order(ib_order_id: int) -> bool` ↔ `IB.cancelOrder(
+      order: Order)`** : `ib_insync` exige un objet `Order` complet,
+      pas un orderId. **Reco Trader** : conserver la signature brief
+      (caller passe `int permId`) ; implémentation interne récupère
+      l'Order via `ib.openTrades()` puis filtre par
+      `trade.order.permId == ib_order_id`. Si introuvable → return
+      `False` (ordre déjà terminal). Coût : 1 lookup O(N_open_orders),
+      acceptable car N << 100. **OU** changer signature en
+      `cancel_order(order: Order) -> bool` et exposer dans
+      `IBPlacementResult` un `order_ref` field. Recommandation
+      Strategist arbitrage en lock v1.1 ou laisser Trader trancher
+      Round 3.
+
+   2. **`get_positions` → portfolio() pas positions()** : `Position`
+      n'a que 4 fields (account, contract, position, avgCost) ;
+      `IBPositionSnapshot` requiert `market_value`, `realized_pnl`,
+      `unrealized_pnl`. **Reco Trader** : utiliser `ib.portfolio()
+      -> List[PortfolioItem]` qui contient les 7 fields nécessaires
+      (marketPrice, marketValue, averageCost, unrealizedPNL,
+      realizedPNL). Implementation note documentée. Pas d'écart sur
+      la signature publique du module 15.
+
+   3. **`get_open_orders` → openTrades() pas openOrders()** : déjà
+      noté IB-Q5. Implementation note documentée.
+
+   4. **OrderStatus `Literal["SUBMITTED", "PENDING_SUBMIT",
+      "REJECTED"]` ↔ ib_insync 9 statuts natifs** : ib_insync émet
+      `PendingSubmit`, `PreSubmitted`, `Submitted`, `Filled`,
+      `Cancelled`, `ApiCancelled`, `Inactive`, `PendingCancel`,
+      `ApiPending`. **Pas de `"REJECTED"`** natif — IB utilise
+      `Inactive` pour les rejections risk-check. **Reco Trader** :
+      étendre `Literal` à `["SUBMITTED", "PENDING_SUBMIT",
+      "PRE_SUBMITTED", "FILLED", "CANCELLED", "REJECTED"]` (6 valeurs)
+      avec translation table dans le mapper :
+      - `PendingSubmit` / `ApiPending` → `"PENDING_SUBMIT"`
+      - `PreSubmitted` → `"PRE_SUBMITTED"`
+      - `Submitted` → `"SUBMITTED"`
+      - `Filled` → `"FILLED"`
+      - `Cancelled` / `ApiCancelled` / `PendingCancel` → `"CANCELLED"`
+      - `Inactive` → `"REJECTED"` (closest match)
+
+   5. **PH4-D5 "loguru JSON logging" ↔ utils/logging.py plain text** :
+      `utils/logging.py` (DEC-006) configure un sink stderr coloré
+      plain-text. Pas de format JSON natif. Phase 5 prévoit JSON file
+      rotation (docstring + commentaire). Brief §9 interdit modifier
+      `utils/*.py`. **Reco Trader** : utiliser `logger.bind(
+      event="connect", client_order_id=..., ...)` pour attacher
+      structured extras à chaque log record. Loguru les expose via
+      `record["extra"]` — un futur sink JSON Phase 5 les sérialisera
+      tel quel. Pas de JSON visible Phase 4 (texte coloré standard)
+      mais contrat structured-event maintenu. Implementation note
+      documentée.
+
+§7 Verdict : **READY ✅**
+
+   - 10/10 IB-Q AGREE strict (avec 3 implementation notes mineures
+     : IB-Q5 openTrades, IB-Q6 logger.bind, mapping helpers).
+   - 0 écart **bloquant** brief↔réalité (5 mineurs / moyens
+     anticipés).
+   - Grep #4-bis exhaustif : ib_insync 0.9.86 latest + signatures
+     IB.connect/placeOrder/cancelOrder/positions/openTrades/
+     accountSummary + Contract/Order namespace + utils/logging
+     plain-text confirmed.
+   - Effort M (10-14h) cohérent brief §12.
+
+### Demande Strategist (lock v1.1 ou GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, lock v1.1
+optionnel** sur 1-2 points :
+
+- **Lock v1.1 recommandé sur §6.1** (`cancel_order` signature) :
+  arbitrage clair attendu — `(ib_order_id: int) -> bool` (avec
+  lookup interne) **OU** `(order: Order) -> bool` (caller-managed).
+  Trader peut implémenter (a) en Round 3 mais préfère un arbitrage
+  Strategist pour éviter ré-écriture si désaccord.
+
+- **Lock v1.1 optionnel sur §6.4** (OrderStatus Literal extension) :
+  Trader recommande passer de 3 à 6 valeurs. Si Strategist préfère
+  garder 3 valeurs avec mapping massif (toutes les actives →
+  `"SUBMITTED"`, Inactive → `"REJECTED"`, terminales → `"REJECTED"` ?
+  ou nouveau status `"COMPLETED"` ?), lock v1.1 utile.
+
+- Les §6.2 (`portfolio()` vs `positions()`), §6.3 (`openTrades()`
+  vs `openOrders()`), §6.5 (`logger.bind()` au lieu de JSON natif)
+  sont des arbitrages internes Trader cohérents avec les decision
+  locks Phase 3a (réutiliser API existante sans modifier
+  `utils/*`). Pas besoin de lock v1.1.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2 (convention modules 12-14).
+HEAD reste `e832354`. Working tree clean (`docs/probes/migration_
+github_push.md` toléré N+2). Pas de push (GF-1).
+
+⏸️ Stand-by Strategist : décision lock v1.1 (§6.1 + optionnel §6.4)
+OU GO Round 3 direct (Trader arbitrera §6.1/§6.4 lui-même).
+
+---
+
+*Round 2 pre-code review brief_broker_ib_paper_v1_0.md livré le
+2026-05-11 par Claude Trader. Verdict : **READY ✅**. 10/10 IB-Q
+AGREE strict, 5 écarts mineurs/moyens anticipés (cancel_order
+signature, OrderStatus enum 3→6 values, portfolio/openTrades vs
+positions/openOrders, logger.bind() vs JSON natif). Effort M
+(10-14h Round 3). Pas de commit ni push.*
