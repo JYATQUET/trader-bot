@@ -86,6 +86,7 @@ from trader_bot.strategy.types import (
     PendingOrder,
     Phase,
     Pivot,
+    Regime,
     Signal,
     StateMachineEvent,
     TradeEvent,
@@ -484,6 +485,14 @@ def _evaluate_weekly_close(
 ) -> None:
     """Trailing weekly + Friday signal generation."""
     # 3a. Trailing weekly update for trades in TRAILING (P4).
+    #
+    # DEC-008 Bucket A fix Round 4 — propagate `current_regime` to
+    # `exit_engine.update_position_weekly` (it raises ValueError when
+    # state.phase is TRAILING and current_regime is None,
+    # cf. exit_engine.py:182-188). The kwarg is read from the Trade
+    # dataclass's `current_regime` field (populated below from the
+    # REGIME_ENTERED / REGIME_CHANGED events emitted by exit_engine
+    # itself, cohérent trade_log._derive_regime_info convention).
     for trade in open_trades:
         if trade.state.phase is not Phase.TRAILING:
             continue
@@ -495,10 +504,20 @@ def _evaluate_weekly_close(
             trade.ctx,
             weekly,
             exit_cfg,
+            current_regime=trade.current_regime,
         )
         for ev in update.events:
             trade.events.append(ev)
             trade.event_dates.append(friday)
+            # DEC-008: propagate regime updates to the trade tracker so
+            # the next Friday close has the correct `current_regime`.
+            # Conventions cohérent with trade_log._derive_regime_info
+            # (audit N+3 DEC-002): REGIME_ENTERED carries payload["regime"],
+            # REGIME_CHANGED carries payload["to"].
+            if ev.event_type == "REGIME_ENTERED":
+                trade.current_regime = Regime(ev.payload["regime"])
+            elif ev.event_type == "REGIME_CHANGED":
+                trade.current_regime = Regime(ev.payload["to"])
         trade.state = update.new_state
 
     # 3b. FX rate fetch (Q4 FAIL-CLOSED).
