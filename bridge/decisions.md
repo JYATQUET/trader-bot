@@ -730,6 +730,23 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
   - `<DEC-013 commit Strategist>` (cette décision)
 - **Tag(s) impacté(s)** : aucun module-specific tag (préférer tag groupé post-modules 12+13+14 ou Phase 3 close). Tag candidat global `v0.5.0-phase-3b-output-and-reporting` post-modules 13/14.
 
+### Addendum DEC-013 — recovery fix `output.py` Round 3 (commit `<NEW>`)
+
+**Détecté post-DEC-013 acceptance** : le fix `exclude={"strategy": {"raw"}}` mentionné dans le rapport Trader Round 3 (`f439ecf`) était dans le **working tree non-committé**, pas dans le commit `478ef1e`. Sans ce fix, `output.py` raise `ValueError: Circular reference` quand serialise un `BacktestConfig` réel contenant `StrategyConfig.raw`.
+
+**Détection** : Strategist `git status --short` post-DEC-013 commit a révélé `M src/trader_bot/backtest/output.py` non-committé. Diff = exactement le fix Trader mentionné dans le rapport.
+
+**Action remédiation** : Strategist commit le fix uncommitted (recovery, attribution claire au Trader Round 3 oubli `git add`). Arbitrage Jean-Yves explicite (Option α) pour cette modification src/ contrôlée — cohérent charte §4.2 « modification source proposée exige PR explicite ».
+
+**Hash recovery commit** : `<new>` — message : `fix(backtest): commit Trader Round 3 fix output.py exclude strategy.raw (recovery)`.
+
+**Leçons procédurales** :
+- Strategist review #4-bis doit inclure `git diff <prev>..<trader_head> -- src/` pour détecter writes incomplets. **GF-A8 candidat** : « Strategist review #4-bis exige diff source explicite, jamais confiance aveugle au rapport Trader ».
+- Trader post-mortem : convention « 1 fix = 1 commit séparé immédiat » pour éviter oublis `git add` après tests.
+- Pattern stable maintenu : Trader rapporte de bonne foi, mais l'écart entre claim et état committé doit être vérifié systématiquement.
+
+**Impact métriques** : aucun changement (les 23 tests passaient déjà en working tree avec le fix, et `output.py` reste à 100 % coverage). Seul l'état committé du repo est corrigé.
+
 ---
 
 ## Synthèse session N+3 — clôture (post-DEC-006)

@@ -65,6 +65,31 @@ Toute nouvelle session Strategist (et Trader) doit, en pre-flight, **confirmer e
 - Décisions architecturales basées sur fausses prémisses (e.g. niveau 2a MCP inutile car déjà en local).
 - Perte de temps en re-correction (charte v1.1, erratum DEC-001..007).
 
+## GF-8 — Strategist review #4-bis exige diff source explicite (jamais confiance aveugle au rapport Trader)
+
+⚠️ **Ajouté 2026-05-10 (post-DEC-013) après détection recovery fix output.py Round 3 oublié.**
+
+Toute review #4-bis Strategist d'une livraison Trader (Round 3 implémentation ou Round 4+ fix) DOIT inclure :
+
+1. **`git diff <prev_strategist_head>..<trader_last_commit> -- src/`** : diff explicite sur tous les fichiers src/ touchés pour confirmer que les modifications mentionnées dans le rapport Trader sont effectivement committées.
+2. **`git status --short`** : vérifier qu'aucun fichier source n'est en working tree dirty (signal d'un fix oublié `git add`).
+3. **Cross-check rapport vs diff** : pour chaque claim du rapport Trader (e.g. « exclude appliqué », « test ajouté », « bug fixé »), localiser le hunk correspondant dans le diff.
+
+**Détection automatique recommandée** : Strategist exécute `git status --short && git diff --stat <prev>..<trader_head>` AVANT d'écrire DEC-XXX acceptance.
+
+**En cas d'écart détecté** :
+- Si fix dans working tree non-committé → escalation Jean-Yves + arbitrage recovery (Strategist commit attribué au Trader, OU bascule session Trader pour commit propre).
+- Si test prétendu présent mais absent → WORK REQUIRED, Trader doit re-livrer.
+- Si modif src/ déclarée hors mandate → Bucket A escalation.
+
+**Origine** : Strategist a accepté DEC-013 (module 12 output.py 100 % coverage) en se fiant au rapport Trader `f439ecf` qui mentionnait le fix `exclude={"strategy": {"raw"}}` comme appliqué. La modification était bien faite côté working tree mais **jamais committée** : `git diff f439ecf..f439ecf -- src/` ne montrait pas le hunk attendu. Détection post-DEC-013 lors du `git status --short` montrant `M src/trader_bot/backtest/output.py`. Si HEAD avait été pushé/tagué tel quel, repo aurait été corrompu (tests passant localement, code production buggy).
+
+**Impact si non respecté** :
+- DEC-XXX acceptance fausses positives (claim non vérifié).
+- Bugs production silencieux dans le code committé.
+- Tag annoté pose sur état faux.
+- Reproductibilité brisée (fresh clone échoue là où Trader local passe).
+
 ---
 
-*Skeleton bootstrap — co-rédigé Claude Strategist + Jean-Yves, session N+2, 9 mai 2026. GF-7 ajouté session N+4, 10 mai 2026.*
+*Skeleton bootstrap — co-rédigé Claude Strategist + Jean-Yves, session N+2, 9 mai 2026. GF-7 ajouté session N+4, 10 mai 2026. GF-8 ajouté session N+7-suite (post-DEC-013 recovery), 10 mai 2026.*
