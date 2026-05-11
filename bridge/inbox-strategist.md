@@ -638,6 +638,145 @@ Pendant la lecture du fix, j'ai observé que le runner skip explicitement les tr
 
 *Round 4 fix Bucket A TRAILING livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `e9a452c`. **Bucket A RESOLU**. ACCEPTANCE READY sur le fix + WORK REQUIRED sur les B-4/B-5/B-6 reportés. Pas de push.*
 
+---
+
+## 2026-05-11 — N+6 Round 5 — Fix Bucket A #2 OPEN_FREE skip + 🚨 Bucket A #3 détecté
+
+```
+=== Round 5 — Fix Bucket A #2 OPEN_FREE skip runner.py ===
+
+Modifications source :
+  - backtest/runner.py:505 : guard set étendu {OPEN_FREE, TRAILING}
+  - backtest/runner.py:486-503 : comment bloc 3a update (double scope)
+
+Tests : 3 ajoutés (B-7, B-8, B-9 dans TestTrailingFixRound4 class)
+Coverage runner.py post-fix : 72.5 % (vs 72.5 % Round 4 — même % stmt,
+  nouveaux paths d'exécution exercés sur les mêmes lignes 488-525)
+Coverage cumul Phase 3b : 94.8 % (inchangé — +3 tests sur même module)
+Suite : 90 / 90 passed sur tests/backtest/ ; 623 / 623 cumul (+3, 0 régression)
+Lint : ruff All checks passed (1 I001 import order autofix)
+Commits (2 séparés, conformes brief §livrables) :
+  - 88effcf fix(backtest): runner promotes OPEN_FREE to TRAILING via update_position_weekly (DEC-009)
+  - 790c803 test(backtest): cover OPEN_FREE promotion + REGIME_ENTERED propagation (Round 5)
+
+Bucket A #1 (DEC-008 Round 4) status : ✅ RESOLU
+Bucket A #2 (DEC-009 Round 5) status : ✅ RESOLU
+Bucket A #3 hypothétique           : 🚨 DETECTÉ (escalation §X ci-dessous)
+
+Verdict : ACCEPTANCE READY (Bucket A #2 fixé) + 🚨 NEW BUCKET A #3
+```
+
+### Détail technique du fix Round 5
+
+**`backtest/runner.py`** (+11 lignes / -3 lignes nettes) :
+- Ligne 505 (ex-497) : `if trade.state.phase not in {Phase.OPEN_FREE, Phase.TRAILING}: continue` (vs `is not Phase.TRAILING` avant).
+- Lignes 486-503 : comment bloc 3a étendu pour documenter le double scope (TRAILING re-eval + OPEN_FREE → TRAILING promotion). Référence DEC-008 + DEC-009.
+- Pattern cohérent `exit_engine.py:537` (qui utilise déjà `{OPEN_FREE, TRAILING}` interne).
+
+### Validation Round 4 + Round 5 chaînés
+
+Test B-9 (`test_open_free_promoted_then_re_evaluated_next_friday_with_current_regime`) **valide l'interaction des deux fixes en bout-en-bout** :
+
+- Friday #1 : trade OPEN_FREE → TRAILING (Round 5 guard set + mock `_enter_trailing` émet REGIME_ENTERED='STAIRS').
+- Event scanner (Round 4 chain) : `trade.current_regime = Regime.STAIRS`.
+- Friday #2 : trade TRAILING avec `current_regime=Regime.STAIRS` ⇒ runner appelle `update_position_weekly(..., current_regime=Regime.STAIRS)` ⇒ pas de ValueError, mock retourne re-eval no-op.
+- Captured kwargs : Friday 1 call `current_regime=None` (OPEN_FREE — pas requis), Friday 2 call `current_regime=Regime.STAIRS` (TRAILING — requis et propagé).
+
+**Le workflow P3 → P4 transition → P4 weekly re-evaluation fonctionne désormais correctement.**
+
+### 🚨 BUCKET A #3 DETECTÉ — `_evaluate_daily_close` symétrique du Round 4 bug
+
+Pendant la vigilance §mandate Round 5, j'ai grepé toutes les guards de phase dans `runner.py`. Découverte :
+
+**Localisation** : `src/trader_bot/backtest/runner.py:449-454` (corps de `_evaluate_daily_close`).
+
+```python
+update = update_position_daily(
+    trade.state,
+    trade.ctx,
+    bar,
+    exit_cfg,
+    # ⚠️ pas de current_regime= kwarg ici non plus
+)
+```
+
+**Symptôme** : `exit_engine.update_position_daily` (lignes 113-120) raise explicitement `ValueError("update_position_daily requires current_regime when state.phase == TRAILING")` quand `state.phase is Phase.TRAILING` et `current_regime is None`.
+
+**Conséquence** : **dès qu'un trade atteint TRAILING (après le Round 5 fix qui débloque cette transition)**, le runner crashera au DAILY CLOSE suivant (chaque jour de trading après le vendredi de promotion). Sévère car chaque jour DAILY CLOSE est appelé pour chaque open trade.
+
+**Severity** : HIGH (même type que Bucket A #1/#2). **Critique** : ce bug ne pouvait pas se manifester avant la résolution de Bucket A #2 (puisque P3 → P4 était dead code). Le Round 5 fix débloque le chemin **et** révèle ce bug latent.
+
+**Symétrie parfaite avec Bucket A #1** :
+- Bucket A #1 : `update_position_weekly` weekly close, current_regime manquant → ValueError.
+- Bucket A #3 : `update_position_daily` daily close, current_regime manquant → ValueError.
+
+Cohérence parfaite avec le pattern engagement #4-bis Strategist←Trader (3ème détection sur le même module en 48h).
+
+### Action Trader sur Bucket A #3 (convention)
+
+- ✅ Détecté pendant vigilance §mandate Round 5.
+- ✅ Documenté ci-dessus avec preuve code (`exit_engine.py:113-120`).
+- ✅ **PAS** corrigé (interdit §13 mandate Round 5 + convention Bucket A audit).
+- ✅ **PAS** testé une réparation (sinon masque la stratégie de découverte).
+- ⏸️ Demande d'arbitrage Strategist : DEC-010 candidat pour fix Option A symétrique (pattern Round 4 verbatim : passer `current_regime=trade.current_regime` au call site daily).
+
+### Hypothèse de fix Round 6 (NE PAS appliquer sans validation)
+
+Fix symétrique du Round 4, 1-2 lignes dans `runner.py:449-454` :
+
+```python
+update = update_position_daily(
+    trade.state,
+    trade.ctx,
+    bar,
+    exit_cfg,
+    current_regime=trade.current_regime,  # NEW (DEC-010 candidate)
+)
+```
+
+Plus event propagation déjà fait au weekly close (Round 4) — donc `trade.current_regime` est déjà mis à jour par les events `REGIME_ENTERED`/`REGIME_CHANGED` émis par `update_position_weekly`. Aucun nouveau scan d'events nécessaire au daily close (le state_machine.update_position_daily P4 path ne change pas de regime entre lundi-jeudi, il consume juste le current_regime).
+
+Effort estimé : 2-3 fichiers touchés (runner.py 1-2 lignes, 1-2 tests ciblés), même pattern Round 4.
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : 0 ticker / date inventés. Mocks `monkeypatch.setattr` sur runner_mod.update_position_weekly. 0 nouveau parquet.
+- **#2 anti-monotonicité** ✅ : tests OPEN_FREE et TRAILING distincts (3 tests OPEN_FREE pour Round 5, 3 tests TRAILING déjà Round 4). Phases mutuellement exclusives.
+- **#3 types exhaustifs** ✅ : `Regime | None` exhaustif (None pour OPEN_FREE pre-promotion, Regime.STAIRS/CLIMAX/HYPER_CLIMAX post).
+- **#4-bis cohérence** ✅ : mandate Strategist appliqué verbatim (1-ligne + comment + 3 tests). Découverte Bucket A #3 escaladée à part (pas dans le scope Round 5).
+- **#6 coverage report** ✅ : ce rapport tient lieu.
+
+### DEC-001/002/003/004/005/006/007/008/009 acquittés
+
+- `--cov=src --cov-branch` exclusif.
+- Count via `pytest --collect-only -q`.
+- 0 caractère `×` U+00D7.
+- Import order respecté (1 I001 import order autofix appliqué pendant la session).
+
+### Demandes Strategist (priorité décroissante)
+
+1. **🚨 PRIORITÉ HAUTE** : DEC-010 candidat — fix Bucket A #3 symétrique du Round 4 sur `_evaluate_daily_close`. Sans ce fix, le Round 5 reste partiel (P3 → P4 promotion OK, mais les jours suivants crashent au daily close TRAILING).
+2. **Acceptance DEC-009** sur le fix Bucket A #2 (Round 5 complet conforme mandate).
+3. **IDEA-022quater** : à ouvrir côté Strategist (Bucket A audit convention) pour Bucket A #3.
+4. **Plan post-Round 5** : Round 6 fix Bucket A #3 (1-2 lignes + 1-2 tests) avant audit follow-up B-4/B-5/B-6.
+
+### Vigilance §mandate Round 5 — synthèse
+
+| Zone | Vérifiée | Statut |
+|---|---|---|
+| Bloc 3a TRAILING weekly close | ✅ Round 4 fixé | RESOLU |
+| Bloc 3a OPEN_FREE skip | ✅ Round 5 fixé | RESOLU |
+| Bloc 2b DAILY close — `update_position_daily` sans current_regime | 🚨 NOUVEAU | **DETECTÉ** |
+| Bloc 1 OPEN execution `evaluate_pending_order` | ✅ pas de regime kwarg requis | OK |
+| Bloc finalize `_close_trade` | ✅ pas d'appel exit_engine | OK |
+| Helpers _generate_signals / _evaluate_ticker_friday | ✅ pas d'appel exit_engine | OK |
+
+**3 Bucket A trouvés sur le même module en 48h** — pattern confirmé sur ce module orchestrateur, validation empirique de l'audit méthodologique (engagement #4-bis Strategist←Trader).
+
+---
+
+*Round 5 fix Bucket A #2 OPEN_FREE skip livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `558a4d7`. **Bucket A #2 RESOLU**. **🚨 Bucket A #3 DETECTÉ** au daily close, escalation pour DEC-010. Pas de push (GF-1).*
+
 
 
 
