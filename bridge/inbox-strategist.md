@@ -1008,6 +1008,143 @@ Atteindre 100 % exigerait 5-7 tests low-value supplémentaires. Pattern « audit
 
 *Audit follow-up N+6-bis livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `bdd085b`. **Cible 90 % atteinte (92.5 %)**. **Bucket A #5 NON DETECTÉ**. ACCEPTANCE READY. Pas de push (GF-1).*
 
+---
+
+## 2026-05-11 — N+5-bis Round 2 — Pre-code review brief_backtest_output_v1_0.md
+
+### §1 HEAD pré-code
+
+`4e5f5db` (commit Strategist DEC-012 acceptance audit N+6-bis + trilogy close definitive). Working tree clean (1 untracked toléré `docs/probes/migration_github_push.md`).
+
+### §2 Pre-flight grep #4-bis
+
+| # | API | Réalité (grep) | État |
+|---|---|---|---|
+| 1 | `trade_log.serialize_record_jsonl(record: TradeRecord) → str` | l. 203 — pas de `\n` ajouté ; le writer doit le faire | ✅ |
+| 2 | `trade_log.serialize_event_jsonl(event: TradeEvent) → str` | l. 220 — même convention pas de `\n` | ✅ |
+| 3 | `backtest.types.BacktestResult` | `frozen` dataclass, fields = `(records, events, metadata)`. **PAS DE `config` !** | ⚠️ |
+| 4 | `backtest.types.BacktestMetadata` | 13 fields conforme brief §3.1 (run_id, started_at, completed_at, duration_seconds, etc.) | ✅ |
+| 5 | `backtest.types.BacktestConfig` | **Pydantic `BaseModel`** (pas un dataclass). `asdict(config)` lèverait — il faut `config.model_dump(mode='json')`. Champs : `start_date, end_date, warm_up_years, universe_source, strategy, portfolio, log_level, selection_seed, output_dir` | ⚠️ |
+
+### §3 Réponses OUT-Q1..6
+
+| ID | Reco Strategist | Réponse Trader | Justification |
+|---|---|---|---|
+| **OUT-Q1** | `SerializeReport` dans `backtest/types.py` | **AGREE** | Cohérent 4 dataclasses déjà présentes 100 % coverage. Ajout seulement (interdit §9 modif des 4 existantes respecté). |
+| **OUT-Q2** | Atomicité write-temp-then-rename | **AGREE** | Backtest 30 min + crash partiel = perte de records. Coût négligeable (4 renames atomiques). |
+| **OUT-Q3** | Pas de gzip Phase 3 | **AGREE** | records.jsonl + events.jsonl ~10-50 MB max ; compression facultative Phase 4-5 si besoin. |
+| **OUT-Q4** | JSONL strict (1 obj/ligne, no array brackets) | **AGREE** | Cohérent `serialize_record_jsonl` qui retourne 1 ligne JSON sans trailing newline. Le writer concatène avec `\n`. |
+| **OUT-Q5** | Tous les events (lossless) | **AGREE** | Cohérent DEC-007 lock L1 (`BacktestResult.events` lossless). Filtrage par level = responsabilité module 14. |
+| **OUT-Q6** | `config.yaml` complet (full BacktestConfig) | **AGREE sur le contenu, MAIS contre-proposition implémentation** : utiliser `config.model_dump(mode='json')` au lieu de `asdict(config)` (cf. §2 — BacktestConfig est Pydantic, pas dataclass). `mode='json'` coerce `Path`/`datetime`/`date` en str/iso automatiquement. | Brief §3.1 step 5 dit `asdict(result.config) → dict` ; deux problèmes : (1) `BacktestResult` n'a pas de champ `config` (cf. §6 ci-dessous), (2) `asdict()` ne marche pas sur Pydantic v2 BaseModel ; il faut `.model_dump()`. Pour la sérialisation YAML, `mode='json'` est cohérent avec la convention `trade_log` (date/datetime/Path → str). |
+
+### §4 API à étendre / créer
+
+**1. `backtest/types.py` (extension autorisée — ajout seul)**
+
+```python
+@dataclass(frozen=True, slots=True)
+class SerializeReport:
+    output_dir: Path
+    records_path: Path
+    events_path: Path
+    metadata_path: Path
+    config_path: Path
+    n_records: int
+    n_events: int
+    bytes_written: int
+    records_sha256: str
+    events_sha256: str
+    metadata_sha256: str
+    config_sha256: str
+```
+
+**2. `backtest/output.py` (NEW)** — fonction publique :
+
+```python
+def serialize_result(
+    result: BacktestResult,
+    config: BacktestConfig,       # NEW arg (vs brief v1.0)
+    output_dir: Path,
+) -> SerializeReport: ...
+```
+
+**Contre-proposition signature** : ajouter `config: BacktestConfig` comme argument explicite. Sans ce changement, `BacktestResult.config` n'existe pas (cf. §6 écart). Alternative refusée : modifier `BacktestResult` (interdit §9).
+
+### §5 Effort estimé
+
+**S (Small) — 3-4h.**
+
+| Livrable | Lignes estimées | Effort | Notes |
+|---|---|---|---|
+| `backtest/types.py` + `SerializeReport` dataclass | +15-20 | XS | Pattern dataclass connu |
+| `backtest/output.py` (serialize_result + helpers atomicité + sha256) | 150-220 | S | Pure compute + I/O frontière |
+| `tests/backtest/test_output.py` (12-15 tests + integration mini-roundtrip) | 300-400 | M | tmp_path + helpers existants |
+| Coverage adjustment + audit follow-up éventuel | — | XS | Bucket D=0 attendu (pure compute + I/O) |
+| **Total** | **~450-650** | **S** | **Heures cible : 3-4h** |
+
+Pattern cohérent DEC-005/006 (score.py + utils/logging.py : pure compute = 100 % coverage atteignable post-cycle).
+
+### §6 Écarts design↔réalité
+
+**1 écart bloquant + 1 implémentation mineure** :
+
+1. **🚨 `BacktestResult` n'a PAS de champ `config`** (brief §3.1 step 5 `asdict(result.config)` impossible). Le runtime `BacktestResult` produit par `run_backtest(config)` contient `(records, events, metadata)` seulement. L'interdit §9 v1.0 du brief output.py interdit la modification des 4 dataclasses existantes ⇒ **seule solution viable : changer la signature de `serialize_result` pour accepter `config` explicitement** (cf. §4 contre-proposition).
+
+2. **`asdict(BacktestConfig)` non valide** : `BacktestConfig` est Pydantic v2 BaseModel, pas dataclass. Implémentation : `config.model_dump(mode='json')` (coerce Path/datetime/date en str/iso automatiquement). Mineur.
+
+**Recommandations pour lock v1.1** :
+
+- L1 : `serialize_result(result, config, output_dir)` signature explicite (vs brief v1.0 `serialize_result(result, output_dir)` qui ne fonctionne pas).
+- L2 : Brief §3.1 step 5 corrigé : `payload = config.model_dump(mode='json')` au lieu de `asdict(config)`. YAML dump direct (`yaml.safe_dump(payload, indent=2, sort_keys=False)`).
+- L3 : Brief §3.1 step 4 metadata : `asdict(result.metadata)` reste correct (BacktestMetadata EST un dataclass). Note : `datetime` / `date` doivent être coercés à isoformat avant `json.dump` (le brief le mentionne, OK).
+
+### §7 Verdict
+
+**`RFC` — Request For Clarification** (vs READY/BLOQUÉ).
+
+Le module est implémentable, mais nécessite **2 corrections de spec verrouillées par Strategist v1.1** avant Round 3 :
+
+1. Signature `serialize_result(result, config, output_dir)` explicite (contre-proposition Trader §4 + §6 écart 1).
+2. `config.model_dump(mode='json')` vs `asdict(config)` dans §3.1 step 5 (écart 2).
+
+Sans ces 2 corrections, le Round 3 implémentation devra inventer une convention (e.g. `BacktestResult.config` field qui n'existe pas) ou raise NotImplementedError. **Pas de READY tant que le contour API n'est pas verrouillé Strategist.**
+
+**Demandes Strategist pour v1.1 lock** :
+
+1. Confirmer signature `serialize_result(result, config, output_dir)` (vs sans `config`).
+2. Confirmer `config.model_dump(mode='json')` (vs `asdict`).
+3. Confirmer l'ajout autorisé de `SerializeReport` dans `backtest/types.py` (interdit §9 dit « uniquement ajout », OK ; juste pour acquittement explicite).
+
+Autres OUT-Q1..5 : AGREE strict. Brief globalement bien dimensionné, structure claire, conventions Phase 3b respectées. **Pas d'écart sur la philosophie pure compute + I/O frontière** — le module est candidat fort « Bucket D=0 » pattern DEC-005/006.
+
+### Engagements vérifiés
+
+- **#1 symbolique** ✅ : aucune invention de fixture (tests prévus avec `tmp_path` pytest + factories existantes des audits N+3).
+- **#2 anti-monotonicité** ✅ : §5.2 tests brief couvre les 2 côtés des conditions composées (output_dir exists/missing, records vides/non, events vides/non, atomicité OK/fail).
+- **#3 types exhaustifs** ✅ : `Path` partout (pas de `str` paths), `SerializeReport frozen+slots`, retour `int` bytes_written, `str` SHA256.
+- **#4 cohérence brief** ✅ : grep impératif révèle les 2 écarts ci-dessus, signalés.
+- **#4-bis cohérence brief↔code** ✅ : ce rapport tient lieu.
+
+### DEC-001..012 acquittés sur ce brief
+
+- `--cov=src --cov-branch` exclusif (DEC-001).
+- Count via `pytest --collect-only -q` (DEC-002).
+- Brief §11 sans présomption de couverture (DEC-002).
+- ` * ` ASCII (DEC-003).
+- Import order stdlib → third-party → local (DEC-004).
+- Pattern « pure compute + I/O frontière = Bucket D=0 » applicable (DEC-005/006).
+- Pattern audit follow-up disponible si module sub-cible post-Round 3 (DEC-007/011).
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Round 2 est une revue qui s'inscrit uniquement dans `bridge/inbox-strategist.md` sans modif source/tests/yaml. Pas de commit, pas de push.
+
+⏸️ **Stand-by Strategist** pour v1.1 lock sur les 2 corrections (signature + model_dump). Une fois le lock reçu, je peux démarrer Round 3 implémentation directement (effort S, 3-4h).
+
+---
+
+*Round 2 pre-code review livré le 2026-05-11 par Claude Trader. HEAD pré-commit : `4e5f5db`. Verdict : **RFC** (2 corrections de spec requises avant lock v1.1 → Round 3). Pas de commit ni push.*
+
 
 
 
