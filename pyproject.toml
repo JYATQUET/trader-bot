@@ -25,6 +25,9 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "requests>=2.31",
     "pandas-market-calendars>=4.0",
+    "jinja2>=3.1",
+    "plotly>=5.20",
+    "weasyprint>=61.0",
 ]
 
 [project.optional-dependencies]
@@ -46,6 +49,17 @@ trader-bot = "trader_bot.cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/trader_bot"]
+
+# R3-D3 (module 14) — non-Python assets (jinja2 templates, print CSS)
+# under ``src/trader_bot/reporting/templates/`` must ship in the wheel.
+# Hatchling's ``packages = ["src/trader_bot"]`` already includes them
+# (it walks the directory and packs every file, not just ``*.py``).
+# Validation: ``importlib.resources.files("trader_bot.reporting")
+# .joinpath("templates/report.html.j2").read_text()`` must succeed both
+# on editable install AND on a fresh ``pip install <wheel>`` — the
+# whole-tree default is sufficient. We deliberately do not add a
+# redundant ``[tool.hatch.build.targets.wheel.force-include]`` block
+# (it would duplicate the entries in the zip and emit warnings).
 
 [tool.pytest.ini_options]
 minversion = "8.0"
