@@ -694,6 +694,44 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
 
 ---
 
+## DEC-013 — Acceptance Round 3 module 12 `backtest/output.py` (100 % coverage)
+
+- **Date** : 2026-05-10
+- **Session** : Round 3 implémentation module 12 (post-v1.1 lock L1-L3)
+- **Contexte** : Trader Round 3 (commits `92f6c87` + `478ef1e` + `6ed61d6` + `f439ecf`) a livré l'implémentation `output.py` + extension `SerializeReport` dans `types.py` conformément aux locks v1.1 L1-L3. **Coverage 100 % atteint sur les deux fichiers** (output.py 64 stmt + 10 branch, types.py extension couverte). 23 tests dans 10 classes, 0 régression sur 660 tests cumulés.
+- **Métriques Round 3** :
+  - Coverage `backtest/output.py` : **100.0 %** ✅
+  - Coverage `backtest/types.py` : **100.0 %** (extension SerializeReport couverte par construction)
+  - Suite cumul : 637 → **660** (+23 tests, 0 régression).
+  - Cumul Phase 3b : 96.8 % → **96.9 %** (+0.1 pp).
+  - Lint : ruff All checks passed.
+- **Modifications scope strict** :
+  - `src/trader_bot/backtest/output.py` +217 lignes (nouveau).
+  - `src/trader_bot/backtest/types.py` +38 lignes (extension SerializeReport).
+  - `tests/backtest/test_output.py` +438 lignes (nouveau, 23 tests / 10 classes).
+  - 0 modif fichiers interdits (vérifié `git diff 75498b5..HEAD -- src/trader_bot/strategy/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/backtest/runner.py src/trader_bot/backtest/clock.py src/trader_bot/backtest/data_feeder.py configs/strategy_*.yaml = 0`).
+- **Locks v1.1 acquittés** :
+  - **L1** ✅ : signature `serialize_result(result, config, output_dir)` à 3 args.
+  - **L2** ✅ : `config.model_dump(mode='json', exclude={"strategy": {"raw"}})`. Voir discovery ci-dessous.
+  - **L3** ✅ : `SerializeReport` ajouté en 5ème dataclass de `backtest/types.py`, frozen+slots, 12 fields (paths + counts + SHA256), tests sanity inclus.
+- **Discovery engagement #4-bis Round 3 (10ème cycle consécutif)** :
+  - `model_dump(mode='json')` sur `BacktestConfig` raise `ValueError: Circular reference detected` à cause de `StrategyConfig.raw` (snapshot redondant du YAML avec sous-dicts partagés).
+  - **Fix Trader** : `exclude={"strategy": {"raw"}}` ajouté dans output.py avec commentaire inline explicatif. Pas de modif `strategy/config.py` (interdit §13). Pas de perte sémantique (raw est redondant des champs typés).
+  - **Suggestion v1.2 lock futur (NON BLOQUANT)** : ouvrir IDEA-023 pour `StrategyConfig.raw Field(exclude=True)` permanent fix. À fixer post-Phase 3 (modifie `strategy/config.py` verrouillé Phase 3a).
+- **Bucket A vigilance** : **NON DETECTÉ**. 1 seul `raise TypeError` dans `_json_default` (défensif documenté + testé par `test_unknown_type_raises_type_error`). Pas de `state.phase` ni `current_regime` (module ne touche pas au state machine).
+- **Pattern « pure compute + I/O frontière = Bucket D=0 / A=0 » confirmé pour la 3ème fois consécutive** : DEC-005 score, DEC-006 utils/logging, DEC-013 output. **Convention durable validée** : modules pure compute + I/O atteignent 100 % coverage / Bucket D=0 / Bucket A=0.
+- **Statut** : `active` (module 12 production-ready, GO module 13 reporting)
+- **Références commits** :
+  - `75498b5` (v1.1 lock Strategist L1-L3)
+  - `92f6c87` (Trader Round 3 — SerializeReport dataclass)
+  - `478ef1e` (Trader Round 3 — output.py serialize_result)
+  - `6ed61d6` (Trader Round 3 — tests)
+  - `f439ecf` (Trader Round 3 — report)
+  - `<DEC-013 commit Strategist>` (cette décision)
+- **Tag(s) impacté(s)** : aucun module-specific tag (préférer tag groupé post-modules 12+13+14 ou Phase 3 close). Tag candidat global `v0.5.0-phase-3b-output-and-reporting` post-modules 13/14.
+
+---
+
 ## Synthèse session N+3 — clôture (post-DEC-006)
 
 **Périmètre** : audit coverage des 6 modules sub-90 % détectés par la probe IDEA-020 du 4 mai 2026, méthodologie 6 étapes / 4 buckets, brief↔audit↔review #4-bis cycle, format ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ.

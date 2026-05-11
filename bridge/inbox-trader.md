@@ -1236,3 +1236,82 @@ empiriquement validé.**
 
 GO Round 3 output.py implémentation.
 
+---
+
+## 2026-05-10 — Brief module 13 reporting (Round 1 v1.0) — metrics + regimes + equity_curve
+
+🟢 **DEC-013 Acceptance Module 12 output.py 100 % coverage ACCEPTED** ✅
+🟢 **Bucket A NON DETECTÉ** (10ème cycle #4-bis sans bug latent restant)
+
+Module 12 production-ready. Track suivant : **module 13 reporting**
+(metrics + regimes + equity_curve).
+
+### Brief Round 1 v1.0
+
+Long brief → **`docs/briefs/brief_reporting_metrics_v1_0.md`** (~520 lignes).
+
+Synthèse :
+- **Module 13** = 3 fichiers `reporting/metrics.py` + `reporting/regimes.py` +
+  `reporting/equity_curve.py` (pure compute, pas d'I/O, pas de HTML/PDF).
+- **Module 14** (reports HTML/PDF/JSON wrapper) restera à briefer après
+  acceptance module 13.
+- **Source spec** : `docs/reporting_design.md` v1.0 §2 + §3 + §4 + §10 (lock).
+- Coverage cible : ≥ 90 % combiné (pattern « pure compute = Bucket D=0 »
+  attendu cf. DEC-005/006/013 → **100 % atteignable**).
+
+### Spécificités (cf. brief §1 + §3)
+
+- Pure compute, aucun I/O réseau (REP-Q3 : `spy_history` passé en input,
+  pas de fetch yfinance).
+- 4 nouvelles dataclasses dans `reporting/types.py` (REP-Q2) :
+  `PerformanceMetrics`, `PhaseReachRates`, `ReportSection`, `EquityCurve`.
+- Convention dataclass `@dataclass(frozen=True, slots=True)` OU Pydantic v2
+  à confirmer Round 2 (modules 1-12 mixent les deux).
+- **10 questions ouvertes REP-Q1..10** à clarifier Round 2 avec recos Strategist.
+
+### Dépendances (toutes existantes Phase 3b modules 1-12)
+
+- `backtest/types.py` : BacktestResult, BacktestMetadata (lecture-only)
+- `strategy/types.py` : TradeRecord, Phase, Regime (verrouillé Phase 3a)
+- pandas, numpy, stdlib
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `TradeRecord` fields complets dans `strategy/types.py`
+- `Regime` enum values exactes (`STAIRS`, `CLIMAX`, `HYPER_CLIMAX`...)
+- `Phase` enum values (`OPEN_RISK`, ..., `TRAILING`, `CLOSED`)
+- `BacktestResult.records` type exact
+
+### Engagements
+
+#1 symbolique (factories existantes tests/backtest/test_runner.py), #2
+anti-monotonicité (profit_factor edge cases), #3 types exhaustifs
+(Literal RegimeLabel + Optional duration), #4 / #4-bis cohérence, **#6
+coverage report par fichier**.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*.py` / `backtest/*.py` (verrouillés).
+- Pas d'implémentation `reporting/html_report.py` / `pdf_report.py` /
+  `json_export.py` (module 14 futur).
+- Pas d'implémentation wrapper `generate_report(...)` (module 14 futur).
+- Pas de fetch yfinance dans `regimes.py`.
+- Pas de `git push` sans validation Jean-Yves (GF-1).
+
+### Effort estimé
+
+**M (medium)** = 6-9h Round 3 + 1h Round 2 pre-code. ~700-1100 lignes code
++ ~600-800 lignes tests = ~1300-1900 lignes total. Plus volumineux que
+module 12 (3 fichiers vs 1) mais pattern pure compute connu.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis + REP-Q1..10 + verdict
+Lock v1.1 (Strategist) → si besoin de clarifications/locks
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-014 (Strategist) → acceptance module 13
+```
+
+GO Round 2 (pre-code review brief_reporting_metrics_v1_0.md).
+

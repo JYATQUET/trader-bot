@@ -517,3 +517,22 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   - **Le coverage gap (57.8 % accepté DEC-007) cachait 3 bugs simultanés** sur le même module. La discipline « audit follow-up sans complaisance » a tout débusqué.
   - **Convention durable potentielle pour modules orchestrateurs Phase 4-5** : pre-code review brief implémentation obligatoire avec grep exhaustif des call sites consommant API à kwargs défensifs (`raise ValueError if X is None`). Type checker strict (mypy strict) pourrait également signaler ces oublis si les signatures sont annotées comme requérant le kwarg.
   - **Validation engagement #4-bis** : 3 fois la méthodologie a détecté un vrai bug avant production paper trading. Sans ces audits, Phase 4 IBKR aurait probablement révélé les 3 bugs successivement au pire moment.
+
+### IDEA-023 — `StrategyConfig.raw Field(exclude=True)` pour permanent fix circular reference
+- **Statut** : Open
+- **Priorité** : P3 (cosmétique, contournement déjà en place via output.py)
+- **Origine** : Discovery Trader Round 3 module 12 output.py (commit `478ef1e`). `model_dump(mode='json')` de `BacktestConfig` raise `ValueError: Circular reference detected` à cause de `StrategyConfig.raw` (snapshot redondant du YAML avec sous-dicts partagés).
+- **Description** :
+  - Le contournement actuel `exclude={"strategy": {"raw"}}` est appliqué côté caller (output.py l. ~XX) avec commentaire explicatif.
+  - **Fix permanent proposé** : modifier `StrategyConfig.raw` field declaration dans `strategy/config.py` pour exclure systématiquement à la sérialisation :
+    ```python
+    raw: dict[str, Any] = Field(default_factory=dict, exclude=True)
+    ```
+  - Avantage : tout caller de `model_dump()` n'a plus à se soucier du circular reference. Convention Pydantic v2 idiomatique.
+- **Risque** :
+  - **Faible côté implémentation** : 1 mot-clé `exclude=True` ajouté.
+  - **Modèle Phase 3a verrouillé** : `strategy/config.py` est dans le scope verrouillé Phase 3a. Modification nécessite arbitrage propriétaire + audit régression sur tous les callers actuels de `StrategyConfig`.
+  - Les callers actuels qui font `model_dump()` SANS `exclude={"raw"}` continueraient de fonctionner sans le snapshot raw (perte sémantique acceptable car raw est redondant des champs typés).
+- **Phase de validation** : **post-Phase 3 close** (modules 11-14 livrés + tag `v1.0.0-phase-3-complete`). Ne pas appliquer pendant Phase 3b modules 12-14 (risque régression sans bénéfice immédiat).
+- **Workaround actuel** : `exclude={"strategy": {"raw"}}` côté output.py serialize_result. Fonctionne, testé, documenté.
+- **Décision** : `pending` — propriétaire arbitrera post-Phase 3 close (priorité basse, peut attendre Phase 4 si Pydantic v2 strict mode envisagé).

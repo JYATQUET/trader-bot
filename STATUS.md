@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-10 (post-DEC-012 — 🎉 Module 11 runner livré ACCEPTANCE READY 92.5 %, tag candidat v0.4.1)
+**Dernière mise à jour** : 2026-05-10 (post-DEC-013 — Module 12 output 100 %, brief module 13 reporting Round 1 lancé)
 
 ---
 
@@ -57,6 +57,7 @@ Détail complet : `bridge/decisions.md`.
 | DEC-010 | Acceptance Round 5 Bucket A #2 RESOLU ✅ + Mandate Round 6 fix Bucket A #3 DAILY TRAILING (symétrique #1) | `backtest/runner.py` |
 | DEC-011 | 🎉 Acceptance Round 6 Bucket A #3 RESOLU ✅ + Trilogy clôturée + Bucket A #4 NON DETECTÉ + GO audit follow-up N+6-bis | `backtest/runner.py` |
 | DEC-012 | ✅ Acceptance audit final runner.py 92.5 % + tag candidat `v0.4.1-phase-3b-runner-fully-fixed-and-audited` | `backtest/runner.py` |
+| DEC-013 | ✅ Acceptance module 12 output.py 100 % + types.py 100 % + IDEA-023 ouverte | `backtest/output.py` |
 
 ---
 
@@ -68,9 +69,10 @@ Détail complet : `bridge/decisions.md`.
 | **Round 5** | fix Bucket A #2 OPEN_FREE skip (DEC-009 Option A) | Trader | ✅ RESOLU |
 | **Round 6** | fix Bucket A #3 DAILY TRAILING (DEC-010 Option A) | Trader | ✅ RESOLU |
 | **N+6-bis** | audit follow-up runner.py post-trilogy (B-4/B-5/B-6 + cible 90 %) | Trader | ✅ ACCEPTANCE READY 92.5 % |
-| **N+5-bis** | brief module 12 `backtest/output.py` Round 2 pre-code review | Trader | ⏳ pending (track parallèle indépendant débloqué) |
-| **N+7** | brief module 13 (reporting metrics + regimes + equity_curve) | Strategist | à venir post-N+5-bis |
-| **N+8** | brief module 14 (reports HTML/PDF/JSON) | Strategist | à venir post-N+7 |
+| **N+5-bis** | module 12 `backtest/output.py` Round 1+2+3 | Trader | ✅ ACCEPTANCE READY 100 % (DEC-013) |
+| **N+7** | module 13 reporting metrics + regimes + equity_curve Round 2 pre-code review | Trader | ⏳ pending |
+| **N+7-suite** | module 13 Round 3 implémentation (post lock v1.1 si besoin) | Trader | à venir |
+| **N+8** | brief module 14 (reports HTML/PDF/JSON) Round 1 | Strategist | à venir post module 13 |
 | **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | post modules 12-14 |
 | **N+5-bis** | brief implémentation `backtest/output.py` Round 2 ([`docs/briefs/brief_backtest_output_v1_0.md`](docs/briefs/brief_backtest_output_v1_0.md)) | Trader | ⏳ pending |
 
@@ -99,6 +101,7 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 | IDEA-022bis | **P0** | 🚨 Bucket A #1 TRAILING crash runner.py (RESOLU Round 4) | Closed post-DEC-009 |
 | IDEA-022ter | **P0** | 🚨 Bucket A #2 OPEN_FREE skip runner.py (RESOLU Round 5) | Closed post-DEC-010 |
 | IDEA-022quater | **P0** | 🚨 Bucket A #3 DAILY TRAILING runner.py (RESOLU Round 6) | Closed post-DEC-011 |
+| IDEA-023 | P3 | `StrategyConfig.raw Field(exclude=True)` permanent fix circular reference | Pending post-Phase 3 close |
 
 Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 
