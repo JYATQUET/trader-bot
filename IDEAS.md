@@ -536,3 +536,39 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Phase de validation** : **post-Phase 3 close** (modules 11-14 livrés + tag `v1.0.0-phase-3-complete`). Ne pas appliquer pendant Phase 3b modules 12-14 (risque régression sans bénéfice immédiat).
 - **Workaround actuel** : `exclude={"strategy": {"raw"}}` côté output.py serialize_result. Fonctionne, testé, documenté.
 - **Décision** : `pending` — propriétaire arbitrera post-Phase 3 close (priorité basse, peut attendre Phase 4 si Pydantic v2 strict mode envisagé).
+
+### IDEA-024 — Corriger docstring `_build_jinja_env` cohérent R3-D3 déviation
+- **Statut** : Open
+- **Priorité** : P3 (cosmétique pur, pas d'impact fonctionnel)
+- **Origine** : Cross-check Strategist DEC-015 review #4-bis. Le commit Trader Round 3 module 14 `f5edebb` a documenté la déviation R3-D3 (no force-include hatchling, hatchling default suffit) dans `pyproject.toml`, MAIS le docstring de `_build_jinja_env` à `src/trader_bot/reporting/html_report.py:160-173` dit :
+
+  ```python
+  """Build a jinja2 env loading templates via ``importlib.resources``.
+
+  Per R3-D3 directive: templates packaged via hatch
+  ``force-include``. We resolve at runtime through
+  ``importlib.resources.files(...)`` so source layout and installed
+  wheel layout both work.
+  """
+  ```
+
+  Le commentaire mentionne `force-include` alors que la déviation R3-D3 retenue est explicitement **no force-include** (hatchling `packages = ["src/trader_bot"]` default walk le directory et inclut les `*.j2`/`*.css` automatiquement, cf. note dans `pyproject.toml` lignes 53-63).
+
+- **Description** :
+  - Réécrire le docstring `_build_jinja_env` pour refléter la réalité du packaging :
+    ```python
+    """Build a jinja2 env loading templates via ``importlib.resources``.
+
+    Per R3-D3 directive (deviation accepted in DEC-015): templates
+    are packaged via the default hatchling behaviour — ``packages =
+    ["src/trader_bot"]`` already includes ``*.j2``/``*.css`` files.
+    No explicit ``force-include`` is needed (would create duplicate
+    entries in the wheel). We resolve at runtime through
+    ``importlib.resources.files(...)`` so editable installs AND
+    installed wheels both work.
+    """
+    ```
+- **Risque** : zéro (modification commentaire uniquement, pas de changement comportement).
+- **Phase de validation** : Phase 4+ (lors d'une passe « cleanup » incidente sur reporting, ou pre-commit hook si on en ajoute un linting docstrings).
+- **Workaround actuel** : aucun — le code fonctionne, seul le docstring est mensonger. Lecteur attentif doit recouper avec `pyproject.toml` note R3-D3 pour comprendre la vérité.
+- **Décision** : `pending` — pas bloquant Phase 3 close ni Phase 4. À corriger opportunément.

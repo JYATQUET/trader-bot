@@ -848,3 +848,141 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
 ### Verdict de clôture
 
 🟢 **Session N+3 clôturée avec succès.** 6/6 audits ACCEPTED, **0 Bug Latent (Bucket A=0)**, méthodologie consolidée, conventions durables acquises, cumul Phase 3b 97.2 % (au-dessus du seuil 90 % avec marge confortable). Le bot est prêt structurellement pour le brief module 11 (runner backtest) en N+4.
+
+---
+
+## DEC-015 — Acceptance Round 3 module 14 reports (96.4 % coverage combiné) 🎉 **PHASE 3 CLOSE**
+
+- **Date** : 2026-05-11
+- **Session** : Round 3 implémentation module 14 (post-GO Round 3 Strategist `4381f9c`, pas de v1.1 lock — 4 mini-directives R3-D1..D4 émises ad hoc)
+- **Contexte** : Trader Round 3 (commits `a362fe0` build deps + `7279079` json_export + `f5edebb` html_report + `2ec1b90` pdf_report + `7e1fb5f` orchestrator + `f2939ce` tests + `bbcab85` report) a livré l'implémentation complète des 4 fichiers code + 4 fichiers tests + 2 templates conformément au brief v1.0 + 4 mini-directives R3-D1..D4. **Coverage 96.4 % combiné** sur reporting/* (cible 90 % dépassée avec 6.4 pp de marge). 44 tests reporting ajoutés Round 3 (95 reporting / 755 cumul / 2 skipped weasyprint), 0 régression.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `reporting/types.py` : **100.0 %** (49 stmt, 0 miss, 0 branch)
+  - `reporting/equity_curve.py` : **100.0 %** (67 stmt, 16 branch, 0 miss)
+  - `reporting/regimes.py` : **100.0 %** (53 stmt, 18 branch, 0 miss)
+  - `reporting/json_export.py` : **100.0 %** (57 stmt, 20 branch, 0 miss) — module 14 nouveau
+  - `reporting/metrics.py` : **97.7 %** (106 stmt, 2 miss — Bucket D documenté DEC-014)
+  - `reporting/html_report.py` : **95.4 %** (118 stmt, 3 miss, 12 branch, 3 BrPart — module 14 nouveau)
+  - `reporting/__init__.py` : **93.6 %** (66 stmt, 3 miss, 12 branch, 2 BrPart — orchestrateur module 14 nouveau)
+  - `reporting/pdf_report.py` : **35.7 %** (12 stmt, 7 miss — Bucket D **explicitement** documenté R3-D2 : weasyprint GTK+ Windows native unavailable ⇒ tests pdf_report skipped module-level via `pytest.skip(allow_module_level=True)` interceptant `ImportError | OSError`. Sur Linux/PILOT prod avec `libpango-1.0-0 libcairo2`, le coverage attendu repasse à ≥85 %.)
+  - **Coverage combiné reporting Phase 3b (modules 13 + 14)** : **96.4 %** ✅ (cible 90 % dépassée 6.4 pp ; sans pdf_report Bucket D plateau = 98.3 %)
+  - Suite cumul (full pytest) : 711 → **755 PASS / 2 SKIP / 0 FAIL** ✅ (Trader claim exact)
+  - Lint : `ruff check` All checks passed ✅
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `bbcab85` — **conforme**.
+
+- **Modifications scope strict (vérifié `git diff 4381f9c..bbcab85 --stat`)** :
+  - `pyproject.toml` +14 lignes (3 deps `[project.dependencies]` + note R3-D3 explicative)
+  - `src/trader_bot/reporting/__init__.py` +222 lignes (orchestrator `generate_report` + `ReportArtifacts` dataclass)
+  - `src/trader_bot/reporting/json_export.py` +172 lignes (nouveau, 3 fonctions + `_scalar_to_json` mirror)
+  - `src/trader_bot/reporting/html_report.py` +311 lignes (nouveau, jinja2 env + 5 plotly helpers + 2 table-html builders)
+  - `src/trader_bot/reporting/pdf_report.py` +61 lignes (nouveau, weasyprint thin wrapper avec lazy import)
+  - `src/trader_bot/reporting/templates/report.html.j2` +188 lignes (template jinja2)
+  - `src/trader_bot/reporting/templates/report_print.css` +111 lignes (CSS print)
+  - 4 fichiers tests + 1 factories : +1016 lignes
+  - 0 modif fichiers interdits (vérifié `git diff 4381f9c..bbcab85 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ configs/ src/trader_bot/reporting/{types,metrics,regimes,equity_curve}.py = 0`).
+
+- **4 mini-directives Round 3 acquittées (cross-check Strategist indépendant)** :
+  - **R3-D1** ✅ `_scalar_to_json` dupliqué dans `json_export.py:30-55` avec docstring explicite `"Mirror of backtest.output._scalar_to_json (DEC-013) — kept private to each module to preserve encapsulation per Round 3 directive R3-D1 (no cross-module private import)."`. Pas d'import `_underscore` cross-module ✅.
+  - **R3-D2** ✅ deps ajoutées `[project.dependencies]` (`jinja2>=3.1`, `plotly>=5.20`, `weasyprint>=61.0`). Fallback `pytest.skip(..., allow_module_level=True)` dans `test_pdf_report.py:20-26` interceptant `(ImportError, OSError)` — robuste car weasyprint Windows raise OSError quand GTK+ native missing (plus large que `pytest.importorskip` qui n'intercepte qu'`ImportError`).
+  - **R3-D3 DÉVIATION JUSTIFIÉE** : Trader n'a **pas** ajouté `[tool.hatch.build.targets.wheel.force-include]` mais a documenté dans `pyproject.toml` (note R3-D3) la raison : hatchling `packages = ["src/trader_bot"]` par défaut walk le directory **et inclut TOUS les fichiers** (pas seulement `*.py`, comportement distinct de setuptools). Force-include créerait des duplicates dans le zip + warnings. Validation runtime : `_build_jinja_env` dans `html_report.py:168` et `render_pdf_report` dans `pdf_report.py:50` utilisent `importlib.resources.files("trader_bot.reporting").joinpath("templates/...")` qui fonctionne aussi bien en editable install qu'en wheel install. **Strategist accepte la déviation** : la directive R3-D3 avait pour objectif **fonctionnel** que les templates soient embeddés et accessibles ; le moyen retenu (hatchling default + importlib.resources) atteint cet objectif sans redondance. La note explicative dans pyproject.toml est suffisante pour les mainteneurs futurs.
+  - **R3-D4** ✅ 2 tests distincts dans `test_generate_report_integration.py:46-68` :
+    - `test_empty_formats_raises_value_error` (vérifie `len==0`)
+    - `test_invalid_format_raises_value_error` (vérifie élément hors `{"html","pdf","json"}`)
+    - Validation runtime dans `_validate_formats` à `__init__.py:207-215` (2 raises distincts).
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean (sauf untracked `docs/probes/migration_github_push.md` pré-existant N+2 toléré). Pas de fix uncommitted en working tree post-livraison (leçon DEC-013 addendum acquise et maintenue sur 4 cycles consécutifs).
+
+- **Bucket A vigilance (12ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Le module 14 est pure compute + I/O frontière + templating. Pas de state machine. `_validate_formats` raise `ValueError` purement défensif sur input invalide (testé exhaustivement R3-D4).
+
+- **Pattern « modules orchestrateurs nécessitent audit follow-up » (DEC-007) vs « modules pure compute = ≥98 % »** :
+  - `__init__.py` (orchestrateur generate_report) à **93.6 %** — cohérent avec pattern orchestrateur (DEC-007 runner.py 92.5 %). Les 3 miss + 2 BrPart sont des branches conditionnelles tenant compte des combinaisons `formats` subsets (`"html" not in formats` après build HTML pour PDF, etc.) — Bucket D acceptable, non bloquant.
+  - `html_report.py` à **95.4 %** — modules de présentation avec embeds plotly + jinja2 ; les 3 lignes miss correspondent à des early returns sur datasets vides (heatmap empty / scatter empty). Bucket D acceptable.
+  - **5ème confirmation pattern « pure compute = 100 % »** : `json_export.py` 100 % (premier livrable module 14 100 %).
+
+- **Mini-écart cosmétique non bloquant (à corriger Phase 4+)** :
+  - `html_report.py:163-165` docstring `_build_jinja_env` dit `"Per R3-D3 directive: templates packaged via hatch ``force-include``."` — incorrect car la déviation R3-D3 ne fait PAS force-include. Le commentaire est mensonger vs le code. **Statut** : noté pour ouverture **IDEA-024** « Corriger docstring `_build_jinja_env` cohérent R3-D3 déviation (no force-include, hatchling default + importlib.resources) ». Pas bloquant DEC-015.
+
+- **6 commits Trader Round 3 conformes convention §11.6 (5-6 commits granularité review)** :
+  - `a362fe0` build(reporting): deps + R3-D3 hatch wheel note
+  - `7279079` feat(reporting): json_export.py
+  - `f5edebb` feat(reporting): html_report.py + templates
+  - `2ec1b90` feat(reporting): pdf_report.py
+  - `7e1fb5f` feat(reporting): orchestrator __init__.py
+  - `f2939ce` test(reporting): 4 fichiers tests + factories
+  - `bbcab85` trader: report handoff
+
+- **Statut** : `active` ✅ (module 14 production-ready, DERNIER module Phase 3b livré). **🎉 PHASE 3 CLOSE.**
+
+- **Références commits** :
+  - `4381f9c` (GO Round 3 Strategist + 4 mini-directives R3-D1..D4)
+  - `a362fe0` + `7279079` + `f5edebb` + `2ec1b90` + `7e1fb5f` + `f2939ce` (Trader Round 3 impl + tests)
+  - `bbcab85` (Trader Round 3 report)
+  - `<DEC-015 commit Strategist>` (cette décision + mini-handoff)
+
+- **Tag(s) impacté(s)** : tag candidat **`v1.0.0-phase-3-complete`** sur `<DEC-015 commit Strategist>` ou plus récent (push terminal local Jean-Yves, GF-1). Précédents tags Phase 3b série v0.6.x peuvent rester pour traçabilité incrémentale.
+
+---
+
+## 🎉 Synthèse Phase 3b — clôture (post-DEC-015)
+
+**Périmètre Phase 3b** : modules 1-14 backtest engine + reporting layer complet, audits N+3 cumulés, Trilogy Bucket A runner clôturée, IDEAs cascadées, conventions durables acquises.
+
+### Tableau récapitulatif modules Phase 3b
+
+| Module | Fichier(s) | Coverage final | DEC | Statut |
+|---|---|---|---|---|
+| 1 | `strategy/filters.py` | 97.8 % | DEC-001 | ✅ |
+| 2 | `strategy/trade_log.py` | 91.7 % | DEC-002 | ✅ |
+| 3 | `strategy/pivot.py` | 94.6 % | DEC-003 | ✅ |
+| 4 | `data/providers.py` | 99.0 % | DEC-004 | ✅ |
+| 5 | `strategy/score.py` | **100.0 %** | DEC-005 | ✅ |
+| 6 | `utils/logging.py` | **100.0 %** | DEC-006 | ✅ |
+| 7-10 | autres N+3 audités | ≥ 90 % | implicite | ✅ |
+| 11 | `backtest/runner.py` | **92.5 %** | DEC-007→012 | ✅ (Trilogy Bucket A clôturée DEC-008/009/010/011) |
+| 12 | `backtest/output.py` + `types.py` | **100.0 %** | DEC-013 (+ addendum) | ✅ (GF-8 acquis) |
+| 13 | `reporting/{types,metrics,regimes,equity_curve}.py` | **98.8 %** | DEC-014 | ✅ |
+| 14 | `reporting/{json_export,html_report,pdf_report,__init__}.py` + templates | **96.4 %** (combiné) | **DEC-015** | ✅ 🎉 |
+
+### Engagements honorés sur la Phase 3b
+
+- **#1 symbolique** : 0 fixture / ticker / date inventés hors factories existantes — maintenu sur 14 modules.
+- **#2 anti-monotonicité** : conditions composées exercées systématiquement (depuis DEC-004 initiative E2 Trader sur providers).
+- **#3 types exhaustifs** : Literals + Optional + Union couverts ; Pydantic v2 frozen+slots pattern stable.
+- **#4 cohérence brief** : 100 % sur 14 modules.
+- **#4-bis cohérence brief↔code (bidirectionnel)** : **12 cycles consécutifs validés empiriquement** (Trader catches Strategist drift + Strategist catches Trader drift). Pattern stable production-ready.
+- **#6 coverage report par fichier au handoff** : tous modules 11-14 livrés avec rapport coverage par fichier (origine IDEA-020 probe). Faille procédurale fermée définitivement.
+- **GF-1 → GF-8** : 8 garde-fous actifs et respectés. GF-7 architecture + GF-8 git status clean les 2 plus récents.
+
+### Décisions Phase 3b (DEC-001 → DEC-015)
+
+15 décisions verrouillées (DEC-001 audits N+3 → DEC-015 module 14 reports). 3 décisions « Bucket A trilogy » (DEC-008/009/010/011 + DEC-012 audit final) ont fixé 3 bugs latents production avant Phase 4 IBKR paper grâce à méthodologie audit follow-up sans complaisance.
+
+### Conventions durables acquises (consolidées Phase 3b)
+
+- Pattern « pure compute = 100 % / Bucket D=0 / Bucket A=0 » (5 modules : score, utils/logging, output, reporting/regimes, reporting/json_export).
+- Pattern « modules orchestrateurs = audit follow-up obligatoire + plateau Bucket D justifié » (runner 92.5 %, generate_report 93.6 %).
+- Pattern « pure compute + I/O frontière = ≥98 % / Bucket D=0 » (output 100 %, equity_curve 98.8 %, metrics 97.7 %).
+- `--cov=src --cov-branch` (jamais `--cov=src/trader_bot/...`).
+- `pytest --collect-only -q` pour count tests réel.
+- ` * ` ASCII (jamais `×` U+00D7).
+- Import order stdlib → third-party → local (I001).
+- Brief §11 zones structurelles **sans présomption de couverture** (vérification systématique).
+- Strategist review #4-bis exige `git diff <prev>..<trader_head> -- src/` (GF-8 — origine DEC-013 addendum recovery, leçon coûteuse acquise).
+- `git status --short` clean obligatoire avant ACCEPTANCE READY claim Trader (GF-8 bidirectionnel).
+- Workflow brief-implémentation Round 1 brief / Round 2 pre-code review / Round 3 implémentation : pattern stable sur modules 12-14 (3 cycles successifs sans dérive).
+
+### Items reportés / dette ouverte Phase 4+
+
+- **Push origin/main des N commits non-pushés** : à arbitrer Jean-Yves terminal local (GF-1).
+- **Tag `v1.0.0-phase-3-complete`** : à poser par Jean-Yves sur HEAD post-DEC-015.
+- **IDEA-022** (P3) : `np.bool_` rugosité typage `_no_climax_run` (à durcir avant Phase 4 mypy strict).
+- **IDEA-023** (P3) : `StrategyConfig.raw Field(exclude=True)` permanent fix (post-Phase 3 verrouillage).
+- **IDEA-024** (P3, NEW) : Corriger docstring `_build_jinja_env` cohérent R3-D3 déviation (mineur cosmétique).
+- **Mini-handoff Phase 3 close** : à rédiger `docs/phase_3b_session_handoff_2026-05-11_phase_3_close.md`.
+- **GO Phase 4** : brief Trader module IBKR paper trader (`broker/ib_paper.py` candidat + scheduler `apscheduler` Phase 4).
+
+### Verdict de clôture Phase 3b
+
+🟢 **🎉 PHASE 3b CLÔTURÉE AVEC SUCCÈS — PHASE 3 CLOSE.** 14 modules livrés + audités, 15 DEC verrouillées, **3 Bucket A fixés avant Phase 4** (trilogy runner DEC-008→011 — 3 bugs production évités grâce méthodologie audit follow-up sans complaisance), 0 régression cumulée sur 12+ cycles de livraison, suite 755 tests / 96.4 % coverage combiné reporting / >95 % cumul Phase 3b. **Backtest engine + reporting layer = production-ready**. Le bot est prêt pour la **Phase 4 (IBKR paper trader + scheduler + pipeline live)** dès push origin/main + tag `v1.0.0-phase-3-complete` par Jean-Yves.

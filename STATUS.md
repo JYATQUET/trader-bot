@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-11 (post-Round 2 module 14 — GO Round 3 émis, lock v1.1 NON requis, 10/10 REPRT-Q AGREE strict)
+**Dernière mise à jour** : 2026-05-11 (post-DEC-015 — 🎉 PHASE 3 CLOSE — module 14 ACCEPTED 96.4 % combiné, suite 755 PASS / 0 FAIL)
 
 ---
 
@@ -11,12 +11,12 @@
 
 | | |
 |---|---|
-| **Phase courante** | 3b module 14 — DERNIER Phase 3b (mai 2026) |
-| **Module en cours** | 14 (reports HTML/PDF/JSON) — Round 2 ACCEPTÉ ✅, GO Round 3 implémentation émis |
-| **HEAD origin/main** | `51a3482` (Round 2 `f56527a` non pushé) |
-| **HEAD local** | `f56527a` (Trader Round 2 pre-code review) |
-| **Tag latest** | `v0.6.0-phase-3b-reporting-complete` |
-| **Local Strategist** | un commit Strategist GO Round 3 à venir (append `bridge/inbox-trader.md` + STATUS.md) |
+| **Phase courante** | 🎉 **Phase 3 CLOSE** — 14 modules + 15 DEC, prêt pour Phase 4 |
+| **Module en cours** | aucun — Phase 3b clôturée. Prochaine action : brief Phase 4 IBKR paper trader |
+| **HEAD origin/main** | `51a3482` (multiples commits non-pushés depuis — à push terminal local Jean-Yves) |
+| **HEAD local** | `bbcab85` (Trader Round 3 module 14) + commit Strategist DEC-015 à venir |
+| **Tag latest** | `v0.6.0-phase-3b-reporting-complete` ; tag candidat post-push : **`v1.0.0-phase-3-complete`** |
+| **Suite tests** | **755 PASS / 2 SKIP / 0 FAIL** (full pytest, ruff clean) |
 
 ---
 
@@ -43,14 +43,18 @@
   - `reporting/regimes.py` : **100 %** ✅ DEC-014
   - `reporting/equity_curve.py` : **98.8 %** ✅ DEC-014
 
-- **Module 14 (en cours, N+8)** :
+- **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
   - Round 2 pre-code review : ✅ READY (`f56527a`) — 10/10 REPRT-Q AGREE strict, 0 écart bloquant
-  - Round 3 implémentation : ⏳ pending (effort M, 8-12h ; cible ≥ 90 % combiné)
+  - Round 3 implémentation : ✅ ACCEPTED (`bbcab85`) — coverage 96.4 % combiné
+  - `reporting/json_export.py` : **100 %** ✅ DEC-015 (pure compute 5ème confirmation)
+  - `reporting/html_report.py` : **95.4 %** ✅ DEC-015 (jinja2 + Plotly, Bucket D acceptable)
+  - `reporting/pdf_report.py` : **35.7 %** ✅ DEC-015 (Bucket D R3-D2 — weasyprint GTK+ Windows skip)
+  - `reporting/__init__.py` (orchestrator `generate_report`) : **93.6 %** ✅ DEC-015 (pattern orchestrateur Bucket D acceptable)
 
 ---
 
-## Décisions actives (DEC-001 → DEC-014)
+## Décisions actives (DEC-001 → DEC-015)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -70,6 +74,7 @@ Détail complet : `bridge/decisions.md`.
 | DEC-012 | ✅ Acceptance audit final runner.py 92.5 % + tag candidat `v0.4.1-phase-3b-runner-fully-fixed-and-audited` | `backtest/runner.py` |
 | DEC-013 | ✅ Acceptance module 12 output.py 100 % + types.py 100 % + IDEA-023 ouverte + addendum recovery + GF-8 | `backtest/output.py` |
 | DEC-014 | ✅ Acceptance module 13 reporting 98.8 % (types 100 / metrics 97.7 / regimes 100 / equity_curve 98.8) | `reporting/{types,metrics,regimes,equity_curve}.py` |
+| **DEC-015** | 🎉 **Acceptance module 14 reports 96.4 % combiné + PHASE 3 CLOSE** (json_export 100 / html_report 95.4 / pdf_report 35.7 Bucket D / __init__ 93.6 orchestrateur) | `reporting/{json_export,html_report,pdf_report,__init__}.py` + templates |
 
 ---
 
@@ -86,9 +91,10 @@ Détail complet : `bridge/decisions.md`.
 | **N+8** | module 14 reports HTML/PDF/JSON Round 1 brief | Strategist | ✅ posé `docs/briefs/brief_reporting_reports_v1_0.md` |
 | **N+8-suite** | module 14 Round 2 pre-code review | Trader | ✅ READY (10/10 REPRT-Q AGREE, deps confirmés absents) — commit `f56527a` |
 | **N+8-review** | Strategist review Round 2 + GO Round 3 | Strategist | ✅ GO Round 3 émis (4 mini-directives R3-D1..D4 dans `bridge/inbox-trader.md`) |
-| **N+8-end** | module 14 Round 3 implémentation + tests | Trader | ⏳ pending (effort M, 8-12h) |
-| **Phase 3 close** | DEC-015 acceptance module 14 + mini-handoff | Strategist | ⏳ post-Round 3 |
-| **Phase 3 close** | tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ post-DEC-015 (push terminal local, GF-1) |
+| **N+8-end** | module 14 Round 3 implémentation + tests | Trader | ✅ ACCEPTANCE READY 96.4 % (DEC-015) — commit `bbcab85` |
+| **Phase 3 close** | DEC-015 acceptance module 14 + mini-handoff | Strategist | ✅ émis (`docs/phase_3b_session_handoff_2026-05-11_phase_3_close.md`) |
+| **Phase 3 close** | push origin/main + tag `v1.0.0-phase-3-complete` | Jean-Yves | ⏳ terminal local (GF-1) |
+| **Phase 4 GO** | brief Trader IBKR paper trader (`broker/ib_paper.py` + scheduler) | Strategist | ⏳ post-tag Phase 3 close |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

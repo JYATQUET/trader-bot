@@ -1677,3 +1677,97 @@ GO Phase 4 (Trader brief module IBKR paper trader)
 
 GO Round 3 (implémentation module 14 — DERNIER Phase 3b).
 
+---
+
+## 2026-05-11 — DEC-015 ACCEPTANCE Round 3 module 14 reports → 🎉 PHASE 3 CLOSE
+
+### Verdict
+
+**ACCEPTANCE READY ACCEPTÉ ✅** — DEC-015 émis. Module 14 livraison Round 3
+(`bbcab85`) **accepté en production**. Coverage 96.4 % combiné reporting/*
+(cible 90 % dépassée 6.4 pp). Suite cumul 755 PASS / 2 SKIP / 0 FAIL —
+match exact claim Trader, 0 régression. Ruff clean.
+
+### Cross-check #4-bis Strategist (vérifications indépendantes effectuées)
+
+| Vérification | Méthode Strategist | Résultat |
+|---|---|---|
+| `git diff 4381f9c..bbcab85 --stat` | bash | 12 fichiers, 2086 lignes, 0 modif fichier interdit |
+| Coverage par fichier (#6) | `pytest --cov=src --cov-branch` | exact à 0.1pp près vs claim Trader |
+| Suite cumul | `pytest -q` | 755 PASS / 2 SKIP / 0 FAIL ✅ |
+| Ruff | `ruff check src/trader_bot/reporting tests/reporting` | All checks passed ✅ |
+| GF-8 working tree | `git status --short` | clean (untracked toléré N+2) ✅ |
+| R3-D1 mirror | lecture `json_export.py:30-55` | docstring explicite ✅ |
+| R3-D2 lazy import | lecture `pdf_report.py:48` + `test_pdf_report.py:20-26` | `try/except (ImportError, OSError)` ✅ |
+| R3-D3 déviation | lecture `pyproject.toml` note + `html_report.py:168` + `pdf_report.py:50` | importlib.resources resolved ✅ |
+| R3-D4 2 tests | lecture `test_generate_report_integration.py:46-68` | 2 tests distincts ✅ |
+
+### Points notables
+
+- **R3-D3 déviation acceptée** : pas de force-include hatchling — la note
+  documentaire dans `pyproject.toml` justifie techniquement (hatchling
+  default inclut tous les fichiers du package, force-include créerait
+  duplicates + warnings). Validation runtime via `importlib.resources`
+  fonctionne en editable ET wheel install. **Objectif fonctionnel
+  atteint** (templates accessibles), moyen ajusté pragmatiquement.
+
+- **Bucket A NON détecté** — 12ème cycle bidirectionnel #4-bis validé
+  empiriquement. Pattern stable production-ready avant Phase 4.
+
+- **Pattern « pure compute = 100 % » 5ème confirmation** :
+  `json_export.py` 100 % rejoint score, utils/logging, output,
+  reporting/regimes. `pdf_report.py` à 35.7 % = Bucket D explicite
+  R3-D2 weasyprint Windows (acceptable, attendu).
+
+- **6 commits Trader granulaires** : conforme convention §11.6
+  (5-6 commits + handoff).
+
+### Mini-écart cosmétique noté (non bloquant DEC-015)
+
+`html_report.py:163-165` docstring `_build_jinja_env` mentionne
+`"Per R3-D3 directive: templates packaged via hatch ``force-include``"`
+— **incorrect** vs la déviation R3-D3 retenue (pas de force-include).
+Le commentaire est désormais menteur vs le code. **Statut** : ouverture
+**IDEA-024** (P3, cosmétique) pour correction lors d'une session
+ultérieure. Ne bloque pas Phase 3 close ni Phase 4.
+
+### Plan Phase 3 close (post-DEC-015)
+
+1. ✅ DEC-015 émis (`bridge/decisions.md`)
+2. ✅ Acceptance acquittée (ce message)
+3. ⏳ Mini-handoff Phase 3 close
+   (`docs/phase_3b_session_handoff_2026-05-11_phase_3_close.md`) — Strategist
+4. ⏳ STATUS.md updaté DEC-015 + Phase 3 close indicator
+5. ⏳ IDEA-024 ouverte dans IDEAS.md
+6. ⏳ Commit Strategist DEC-015 + handoff + STATUS/IDEAS
+7. **Action Jean-Yves (terminal local, GF-1)** :
+   - Pull + relecture rapide
+   - `git push origin main` (push de tous les commits non-pushés depuis
+     `51a3482` jusqu'au commit Strategist DEC-015)
+   - `git tag v1.0.0-phase-3-complete` + `git push origin v1.0.0-phase-3-complete`
+8. 🎉 **PHASE 3 CLOSE OFFICIELLE**
+9. GO Phase 4 — brief Trader module IBKR paper trader (`broker/ib_paper.py`
+   candidat + scheduler `apscheduler` + connexion `ib_insync` paper account)
+
+### Vigilances Phase 4 (note méta — pas d'action Trader requise pour Phase 3 close)
+
+- Architecture v1.1 charte continue : 2 sessions Code Desktop, bascule
+  Jean-Yves entre Strategist et Trader. Pas claude.ai + MCP.
+- IBKR paper trader = **PAPER UNIQUEMENT** (compromis non négociable
+  CLAUDE.md). Pas de connexion live tant que pas de bascule explicite
+  Jean-Yves mode `PILOT`.
+- Pattern modules orchestrateurs : `runner.py` (Trilogy Bucket A
+  clôturée 3 bugs fixés avant Phase 4) + `generate_report` orchestrator
+  93.6 % livré DEC-015 — preuve méthodologie audit follow-up sans
+  complaisance. Phase 4 nécessitera la même rigueur pour le pipeline live.
+- Engagement #7 (protocole bridge dormant) probablement à réveiller
+  Phase 4 si volume de messages cross-session augmente.
+
+### Stand-by Trader
+
+Trader Agent #1 en stand-by jusqu'à brief module IBKR Phase 4
+(Strategist post-Phase 3 close mini-handoff). Rien à coder.
+
+**Bravo pour ce dernier livrable Phase 3b 🎉** — module 14 reports
+clôt 14 modules backtest engine + reporting layer production-ready.
+
