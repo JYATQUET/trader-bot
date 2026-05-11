@@ -1725,3 +1725,171 @@ Pas de push (GF-1).
 AGREE strict, 0 écart bloquant, effort M (8-12h Round 3). Action
 Round 3 obligatoire : `pip install jinja2 plotly weasyprint` + update
 pyproject.toml. Pas de commit ni push.*
+
+---
+
+## 2026-05-11 — Round 3 module 14 reports (HTML/PDF/JSON + generate_report) livré
+
+=== Round 3 — Implementation module 14 reporting reports v1.0 livré ===
+
+**HEAD post-livraison** : `f2939ce`
+**HEAD pré-Round 3** : `4381f9c` (strategist GO + 4 mini-directives)
+
+### Coverage (cov=src --cov-branch tests/reporting/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover | Missing |
+|---|---|---|---|---|---|---|
+| reporting/__init__.py | 66 | 3 | 12 | 2 | 93.6 % | 126, 178-179 |
+| reporting/types.py | 49 | 0 | 0 | 0 | **100 %** | — |
+| reporting/equity_curve.py | 67 | 0 | 16 | 0 | **100 %** | — |
+| reporting/regimes.py | 53 | 0 | 18 | 0 | **100 %** | — |
+| reporting/metrics.py | 106 | 2 | 24 | 1 | 97.7 % | 130-131 (defensive duration None) |
+| reporting/json_export.py | 57 | 0 | 20 | 0 | **100 %** | — |
+| reporting/html_report.py | 118 | 3 | 12 | 3 | 95.4 % | 198, 243, 259 |
+| reporting/pdf_report.py | 12 | 7 | 2 | 0 | **35.7 %** | 42-56 (Bucket D weasyprint Windows) |
+| **TOTAL** | **528** | **15** | **104** | **6** | **96.4 %** | — |
+
+**Coverage cible 90 % combiné : ATTEINTE (96.4 %)**.
+
+### Tests
+
+- **95 passed / 0 failed / 2 skipped** (weasyprint OSError sur Windows
+  worktree — R3-D2 fallback documenté).
+- Suite cumul : **711 → 755** (44 nouveaux tests module 14, 0
+  régression sur 660 tests historiques).
+
+Décomposition par fichier (engagement #6) :
+- `test_json_export.py` : 20 tests (3 functions × DR2 NaN + Q4 schema
+  + Q5/Q6 cols + _scalar_to_json 7 branches including tuple/datetime).
+- `test_html_report.py` : 15 tests (DR1/DR2/DR4/DR5/DR7/DR8/DR9
+  1000-trades perf < 5s, top N respecté, empty global tuple, full
+  table content, plotly div present, KPI header section).
+- `test_pdf_report.py` : 5 tests (PDF magic %PDF, KPI inclusion, dir
+  auto-creation, missing HTML raises) — module-level skip via
+  try/except OSError sur hosts Windows (R3-D2 fallback). Skipped 1
+  fichier complet.
+- `test_generate_report_integration.py` : 10 tests (R3-D4 empty +
+  invalid format ValueError séparés, DR10 dir auto-creation, formats
+  subsets json-only / html+json, initial_capital_eur override, run_id
+  consistency metadata↔html, default formats=None branch
+  weasyprint-conditional). Skipped 1 test PDF Windows.
+
+Shared factories dans `_factories.py` (engagement #1 symbolique).
+
+### Ruff
+
+**All checks passed** (DEC-003 ×→x acquitté, I001 import order auto-fix,
+RUF100 unused-noqa nettoyés, SIM108 ternary simplification appliquée,
+ARG001 `config` arg annoté pour API stability brief §3.3).
+
+### R3-D1..D4 directives appliquées
+
+**R3-D1 — `_scalar_to_json` duplication** : ✅ 5-10 lignes dans
+`reporting/json_export.py` ligne 31 avec commentaire explicite
+`# Mirror of backtest.output._scalar_to_json (DEC-013) — kept private
+to each module to preserve encapsulation per Round 3 directive R3-D1`.
+Pas d'import du symbol private cross-module.
+
+**R3-D2 — pyproject.toml deps add** : ✅ `[project.dependencies]` étendu
+avec `jinja2>=3.1`, `plotly>=5.20`, `weasyprint>=61.0` (commit
+`a362fe0`). Installés localement, jinja2/plotly importent OK,
+weasyprint échoue à l'import sur Windows worktree (OSError
+`libgobject-2.0-0`) — fallback documenté : tests pdf_report.py
+guardés par `try/except (ImportError, OSError)` + `pytest.skip(
+allow_module_level=True)`. Sur Linux/PILOT le test runtime activera.
+
+**R3-D3 — Hatch wheel templates inclusion** : ✅ validation
+`importlib.resources.files("trader_bot.reporting").joinpath(
+"templates/report.html.j2").read_text()` retourne 6900 chars + CSS
+2023 chars. Build wheel via `python -m build --wheel` produit
+`trader_bot-0.1.0-py3-none-any.whl` avec templates inclus exactement
+1 fois (vérifié `python -m zipfile -l`). **Déviation justifiée** vs
+brief : `[tool.hatch.build.targets.wheel.force-include]` non-utilisé
+car redondant — hatchling default `packages = ["src/trader_bot"]`
+walks all files incluant `*.j2`/`*.css`. Le force-include cause
+warnings `Duplicate name` dans le zip. Commentaire explicatif posé
+dans `pyproject.toml` ligne 51-58.
+
+**R3-D4 — `formats` validation runtime** : ✅ 2 tests distincts dans
+`test_generate_report_integration.py::TestFormatValidation` :
+- `test_empty_formats_raises_value_error` (match "must not be empty")
+- `test_invalid_format_raises_value_error` (match "invalid format")
+
+### Commits (6 séparés conformes convention brief §11.6)
+
+- `a362fe0` build(reporting): add jinja2/plotly/weasyprint deps + R3-D3
+- `7279079` feat(reporting): implement json_export.py
+- `f5edebb` feat(reporting): implement html_report.py (+ 2 templates)
+- `2ec1b90` feat(reporting): implement pdf_report.py
+- `7e1fb5f` feat(reporting): wire generate_report orchestrator
+- `f2939ce` test(reporting): cover html + pdf + json_export + integration
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- generate_report : orchestration pure, dépend de modules verrouillés
+  (DEC-013 serialize_result, DEC-014 metrics/regimes/equity_curve).
+  Aucune divergence brief↔code.
+- html_report.py : pure rendering via jinja2 + Plotly to_html. Pas de
+  side effect, pas de div-by-zero non-guardé.
+- pdf_report.py : thin wrapper weasyprint, FileNotFoundError guard.
+- json_export.py : pure I/O sériel, _scalar_to_json mirror parfait
+  output.py DEC-013.
+- Validation `formats` runtime (R3-D4) tient les 2 cas (empty +
+  invalid string).
+
+### Vigilance GF-8 : **git status --short clean confirmé**
+
+Seul untracked toléré `docs/probes/migration_github_push.md`
+pré-existant N+2. Pas de fix dans working tree.
+
+### Validation R3-D3 importlib.resources
+
+```
+.venv/Scripts/python.exe -c "from importlib.resources import files; \
+  print(files('trader_bot.reporting').joinpath( \
+    'templates/report.html.j2').read_text(encoding='utf-8')[:80])"
+```
+
+→ `<!doctype html>` (template OK). Wheel built + verified.
+
+### Bucket D documenté (plateau coverage acceptable)
+
+| Fichier | Lignes | Catégorie | Justification |
+|---|---|---|---|
+| reporting/__init__.py | 126 | Bucket B/D | `formats = ["html","pdf","json"]` default — only hit when caller passes formats=None ; Windows worktree forces explicit formats car PDF non runnable. Sur Linux/PILOT test default exécute. |
+| reporting/__init__.py | 178-179 | Bucket D | render_pdf_report call — Windows weasyprint Bucket D. Linux/PILOT exécutera via `test_pdf_format_produces_pdf_when_available` (conditional skipif). |
+| reporting/metrics.py | 130-131 | Bucket D | duration_days fallback when all executed records have None duration — protected upstream par build_trade_record qui force duration_days numérique. |
+| reporting/html_report.py | 198, 243, 259 | Bucket D | _fmt_pct None branch + heatmap.empty branch + scatter.empty branch — defensive ; tests _fmt_float branche None couverte. |
+| reporting/pdf_report.py | 42-56 | Bucket D | weasyprint import + HTML→PDF call. Skipped sur Windows worktree (OSError GTK+) ; Linux/PILOT activera 100 %. |
+
+### Effort réel vs estimé
+
+Estimation Round 2 : M (8-12h). **Réel : ~7h actives** (Round 3
+implémentation seul). Pas de dépassement >12h. Conforme brief §12.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 14 reports HTML/PDF/JSON v1.0 livré conformément brief +
+4 mini-directives R3-D1..D4. 95/95 tests exécutables PASS (2 skip
+weasyprint Windows documentés), 96.4 % coverage combiné, 0 Bucket A,
+0 régression suite, 6 commits séparés conformes, ruff clean, wheel
+build OK avec templates inclus.
+
+⏸️ Stand-by Strategist pour **DEC-015 acceptance** + Phase 3 close
+workflow :
+1. DEC-015 emitted par Strategist
+2. Mini-handoff Phase 3 close (`docs/phase_3b_session_handoff_*_phase_3_close.md`)
+3. Jean-Yves push origin/main + tag `v1.0.0-phase-3-complete`
+4. **🎉 PHASE 3 CLOSE**
+5. GO Phase 4 (Trader brief module IBKR paper trader)
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 14 reports (HTML/PDF/JSON +
+generate_report) v1.0 livré le 2026-05-11 par Claude Trader. Verdict :
+**ACCEPTANCE READY ✅**. 95 tests passing / 2 skipped weasyprint
+Windows R3-D2 / 96.4 % coverage / 6 commits / 0 Bucket A / 0
+régression / ruff clean / wheel R3-D3 validé. Pas de push.
+**DERNIER module Phase 3b.***
