@@ -3162,3 +3162,177 @@ direct.
 AGREE strict, 0 écart bloquant, effort S-M (5-8h Round 3). Pas de
 commit ni push. 15ème cycle bidirectionnel #4-bis maintenu (6 grep
 items tous cohérents).*
+
+---
+
+## 2026-05-12 — Round 3 module 16 broker/orders.py livré
+
+=== Round 3 — Implementation module 16 broker/orders.py v1.0 livré ===
+
+**HEAD post-livraison** : `c9099c3`
+**HEAD pré-Round 3** : `1512974` (trader Round 2 READY, pas de lock)
+
+### Coverage (cov=src --cov-branch tests/broker/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| broker/__init__.py | 4 | 0 | 0 | 0 | **100 %** |
+| broker/orders.py | 122 | 0 | 24 | 0 | **100 %** |
+| broker/ib_paper.py | 205 | 2 | 38 | 5 | 97.1 % (inchangé DEC-016) |
+| **TOTAL broker/*** | **331** | **2** | **62** | **5** | **98.2 %** |
+
+**Coverage cible ≥ 95 % combiné broker/orders.py : DÉPASSÉE (100 %,
++5pp)**. Pattern « pure compute = 100 % » 8ème confirmation Phase 3b+4.
+
+### Tests
+
+- **40 passed / 0 failed / 0 skipped** (orders.py spécifiques).
+- Suite cumul : **844 → 884** (40 nouveaux tests module 16, 0
+  régression).
+
+Décomposition par class (5 test classes) :
+
+| Test class | # tests | Cas couverts |
+|---|---|---|
+| TestComputeQuantity | 6 | happy floor 22, lot_size=10 → 20, OB3 zero, OB6 fx=0 raise, invalid r raise, invalid lot_size raise |
+| TestAdjustedToRaw | 5 | OB5 no_splits identity, OB4 4-for-1 multiplies, multiple_splits cumulative (2x3=6), invalid + negative ratio raise |
+| TestPrivateHelpers | 8 | OCA group format, client_order_id format, entry_max finite + NaN fallback + NaN invalid_pivot, ib_insync LimitOrder/StopOrder/target wiring |
+| **TestBuildIBBracket** | **20** | happy 4 legs, Contract Stock SMART USD, entry BUY LMT, stop SELL STP auxPrice, R1/R2 SELL LMT pivot+R/+2R, R1=qty//2 R2=remainder, odd qty 23→11/12, **OCA wiring (entry standalone ocaType=0 ; stop/R1/R2 share group ocaType=1)**, OB1-OB8 + invalid_R + qty<2 + split 4-for-1 multiplies all 4 prices + lot_size=100 override |
+| TestOrderLegDataclass | 1 | frozen immutability |
+
+### Ruff
+
+**All checks passed** :
+- DEC-003 ×→x acquitté (2 occurrences "budget × FX × R" + "100 EUR ×
+  1.1 fx" reformulées en "x")
+- DEC-004 import order I001 propre (auto-fix)
+- RUF022 __all__ sorted (auto-fix)
+- F401 unused `OrderLeg` import retiré
+
+### Round 2 implementation notes acquittées (sans lock formel)
+
+**Note 1 (ORD-Q7)** — ✅ `ENTRY_PIVOT_OFFSET_EPS = 0.001` constante
+module-level ligne 47-51 + docstring explicite. Test
+`test_resolve_entry_limit_nan_falls_back_to_pivot_offset` exerce le
+fallback.
+
+**Note 2 (ORD-Q9)** — ✅ `totalQuantity` int → float duck-type
+ib_insync. Tests `test_quantity_in_order_total_quantity_matches_leg`
+vérifient l'égalité après instantiation (ib_insync accepte int via
+coercion implicite).
+
+**Note 3 (ORD-Q10 §6)** — ✅ Mapping `OrderBuildError →
+CancellationReason` documenté en docstring de
+`OrderBuildError` (lignes 67-79) :
+- `"qty_zero"` → `CANCELLED_QTY_ZERO`
+- `"invalid_pivot"` → `CANCELLED_INVALID_R`
+- `"invalid_r"` → `CANCELLED_INVALID_R`
+- `"invalid_fx"` → `CANCELLED_NO_DATA`
+- `"missing_split"` → `CANCELLED_NO_DATA`
+
+Le mapping vit dans la docstring du module 16 (référence) ; le
+mapping effectif sera implémenté côté module 19 orchestrateur.
+
+### Engagement #4-bis Round 3 obligatoire : OCA mode 1 effectivement
+utilisé
+
+- `OCA_TYPE_CANCEL_WITH_BLOCK = 1` constante module-level ligne 53-56.
+- `_build_stop_order` ligne 220 : `order.ocaType =
+  OCA_TYPE_CANCEL_WITH_BLOCK`.
+- `_build_target_order` ligne 232 : `order.ocaType =
+  OCA_TYPE_CANCEL_WITH_BLOCK`.
+- Test `test_oca_type_is_cancel_with_block_on_stop_r1_r2` (lignes
+  225-232) assert `req.entry.order.ocaType == 0` (standalone) et
+  `stop/R1/R2.order.ocaType == 1` (Cancel With Block strict).
+
+Mode 1 effectivement utilisé sur les 3 legs OCA — pas mode 2/3.
+
+### Commits (3 séparés conformes convention)
+
+- `dc0a5a0` feat(broker): add OrderBuildError + dataclasses + helpers
+  + build_ib_bracket orchestrator (415 lignes)
+- `9ce29e7` feat(broker): extend __init__.py re-exports
+- `c9099c3` test(broker): cover OB1-OB8 + 40 tests + factory ext
+
+### Engagements
+
+- **#1 symbolique** ✅ : factories `tests/broker/_factories.py`
+  étendu avec `make_pending_order` (9 fields PendingOrder defaults
+  AAPL realistic) + `make_split_event` (default 2-for-1). Cohérent
+  pattern Phase 4 modules 15+18.
+- **#2 anti-monotonicité** ✅ : 4 OrderLegKind tous exercés ;
+  multiple splits cumulative testé ; lot_size 1/10/100 testés ;
+  entry_max NaN/finite testés ; EPS fallback exercé.
+- **#3 types exhaustifs** ✅ : `OrderLegKind` Literal 4 valeurs,
+  `Optional[float]` pour limit_price/stop_price, `@dataclass(
+  frozen=True, slots=True)` partout.
+- **#4-bis cohérence brief↔code** ✅ : `git diff 1512974..c9099c3
+  -- src/` clean (toutes modifs dans `src/trader_bot/broker/`),
+  aucune touch hors broker. OCA mode 1 vérifié in-vivo.
+- **#6 coverage report par fichier au handoff** ✅ : 1 fichier
+  livré rapporté ci-dessus (100 %).
+- **GF-2 héritage indirect** ✅ : module 16 fonctions pures
+  stateless, caller module 19 utilisera `IBPaperClient` mode
+  `PAPER_TRADING`.
+- **GF-7** ✅ : architecture opérationnelle (façade thin pure,
+  pas de I/O sortant, dependency-free hors ib_insync/strategy).
+- **GF-8** ✅ : `git status --short` clean (seul untracked toléré
+  `docs/probes/migration_github_push.md` pré-existant N+2).
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- Pure compute stateless. Pas de I/O sortant.
+- 5 helpers privés testés isolément en plus de l'orchestrateur.
+- `OrderBuildError` raised exhaustivement sur invalid pivot / invalid
+  R / qty < 1 / qty < 2 (cannot split half-position) / invalid split
+  ratio. Tests dédiés pour chaque cas.
+- Adjusted → raw price idempotent : `adjusted_to_raw_price(p, ()) ==
+  p` (test `test_ob5_no_splits_returns_adjusted_unchanged`).
+- OCA wiring vérifié : entry standalone (`ocaGroup=""`, `ocaType=0`),
+  stop/R1/R2 partagent `"OCA-{trade_id}"` + `ocaType=1` (3 tests
+  dédiés).
+
+### Effort réel
+
+**~3.5h actives** (lecture brief + impl orders.py 415 lignes + 40
+tests 436 lignes + 1 itération ruff + 1 fix ib_insync StopOrder.
+auxPrice (pas stopPrice) + handoff).
+
+**Bien en-dessous estimation Round 2 S-M (5-8h) et brief M (8-12h)**.
+Pattern Phase 3b + Phase 4 modules 15+18 rodé converge à vitesse
+stable. Aucune surprise API ib_insync hormis le détail interne
+StopOrder.auxPrice (mineur, fix immédiat).
+
+Pas de dépassement >10h → pas de STOP escalation.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 16 broker/orders.py v1.0 livré conformément brief + 3
+implementation notes acquittées sans lock. 40/40 tests PASS, **100
+% coverage** orders.py, 0 Bucket A, 0 régression suite (884 PASS /
+2 SKIP weasyprint), 3 commits séparés conformes, ruff clean,
+aucune nouvelle dep.
+
+⏸️ Stand-by Strategist pour **DEC-018 acceptance** + brief module 17
+scheduler/jobs.py OU directement brief module 19 pipeline/live.py
+(orchestrateur final, audit follow-up obligatoire).
+
+Path critique Phase 4 :
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ Module 18 state/persistence.py (DEC-017)
+3. ✅ **Module 16 broker/orders.py (DEC-018 pending)**
+4. ⏳ Module 17 scheduler/jobs.py
+5. ⏳ Module 19 pipeline/live.py (final + audit obligatoire)
+6. ⏳ Module 20 reporting/daily_summary.py (optionnel)
+7. Mini-handoff Phase 4 close + tag v1.1.0-phase-4-paper-trader
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 16 broker/orders.py v1.0 livré le
+2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+40 tests passing / 100 % coverage / 3 commits / 0 Bucket A / 0
+régression / ruff clean. Suite cumul 844 → 884. Effort réel ~3.5h
+(idem module 18). 3ème livrable Phase 4. Pas de push. 16ème cycle
+bidirectionnel #4-bis stable.*
