@@ -252,3 +252,58 @@ def make_factory(mock: MockIB) -> Any:
     def _factory() -> Any:
         return mock
     return _factory
+
+
+# ---------------------------------------------------------------------------
+# Module 16 builders — PendingOrder + SplitEvent.
+# ---------------------------------------------------------------------------
+from datetime import date as _date  # noqa: E402
+
+from trader_bot.strategy.types import PendingOrder, SplitEvent  # noqa: E402
+
+
+def make_pending_order(
+    *,
+    ticker: str = "AAPL",
+    signal_date: _date = _date(2026, 5, 8),
+    breakout_date: _date | None = None,
+    pivot: float = 200.0,
+    stop_initial: float = 195.0,
+    entry_max: float = 202.0,
+    score: float = 80.0,
+    risk_budget_eur: float = 100.0,
+    fx_rate_usd_per_eur: float = 1.1,
+) -> PendingOrder:
+    """Build a realistic PendingOrder for module 16 tests.
+
+    Defaults give R = pivot - stop_initial = 5.0 USD, budget 100 EUR
+    x 1.1 fx = 110 USD, qty = floor(110 / 5) = 22 shares.
+    """
+    return PendingOrder(
+        ticker=ticker,
+        signal_date=signal_date,
+        breakout_date=breakout_date or signal_date,
+        pivot=pivot,
+        stop_initial=stop_initial,
+        entry_max=entry_max,
+        score=score,
+        risk_budget_eur=risk_budget_eur,
+        fx_rate_usd_per_eur=fx_rate_usd_per_eur,
+    )
+
+
+def make_split_event(
+    *,
+    split_date: _date = _date(2026, 5, 10),
+    ratio: float = 2.0,
+    qty_old: int = 1,
+    qty_new: int = 2,
+) -> SplitEvent:
+    """Build a SplitEvent for adjusted_to_raw_price tests.
+
+    Default = 2-for-1 split (ratio=2).
+    """
+    return SplitEvent(
+        split_date=split_date, ratio=ratio,
+        qty_old=qty_old, qty_new=qty_new,
+    )
