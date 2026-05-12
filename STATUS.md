@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Phase 4 close officielle GitHub `v1.1.0-phase-4-paper-trader` `b38e3328` + 🚀 **GO Phase 4-bis** déclenché par Jean-Yves — brief `signal_eval_production` Round 1 v1.0 posé pour wire faithful avant paper trading effective)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 2 Phase 4-bis RFC ⚠️ — 10/10 grep cohérent + 3 écarts brief catchés : compute_levels rename + `evaluate_pending_order` Monday/Friday confusion + portfolio_engine pipeline omission ; **lock v1.1 §6.1+§6.2+§6.3 émis** ; 22ème cycle bidirectionnel #4-bis bug critique évité avant Round 3)
 
 ---
 
@@ -142,7 +142,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 close mini-handoff** | docs/phase_4_session_handoff_2026-05-12_phase_4_close.md | Strategist | ✅ rédigé |
 | **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ✅ pushed `b38e3328` annoté → `3819b3e` (2026-05-12 19:36 +0200) |
 | **Phase 4-bis ouverture** | brief `signal_eval_production` Round 1 v1.0 | Strategist | ✅ posé (`docs/briefs/brief_signal_eval_production_v1_0.md`) |
-| **Phase 4-bis Round 2** | pre-code review brief signal_eval_production | Trader | ⏳ pending (effort M 6-10h ; 10 items grep #4-bis + 10 PSE-Q + 8 PSE cas) |
+| **Phase 4-bis Round 2** | pre-code review brief signal_eval_production | Trader | ✅ RFC ⚠️ (`ba78f69`) — 10/10 grep + 10/10 PSE-Q AGREE strict, 3 écarts brief catchés (compute_levels rename + evaluate_pending_order Monday/Friday + portfolio_engine pipeline omission) |
+| **Phase 4-bis lock v1.1** | §6.1+§6.2+§6.3 (pipeline Friday réel via Signal + portfolio_engine 3-step, NO evaluate_pending_order Friday) | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
+| **Phase 4-bis Round 3** | implémentation production_signal_eval + tests | Trader | ⏳ pending (effort M 6-10h post-lock) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

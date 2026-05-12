@@ -4121,3 +4121,209 @@ formel post-Phase 4-bis (juste DEC-021 + tag candidate). Phase 5
 
 GO Round 2 (pre-code review brief_signal_eval_production_v1_0.md). 🚀
 
+---
+
+## 2026-05-12 — Lock v1.1 Phase 4-bis §6.1+§6.2+§6.3 (pipeline Friday réel) → GO Round 3
+
+### Reconnaissance erreur Strategist (3 écarts brief catchés Trader)
+
+Trader Round 2 (`ba78f69`) verdict **RFC ⚠️** avec **10/10 grep items
+cohérents** et 10/10 PSE-Q AGREE strict. **22ème cycle bidirectionnel
+#4-bis stable.**
+
+**Trader a catché 3 écarts importants dans le brief v1.0** :
+- §6.1 mineur cosmétique : `compute_levels` → réalité `compute_trade_levels`.
+- **§6.2 MOYEN CRITIQUE** : `evaluate_pending_order` est **Monday eval**
+  (1/1 rule + 5 guard-rails CANCELLED_*), **pas Friday produce**. Mon
+  brief §3.2 step 2j confondait les deux. Sans ce lock, Round 3 aurait
+  écrit un double-évaluation cassée Friday vs Monday.
+- §6.3 MOYEN sémantique : mon brief sautait la construction
+  intermédiaire `Signal` (7 fields) + le pipeline `portfolio_engine`
+  3-step. C'est CE pipeline (et pas `evaluate_pending_order`) qui
+  produit `PendingOrder` (9 fields = Signal + 2 portfolio-frozen
+  `risk_budget_eur` + `fx_rate_usd_per_eur`).
+
+**Cross-check Strategist post-Trader** (`grep "^def " strategy/
+portfolio_engine.py strategy/levels.py + class Signal types.py`) :
+- ✅ `portfolio_engine` 3 fonctions : `build_portfolio_state` (l. 69) +
+  `build_pending_orders` (l. 134) + `select_orders` (l. 183).
+- ✅ `compute_trade_levels` (l. 87 `strategy/levels.py`) — pas
+  `compute_levels`. `TradeLevels` class (l. 44).
+- ✅ `Signal` class (`strategy/types.py:785`) intermédiaire 7 fields.
+
+**Engagement #4-bis bidirectionnel fonctionne** — Trader catche le
+visible (grep direct + lecture sémantique fonctions), Strategist
+confirme via cross-check + émet lock v1.1.
+
+### Lock v1.1 Phase 4-bis — 3 sous-locks (alignés Trader recommandation)
+
+**L1 — §6.1 cosmétique** :
+
+Remplacer toutes les occurrences `compute_levels` du brief v1.0 §3.2
++ §3.3 + §10 par **`compute_trade_levels`** (cohérent
+`strategy/levels.py:87`). Retour type = `TradeLevels` (l. 44).
+
+**L2 — §6.2 CRITIQUE sémantique** :
+
+`evaluate_pending_order` est **EXCLUSIVEMENT Monday `run_daily_cycle`**
+(Phase 4 module 19 DEC-020). **PAS appelée dans Friday `signal_eval`**.
+
+```python
+# ❌ INTERDIT Round 3 (mon brief v1.0 §3.2 step 2j):
+pending_order = evaluate_pending_order(...)  # Monday function!
+
+# ✅ CORRECT Round 3 (post lock v1.1):
+# Friday signal_eval ne produit PAS via evaluate_pending_order.
+# Le PendingOrder est construit par portfolio_engine (L3 ci-dessous).
+```
+
+`evaluate_pending_order` reste utilisée Monday side dans
+`pipeline/live.py` (DEC-020 `run_daily_cycle` — déjà wired
+indirectement via state machine).
+
+**L3 — §6.3 CRITIQUE pipeline réel** :
+
+Brief §3.2 step 2 RÉÉCRIT — pipeline Friday réel :
+
+```
+Per ticker:
+  a. evaluate_filter_a/b/c/d (skip ticker si reject)
+  b. detect_pivot_horizontal (skip si None)
+  c. compute_trade_levels(pivot, ...) -> TradeLevels (entry_max + stop_initial)
+  d. compute_score(weekly, daily, pivot, levels, *, config, breakout_date)
+  e. Construct Signal intermédiaire (7 fields: ticker, signal_date,
+     breakout_date, pivot, score, entry_max, stop_initial)
+  f. Append Signal à signals_list
+
+Après loop universe (tous tickers évalués):
+  g. build_portfolio_state(active_trades_from_persistence,
+                          portfolio_config) -> PortfolioState
+  h. build_pending_orders(signals_list, portfolio_state, fx_rate,
+                          risk_budget_per_trade_eur) -> tuple[PendingOrder, ...]
+     → produces PendingOrder candidates (Signal + 2 portfolio-frozen:
+       risk_budget_eur + fx_rate_usd_per_eur)
+  i. select_orders(pending_orders, portfolio_state, portfolio_config)
+     -> tuple[PendingOrder, ...]
+     → filter selon caps portfolio (max_concurrent_trades, etc.)
+
+Return tuple[PendingOrder, ...] (qualified by portfolio).
+```
+
+**Clé** : portfolio_engine pipeline est appelé **après loop universe**,
+PAS per-ticker. C'est cohérent avec runner.py Phase 3b
+`_generate_signals` qui collecte tous les Signal puis appelle le
+portfolio.
+
+### Signatures finales Round 3
+
+```python
+def _evaluate_one_ticker(
+    ticker: str, ts_friday: pd.Timestamp,
+    ohlcv_bundle: OHLCVBundle, config: BacktestConfig,
+    detector_bullish: Callable[[pd.DataFrame], Pivot | None],
+    macro_report: MacroFreshnessReport,
+    earnings_lookup: Callable[[str], date | None],
+) -> Signal | None:
+    """Filter A/B/C/D + score + pivot + trade_levels → Signal | None.
+    Mirror backtest.runner._evaluate_ticker_friday pattern.
+    No evaluate_pending_order call here (that's Monday)."""
+
+def production_signal_eval(
+    ohlcv_bundles, spy_history, indices_weekly, vix_daily,
+    config, universe, macro_report, earnings_lookup,
+    fx_rate_usd_per_eur, risk_budget_per_trade_eur,
+    active_trades,                     # NEW: portfolio state input
+    ref_date,
+) -> tuple[PendingOrder, ...]:
+    # 1. FILTER A (macro gate, shared)
+    # 2. Loop universe → signals_list (Signal intermediates)
+    # 3. portfolio_engine 3-step pipeline → tuple[PendingOrder, ...]
+    ...
+```
+
+**Note** : signature `production_signal_eval` étendue avec
+`active_trades: tuple[TradeStateSnapshot, ...]` (loaded depuis
+`PersistenceStore.get_active_trades()` côté caller) pour
+`build_portfolio_state`. Cohérent contrat « caller pre-fetches » PSE-Q2.
+
+### Tests Round 3 ajustés (cohérent L2+L3)
+
+Tests addition à PSE1-PSE8 brief :
+
+| Test | Vérification |
+|---|---|
+| `test_no_evaluate_pending_order_in_friday_eval` | Mock `evaluate_pending_order`, assert PAS appelé dans `production_signal_eval` (lock §6.2) |
+| `test_signal_intermediate_constructed_per_ticker` | Verify Signal (7 fields) created before portfolio_engine |
+| `test_portfolio_engine_3_step_called_after_loop` | Mock 3 functions, assert ordre + appel post-loop |
+| `test_pending_order_has_portfolio_frozen_fields` | Output PendingOrder.risk_budget_eur + .fx_rate_usd_per_eur set |
+| `test_max_concurrent_trades_caps_output` | select_orders rejette si quota dépassé |
+
+### Effort Round 3 ajusté
+
+**M (6-10h)** confirmé brief §12. Surcoût lock v1.1 = ~0h car ajustement
+purement sémantique (utiliser bonnes fonctions). Pas de re-design
+architectural.
+
+### Engagement #4-bis bidirectionnel — 22ème cycle Phase 4
+
+Trader catche écarts visibles (grep + lecture sémantique
+`evaluate_pending_order` Monday vs Friday). Strategist confirme +
+émet lock. **Sans cette review, Round 3 aurait écrit `evaluate_pending_
+order` côté Friday → double évaluation cassée + PendingOrder sans
+portfolio-frozen fields → contrat DEC-018 `build_ib_bracket` cassé**.
+
+Pattern stable empiriquement (33+1 = **34 cycles cumulés** Phase 3b+4 +
+Phase 4-bis).
+
+### Reste du brief v1.0 inchangé valide
+
+§1 contrats fondamentaux, §2 décisions verrouillées, §3.1 SignalEvalError,
+§4 localisation, §5 PSE-Q1..10 toutes AGREE, §6 PSE1-PSE8 cas extrêmes,
+§7-9 conventions + interdits, §10 pre-flight Round 2 (10 items grep
+déjà fait par Trader Round 2), §11 livrable Round 3, §12 effort M.
+
+### Tests audit-extension (cohérent #4-bis)
+
+Ajouter aux tests Round 3 un **assert anti-régression** :
+
+```python
+def test_evaluate_pending_order_not_called_friday(mocker):
+    """Lock v1.1 §6.2: evaluate_pending_order is Monday eval, NOT Friday.
+    
+    Production_signal_eval must NOT call evaluate_pending_order.
+    """
+    spy_mock = mocker.patch("trader_bot.strategy.order_engine.evaluate_pending_order")
+    production_signal_eval(...)
+    spy_mock.assert_not_called()
+```
+
+### Conventions Round 3 (rappels inchangés)
+
+- #1 symbolique factories extension
+- #2 anti-monotonicité (filters + tickers + earnings + portfolio caps)
+- #3 types exhaustifs (Signal 7 fields + PendingOrder 9 fields + TradeLevels)
+- #4-bis grep authoritative impératif Round 3 (`evaluate_pending_order`
+  NOT called Friday)
+- #6 coverage report par fichier
+- GF-2 délégué + GF-7 + GF-8
+
+### Cible coverage Round 3
+
+≥ **90 %** combined. Plateau Bucket D acceptable sur except generic
++ portfolio_engine edge cases.
+
+### Pas de push (GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves post-
+DEC-021 acceptance.
+
+### DEC-XXX prévu
+
+DEC-021 émis sur acceptance Round 3 Phase 4-bis (pattern DEC-013 →
+020). Pas de DEC formel pour ce lock v1.1 (procédural — correction
+brief).
+
+GO Round 3 implémentation Phase 4-bis avec lock v1.1 §6.1+§6.2+§6.3.
+
+🚀
+
