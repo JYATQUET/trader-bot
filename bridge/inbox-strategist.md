@@ -2315,3 +2315,196 @@ AGREE strict, 5 écarts mineurs/moyens anticipés (cancel_order
 signature, OrderStatus enum 3→6 values, portfolio/openTrades vs
 positions/openOrders, logger.bind() vs JSON natif). Effort M
 (10-14h Round 3). Pas de commit ni push.*
+
+---
+
+## 2026-05-12 — Round 3 module 15 broker/ib_paper.py livré
+
+=== Round 3 — Implementation module 15 broker/ib_paper.py v1.0 livré ===
+
+**HEAD post-livraison** : `5904d01`
+**HEAD pré-Round 3** : `6a12480` (strategist lock v1.1 L1+L2)
+
+### Coverage (cov=src --cov-branch tests/broker/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover | Missing |
+|---|---|---|---|---|---|---|
+| broker/__init__.py | 3 | 0 | 0 | 0 | **100 %** | — |
+| broker/ib_paper.py | 205 | 2 | 38 | 5 | **97.1 %** | 278->281, 400, 401->397, 522, 569->567 |
+| **TOTAL broker/*** | **208** | **2** | **38** | **5** | **97.2 %** | — |
+
+**Coverage cible ≥ 90 % combiné : ATTEINTE (97.2 %)**.
+
+Plateau Bucket D sur 5 branches résiduelles, toutes défensives :
+- L278->281, L522 : `_reconnect_once` / `connect()` paths où
+  `self._ib` est déjà instancié (réutilisation lazy). Couvert par
+  les autres tests indirectement.
+- L400, L401->397 : `cancel_order` defensive `if order_obj is None:
+  continue` (FakeTrade fournit toujours `.order`).
+- L569->567 : `_trade_to_placement_result` boucle log sans `break`
+  quand toutes les TradeLogEntry ont `.message` vide.
+
+`IBLike` Protocol et `_default_ib_factory` marqués
+`# pragma: no cover` justifiés (Protocol stubs = signatures sans
+body, factory production = exige live ib_insync.IB() hors scope
+unit tests IB-Q10).
+
+### Tests
+
+- **46 passed / 0 failed / 0 skipped**.
+- Suite cumul : **755 → 801** (46 nouveaux tests module 15, 0
+  régression sur les 755 tests Phase 3 + Track A).
+- Couverture exhaustive CE1-CE8 + Strategist lock L2 9-natif map :
+
+| Test class | # tests | Cas couverts |
+|---|---|---|
+| TestTranslateIBStatus | 10 | 9 natifs ib_insync + 1 défensif unknown → REJECTED |
+| TestIBPaperConfig | 4 | defaults, from_yaml roundtrip, empty fallback, shipped yaml loadable |
+| TestIBPaperClientInit | 5 | PAPER + BACKTEST accept, CE1 LIVE refuse, CE2 PILOT refuse, factory injection |
+| TestConnect | 4 | success, CE3 retry exhausted raises, CE4 1-retry succeeds, IB-Q8 idempotent |
+| TestDisconnect | 2 | idempotent, never-connected no-raise |
+| TestPlaceOrder | 6 | SUBMITTED happy, FILLED carries price, CE5 REJECTED with reason, CE6 replay-on-drop, orderRef stamping, no-conn guard |
+| TestCancelOrder | 4 | pending true, CE7 filled false (L1 lookup), unknown id false, no-conn guard |
+| TestGetters | 6 | portfolio mapping, CE8 empty, open_orders via openTrades, FILLED excluded, accountSummary unrolling, safe_float garbage |
+| TestContextManager | 1 | with-block lifecycle |
+| TestTradeMappingEdgeCases | 3 | REJECTED no log, empty orderRef, empty symbol |
+| TestReconnectOnce | 1 | _reconnect_once failure raises IBConnectionError |
+
+### Ruff
+
+**All checks passed** :
+- DEC-003 ×→x acquitté (2 occurrences "max_attempts × backoff" dans
+  docstring → "x")
+- DEC-004 import order I001 propre (auto-fix appliqué)
+- PLR1714 merged comparison `operating_mode not in ("PAPER_TRADING",
+  "BACKTEST")` plus idiomatique que double-`!=`
+- N802 test name `test_open_orders_orderRef_missing_uses_empty_str`
+  → `_order_ref_missing_` (snake_case)
+- RUF100 unused-noqa nettoyés (Protocol stubs marqués `pragma:
+  no cover` au lieu de noqa multiples)
+
+### Strategist lock v1.1 L1+L2 acquittés
+
+**L1 — cancel_order(ib_order_id: int) -> bool** : ✅ implémenté
+ligne 393-431 `ib_paper.py`. Lookup interne via `ib.openTrades()`
+filtré par `trade.order.permId == ib_order_id`, puis
+`ib.cancelOrder(trade.order)`. Return False si introuvable. Tests
+`test_cancel_pending_returns_true`, `test_ce7_cancel_already_filled
+_returns_false`, `test_cancel_unknown_id_returns_false`.
+
+**L2 — OrderStatus 6 valeurs + _translate_ib_status helper** : ✅
+implémenté lignes 47-54 (Literal) + 186-211 (_IB_STATUS_MAP +
+helper). Table mapping 9 native → 6 public **exhaustive** avec
+défensif fallback unknown → REJECTED. Tests
+`TestTranslateIBStatus` **10 tests assertion** : 1 par natif
+(PendingSubmit / ApiPending / PreSubmitted / Submitted / Filled /
+Cancelled / ApiCancelled / PendingCancel / Inactive) + 1 défensif
+"ImpossibleStatus".
+
+### Round 2 implementation notes appliquées (sans lock formel)
+
+- **§6.2 portfolio() not positions()** : `get_positions` utilise
+  `ib.portfolio() -> List[PortfolioItem]` (7 fields complets dont
+  marketValue + realizedPNL + unrealizedPNL). Mapping
+  `_portfolio_item_to_snapshot` ligne 553-565.
+
+- **§6.3 openTrades() not openOrders()** : `get_open_orders` utilise
+  `ib.openTrades() -> List[Trade]` (orderStatus + fills inclus).
+  Mapping `_trade_to_placement_result` ligne 528-551.
+
+- **§6.5 logger.bind() not JSON natif** : tous les log records
+  attachent des structured extras via `logger.bind(event="ib_*",
+  client_order_id=..., status=..., error=..., ...)`. Phase 5 JSON
+  sink ingèrera tel quel. Compatible avec le format plain-text
+  coloré actuel.
+
+### Commits (5 séparés conformes convention §11.6)
+
+- `e5a9746` build(broker): add ib_insync>=0.9.86 dep
+- `28acea2` config: add broker_ib_paper.yaml template
+- `a1563a5` feat(broker): add IBPaperConfig + dataclasses (init)
+- `c610f1c` feat(broker): implement IBPaperClient (615 lignes)
+- `5904d01` test(broker): cover MockIB factory + IBPaperClient
+  lifecycle + CE1-CE8 (46 tests, 768 lignes)
+
+### Engagements
+
+- **#1 symbolique** ✅ : factories `tests/broker/_factories.py`
+  (MockIB stateful + builders). Pas de fixtures inventées hors
+  AAPL/MSFT exemples Phase 3a.
+- **#2 anti-monotonicité** ✅ : statuts SUBMITTED / PENDING_SUBMIT /
+  PRE_SUBMITTED / FILLED / CANCELLED / REJECTED tous exercés ;
+  reconnect attempts 1/2/3 exercés.
+- **#3 types exhaustifs** ✅ : `OrderStatus` Literal 6 valeurs,
+  `OperatingMode` Literal 2 valeurs, `IBLike` Protocol, `float |
+  None` pour avg_fill_price.
+- **#4-bis grep complet** ✅ : `git diff 2720afd..5904d01 -- src/`
+  clean (toutes les modifications dans `src/trader_bot/broker/`),
+  pas de touch unauthorized (strategy/backtest/reporting/data/utils
+  intacts).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers code
+  rapportés ci-dessus (100 % init / 97.1 % ib_paper).
+- **GF-2 trigger** ✅ : `__init__` refuse hard si `operating_mode
+  not in ("PAPER_TRADING", "BACKTEST")` + `connect()` refuse
+  BACKTEST défensif. CE1+CE2 tests dédiés.
+- **GF-7** ✅ : architecture opérationnelle (façade thin sans
+  business logic, mapping ib_insync types → dataclasses propre,
+  dependency injection IBLike pour mocks).
+- **GF-8** ✅ : `git status --short` clean (seul untracked toléré
+  `docs/probes/migration_github_push.md` N+2).
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- `IBPaperClient` est pure-glue thin facade (15 méthodes publiques,
+  pas de business logic).
+- Mapping helpers (`_trade_to_placement_result`,
+  `_portfolio_item_to_snapshot`) gèrent les `getattr(..., default)`
+  défensifs pour tolérer absence d'attributs sur mocks et evolution
+  ib_insync future.
+- `_translate_ib_status` exhaustif sur les 9 natifs documentés +
+  défensif fallback unknown → REJECTED.
+- `_safe_float` défensif pour les valeurs accountSummary non-
+  numériques (testé `test_account_summary_safe_float_on_garbage`).
+- Aucun `assert`, aucun `raise` non protégé en amont, aucun
+  div-by-zero. Mode-safety GF-2 hard check au plus tôt (__init__).
+
+### Effort réel
+
+**~5h actives** (lecture brief + lock v1.1 + implementation ib_paper
+615 lignes + MockIB stateful 230 lignes + 46 tests 540 lignes + 2
+itérations ruff + handoff). En-dessous estimation M (10-14h) — le
+pattern Phase 3b modules 11-14 a accéléré significativement le
+travail (factories, lockstep, lint).
+
+Pas de dépassement >14h → pas de STOP escalation.
+
+### Probe install ib_insync local
+
+Install réussie `.venv/Scripts/python.exe -m pip install
+ib_insync>=0.9.86` (eventkit 1.0.3 + nest_asyncio 1.6.0 tirées en
+dépendances transitives). Import test `from trader_bot.broker
+import IBPaperClient, IBPaperConfig` OK. Pas de connexion réelle à
+TWS testée (paper trading not open) — smoke-test manuel Jean-Yves
+post-DEC-016.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 15 broker/ib_paper.py v1.0 livré conformément brief +
+Strategist lock v1.1 (L1 cancel_order signature + L2 OrderStatus
+6 valeurs + helper). 46/46 tests PASS, **97.2 % coverage combiné**,
+0 Bucket A, 0 régression suite (801 PASS / 2 SKIP weasyprint), 5
+commits séparés conformes, ruff clean, wheel installable.
+
+⏸️ Stand-by Strategist pour **DEC-016 acceptance** + brief module 18
+state persistence SQLite (path critique Phase 4 §4 — state avant
+orders pour des raisons de contrat).
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 15 broker/ib_paper.py v1.0 livré le
+2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+46 tests passing / 97.2 % coverage / 5 commits / 0 Bucket A / 0
+régression / ruff clean / lock v1.1 L1+L2 acquittés. Suite cumul
+755 → 801. Pas de push. Premier livrable Phase 4.*
