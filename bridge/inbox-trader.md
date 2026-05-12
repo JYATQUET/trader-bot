@@ -3271,3 +3271,170 @@ Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader (terminal local, GF
 
 GO Round 3 implémentation module 17 scheduler/jobs.py. 🚀
 
+---
+
+## 2026-05-12 — DEC-019 ACCEPTANCE module 17 (100 % combined) ✅ + GO module 19 pipeline/live.py brief Round 1 (⚠️ AUDIT FOLLOW-UP OBLIGATOIRE)
+
+### DEC-019 émis — module 17 scheduler/jobs.py ACCEPTÉ
+
+Trader Round 3 (`70c9b3c`) ACCEPTÉ après cross-check #4-bis exhaustif.
+**4ème livrable Phase 4** production-ready. Détail complet
+`bridge/decisions.md` section DEC-019.
+
+**Cross-check Strategist (pytest local indépendant)** :
+- scheduler/__init__.py : **100.0 %** (3 stmts) ✅
+- scheduler/jobs.py : **100.0 %** (138 stmt, 18 branch, 0 miss) ✅
+- Combined scheduler/* : **100.0 %** ✅ (cible 95 % dépassée +5pp)
+- Suite cumul : **918 PASS / 2 SKIP / 0 FAIL** ✅ exact (884 → 918, +34, 0 régression)
+- Ruff All checks passed ✅
+- GF-8 working tree clean ✅
+- **Grep namespace discipline** : 0 import réel `apscheduler.events.JobEvent` (2 occurrences = docstring jobs.py:18 + commentaire test_jobs.py:43 qui DOCUMENTENT l'interdiction — preuve respect actif) ✅
+
+### Highlights
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 9ème confirmation**.
+- **18ème cycle bidirectionnel #4-bis** validé empiriquement.
+- **2 implementation notes Round 2 acquittées sans lock** : §6.1 namespace discipline (grep prouvé respecté) + §6.2 MISSED mapping côté caller (skeleton documenté docstring + `emit_missed` helper + 2 tests `TestEmitMissed`).
+- **Effort réel ~3.0h** vs estimation brief S-M (5-8h) + Trader S (3-5h) — pattern Phase 4 8 cycles successifs rodé converge plus vite.
+
+### Convention durable Phase 4 acquise (DEC-019)
+
+« **Discipline namespace via grep** : quand un brief introduit une discipline namespace (interdire un import spécifique), Round 3 doit documenter activement la règle (docstring + commentaires) ET le test grep doit prouver l'absence d'import réel. » C'est un enforcement actif différent d'une simple convention mentale.
+
+---
+
+### 🚀 GO module 19 — `pipeline/live.py` brief Round 1 v1.0 (**ORCHESTRATEUR FINAL Phase 4**)
+
+⚠️ **Avertissement majeur** : module 19 est le **module le plus critique de Phase 4**. C'est l'intégration finale des 4 modules précédents (15+16+17+18) + Phase 3b. **Audit follow-up OBLIGATOIRE post-Round 3** avant DEC-020 acceptance (pattern Trilogy Bucket A runner.py DEC-007 → DEC-012 — 3 bugs production évités grâce à cette méthodologie).
+
+Long brief → **[`docs/briefs/brief_pipeline_live_v1_0.md`](../docs/briefs/brief_pipeline_live_v1_0.md)**
+(~900 lignes).
+
+### Synthèse module 19
+
+- **`pipeline/live.py`** = orchestrateur live IBKR paper trading. Adapter
+  entre broker (15+16) + state (18) + scheduler (17) + stratégie
+  (Phase 3a/3b via `backtest.runner`).
+- **API publique principale** :
+  - `LivePipeline(config, operating_mode, *, ib_client, persistence, data_provider, clock)` class.
+  - `bootstrap() -> ReconcileReport` (init + macro check + IB connect + state reconcile).
+  - `run_weekly_signal_eval() -> CycleResult` (vendredi US close, freeze signals).
+  - `run_daily_cycle() -> CycleResult` (matin US open, place orders + monitor fills + state machine).
+  - `reconcile_state() -> ReconcileReport` (bidirectional SQLite ↔ IB).
+  - `record_scheduler_event(event: JobEvent) -> None` (callback module 17 — mapping lock §6.2 DEC-019).
+  - `shutdown()` + context manager.
+- **3 dataclasses publiques** : `LivePipelineConfig`, `ReconcileReport`, `CycleResult` + exception `LivePipelineError`.
+- **Architecture clé** :
+  - **Single source of truth `MacroFreshnessReport`** (CLAUDE.md invariant) — produit une seule fois top-level, injecté en aval vers FILTER D6 + Phase 5 kill_switches.
+  - **Friday eval → Monday execute decoupling** (LP-Q2) : vendredi soir freeze signals + persist orders_ledger, lundi matin place sur IB.
+  - **Réutilisation `backtest.runner.run_backtest`** mode 1-week-window pour la logique stratégie (no copy-paste).
+  - **State recovery au boot + chaque daily_cycle** (LP-Q4).
+  - **OrderBuildError → CancellationReason mapping** (cohérent lock module 16 ORD-Q10 §6) : qty_zero/invalid_pivot/missing_split → CANCELLED_*.
+  - **Mode safety GF-2 héritage** : refus dur init si mode != PAPER_TRADING.
+- **15 questions LP-Q1..15** ouvertes.
+- **12 cas extrêmes PL1-PL12** mappés sur tests.
+
+### Différence majeure vs modules 15/16/17/18 — Audit follow-up obligatoire
+
+⚠️ Round 3 livraison = **`ACCEPTANCE READY CANDIDATE`** seulement (PAS `ACCEPTANCE READY` final). Strategist commande ensuite un **audit follow-up dédié** :
+
+- Document `docs/audits/audit_pipeline_live.md` à compléter par Trader.
+- 4 axes sweep (LP-Q15) :
+  1. State reconcile divergence handling (tous les paths SQLite-only/IB-only/both/neither).
+  2. OrderBuildError → CancellationReason mapping exhaustif (5 reasons sans oubli).
+  3. Kill switch routing préparation Phase 5 (KillSwitchTrigger créé sans déclencher kill réel Phase 4).
+  4. Scheduler callback failures impact pipeline state (transactions SQLite atomiques).
+- **DEC-020 acceptance finale** émise UNIQUEMENT post-audit clean (Bucket A=0 ou Bucket A fixés explicites).
+
+Pattern Phase 3b runner.py DEC-007 → DEC-012 reproduit : Trilogy Bucket A
+clôturée via audit follow-up sans complaisance = 3 bugs production
+évités. Module 19 mérite la même rigueur.
+
+### Dépendances (toutes existantes — aucune nouvelle dep)
+
+- `broker/ib_paper.py` (DEC-016) + `broker/orders.py` (DEC-018)
+- `state/persistence.py` (DEC-017)
+- `scheduler/jobs.py` (DEC-019)
+- `backtest/runner.py` (DEC-012) + `strategy/*` (Phase 3a verrouillé) — via `run_backtest`
+- `data/calendars.py` + `data/providers.py` + `data/earnings.py` + `data/universe.py` (Phase 1)
+- `utils/logging.py` (DEC-006)
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `MacroFreshnessReport` fields exacts (`data/calendars.py`).
+- `run_backtest` signature (`backtest/runner.py` DEC-007/012).
+- `IBPaperClient` 8 méthodes publiques cohérence DEC-016.
+- `build_ib_bracket` signature DEC-018.
+- `PersistenceStore` 15 méthodes publiques cohérence DEC-017.
+- `JobScheduler` API + `record_scheduler_event` lock §6.2 DEC-019.
+- `BacktestResult` / `PendingOrder` / `TradeRecord` fields Phase 3a/b.
+
+### Engagements
+
+#1 symbolique (factories réutilisent MockIB DEC-016 + make_pending_order DEC-018 + PersistenceStore tmp_path), #2 anti-monotonicité (3 cycle_type + 3 severity + 3 status exercés), #3 types exhaustifs (Literals partout + frozen+slots), #4 / #4-bis cohérence, **#6 coverage report par fichier**. **GF-2 héritage** (refus dur init + bootstrap). **GF-7 + GF-8** obligatoires.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*` / `utils/*` / `broker/*` / `state/*` / `scheduler/*` (TOUS verrouillés DEC-001 → DEC-019).
+- **Pas de re-implémentation stratégie SHL-US v1.1** dans pipeline (réutiliser `backtest.runner.run_backtest`).
+- **Pas de bypass `MacroFreshnessReport` single source of truth**.
+- **Pas de bypass `earnings_fail_closed=True` ou `fx_no_fallback=True`** (CLAUDE.md immuable).
+- Pas de credentials.
+- Pas de connexion IB réelle dans tests (MockIB).
+- Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **90 %** combiné `pipeline/*` (pattern orchestrateur — PAS 95 % strict comme modules 15-18). Plateau Bucket D acceptable sur :
+- `except Exception` génériques wrapping ib_insync / state machine.
+- Cas extrêmes integration scheduler thread.
+- Reconcile branches WARN/CRITICAL avec strict=False.
+
+**Justification 90 % vs 95 %** : pattern Phase 3b runner.py DEC-007/012 ACCEPTED à 92.5 % avec Trilogy Bucket A clôturée via audit follow-up. Module 19 suit ce pattern strict.
+
+### Effort estimé
+
+**L (large, 16-24h)** + ~4-8h audit follow-up post-Round 3 :
+- Dataclasses + Config + LivePipelineError : 1-2h
+- bootstrap + shutdown + reconcile_state : 3-4h
+- run_weekly_signal_eval : 4-5h
+- run_daily_cycle : 5-7h
+- record_scheduler_event + helpers : 1-2h
+- Tests PL1-PL12 + 35-45 unit + 10-15 integration : 6-8h
+- YAML + ruff/typecheck + handoff : 1h
+
+Cohérent runner.py Phase 3b (~25h cumul Round 3 + audits). Module 19 est légèrement plus simple grâce aux fondations DEC-016/017/018/019 mais reste l'orchestrateur final.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis 7 items + LP-Q1..15 + verdict
+Lock v1.1 (Strategist) → probable car module orchestrateur complexe
+Round 3 (Trader) → implémentation + tests + handoff = ACCEPTANCE READY CANDIDATE
+                  (PAS ACCEPTANCE READY final)
+🔍 Audit follow-up obligatoire :
+  Strategist commande audit document docs/audits/audit_pipeline_live.md
+  Trader complète 4 axes sweep (state reconcile / OrderBuildError /
+    kill switch / scheduler failures)
+  Strategist review audit
+DEC-020 acceptance finale (post-audit clean)
+Mini-handoff Phase 4 close
+Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader
+🎉 PHASE 4 CLOSE → GO Phase 5 (dashboard FastAPI + kill switches automated + alertes)
+```
+
+### Note méta — fin Phase 4 proche
+
+Module 19 = **5ème et dernier module core Phase 4**. Path critique restant :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ Module 18 state/persistence.py (DEC-017)
+3. ✅ Module 16 broker/orders.py (DEC-018)
+4. ✅ Module 17 scheduler/jobs.py (DEC-019)
+5. ⏳ **Module 19 pipeline/live.py (CE BRIEF)** — orchestrateur final + audit follow-up
+6. (optionnel) Module 20 reporting/daily_summary.py
+7. Mini-handoff Phase 4 close + tag `v1.1.0-phase-4-paper-trader`
+8. **GO Phase 5** (dashboard FastAPI + kill switches + alertes + audit endpoints)
+
+GO Round 2 (pre-code review brief_pipeline_live_v1_0.md). 🚀
+

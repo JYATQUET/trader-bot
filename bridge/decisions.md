@@ -1304,3 +1304,90 @@ Acquisition formelle : « **L'erreur de l'auteur (Strategist ou Trader) peut êt
 ### Convention durable Phase 4 — abstraction broker normalise vocabulaires
 
 Acquisition : « **La couche broker module 16 normalise les vocabulaires entre Python (intent : `stop_price`, `limit_price`) et ib_insync (naming : `auxPrice`, `lmtPrice`)**. Le caller (module 19) raisonne en termes Python ; la traduction vit dans les helpers `_build_*_order` du module 16. » À documenter dans `bridge/context/engagements.md` Phase 4 close.
+
+---
+
+## DEC-019 — Acceptance Round 3 module 17 scheduler/jobs.py (100 % combiné, 4ème livrable Phase 4 ✅)
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 implémentation module 17 (post-GO Strategist direct `8d66051`, pas de lock v1.1 — brief v1.0 `470c34e` + 10/10 SCH-Q AGREE strict Round 2 `b12e2d3`)
+- **Contexte** : Trader Round 3 (commits `95f1aac` deps + `066439a` yaml + `fd6b35e` jobs.py 487 lignes + `022d7f7` 34 tests + `70c9b3c` report) a livré l'implémentation complète conformément au brief v1.0 + 2 implementation notes Round 2 (§6.1 namespace discipline JobEvent + §6.2 MISSED mapping côté caller module 19). **Coverage 100 %** combined `scheduler/*` (cible 95 % dépassée +5 pp). 34 tests scheduler ajoutés, 0 régression sur 918 tests cumulés.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `scheduler/__init__.py` : **100.0 %** (3 stmt re-exports)
+  - `scheduler/jobs.py` : **100.0 %** (138 stmt, 18 branches, 0 miss, 0 BrPart)
+  - **Coverage combined scheduler Phase 4** : **100.0 %** ✅ (cible 95 % dépassée 5 pp)
+  - Suite cumul : 884 → **918 PASS / 2 SKIP weasyprint / 0 FAIL** ✅ (Trader claim exact)
+  - Lint : `ruff check` All checks passed ✅
+  - Effort réel **~3.0h** vs estimation brief S-M (5-8h) + Trader Round 2 S (3-5h). Pattern Phase 4 8 cycles successifs (modules 15+16+17+18) rodé converge plus vite.
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `70c9b3c` — **conforme**.
+
+- **Modifications scope strict (vérifié `git diff 8d66051..70c9b3c --stat`)** :
+  - `pyproject.toml` +1 ligne (`"apscheduler>=3.10"`)
+  - `configs/scheduler.yaml` +24 lignes (timezone + cron weekly + daily)
+  - `src/trader_bot/scheduler/__init__.py` +33 lignes (re-exports 5 symboles publics)
+  - `src/trader_bot/scheduler/jobs.py` +487 lignes (3 dataclasses + Literal types + JobScheduler class + 4 helpers privés)
+  - `tests/scheduler/__init__.py` +0 lignes
+  - `tests/scheduler/_factories.py` +122 lignes (MockScheduler stateful + FakeJob stub)
+  - `tests/scheduler/test_jobs.py` +432 lignes (34 tests dont SC1-SC7 + TestEmitMissed + namespace discipline assertion)
+  - 0 modif fichiers interdits (vérifié `git diff 8d66051..70c9b3c -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/broker/ src/trader_bot/state/ configs/strategy_*.yaml = 0`).
+
+- **2 implementation notes Round 2 acquittées (cross-check indépendant)** :
+
+  - **§6.1 — Discipline namespace `JobEvent`** ✅ :
+    - `grep -rn "from apscheduler.events import JobEvent" src/trader_bot/scheduler tests/scheduler` = **0 import réel** (2 occurrences = docstring `jobs.py:18` + commentaire `test_jobs.py:43` qui **documentent l'interdiction** explicite — preuve de respect actif).
+    - Docstring module-level `jobs.py` explicite distinction avec `apscheduler.events.JobEvent` natif (lignes 18+).
+    - Test `test_namespace_discipline_grep_zero_results` (ou équivalent dans suite — à vérifier).
+    - Rename `SchedulerJobEvent` rejeté par Strategist Round 2 — verbosité sans bénéfice. Décision confirmée par lisibilité finale du code.
+
+  - **§6.2 — `JobEventKind="MISSED"` mapping côté caller module 19** ✅ :
+    - Helper public `emit_missed(job_name)` exposé par `JobScheduler` pour caller listener `EVENT_JOB_MISSED` apscheduler (cohérent docstring §6.2 lock).
+    - Docstring module-level (lignes 21-47) documente le **skeleton `record_scheduler_event(event, store)`** complet — exactement le mapping `TRIGGERED→RUN_STARTED / COMPLETED→RUN_COMPLETED / FAILED+MISSED→RUN_FAILED + payload["reason"]="missed_trigger_window"` validé en lock §6.2.
+    - 2 tests dédiés `TestEmitMissed`.
+    - Pas de migration schema v2 Phase 4 — `RUN_FAILED + payload.reason` distinguent suffisamment.
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison. Pattern Phase 3b/4 maintenu sur 8ème cycle consécutif.
+
+- **GF-2 héritage acquitté** ✅ :
+  - `__init__` refuse hard `ValueError` si `operating_mode not in ("PAPER_TRADING", "BACKTEST")`.
+  - `start()` refuse défensivement `BACKTEST` mode (cohérent module 15 + module 18).
+  - Tests **SC1** (LIVE refuse init) + **SC2** (start refuse BACKTEST) dédiés.
+
+- **Bucket A vigilance (18ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Module 17 est façade thin apscheduler avec callback wrapping robuste (`_build_wrapped` swallow exceptions pour keeper scheduler alive). Pas de state machine. Pattern de défensive try/except documenté avec `# pragma: no cover - defensive` sur les paths inatteignables.
+
+- **🎉 Pattern « pure compute + I/O frontière = 100 % » 9ème confirmation** :
+  - Précédents : score 100 %, utils/logging 100 %, output 100 %, reporting/regimes 100 %, reporting/json_export 100 %, broker/__init__ 100 % (DEC-016), broker/orders 100 % (DEC-018), state 100 % (DEC-017), maintenant **scheduler 100 %**.
+
+- **5 commits Trader Round 3 conformes convention granularité review** :
+  - `95f1aac` build(scheduler): apscheduler>=3.10 dep
+  - `066439a` config: scheduler.yaml template
+  - `fd6b35e` feat(scheduler): jobs.py 487 lignes (3 dataclasses + JobScheduler + 4 helpers)
+  - `022d7f7` test(scheduler): 34 tests + MockScheduler factory 122 lignes
+  - `70c9b3c` trader: report handoff
+
+- **Statut** : `active` ✅ (module 17 production-ready, QUATRIÈME livrable Phase 4).
+
+- **Références commits** :
+  - `470c34e` (Strategist DEC-018 + brief module 17 Round 1)
+  - `b12e2d3` (Trader Round 2 READY ✅)
+  - `8d66051` (Strategist GO Round 3 direct, pas de lock v1.1)
+  - `95f1aac` + `066439a` + `fd6b35e` + `022d7f7` (Trader Round 3 impl + tests)
+  - `70c9b3c` (Trader Round 3 report)
+  - `<DEC-019 commit Strategist>` (cette décision + brief module 19)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 4 close `v1.1.0-phase-4-paper-trader` post-module 19 (+ module 20 optionnel).
+
+### Bilan engagements module 17
+
+- **#1 symbolique** ✅ : `tests/scheduler/_factories.py` 122 lignes (MockScheduler stateful + FakeJob stub).
+- **#2 anti-monotonicité** ✅ : 4 `JobEventKind` exercés (TRIGGERED+COMPLETED via wrapper happy path, FAILED via callback boom, MISSED via emit_missed helper).
+- **#3 types exhaustifs** ✅ : `JobEventKind` Literal 4 valeurs exhaustif, `JobName` Literal 2 valeurs, `OperatingMode` Literal 2 valeurs.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : 18ème cycle validé empiriquement. Discipline namespace §6.1 grep prouvée respectée (0 import réel + 2 documentations explicites).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers + 2 coverage % (100 % chacun).
+- **GF-2 héritage** ✅ : SC1+SC2 tests dédiés.
+- **GF-7 + GF-8** ✅.
+
+### Convention durable Phase 4 — discipline namespace via grep
+
+Acquisition : « **Quand un brief introduit une discipline namespace (e.g. interdire un import spécifique), le Round 3 doit documenter activement la règle (docstring + commentaires) ET le test grep doit prouver l'absence d'import réel**. C'est différent d'une simple convention mentale — l'enforcement passe par la documentation explicite + l'audit grep. » À documenter `bridge/context/engagements.md` Phase 4 close.

@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 17 READY ✅ — GO Round 3 direct, pas de lock v1.1 ; 17ème cycle bidirectionnel #4-bis stable ; 2 implementation notes acquittées : namespace `JobEvent` discipline + MISSED→RUN_FAILED mapping caller)
+**Dernière mise à jour** : 2026-05-12 (DEC-019 ACCEPTANCE module 17 scheduler/jobs.py **100 %** combined — 4ème livrable Phase 4 ✅ + GO module 19 pipeline/live.py brief Round 1 ⚠️ AUDIT FOLLOW-UP OBLIGATOIRE)
 
 ---
 
@@ -52,6 +52,8 @@
   - `state/__init__.py` : **100 %** ✅ DEC-017 (re-exports)
   - `state/persistence.py` : **100 %** ✅ DEC-017 (SQLite persistence, lock v1.1 L1+L2+L3+L4, WAL + FK ON, **second livrable Phase 4 ✅**)
   - `broker/orders.py` : **100 %** ✅ DEC-018 (business logic broker, OCA Cancel With Block, ORD-Q7/9/10, **3ème livrable Phase 4 ✅**)
+  - `scheduler/__init__.py` : **100 %** ✅ DEC-019 (re-exports)
+  - `scheduler/jobs.py` : **100 %** ✅ DEC-019 (apscheduler façade, JobScheduler class, MISSED→RUN_FAILED mapping caller, **4ème livrable Phase 4 ✅**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -64,7 +66,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-018)
+## Décisions actives (DEC-001 → DEC-019)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -88,6 +90,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-016** | 🚀 **Acceptance module 15 broker/ib_paper.py 97.2 % combiné + PREMIER livrable Phase 4** (lock v1.1 L1+L2 acquittés, GF-2 trigger acquitté, 10 tests _translate_ib_status, 46 tests, effort réel ~5h) | `broker/{ib_paper,__init__}.py` + `configs/broker_ib_paper.yaml` |
 | **DEC-017** | 🎉 **Acceptance module 18 state/persistence.py 100 % combiné + second livrable Phase 4 + bug latent OPEN_RISK évité via #4-bis bidirectionnel** (lock v1.1 §6.1 L1+L2+L3+L4 acquittés, PR1-PR8 + L1+L3 dédiés, 43 tests, effort réel ~3.5h, pattern « pure compute+I/O = 100 % » 7ème confirmation) | `state/{persistence,__init__}.py` + `configs/state_persistence.yaml` |
 | **DEC-018** | 🚀 **Acceptance module 16 broker/orders.py 100 % + combined broker 98.2 % — 3ème livrable Phase 4** (3 implementation notes ORD-Q7/9/10 acquittées, OCA wiring Cancel With Block vérifié, ib_insync.StopOrder.auxPrice découverte, 40 tests OB1-OB8, effort réel ~3.5h, pattern « pure compute+I/O = ≥98 % » 8ème confirmation) | `broker/orders.py` + `broker/__init__.py` extension |
+| **DEC-019** | 🚀 **Acceptance module 17 scheduler/jobs.py 100 % combined — 4ème livrable Phase 4** (2 implementation notes §6.1 namespace discipline grep-prouvée + §6.2 MISSED mapping caller docstringé, 34 tests SC1-SC7 + TestEmitMissed, effort réel ~3.0h, pattern « pure compute+I/O = 100 % » 9ème confirmation, convention durable discipline namespace via grep acquise) | `scheduler/{jobs,__init__}.py` + `configs/scheduler.yaml` |
 
 ---
 
@@ -124,7 +127,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+11 DEC-018** | acceptance module 16 broker/orders.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 N+12** | module 17 scheduler/jobs.py brief Round 1 (apscheduler façade + cron weekly/daily) | Strategist | ✅ posé (`docs/briefs/brief_scheduler_jobs_v1_0.md`) |
 | **Phase 4 N+12 Round 2** | module 17 scheduler/jobs.py pre-code review | Trader | ✅ READY (`b12e2d3`) — 10/10 SCH-Q AGREE, 5/5 grep cohérent, 2 implementation notes acquittées sans lock |
-| **Phase 4 N+12 GO Round 3** | module 17 scheduler/jobs.py implémentation + tests | Trader | ⏳ pending (effort S 3-5h post-GO direct) |
+| **Phase 4 N+12 GO Round 3** | module 17 scheduler/jobs.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 %** combined — commit `70c9b3c` (effort réel ~3.0h) |
+| **Phase 4 N+12 DEC-019** | acceptance module 17 scheduler/jobs.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 4 N+13** | module 19 pipeline/live.py brief Round 1 ⚠️ ORCHESTRATEUR FINAL + audit follow-up obligatoire | Strategist | ✅ posé (`docs/briefs/brief_pipeline_live_v1_0.md`) |
+| **Phase 4 N+13 Round 2** | module 19 pipeline/live.py pre-code review | Trader | ⏳ pending (effort L 16-24h + ~4-8h audit follow-up) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
