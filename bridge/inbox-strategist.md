@@ -3751,3 +3751,286 @@ régression / ruff clean / 2 implementation notes §6.1+§6.2
 acquittées. Suite cumul 884 → 918. Effort réel ~3.0h (8 cycles
 Phase 4 successifs sans dérive). 4ème livrable Phase 4. Pas de
 push. 18ème cycle bidirectionnel #4-bis stable empiriquement.*
+
+---
+
+## 2026-05-12 — Round 2 pre-code review `brief_pipeline_live_v1_0.md` (module 19 — ORCHESTRATEUR FINAL)
+
+=== Round 2 — Pre-code review brief_pipeline_live_v1_0.md ===
+
+§1 HEAD pré-code : `2e460ff` (strategist DEC-019 + brief module 19).
+
+⚠️ **Module 19 = orchestrateur final Phase 4** — Round 3 livraison =
+`ACCEPTANCE READY CANDIDATE`, audit follow-up obligatoire avant
+DEC-020 (pattern runner.py Trilogy DEC-007→012).
+
+§2 Pre-flight grep #4-bis (7 items) :
+
+- **`MacroFreshnessReport` fields** (`data/calendars.py:100-117`,
+  ``@dataclass(frozen=True, slots=True)``) — **6 fields + 2 properties** :
+  ```python
+  status: FreshnessStatus     # Literal["FRESH","EXPIRING_SOON","STALE","MISSING"]
+  days_until_empty: int | None
+  latest_event: date | None
+  expires_at_imminent: bool
+  expires_at: date | None
+  message: str
+  # properties
+  @property needs_attention -> bool
+  @property must_block_in_pilot -> bool  # status ∈ {STALE, MISSING}
+  ```
+  ✅ **MATCH brief §1.7** (single source of truth + must_block_in_pilot
+  property exposable au caller pour décision aval Phase 5 routage).
+
+- **`run_backtest` signature** (`backtest/runner.py:114-123`,
+  DEC-007/012) :
+  ```python
+  def run_backtest(
+      config: BacktestConfig, *,
+      cache: OHLCVCache | None = None,
+      universe: Universe | None = None,
+      macro_calendar: MacroCalendar | None = None,
+      macro_report: MacroFreshnessReport | None = None,
+      earnings_calendar: EarningsCalendar | None = None,
+      earnings_lookup: EarningsLookup | None = None,
+  ) -> BacktestResult
+  ```
+  ✅ **MATCH brief §1.1** — `macro_report` injectable single source of
+  truth. ⚠️ **ÉCART MINEUR §6.1** : retourne `BacktestResult`
+  (`records: tuple[TradeRecord, ...]`), **PAS** une liste directe de
+  `PendingOrder`. Mapping de récupération à clarifier (cf. §6.1).
+
+- **`IBPaperClient` 9 méthodes publiques** (DEC-016) — vérifiées :
+  `__init__, connect, disconnect, is_connected, place_order,
+  cancel_order, get_positions, get_open_orders, get_account_summary`
+  + `__enter__/__exit__` ctx manager. Brief disait "8 méthodes" —
+  cohérent (sans ctx manager). ✅ MATCH.
+
+- **`build_ib_bracket` signature** (`broker/orders.py:253`, DEC-018) :
+  ```python
+  def build_ib_bracket(
+      pending: PendingOrder, *, trade_id: str,
+      splits_since_signal: tuple[SplitEvent, ...] = (),
+      lot_size: int = 1,
+  ) -> IBBracketRequest
+  ```
+  ✅ MATCH. Caller doit fournir `trade_id` UUID + détecter
+  `splits_since_signal` via `OHLCVBundle.actions` Phase 1.
+
+- **`PersistenceStore` 20 méthodes publiques** (DEC-017) — vérifiées :
+  `__init__ / close / __enter__ / __exit__` (4 lifecycle)
+  + `ensure_schema / get_schema_version` (2 schema)
+  + `start_run / complete_run / fail_run / get_run` (4 runs)
+  + `upsert_trade_state / get_active_trades / get_trade` (3 trades)
+  + `upsert_order / get_pending_orders / get_orders_for_trade` (3 orders)
+  + `append_event / query_events` (2 events)
+  + `record_kill_trigger / resolve_kill_trigger / list_kill_triggers` (3 kill).
+
+  Brief disait "15 méthodes" — undercount (réalité 20). Pas d'écart
+  bloquant, le contrat est exhaustif. ✅ MATCH brief usage.
+
+- **`JobScheduler` API + `record_scheduler_event` mapping** (DEC-019
+  §6.2) — vérifié, déjà documenté docstring module 17 ligne 21-47.
+  Module 19 implémentera `LivePipeline.record_scheduler_event(event:
+  JobEvent)` mappant :
+  - TRIGGERED → `event_type="RUN_STARTED"`
+  - COMPLETED → `event_type="RUN_COMPLETED"`
+  - FAILED → `event_type="RUN_FAILED"` + `payload.error_msg`
+  - MISSED → `event_type="RUN_FAILED"` + `payload.reason=
+    "missed_trigger_window"`
+  ✅ MATCH lock §6.2 DEC-019.
+
+- **`BacktestResult` / `PendingOrder` / `TradeRecord` fields** —
+  vérifiés Phase 3a/b (déjà grep'd lors des modules précédents) :
+  - `BacktestResult(records: tuple[TradeRecord, ...], events:
+    tuple[TradeEvent, ...], metadata: BacktestMetadata)`.
+  - `PendingOrder` 9 fields (DEC-018 grep §6.1 module 16).
+  - `TradeRecord` 31 fields incl. `signal_date / breakout_date /
+    pivot / stop_initial / entry_max / score_at_signal /
+    risk_budget_eur / fx_rate_usd_per_eur / exit_reason` →
+    **superset de PendingOrder** (reconstruction possible — cf. §6.1).
+  ✅ MATCH.
+
+§3 Réponses LP-Q1..15 :
+
+- **LP-Q1** (reconcile_strict=True default) : **AGREE strict**.
+  Paper trading préfère refuser démarrage que placer ordres sur
+  état dégradé. Override YAML possible.
+
+- **LP-Q2** (Friday eval → Monday execute decoupling) : **AGREE
+  strict**. Cohérent CLAUDE.md décision 6 + protection weekend IB.
+
+- **LP-Q3** (réutiliser run_backtest) : **AGREE strict**. INV-1
+  Phase 3a — pas de divergence stratégie. ⚠️ **Implémentation note
+  §6.1** : run_backtest retourne BacktestResult (records), donc
+  Trader doit reconstruire PendingOrder à partir de TradeRecord
+  fields (signal_date / breakout_date / pivot / stop_initial /
+  entry_max / score_at_signal / risk_budget_eur / fx_rate_usd_per_eur).
+  TradeRecord superset de PendingOrder — reconstruction triviale.
+
+- **LP-Q4** (reconcile boot + chaque daily) : **AGREE strict**.
+  Défensif — console IB peut être manipulée manuellement.
+
+- **LP-Q5** (macro STALE → KillSwitchTrigger WARN sans stop Phase 4) :
+  **AGREE strict**. CLAUDE.md macro_calendar table cohérent.
+  `severity="WARN"` créé dans `kill_switches_log` mais pas de raise.
+
+- **LP-Q6** (placement séquentiel) : **AGREE strict**. Simplicité +
+  cohérent ib_insync sync DEC-016.
+
+- **LP-Q7** (mid-batch raise → abort + PARTIAL status) : **AGREE
+  strict**. Idempotency UNIQUE client_order_id rejouera proprement
+  au cycle suivant.
+
+- **LP-Q8** (data_provider injection) : **AGREE strict**. Pattern
+  cohérent Phase 4.
+
+- **LP-Q9** (clock injection) : **AGREE strict**. Tests déterministes.
+
+- **LP-Q10** (PersistenceStore injection) : **AGREE strict**. Tests
+  utilisent `tmp_path / "state.db"` (cf. LP-Q14).
+
+- **LP-Q11** (`n_signals_evaluated` = PendingOrder qualifiés) :
+  **AGREE strict**. Si Jean-Yves veut tickers screened, futur field.
+
+- **LP-Q12** (audit follow-up AVANT DEC-020) : **AGREE strict**.
+  Discipline Trilogy Bucket A runner.py Phase 3b reproduite.
+  Round 3 livraison = ACCEPTANCE READY CANDIDATE.
+
+- **LP-Q13** (cron timezone alignment Brussels ↔ US/Eastern) :
+  **AGREE strict**. DST offset 6h stable hiver/été. Pas de test
+  in-vivo requis Round 2 — déjà couvert tests scheduler DEC-019.
+
+- **LP-Q14** (`tmp_path / state.db` integration) : **AGREE strict**.
+  Permet close/reopen PR7 + simulated crash. `:memory:` plus rapide
+  mais couvre moins le contrat.
+
+- **LP-Q15** (audit 4 axes scope) : **AGREE strict**.
+  - State reconcile divergence (4 paths)
+  - OrderBuildError → CancellationReason mapping exhaustif (5+
+    raisons sans oubli)
+  - Kill switch routing préparation Phase 5
+  - Scheduler callback failures impact pipeline state
+  → document `docs/audits/audit_pipeline_live.md` à compléter
+  Round 3+ (cohérent `audit_runner.md` Phase 3b).
+
+§4 API à étendre :
+
+- `src/trader_bot/pipeline/__init__.py` (NEW, ~30 lignes) : re-exports.
+- `src/trader_bot/pipeline/live.py` (NEW, ~700-900 lignes) :
+  `LivePipelineError` + `LivePipelineConfig` + `ReconcileReport` +
+  `CycleResult` + `LivePipeline` class avec ~10 méthodes publiques
+  (init + bootstrap + shutdown + run_weekly + run_daily +
+  reconcile_state + record_scheduler_event + ctx manager) + 5
+  helpers privés (_map_order_build_error + _build_run_record +
+  _append_event_safely + _fetch_earnings_or_skip + _fetch_fx_or_raise).
+- `configs/pipeline_live.yaml` (NEW, ~30 lignes).
+- `tests/pipeline/__init__.py` (NEW, vide).
+- `tests/pipeline/_factories.py` (NEW, ~100-150 lignes).
+- `tests/pipeline/test_live.py` (NEW, ~500-700 lignes, 35-45 tests).
+- `tests/pipeline/test_live_integration.py` (NEW, ~300-400 lignes,
+  10-15 tests).
+- `docs/audits/audit_pipeline_live.md` (NEW, déclencheur audit
+  follow-up obligatoire post-Round 3).
+- **Aucune nouvelle dep** (tout déjà installé via DEC-013→019).
+
+§5 Effort estimé : **L (large, 12-18h Round 3 + 4-6h audit follow-up)** :
+
+- Dataclasses + Config + LivePipelineError : 1h
+- bootstrap + shutdown + reconcile_state : 2-3h
+- run_weekly_signal_eval (orchestration runner + reconstruction
+  PendingOrder depuis TradeRecord + persistence) : 3-4h
+- run_daily_cycle (place orders + fills + state machine + exits) :
+  4-5h
+- record_scheduler_event + helpers : 1h
+- Tests PL1-PL12 + 35-45 unit + 10-15 integration : 5-7h
+- YAML + ruff/typecheck + handoff : 0.5h
+- **+ Audit follow-up post-Round 3** : 4-6h (sweep 4 axes + document
+  audit_pipeline_live.md)
+
+Inférieur à brief L (16-24h Round 3) grâce au pattern Phase 4 modules
+15-18 rodé (8 cycles successifs sans dérive). Cohérent runner.py
+Phase 3b cumul ~25h Round 3+audits.
+
+§6 Écarts design↔réalité : **2 mineurs (non bloquants Round 3)**.
+
+   **§6.1 — `run_backtest` ne retourne pas directement `PendingOrder
+   list`** (mineur, reconstruction triviale) :
+
+   Brief §3.2 ligne 295-300 : "Run strategy pipeline via
+   backtest.runner.run_backtest in 1-week-window mode (start = last
+   Friday close, end = this Friday close) — returns BacktestResult
+   with PendingOrder list (the 'frozen Friday-close signals')".
+
+   Réalité (`backtest/runner.py:114-123` + `backtest/types.py:105-108`) :
+   `run_backtest` retourne `BacktestResult(records: tuple[TradeRecord,
+   ...], events: tuple[TradeEvent, ...], metadata)`. **Pas de
+   `pending_orders` field** dans BacktestResult.
+
+   **Implementation Round 3 (Trader)** : Reconstruire PendingOrder
+   depuis chaque TradeRecord (qui contient signal_date /
+   breakout_date / pivot / stop_initial / entry_max / score_at_signal
+   / risk_budget_eur / fx_rate_usd_per_eur — superset des 9 fields
+   PendingOrder). Helper privé `_pending_order_from_trade_record(
+   record: TradeRecord) -> PendingOrder`.
+
+   Alternative refusée : modifier `backtest/runner.py` pour exposer
+   pending_orders — interdit par §9 brief (backtest verrouillé
+   DEC-012).
+
+   Pas d'impact contrat extérieur — Trader trance Round 3 sans lock
+   v1.1 nécessaire.
+
+   **§6.2 — Brief PersistenceStore "15 méthodes" undercount** (cosmétique) :
+
+   Brief §4.3 dit "PersistenceStore (DEC-017) — 15 méthodes publiques
+   cohérence DEC-017". Réalité 20 méthodes publiques (4 lifecycle + 2
+   schema + 4 runs + 3 trades + 3 orders + 2 events + 3 kill_switches).
+   Aucun impact contrat. Pas d'écart fonctionnel.
+
+§7 Verdict : **READY ✅** (avec discipline Round 3 = ACCEPTANCE READY
+CANDIDATE puis audit follow-up obligatoire avant DEC-020)
+
+- 15/15 LP-Q AGREE strict.
+- Grep #4-bis exhaustif : 7/7 items vérifiés cohérents.
+- 0 écart **bloquant** brief↔réalité (2 mineurs anticipés non
+  bloquants).
+- Effort L (12-18h Round 3 + 4-6h audit) cohérent pattern Phase 4
+  rodé + discipline Trilogy Bucket A.
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock
+v1.1 nécessaire**. Les 2 écarts §6.1+§6.2 sont des arbitrages
+Trader-side cohérents avec contrats existants. Discipline audit
+follow-up obligatoire post-Round 3 prend le relais du lock v1.1 pour
+ce module orchestrateur critique (cohérent runner.py Phase 3b).
+
+Si Strategist préfère écrire un lock v1.1 pour ancrer :
+- Helper `_pending_order_from_trade_record(record) -> PendingOrder`
+  (§6.1) en signature publique,
+- Confirmation explicite que TradeRecord.signal_date / breakout_date
+  / pivot / stop_initial / entry_max / score_at_signal /
+  risk_budget_eur / fx_rate_usd_per_eur sont stables (ils le sont —
+  TradeRecord verrouillé Phase 3a + Phase 3b audits N+3 DEC-002),
+
+c'est trivial — mais pas indispensable.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2. HEAD reste `2e460ff`.
+Working tree clean (seul untracked toléré `docs/probes/
+migration_github_push.md` pré-existant N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3
+direct. **Important** : Round 3 livraison = ACCEPTANCE READY
+CANDIDATE seulement, audit follow-up obligatoire avant DEC-020.
+
+---
+
+*Round 2 pre-code review brief_pipeline_live_v1_0.md livré le
+2026-05-12 par Claude Trader. Verdict : **READY ✅**. 15/15 LP-Q
+AGREE strict, 0 écart bloquant, effort L (12-18h Round 3 + 4-6h
+audit follow-up). 19ème cycle bidirectionnel #4-bis stable (7 grep
+items cohérents). Discipline Trilogy Bucket A appliquée : audit
+follow-up obligatoire avant DEC-020. Pas de commit ni push.*
