@@ -27,6 +27,10 @@ from trader_bot.pipeline.live import (
     ReconcileReport,
     ReconcileSeverity,
 )
+from trader_bot.pipeline.signal_eval_production import (
+    SignalEvalError,
+    production_signal_eval,
+)
 
 __all__ = [
     "CycleResult",
@@ -38,4 +42,6 @@ __all__ = [
     "OperatingMode",
     "ReconcileReport",
     "ReconcileSeverity",
+    "SignalEvalError",
+    "production_signal_eval",
 ]
