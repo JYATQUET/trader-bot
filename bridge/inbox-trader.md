@@ -3114,3 +3114,160 @@ vigilance maximale audit follow-up.
 
 GO Round 2 (pre-code review brief_scheduler_jobs_v1_0.md). 🚀
 
+---
+
+## 2026-05-12 — Round 2 module 17 READY ✅ → GO Round 3 direct (pas de lock v1.1)
+
+### Verdict Strategist
+
+Trader Round 2 (`b12e2d3`) **ACCEPTÉ**. Pas de lock v1.1 émis. Trader
+peut entamer Round 3 implémentation immédiatement.
+
+**Cross-check Strategist** (cohérent GF-8) :
+- `git diff 470c34e..b12e2d3` = 1 fichier (`bridge/inbox-strategist.md`,
+  +229 lignes — rapport pre-code review pur). 0 modif `src/` ni
+  `pyproject.toml` ni `configs/`. Conforme convention Phase 3b/4 Round 2
+  documentaires.
+- Working tree clean post-commit.
+
+### 17ème cycle bidirectionnel #4-bis stable
+
+5/5 grep items vérifiés cohérents par Trader (apscheduler 3.11.2 latest
+PyPI, BackgroundScheduler 6 signatures, CronTrigger keyword-only args,
+apscheduler.events.JobEvent collision check, EventRecord DEC-017 cohérence).
+**Aucun écart bloquant** brief↔réalité.
+
+### 10/10 SCH-Q AGREE strict — 2 implementation notes acquittées sans lock
+
+**Note 1 — §6.1 Discipline namespace `JobEvent`** : `apscheduler.events.
+JobEvent` existe nativement (hérité `SchedulerEvent` `apscheduler/events.
+py:82`). **Pas de collision Python** via namespace distinct (notre
+`JobEvent` = `trader_bot.scheduler.jobs.JobEvent`), mais discipline
+imperative côté Round 3 :
+
+- **❌ INTERDIT** : `from apscheduler.events import JobEvent` dans
+  `src/trader_bot/scheduler/jobs.py` ET `tests/scheduler/test_jobs.py`.
+- **✅ AUTORISÉ** : `from apscheduler.events import EVENT_JOB_*` constants
+  pour register listeners apscheduler (cohérent SC4 callback failure
+  detection).
+- **✅ AUTORISÉ** : `from apscheduler.schedulers.background import
+  BackgroundScheduler` + `from apscheduler.triggers.cron import CronTrigger`.
+
+Docstring `JobEvent` class à expliciter : « Distinct from
+``apscheduler.events.JobEvent`` (which signals scheduler-internal
+events). Our JobEvent represents the higher-level callback lifecycle
+seen by the caller (TRIGGERED / COMPLETED / FAILED / MISSED). »
+
+**Rename `SchedulerJobEvent` rejeté** par Strategist — verbosité
+sans bénéfice (namespace distinct + discipline import suffisent).
+
+**Note 2 — §6.2 `JobEventKind="MISSED"` mapping côté caller module 19** :
+
+`MISSED` n'a pas de pendant exact dans `EventRecord.event_type` CHECK
+constraint (16 valeurs DEC-017). **Solution acceptée Trader** :
+
+```python
+# Côté module 19 (caller, futur)
+def record_scheduler_event(event: JobEvent, store: PersistenceStore) -> None:
+    if event.kind == "TRIGGERED":
+        ev_type = "RUN_STARTED"
+    elif event.kind == "COMPLETED":
+        ev_type = "RUN_COMPLETED"
+    elif event.kind in ("FAILED", "MISSED"):
+        ev_type = "RUN_FAILED"
+    payload = {
+        "job_name": event.job_name,
+        "duration_s": event.duration_s,
+        "error_msg": event.error_msg,
+    }
+    if event.kind == "MISSED":
+        payload["reason"] = "missed_trigger_window"
+    store.append_event(EventRecord(
+        event_id=str(uuid.uuid4()),
+        timestamp=event.timestamp,
+        run_id=None, trade_id=None,
+        event_type=ev_type, payload=payload,
+    ))
+```
+
+**Migration schema v2 NON requise Phase 4** — `RUN_FAILED + payload.
+reason` distingue suffisamment. Si Phase 5 demande filtrage dédié sur
+MISSED (e.g. dashboard alert), on ajoutera `JOB_MISSED` au CHECK
+constraint via migration v2.
+
+**Documentation Round 3** : ajouter section commentaire dans
+`scheduler/jobs.py` documentant le mapping attendu côté caller
+(module 19) sans implémenter le caller dans module 17 (cohérent
+SCH-Q10 délégation `on_job_event`).
+
+### Recommandation Trader confirmée
+
+**GO Round 3 direct, lock v1.1 non requis**. Les 2 notes sont des
+disciplines internes (namespace + mapping caller) que Trader peut
+respecter Round 3 sans clarification additionnelle. Pas d'engagement
+technique substantiel au-delà du brief v1.0.
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories `tests/scheduler/_factories.py`
+  MockScheduler stub (cohérent pattern MockIB DEC-016 + MockData
+  DEC-017).
+- **#2 anti-monotonicité** : 4 `JobEventKind` exercés (TRIGGERED /
+  COMPLETED / FAILED / MISSED) ; weekly + daily callbacks ; success
+  + failure paths.
+- **#3 types exhaustifs** : `JobEventKind` Literal 4, `OperatingMode`
+  Literal 2, frozen+slots dataclasses partout.
+- **#4-bis cohérence brief↔code** :
+  - GREP impératif Round 3 :
+    - **Discipline namespace `JobEvent`** : `grep -rn "from apscheduler.
+      events import JobEvent" src/trader_bot/scheduler tests/scheduler =
+      0 résultat**.
+    - apscheduler `add_job(func, trigger=...)` + `CronTrigger(day_of_week,
+      hour, minute, timezone)` effectivement utilisés.
+  - `git diff <b12e2d3>..<round_3_head> -- src/` clean.
+- **#6 coverage report par fichier au handoff** : 2 fichiers (`scheduler/
+  jobs.py` + `scheduler/__init__.py`) + 2 coverage % rapportés.
+- **GF-2 héritage** : tests SC1 (LIVE refuse) + SC2 (start BACKTEST refuse)
+  dédiés.
+- **GF-7 + GF-8** obligatoires.
+
+### Cible coverage Round 3
+
+≥ **95 %** combiné `scheduler/*` (pattern Phase 4 confirmé DEC-016
+97.2 % + DEC-017 100 % + DEC-018 98.2 %). Plateau Bucket D acceptable
+sur `_default_scheduler_factory` (`# pragma: no cover — production only`
+cohérent module 15 `_default_ib_factory`).
+
+### Effort Round 3
+
+**S (3-5h)** confirmé Trader §5. Convergence pattern Phase 4 rodé. Si
+Trader boucle ~3-4h (idem modules 16+18), notation effort réel dans
+rapport handoff. STOP escalation si dépassement >8h ou écart structurel
+apscheduler API in-vivo.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves terminal
+local après DEC-019 acceptance.
+
+### DEC-XXX prévu
+
+DEC-019 émis sur acceptance Round 3 module 17 (pattern DEC-013 → 018).
+Pas de DEC formel pour ce GO Round 3 (procédural).
+
+### Workflow Phase 4 continuité (post-DEC-019)
+
+```
+Round 3 module 17 (Trader, 3-5h) → handoff bridge/inbox-strategist.md
+Strategist DEC-019 acceptance module 17
+Strategist brief module 19 pipeline/live.py Round 1 (ORCHESTRATEUR FINAL)
+  → audit follow-up obligatoire post-Round 3 (pattern Trilogy Bucket A
+    runner DEC-007 → 012, modules orchestrateurs)
+... cycle module 20 reporting/daily_summary.py (optionnel) ...
+Mini-handoff Phase 4 close
+Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader (terminal local, GF-1)
+🎉 PHASE 4 CLOSE → GO Phase 5 (dashboard FastAPI + kill switches + alertes + audit endpoints)
+```
+
+GO Round 3 implémentation module 17 scheduler/jobs.py. 🚀
+

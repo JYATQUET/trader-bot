@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (DEC-018 ACCEPTANCE module 16 broker/orders.py **100 %** + combined broker **98.2 %** — 3ème livrable Phase 4 ✅ + GO module 17 scheduler/jobs.py brief Round 1 posé)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 17 READY ✅ — GO Round 3 direct, pas de lock v1.1 ; 17ème cycle bidirectionnel #4-bis stable ; 2 implementation notes acquittées : namespace `JobEvent` discipline + MISSED→RUN_FAILED mapping caller)
 
 ---
 
@@ -123,7 +123,8 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+11 GO Round 3** | module 16 broker/orders.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 %** + combined broker **98.2 %** — commit `1cdec25` (effort réel ~3.5h) |
 | **Phase 4 N+11 DEC-018** | acceptance module 16 broker/orders.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 N+12** | module 17 scheduler/jobs.py brief Round 1 (apscheduler façade + cron weekly/daily) | Strategist | ✅ posé (`docs/briefs/brief_scheduler_jobs_v1_0.md`) |
-| **Phase 4 N+12 Round 2** | module 17 scheduler/jobs.py pre-code review | Trader | ⏳ pending (effort S-M 5-8h ; 1 NEW dep apscheduler>=3.10) |
+| **Phase 4 N+12 Round 2** | module 17 scheduler/jobs.py pre-code review | Trader | ✅ READY (`b12e2d3`) — 10/10 SCH-Q AGREE, 5/5 grep cohérent, 2 implementation notes acquittées sans lock |
+| **Phase 4 N+12 GO Round 3** | module 17 scheduler/jobs.py implémentation + tests | Trader | ⏳ pending (effort S 3-5h post-GO direct) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
