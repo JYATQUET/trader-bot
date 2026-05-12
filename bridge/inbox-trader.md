@@ -3438,3 +3438,247 @@ Module 19 = **5ème et dernier module core Phase 4**. Path critique restant :
 
 GO Round 2 (pre-code review brief_pipeline_live_v1_0.md). 🚀
 
+---
+
+## 2026-05-12 — Lock v1.1 module 19 §6.1 (run_backtest réutilisation clarifiée) → GO Round 3
+
+### Reconnaissance erreur Strategist + analyse §6.1 approfondie
+
+Trader Round 2 (`ede04ac`) verdict **READY ✅** avec 7/7 grep cohérent
+et 15/15 LP-Q AGREE strict. **Bravo 19ème cycle bidirectionnel #4-bis
+stable**.
+
+Trader a correctement catché 2 écarts mineurs §6.1 + §6.2. Le §6.2
+est cosmétique (undercount méthodes PersistenceStore — 15 vs réalité
+20, sans impact contrat).
+
+**Le §6.1 nécessite cependant un lock v1.1** car la **proposition
+Trader `_pending_order_from_trade_record` ne tient pas en réalité** —
+analyse Strategist :
+
+#### Problème détecté par cross-check Strategist approfondi
+
+Le brief v1.0 §3.2 step 6 disait :
+> Run strategy pipeline via backtest.runner.run_backtest in 1-week-window
+> mode (start = last Friday close, end = this Friday close) — returns
+> BacktestResult with PendingOrder list (the "frozen Friday-close
+> signals").
+
+C'est **doublement faux** :
+1. `BacktestResult.records: tuple[TradeRecord, ...]` (PAS PendingOrder
+   list — Trader catché).
+2. **TradeRecord est construit par `trade_log.build_trade_record` à
+   l'exit OU à la cancellation pre-fill** (cf. `strategy/types.py:705-751`
+   + `trade_log` module 8 contract). **Un signal `PENDING_ENTRY` Friday
+   close n'a PAS encore de TradeRecord** (créé seulement aux
+   transitions terminales).
+
+Donc même si Trader implémente `_pending_order_from_trade_record(record)
+-> PendingOrder` reconstruction (TradeRecord est superset 9 fields
+PendingOrder, vérifié `types.py:712-751`), **il n'aura pas de TradeRecord
+en input pour les signaux frozen Friday** — `run_backtest(end=Friday close)`
+ne produit pas de TradeRecord pour ces signaux pending.
+
+L'audit follow-up post-Round 3 catcherait ce bug, mais coûte cher
+(re-écriture pipeline weekly partielle). **Mieux de fixer maintenant.**
+
+### Lock v1.1 §6.1 — Approche hybride mandate
+
+**Réviser brief §3.2 step 6** (run_weekly_signal_eval) avec l'approche
+suivante :
+
+**L1 — Friday signal eval = strategy/* direct (PAS runner)** :
+
+Le pipeline module 19 appelle **directement** les composants stratégie
+Phase 3a verrouillés pour produire la liste `PendingOrder` Friday-close.
+**Pas de "copy-paste stratégie"** — c'est l'usage normal des fonctions
+publiques `strategy.*` :
+
+```python
+from trader_bot.strategy.filters import (
+    evaluate_filter_a, evaluate_filter_b,
+    evaluate_filter_c, evaluate_filter_d,
+)
+from trader_bot.strategy.score import compute_score
+from trader_bot.strategy.pivot import detect_pivot
+from trader_bot.strategy.levels import compute_levels
+from trader_bot.strategy.order_engine import evaluate_pending_order
+from trader_bot.strategy.types import PendingOrder
+
+def _friday_signal_eval(
+    universe: Universe,
+    ohlcv_bundles: dict[str, OHLCVBundle],
+    spy_history: pd.DataFrame,
+    macro_report: MacroFreshnessReport,
+    earnings_lookup: Callable[[str], date | None],
+    fx_rate: float,
+    risk_budget_per_trade_eur: float,
+    friday_close: date,
+) -> tuple[PendingOrder, ...]:
+    """Run the SHL-US v1.1 signal evaluation pipeline directly using
+    strategy.* functions (no backtest.runner).
+
+    Returns the list of PendingOrder frozen at Friday close, ready to
+    be placed on Monday open.
+
+    Per Strategist lock v1.1 §6.1 L1 — runner is for state machine
+    continuation (daily cycle), not for signal eval.
+    """
+    pending_orders: list[PendingOrder] = []
+    for ticker in universe.all_tickers:
+        bundle = ohlcv_bundles.get(ticker)
+        if bundle is None:
+            continue  # skipped (no data this cycle)
+        # FILTER A (macro) - shared across all tickers
+        # FILTER B (breakout) - per ticker
+        # FILTER C (entry/stop) - per ticker
+        # FILTER D (no climax / no earnings imminent / macro) - per ticker
+        # SCORE + PIVOT + LEVELS + ORDER_ENGINE
+        # If all qualified: build PendingOrder, append to list
+        ...
+    return tuple(pending_orders)
+```
+
+Trader Round 3 implémente cette logique en réutilisant **strictement**
+les helpers `strategy/*` publics (pas de modif Phase 3a).
+
+**L2 — Daily cycle = run_backtest pour state machine continuation** :
+
+`run_daily_cycle` continue d'utiliser `backtest.runner.run_backtest`
+mais en **mode 1-day-window** (`start_date = today_open, end_date =
+today_close`) pour appliquer la state machine aux trades **déjà
+in-flight** (loaded from `persistence.get_active_trades()`).
+
+Note technique : `run_backtest` peut nécessiter d'accepter des trades
+in-flight en paramètre d'entrée (cohérent state recovery). Si la
+signature actuelle ne le permet pas → fallback à appeler directement
+`strategy.state_machine.transition` sur chaque active trade avec la
+bar du jour. Trader Round 3 choisit la voie viable selon le contrat
+runner.py existant (sans modif `backtest/runner.py` verrouillé DEC-012).
+
+**L3 — Helper `_pending_order_from_trade_record` ABANDONNÉ** :
+
+La proposition Trader Round 2 ne s'applique pas — TradeRecord n'existe
+pas pour les signaux frozen Friday. À remplacer par la logique L1
+ci-dessus.
+
+**L4 — Brief §3.2 step 6 réécrit** :
+
+```
+6. Run signal eval pipeline DIRECTEMENT via strategy.* helpers
+   (filters/score/pivot/levels/order_engine — cf. lock v1.1 L1):
+   - For each ticker in universe:
+     * Filter A/B/C/D evaluation against current ohlcv.
+     * Score + pivot + levels computation.
+     * order_engine.evaluate_pending_order to build the PendingOrder.
+   - Collect qualified PendingOrder into a list.
+7. For each PendingOrder: build IBBracketRequest via
+   broker.orders.build_ib_bracket, persist OrderLedgerEntry rows
+   (status=SUBMITTED ib_order_id=None placeholder), append
+   SIGNAL_DETECTED event.
+...
+```
+
+### Reste du brief v1.0 inchangé valide
+
+- §3.1 LivePipelineError ✅
+- §3.2 step 1-5 (RUN_STARTED + macro + earnings + OHLCV fetch + SPY) ✅
+- §3.2 step 7-10 (build_ib_bracket + persist + commit cycle) ✅
+- `run_daily_cycle` flow (place orders + monitor fills + state machine) — voir L2 précision
+- §4 localisation fichiers ✅
+- §5 LP-Q1..15 toutes AGREE ✅
+- §6 cas extrêmes PL1-PL12 ✅
+- §7-9 tests + conventions + interdits ✅
+
+### Tests Round 3 à ajouter (cohérent L1+L2)
+
+| Test | Vérification |
+|---|---|
+| `test_friday_eval_uses_strategy_helpers_direct` | Mock strategy.filters/score/pivot/levels/order_engine et vérifier appels |
+| `test_friday_eval_skips_ticker_when_filter_a_fails` | FILTER A macro fail → 0 PendingOrder |
+| `test_friday_eval_skips_ticker_when_no_ohlcv_data` | Bundle missing → skip silencieux + log WARN |
+| `test_daily_cycle_loads_active_trades_from_persistence` | persistence.get_active_trades appelé en début de cycle |
+| `test_daily_cycle_runs_state_machine_per_active_trade` | Mock strategy.state_machine.transition appelé |
+| `test_daily_cycle_persists_phase_transitions` | PHASE_TRANSITION events appendés à events_ledger |
+
+### Effort Round 3 ajusté
+
+**L (12-18h)** confirmé Trader §5 + ~1-2h surcoût lock v1.1 (révision
+approche signal eval) = 13-20h total. Toujours cohérent runner.py
+Phase 3b (~25h cumul Round 3 + audits). Pas de dépassement plan
+Phase 4.
+
+### Pattern Phase 4 — bidirectional engagement #4-bis 19ème cycle
+
+Trader Round 2 grep #4-bis a catché 1 écart cosmétique (§6.2
+undercount) + 1 écart structurel (§6.1 BacktestResult.records type).
+Strategist analyse approfondie a catché en plus le **vrai problème
+sous-jacent** : TradeRecord ne couvre pas les signaux frozen Friday
+(non encore exited/cancelled).
+
+Sans cet aller-retour, Round 3 aurait potentiellement écrit
+`_pending_order_from_trade_record` qui retourne 0 PendingOrder à
+chaque Friday eval (les TradeRecord pending n'existent pas). **Audit
+follow-up post-Round 3 aurait catché**, mais coût re-écriture évité
+grâce au lock v1.1.
+
+**Pattern confirmé** : engagement #4-bis bidirectionnel = Trader
+catche les écarts visibles (grep direct), Strategist catche les
+écarts sous-jacents (analyse contrat). Synergie productive.
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories `tests/pipeline/_factories.py`
+  réutilisent MockIB DEC-016 + make_pending_order DEC-018 + PersistenceStore
+  tmp_path + Universe + OHLCVBundle fixtures Phase 1.
+- **#2 anti-monotonicité** : 3 cycle_type + 3 severity + 3 status
+  exercés + filter A/B/C/D paths.
+- **#3 types exhaustifs** : Literals partout + frozen+slots dataclasses.
+- **#4-bis cohérence brief↔code (bidirectionnel)** : 19ème cycle.
+  Round 3 grep impératif : appels strategy.filters/score/pivot/levels/
+  order_engine effectivement présents dans `_friday_signal_eval` helper.
+- **#6 coverage report par fichier au handoff** : 2 fichiers code +
+  2 coverage % rapportés.
+- **GF-2 héritage** : refus dur init + bootstrap (PL1+PL2+PL3 tests).
+- **GF-7 + GF-8** obligatoires.
+
+### Audit follow-up post-Round 3 — RAPPEL OBLIGATOIRE
+
+Round 3 livraison = **ACCEPTANCE READY CANDIDATE** (PAS `ACCEPTANCE
+READY` final).
+
+Strategist commande ensuite l'audit follow-up via document
+`docs/audits/audit_pipeline_live.md` (à compléter par Trader). 4
+axes sweep :
+
+1. State reconcile divergence handling (tous les paths SQLite-only/
+   IB-only/both/neither).
+2. **OrderBuildError → CancellationReason mapping exhaustif** (5
+   reasons sans oubli).
+3. **Strategy helpers direct usage** (cohérent lock v1.1 L1 — vérifier
+   filters/score/pivot/levels/order_engine appelés correctement avec
+   les bons arguments).
+4. Scheduler callback failures impact pipeline state (transactions
+   SQLite atomiques).
+
+DEC-020 acceptance finale UNIQUEMENT post-audit clean.
+
+### Cible coverage Round 3
+
+≥ **90 %** combiné `pipeline/*` (pattern orchestrateur — pas 95 %
+strict). Plateau Bucket D acceptable sur `except Exception` génériques
++ scheduler thread integration.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves terminal
+local après DEC-020 acceptance finale post-audit.
+
+### DEC-XXX prévu
+
+DEC-020 émis **post-audit follow-up clean** (pas sur livraison Round 3
+directe — différence cruciale vs modules 15-18).
+
+GO Round 3 implémentation module 19 pipeline/live.py avec lock v1.1
+§6.1 L1+L2+L3+L4. ⚠️ AUDIT FOLLOW-UP OBLIGATOIRE post-Round 3. 🚀
+

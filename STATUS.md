@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (DEC-019 ACCEPTANCE module 17 scheduler/jobs.py **100 %** combined — 4ème livrable Phase 4 ✅ + GO module 19 pipeline/live.py brief Round 1 ⚠️ AUDIT FOLLOW-UP OBLIGATOIRE)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 19 READY ✅ caught brief §3.2 imprécision — lock v1.1 §6.1 L1+L2+L3+L4 émis : approche hybride strategy/* direct Friday + runner daily ; 19ème cycle #4-bis bidirectionnel + Strategist deep-dive catché bug sous-jacent TradeRecord lifecycle)
 
 ---
 
@@ -130,7 +130,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+12 GO Round 3** | module 17 scheduler/jobs.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 %** combined — commit `70c9b3c` (effort réel ~3.0h) |
 | **Phase 4 N+12 DEC-019** | acceptance module 17 scheduler/jobs.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 N+13** | module 19 pipeline/live.py brief Round 1 ⚠️ ORCHESTRATEUR FINAL + audit follow-up obligatoire | Strategist | ✅ posé (`docs/briefs/brief_pipeline_live_v1_0.md`) |
-| **Phase 4 N+13 Round 2** | module 19 pipeline/live.py pre-code review | Trader | ⏳ pending (effort L 16-24h + ~4-8h audit follow-up) |
+| **Phase 4 N+13 Round 2** | module 19 pipeline/live.py pre-code review | Trader | ✅ READY (`ede04ac`) — 15/15 LP-Q AGREE, 7/7 grep cohérent, 2 écarts (1 cosmétique + 1 structurel §6.1 deep-dived par Strategist) |
+| **Phase 4 N+13 lock v1.1** | module 19 §6.1 L1+L2+L3+L4 approche hybride strategy/* direct Friday + runner daily | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
+| **Phase 4 N+13 Round 3** | module 19 pipeline/live.py implémentation + tests | Trader | ⏳ pending (effort L 12-18h + ~4-6h audit follow-up post-Round 3) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
