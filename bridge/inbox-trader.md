@@ -2948,3 +2948,169 @@ Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader (terminal local, GF
 
 GO Round 3 implémentation module 16 broker/orders.py. 🚀
 
+---
+
+## 2026-05-12 — DEC-018 ACCEPTANCE module 16 (100 % + combined 98.2 %) ✅ + GO module 17 scheduler/jobs.py brief Round 1
+
+### DEC-018 émis — module 16 broker/orders.py ACCEPTÉ
+
+Trader Round 3 (`1cdec25`) ACCEPTÉ après cross-check #4-bis exhaustif.
+**3ème livrable Phase 4** production-ready. Détail complet
+`bridge/decisions.md` section DEC-018.
+
+**Cross-check Strategist (vérifications indépendantes pytest local)** :
+
+| Vérification | Méthode | Résultat |
+|---|---|---|
+| `git diff 62adaeb..1cdec25 --stat` | bash | 5 fichiers, 1052 lignes, 0 modif interdit |
+| Coverage broker/orders.py | `pytest --cov=src/trader_bot/broker --cov-branch` | **100.0 %** (122 stmt, 24 branch, 0 miss) ✅ |
+| Coverage combined broker/* | idem | **98.2 %** ✅ (target ≥95 % +3.2pp) |
+| Suite cumul | `pytest -q` | **884 PASS / 2 SKIP / 0 FAIL** (844 → 884, +40) ✅ |
+| Ruff | `ruff check src/trader_bot/broker tests/broker` | All checks passed ✅ |
+| OCA wiring | grep `ocaGroup` + `ocaType=OCA_TYPE_CANCEL_WITH_BLOCK` | conforme orders.py:221-222, 231-232 ✅ |
+| ENTRY_PIVOT_OFFSET_EPS=0.001 | grep | conforme orders.py:47 ✅ |
+| OrderBuildError FAIL-CLOSED | grep raise | 7 sites ✅ |
+| `git diff 62adaeb..1cdec25 -- src/` clean (hors broker) | bash | 0 modif interdit ✅ |
+
+### Highlights
+
+- **Pattern « pure compute + I/O = ≥98 % » 8ème confirmation** — module 16 atteint 100 % sur business logic broker.
+- **3 implementation notes Round 2 acquittées** :
+  - ORD-Q7 `ENTRY_PIVOT_OFFSET_EPS = 0.001` constante module-level conforme reco.
+  - ORD-Q9 totalQuantity int duck-type ib_insync OK.
+  - ORD-Q10 mapping `OrderBuildError → CancellationReason` côté module 19 documenté (pas de modif `strategy/types.py`).
+- **OCA wiring vérifié** : entry standalone, stop/R1/R2 share `"OCA-{trade_id}"` + `ocaType=1` Cancel With Block. Test dédié.
+- **Découverte Round 3 documentée** : `ib_insync.StopOrder.auxPrice` (pas `stopPrice`). `OrderLeg.stop_price` maintenu au niveau Python pour traçabilité. Convention durable Phase 4 : abstraction broker normalise vocabulaires Python intent ↔ ib_insync naming.
+- **Effort réel ~3.5h** vs estimation brief M (8-12h) + Trader S-M (5-8h). Pattern Phase 4 rodé converge plus vite (idem module 18 ~3.5h).
+- **16ème cycle bidirectionnel #4-bis** validé empiriquement.
+
+---
+
+### 🚀 GO module 17 — `scheduler/jobs.py` brief Round 1 v1.0
+
+**Module 17 = quatrième livrable Phase 4** (façade apscheduler +
+orchestration jobs weekly/daily).
+
+Long brief → **[`docs/briefs/brief_scheduler_jobs_v1_0.md`](../docs/briefs/brief_scheduler_jobs_v1_0.md)**
+(~600 lignes).
+
+### Synthèse module 17
+
+- **`scheduler/jobs.py`** = façade thin `BackgroundScheduler` apscheduler
+  sync. PAS de business logic — registers callbacks fournis par module 19.
+- **API publique** :
+  - `JobScheduler(config, operating_mode, *, weekly_callback, daily_callback, on_job_event=None, scheduler_factory=None)` class.
+  - `start()` / `shutdown(wait=True)` / `is_running()` lifecycle.
+  - `trigger_weekly_now()` / `trigger_daily_now()` manual triggers (tests + ad-hoc backfill).
+  - `get_next_run_time(job_name)` introspection.
+  - Context manager support.
+- **3 dataclasses** : `JobSchedulerConfig` (timezone Europe/Brussels + cron schedules) + `JobEvent` + `SchedulerError`.
+- **`JobEventKind` Literal 4 valeurs** : `TRIGGERED`, `COMPLETED`, `FAILED`, `MISSED`.
+- **Mode safety GF-2 héritage** : refus dur si `operating_mode != PAPER_TRADING/BACKTEST` à l'init + `start()` refuse BACKTEST défensif.
+- **Callback wrapping robuste** : si callback raise, scheduler **continue à tourner** (log + emit FAILED event, pas de propagation à apscheduler).
+- **Cron par défaut** :
+  - Weekly : vendredi 22h00 Brussels (= ~16h00 EST/EDT US close — "belle au bois dormant" eval).
+  - Daily : mon-fri 15h30 Brussels (= 9h30 EST/EDT US open — exec orders).
+- **Timezone Europe/Brussels** par défaut (PH4-Q6 reco — Jean-Yves opère depuis Belgique).
+- **MemoryJobStore** (in-memory) — pas de SQLAlchemy persistence apscheduler v1.0. State recovery vit dans `state/persistence.py` module 18.
+- **10 questions SCH-Q1..10** ouvertes (apscheduler version, sync/async, timezone, persistence, callback failure, job timeout, manual triggers, concurrent triggers, tests mocking, events_ledger wiring).
+- **7 cas extrêmes SC1-SC7** mappés sur tests.
+
+### Spécificités
+
+- **1 NOUVELLE dépendance** : `apscheduler>=3.10`. Vérifier latest PyPI Round 2 + py.typed marker (cohérent ib_insync grep DEC-016).
+- **Façade thin** uniquement — module 19 (pipeline/live.py final) fournira les callbacks `weekly_callback` + `daily_callback` + `on_job_event` au moment de l'instantiation `JobScheduler`.
+- **`apscheduler.JobEvent` collision risk** : apscheduler a sa propre classe `JobEvent`. Notre `JobEvent` est dans `trader_bot.scheduler.jobs` namespace — pas de collision import mais à vérifier Round 2.
+
+### Dépendances (1 nouvelle + existantes)
+
+- `apscheduler>=3.10` (**NOUVELLE dep** — à ajouter pyproject.toml Round 3).
+- `utils/logging.py` (DEC-006) — `logger.bind()` structured extras.
+- `state/persistence.py` (DEC-017) — `PersistenceStore`, `EventRecord` (consommés indirectement via `on_job_event` callback fourni par caller module 19).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `apscheduler` PyPI version latest stable + py.typed marker.
+- Signatures `BackgroundScheduler.__init__`, `add_job(func, trigger=...)`, `start(paused=False)`, `shutdown(wait=True)`, `running` property, `get_job(job_id)`.
+- `CronTrigger(day_of_week, hour, minute, timezone)` signature exact.
+- **`apscheduler.JobEvent`** classe native — vérifier collision namespace avec notre `trader_bot.scheduler.jobs.JobEvent` (probable pas de collision via namespace mais documenter).
+- `state/persistence.py:EventRecord` signature DEC-017 cohérence avec `on_job_event` callback contract.
+
+### Engagements
+
+#1 symbolique (factories `tests/scheduler/_factories.py` MockScheduler stub),
+#2 anti-monotonicité (4 JobEventKind + weekly/daily callbacks + success/failure
+paths), #3 types exhaustifs (JobEventKind Literal 4 + OperatingMode Literal 2),
+#4 / #4-bis cohérence, **#6 coverage report par fichier**. **GF-2 héritage**
+(refus dur init + start) + **GF-7 + GF-8 obligatoires**.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*` /
+  `utils/*` / `broker/*` / `state/*` (TOUS verrouillés DEC-001 → DEC-018).
+- Pas de modif `configs/strategy_*.yaml` / `configs/broker_ib_paper.yaml` /
+  `configs/state_persistence.yaml`.
+- **Pas de business logic** dans le scheduler (réservé module 19 callbacks).
+- **Pas de BackgroundScheduler réel dans tests** (MockScheduler injection
+  via `scheduler_factory` kwarg).
+- Pas de credentials.
+- Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **95 %** combiné `scheduler/*` (pattern Phase 4 confirmé DEC-016
+97.2 % + DEC-017 100 % + DEC-018 98.2 %). Plateau Bucket D acceptable
+sur `_default_scheduler_factory` (`# pragma: no cover — production only`
+cohérent module 15 `_default_ib_factory`).
+
+### Effort estimé
+
+**S-M (medium-low, 5-8h)** :
+- Dataclasses + Config + SchedulerError : 0.5-1h
+- JobScheduler implementation (lifecycle + wrapping + manual triggers) : 2-3h
+- MockScheduler factory : 1h
+- Tests SC1-SC7 + 20-25 tests : 2-3h
+- YAML config + pyproject.toml + ruff : 0.5h
+
+Cohérent modules 15+16+18 (~3.5-5h réel). Pattern Phase 4 rodé peut
+converger plus vite si Trader trouve les signatures apscheduler
+clairement.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis apscheduler API +
+                   SCH-Q1..10 + verdict
+Lock v1.1 (Strategist) → si écart détecté
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-019 (Strategist) → acceptance module 17
+```
+
+### Note méta — Phase 4 progression
+
+Module 17 = **quatrième livrable Phase 4**. Path critique restant :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ Module 18 state/persistence.py (DEC-017)
+3. ✅ Module 16 broker/orders.py (DEC-018)
+4. ⏳ Module 17 scheduler/jobs.py (**ce brief**)
+5. Module 19 pipeline/live.py (orchestrateur final + audit follow-up obligatoire — pattern Trilogy Bucket A runner DEC-007 → 012)
+6. Module 20 reporting/daily_summary.py (optionnel)
+7. Mini-handoff Phase 4 close + tag `v1.1.0-phase-4-paper-trader` (cible juillet 2026)
+8. GO Phase 5
+
+### Vigilance Bucket A héritée Phase 3b
+
+Module 17 = façade thin scheduler. Faible risque Bucket A direct. Mais
+sweep pre-code review Round 2 sur :
+- Comportement apscheduler quand callback raise (vérifier qu'on attrape
+  bien dans `_wrap_callback`, pas que ça propage et tue le scheduler).
+- `MemoryJobStore` job ID uniqueness (éviter collision weekly/daily).
+- Shutdown wait=True semantic (vérifier qu'il bloque vraiment jusqu'à
+  fin des callbacks en cours).
+
+Module 19 (`pipeline/live.py`) sera l'orchestrateur Phase 4 final =
+vigilance maximale audit follow-up.
+
+GO Round 2 (pre-code review brief_scheduler_jobs_v1_0.md). 🚀
+

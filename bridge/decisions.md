@@ -1210,3 +1210,97 @@ Convention durable Phase 4+ : **modules façades I/O externe (broker, scheduler,
 ### Convention durable Phase 4 — bidirectional engagement audit
 
 Acquisition formelle : « **L'erreur de l'auteur (Strategist ou Trader) peut être catchée par l'autre via grep authoritative AVANT impact code**. C'est précisément la valeur de l'engagement #4-bis bidirectionnel. » Documenter dans `bridge/context/engagements.md` lors d'une session ultérieure (incrémentation 14 cycles validés).
+
+---
+
+## DEC-018 — Acceptance Round 3 module 16 broker/orders.py (100 % + combined broker 98.2 %, 3ème livrable Phase 4 ✅)
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 implémentation module 16 (post-GO Strategist direct `62adaeb`, pas de lock v1.1 — brief v1.0 `dd6d2f4` + 10/10 ORD-Q AGREE strict Round 2 `1512974`)
+- **Contexte** : Trader Round 3 (commits `dc0a5a0` orders.py 415 lignes + `9ce29e7` __init__ extension + `c9099c3` 40 tests + `1cdec25` report) a livré l'implémentation complète conformément au brief v1.0 + 3 implementation notes Round 2 (ORD-Q7 `ENTRY_PIVOT_OFFSET_EPS = 0.001`, ORD-Q9 totalQuantity int duck-type, ORD-Q10 mapping `OrderBuildError → CancellationReason` côté module 19). **Coverage 100 %** sur `broker/orders.py` + **98.2 % combined broker/*** (cible 95 % dépassée 3.2 pp). 40 tests broker/orders ajoutés, 0 régression sur 884 tests cumulés.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `broker/__init__.py` : **100.0 %** (4 stmt extended re-exports)
+  - `broker/ib_paper.py` : 97.1 % (unchanged depuis DEC-016)
+  - `broker/orders.py` : **100.0 %** (122 stmt, 24 branches, 0 miss, 0 BrPart) ✅
+  - **Coverage combined broker Phase 4** : **98.2 %** ✅ (cible 95 % dépassée 3.2 pp)
+  - Suite cumul (full pytest) : 844 → **884 PASS / 2 SKIP weasyprint / 0 FAIL** ✅ (Trader claim exact)
+  - Lint : `ruff check` All checks passed ✅
+  - Effort réel **~3.5h** vs estimation brief M (8-12h) + Trader Round 2 estimation S-M (5-8h). Pattern Phase 4 rodé converge plus vite que prévu (idem module 18 ~3.5h).
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `1cdec25` — **conforme**.
+
+- **Modifications scope strict (vérifié `git diff 62adaeb..1cdec25 --stat`)** :
+  - `src/trader_bot/broker/__init__.py` +27 lignes (re-exports extension: `IBBracketRequest`, `OrderBuildError`, `OrderLeg`, `OrderLegKind`, `build_ib_bracket`, `compute_quantity_for_budget`, `adjusted_to_raw_price`, `ENTRY_PIVOT_OFFSET_EPS`)
+  - `src/trader_bot/broker/orders.py` +415 lignes (3 dataclasses + Literal + 3 fonctions publiques + 5 helpers privés + ENTRY_PIVOT_OFFSET_EPS + OCA_TYPE_CANCEL_WITH_BLOCK constantes)
+  - `tests/broker/_factories.py` +55 lignes (extension: `make_pending_order` + `make_split_event` builders)
+  - `tests/broker/test_orders.py` +381 lignes (40 tests : OB1-OB8 + classes Test* pour compute_quantity / adjusted_to_raw / build_ib_bracket / OCA wiring)
+  - 0 modif fichiers interdits (vérifié `git diff 62adaeb..1cdec25 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/state/ src/trader_bot/broker/ib_paper.py configs/ = 0`).
+  - 0 nouvelle dépendance externe (ib_insync déjà installé module 15 DEC-016).
+
+- **3 implementation notes Round 2 acquittées (cross-check indépendant)** :
+
+  - **ORD-Q7 — `ENTRY_PIVOT_OFFSET_EPS = 0.001` constante module-level** ✅ `src/trader_bot/broker/orders.py:47-50` :
+    - Constante exactement à la valeur recommandée (0.001 = 0.1 %).
+    - Documentée explicitement : « ``entry_limit = pivot * (1 + ENTRY_PIVOT_OFFSET_EPS)``. 0.1 % above pivot for LEV.5/LEV.6 fallback ».
+    - Re-exportée via `broker/__init__.py.__all__`.
+
+  - **ORD-Q9 — `totalQuantity int→float` duck-type ib_insync** ✅ :
+    - API publique `OrderLeg.quantity: int` conservée.
+    - ib_insync coerce internement — pas de wrapping explicite côté module 16.
+
+  - **ORD-Q10 §6 — Mapping `OrderBuildError → CancellationReason` côté module 19 (orchestrateur)** ✅ :
+    - Module 16 émet `OrderBuildError` avec **message structuré** (`"qty_zero"`, `"invalid_pivot"`, `"missing_split"`, etc.).
+    - Mapping documenté en docstring `OrderBuildError` pour caller module 19.
+    - **Pas de modif `strategy/types.py`** (verrouillé) — `CancellationReason` Literal 5 valeurs reste inchangé.
+    - Cohérent contrat « module 16 = build pur, module 19 = orchestrate + persist ».
+
+- **OCA wiring vérifié in-vivo** ✅ `src/trader_bot/broker/orders.py:221-232` :
+  - Entry standalone (`ocaGroup=""`, `ocaType=0` implicite).
+  - Stop / R1 / R2 partagent `ocaGroup="OCA-{trade_id}"` + `ocaType=OCA_TYPE_CANCEL_WITH_BLOCK=1` (strictest mode).
+  - Test dédié couvre OCA wiring (cohérent ORD-Q3 lock + grep #4-bis Round 2 `ib_insync/order.py:32-33`).
+
+- **Découverte Round 3 documentée — `ib_insync.StopOrder.auxPrice` (pas `stopPrice`)** :
+  - Trader note importante : `ib_insync.StopOrder` stocke le stop price dans `auxPrice`, pas `stopPrice` (attribut inexistant côté ib_insync).
+  - **Décision design Trader** : `OrderLeg.stop_price` field maintenu au niveau Python pour traçabilité + intent clarity. Tests assertion sur `order.auxPrice` côté ib_insync mais champ structuré `stop_price` côté API publique.
+  - Convention durable : abstraction broker module 16 normalise les vocabulaires (Python intent → ib_insync naming).
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison (sauf untracked `docs/probes/migration_github_push.md` pré-existant N+2 toléré). Pattern Phase 3b/4 maintenu sur 7ème cycle consécutif.
+
+- **Bucket A vigilance (16ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Le module 16 est pure compute + lookup (splits, FX, qty calc) sans state machine. `OrderBuildError` raised proprement sur tous les FAIL-CLOSED inputs. Patterns défensifs explicites (`if r_per_share_usd <= 0`, `if fx_rate <= 0`, etc.) avec test dédié chacun.
+
+- **Pattern « pure compute + I/O frontière = ≥98 % » 8ème confirmation** (`broker/orders.py` 100 %, combined broker 98.2 %) :
+  - Précédents Phase 4 : ib_paper.py 97.1 % (façade thin) + __init__ 100 % + state/__init__ 100 % + state/persistence 100 %.
+  - Module 16 = business logic broker (build bracket OCA + adjusted/raw conversion + qty calc). 122 stmts 100 % — excellent.
+
+- **4 commits Trader Round 3 conformes convention granularité review** :
+  - `dc0a5a0` feat(broker): orders.py 415 lignes (3 dataclasses + Literal + 3 fonctions publiques + 5 helpers privés + 2 constantes)
+  - `9ce29e7` feat(broker): __init__.py extension re-exports
+  - `c9099c3` test(broker): 40 tests + factory extensions
+  - `1cdec25` trader: report handoff
+
+- **Statut** : `active` ✅ (module 16 production-ready, TROISIÈME livrable Phase 4).
+
+- **Références commits** :
+  - `dd6d2f4` (Strategist DEC-017 + brief module 16 Round 1)
+  - `1512974` (Trader Round 2 READY ✅)
+  - `62adaeb` (Strategist GO Round 3 direct, pas de lock v1.1)
+  - `dc0a5a0` + `9ce29e7` + `c9099c3` (Trader Round 3 impl + tests)
+  - `1cdec25` (Trader Round 3 report)
+  - `<DEC-018 commit Strategist>` (cette décision + brief module 17)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 4 close `v1.1.0-phase-4-paper-trader` post-modules 17+19+20.
+
+### Bilan engagements module 16
+
+- **#1 symbolique** ✅ : `tests/broker/_factories.py` extension +55 lignes (`make_pending_order` + `make_split_event` builders cohérents pattern `strategy/types.py` `PendingOrder` + `SplitEvent`).
+- **#2 anti-monotonicité** ✅ : 4 OrderLegKind exercés, multiple splits cumulative exercés, lot_size 1 et > 1 exercés, entry_max NaN / finite exercés, EPS fallback exercé.
+- **#3 types exhaustifs** ✅ : `OrderLegKind` Literal 4 valeurs exhaustif, `Optional[float]` pour limit_price/stop_price, frozen+slots dataclasses partout.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : 16ème cycle validé. Grep ib_insync OCA mode 1 effectivement utilisé partout (constante `OCA_TYPE_CANCEL_WITH_BLOCK=1`). `git diff 1512974..1cdec25 -- src/` clean (strictement `src/trader_bot/broker/orders.py` + `__init__.py`).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers code (orders.py 100 % + __init__ 100 %), coverage % rapportés.
+- **GF-2 héritage indirect** ✅ : module 16 stateless fonctions ; caller module 19 instanciera `IBPaperClient(operating_mode="PAPER_TRADING")`.
+- **GF-7 + GF-8** ✅.
+
+### Convention durable Phase 4 — abstraction broker normalise vocabulaires
+
+Acquisition : « **La couche broker module 16 normalise les vocabulaires entre Python (intent : `stop_price`, `limit_price`) et ib_insync (naming : `auxPrice`, `lmtPrice`)**. Le caller (module 19) raisonne en termes Python ; la traduction vit dans les helpers `_build_*_order` du module 16. » À documenter dans `bridge/context/engagements.md` Phase 4 close.
