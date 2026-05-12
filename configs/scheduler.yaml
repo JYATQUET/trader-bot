@@ -1,0 +1,24 @@
+# Phase 4 scheduler config — module 17.
+#
+# Loaded by ``trader_bot.scheduler.jobs.JobSchedulerConfig.from_yaml``.
+# Cron schedules expressed in Europe/Brussels timezone (Jean-Yves local).
+# US/Eastern correspondences documented in comments.
+
+timezone: "Europe/Brussels"
+
+weekly_signal_eval:
+  day_of_week: "fri"
+  hour: 22
+  minute: 0
+  # Vendredi 22h00 Brussels = ~16h00 EST/EDT (US market close).
+  # Évalue "belle au bois dormant" signals frozen at Friday close
+  # (CLAUDE.md décision 6).
+
+daily_exec:
+  day_of_week: "mon-fri"
+  hour: 15
+  minute: 30
+  # Mon-fri 15h30 Brussels = 9h30 EST/EDT (US market open).
+  # Place orders + monitor fills + evaluate trailing.
+
+job_max_runtime_s: 600.0  # 10 min hard cap (documentaire v1.0).
