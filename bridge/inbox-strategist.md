@@ -3336,3 +3336,232 @@ Pas de push (GF-1).
 régression / ruff clean. Suite cumul 844 → 884. Effort réel ~3.5h
 (idem module 18). 3ème livrable Phase 4. Pas de push. 16ème cycle
 bidirectionnel #4-bis stable.*
+
+---
+
+## 2026-05-12 — Round 2 pre-code review `brief_scheduler_jobs_v1_0.md` (module 17)
+
+=== Round 2 — Pre-code review brief_scheduler_jobs_v1_0.md ===
+
+§1 HEAD pré-code : `470c34e` (strategist DEC-018 + brief module 17).
+
+§2 Pre-flight grep #4-bis :
+
+- **apscheduler PyPI version** : **3.11.2 latest** (released après
+  3.10.x série). Brief constraint `>=3.10` couvre 3.10.x + 3.11.x.
+  Licence MIT. **Note typing** : pas de `py.typed` marker dans le
+  wheel — apscheduler n'est PAS PEP 561 type-hinted. `pyproject.toml`
+  contient déjà `[tool.mypy] ignore_missing_imports = true` (cohérent
+  ib_insync DEC-016 même situation).
+
+- **`BackgroundScheduler` signatures** (vérifiées via grep wheel
+  `apscheduler/schedulers/base.py`) :
+  - `BackgroundScheduler.__init__(self, gconfig={}, **options)`
+    hérité de BaseScheduler (`base.py:115`). Caller passe timezone +
+    jobstores via kwargs.
+  - `start(self, paused=False)` (`base.py:176`) ✅ MATCH brief.
+  - `shutdown(self, wait=True)` (`base.py:221`) ✅ MATCH brief.
+  - `running` est un `@property` (`base.py:273-274`) ✅ MATCH brief.
+  - `add_job(func, trigger=None, args=None, kwargs=None, id=None,
+    name=None, ..., max_instances=undefined, ..., replace_existing=
+    False, **trigger_args)` (`base.py:423`) — accepte `trigger="cron"`
+    string ou `CronTrigger` instance. ✅ MATCH brief.
+  - `get_job(self, job_id, jobstore=None)` (`base.py:675`) ✅ MATCH
+    brief introspection.
+
+- **`CronTrigger` signature** (`triggers/cron/__init__.py:70`) :
+  ```python
+  CronTrigger(
+      year=None, month=None, day=None, week=None,
+      day_of_week=None, hour=None, minute=None, second=None,
+      start_date=None, end_date=None, timezone=None, jitter=None,
+  )
+  ```
+  Tous keyword-only. ✅ MATCH brief usage `CronTrigger(day_of_week=
+  "fri", hour=22, minute=0, timezone="Europe/Brussels")`.
+
+- **⚠️ Collision `JobEvent` namespace** (`apscheduler/events.py:82`) :
+  `apscheduler.events.JobEvent` est une classe native héritée de
+  `SchedulerEvent` (apscheduler/events.py:82). Notre brief définit
+  `trader_bot.scheduler.jobs.JobEvent` dataclass. **Pas de collision
+  directe** car namespaces différents (`apscheduler.events.JobEvent`
+  vs `trader_bot.scheduler.jobs.JobEvent`). **Risque** : un `from
+  apscheduler.events import JobEvent` dans un test ferait shadowing.
+  **Mitigation Round 3** : ne jamais importer `JobEvent` depuis
+  apscheduler dans le module 17 ni les tests ; documenter clairement
+  dans la docstring module-level que notre `JobEvent` est notre
+  propre dataclass distincte. Renommer notre type n'est pas nécessaire.
+
+  Détail apscheduler events natifs (constants flags, `events.py:6-15`) :
+  `EVENT_JOB_ADDED / EVENT_JOB_REMOVED / EVENT_JOB_MODIFIED / EVENT_JOB_
+  SUBMITTED / EVENT_JOB_EXECUTED / EVENT_JOB_ERROR / EVENT_JOB_MISSED /
+  EVENT_JOB_MAX_INSTANCES`. Notre wrapper `_wrap_callback` ne consomme
+  PAS ces events natifs — il fait sa propre instrumentation timing +
+  exception catch. Donc pas d'interférence.
+
+- **`EventRecord` signature DEC-017 cohérence** (`state/persistence.py:
+  178-186`) :
+  ```python
+  EventRecord(
+      event_id: str,
+      timestamp: datetime,
+      run_id: str | None,
+      trade_id: str | None,
+      event_type: str,           # 16 valeurs CHECK
+      payload: dict[str, Any],
+  )
+  ```
+  **MAPPING** module 17 `JobEvent` (5 fields) → module 19 caller
+  construit `EventRecord` (6 fields) ainsi :
+  - `JobEventKind="TRIGGERED"` → `event_type="RUN_STARTED"`
+  - `JobEventKind="COMPLETED"` → `event_type="RUN_COMPLETED"`
+  - `JobEventKind="FAILED"` → `event_type="RUN_FAILED"` (+ payload[
+    "error_msg"])
+  - `JobEventKind="MISSED"` → `event_type="RUN_FAILED"` + payload[
+    "reason"] = "missed_trigger_window" (mapping non-direct, cf. §6).
+
+  Le mapping vit côté module 19 (on_job_event callback) ; module 17
+  émet juste `JobEvent` agnostique. ✅ Architecture propre.
+
+§3 Réponses SCH-Q1..10 :
+
+- **SCH-Q1** (`>=3.10`) : **AGREE strict**. Pattern cohérent ib_insync
+  / jinja2 / plotly / weasyprint déjà déclarés.
+
+- **SCH-Q2** (BackgroundScheduler sync) : **AGREE strict**. Cohérent
+  IB-Q3 DEC-016 sync choice.
+
+- **SCH-Q3** (Europe/Brussels) : **AGREE strict**. Local Jean-Yves
+  + US/Eastern conversion documentée.
+
+- **SCH-Q4** (MemoryJobStore in-memory) : **AGREE strict**. Pas de
+  rejoue missed runs. State recovery vit dans module 18.
+
+- **SCH-Q5** (catcher + log + emit FAILED) : **AGREE strict**.
+  `_wrap_callback` catche `Exception` (pas `BaseException`). Scheduler
+  continue à tourner.
+
+- **SCH-Q6** (`coalesce=True` + `max_instances=1` documentaire, pas
+  de kill forcé) : **AGREE strict**. `job_max_runtime_s=600`
+  documentaire v1.0 only.
+
+- **SCH-Q7** (`trigger_weekly_now` / `trigger_daily_now`) : **AGREE
+  strict**. Indispensable tests + ad-hoc backfill. Appellent
+  directement le wrapper sans passer par apscheduler.
+
+- **SCH-Q8** (max_instances=1 séquentiel) : **AGREE strict**. Pas de
+  chevauchement attendu vendredi 22h vs mon-fri 15h30.
+
+- **SCH-Q9** (Mock via scheduler_factory injection) : **AGREE strict**.
+  MockScheduler Protocol stub dans `tests/scheduler/_factories.py`.
+  Pas de BackgroundScheduler réel dans tests (CI hang risk).
+  `trigger_*_now()` manual paths exerçables sans start.
+
+- **SCH-Q10** (délègue events_ledger au caller via `on_job_event`) :
+  **AGREE strict**. Cohérent contrat façade thin sans business logic.
+
+§4 API à étendre :
+
+- `src/trader_bot/scheduler/__init__.py` (NEW, ~25 lignes) :
+  re-exports.
+- `src/trader_bot/scheduler/jobs.py` (NEW, ~300-400 lignes) :
+  `JobEventKind` Literal 4 + `SchedulerError` + `JobSchedulerConfig`
+  + `JobEvent` + `JobScheduler` class (10 méthodes : __init__, start,
+  shutdown, is_running, __enter__/__exit__, trigger_weekly_now,
+  trigger_daily_now, get_next_run_time) + 2 helpers privés
+  (`_wrap_callback`, `_default_scheduler_factory` pragma no cover).
+- `configs/scheduler.yaml` (NEW, ~25 lignes).
+- `tests/scheduler/__init__.py` (NEW, vide).
+- `tests/scheduler/_factories.py` (NEW, ~50-80 lignes) MockScheduler
+  + helpers.
+- `tests/scheduler/test_jobs.py` (NEW, ~250-350 lignes, 20-25 tests).
+- `pyproject.toml` (EXT) : `[project.dependencies]` +
+  `"apscheduler>=3.10"`.
+
+§5 Effort estimé : **S (small, 3-5h)** — pattern Phase 4 modules
+15+16+18 (~3.5h chacun) rodé.
+
+- Dataclasses + Literal + Config + Error : 0.5h
+- JobScheduler class (lifecycle + wrapping + manual triggers +
+  introspection) : 1.5-2h
+- MockScheduler factory : 0.5h
+- Tests SC1-SC7 + 20-25 tests : 1.5-2h
+- YAML config + pyproject + ruff/typecheck + handoff : 0.5h
+
+Plus rapide que brief S-M (5-8h) grâce à 4 cycles Phase 4 successifs.
+
+§6 Écarts design↔réalité : **0 bloquants / 2 mineurs (non
+bloquants)**.
+
+   **§6.1 — `JobEvent` namespace collision avec
+   `apscheduler.events.JobEvent`** (mineur, mitigation triviale) :
+   Le brief définit `JobEvent` dataclass dans `trader_bot.scheduler.
+   jobs`. apscheduler natif a aussi une classe `JobEvent`
+   (`apscheduler/events.py:82`, héritée SchedulerEvent). **Pas de
+   collision Python** car namespaces différents. **Implementation
+   note Round 3** :
+   - Ne jamais `from apscheduler.events import JobEvent` dans
+     module 17 ni tests.
+   - Docstring module-level explicite : "Our :class:`JobEvent` is a
+     dataclass distinct from ``apscheduler.events.JobEvent`` (apscheduler
+     native event flag). Do not confuse the two."
+   - Si Strategist veut être ultra-prudent, on peut renommer en
+     `SchedulerJobEvent` ou `JobLifecycleEvent`. **Reco Trader** :
+     garder `JobEvent` (lisibilité) avec docstring discipliné.
+
+   **§6.2 — `JobEventKind="MISSED"` n'a pas de mapping direct dans
+   `EventRecord.event_type` 16 valeurs** (mineur, arbitrage caller) :
+   Les 16 valeurs EVENT_TYPES (state/persistence.py:88-96) couvrent
+   `RUN_STARTED / RUN_COMPLETED / RUN_FAILED` + 13 autres business
+   events. Pas de `RUN_MISSED`. **Reco Trader** : module 19 caller
+   mappe MISSED → RUN_FAILED avec `payload["reason"]=
+   "missed_trigger_window"`. Si Phase 5 ajoute `JOB_MISSED`, on
+   migrera via migration schema v2.
+
+   **§6.3 — Apscheduler pas de `py.typed`** (mineur) : mypy
+   strict-mode warnings sur imports. Déjà géré via `pyproject.toml
+   [tool.mypy] ignore_missing_imports = true` (cohérent ib_insync
+   DEC-016).
+
+§7 Verdict : **READY ✅**
+
+   - 10/10 SCH-Q AGREE strict.
+   - Grep #4-bis exhaustif : 5/5 items vérifiés cohérents (apscheduler
+     3.11.2 latest, BackgroundScheduler 4 méthodes signatures + running
+     property + get_job, CronTrigger keyword-only, JobEvent collision
+     avoided via namespace discipline, EventRecord DEC-017 mapping
+     documenté).
+   - 0 écart **bloquant** brief↔réalité (2 mineurs anticipés non
+     bloquants).
+   - Effort S (3-5h) cohérent pattern Phase 4 rodé.
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, lock v1.1
+optionnel** :
+
+- Lock v1.1 utile uniquement si Strategist veut renommer `JobEvent`
+  en `SchedulerJobEvent` pour discipline namespace stricte. Sinon
+  docstring discipline suffit.
+- Lock v1.1 utile uniquement si Strategist préfère ancrer le mapping
+  MISSED → RUN_FAILED (mais ça vit côté module 19, hors scope module
+  17).
+
+**Trader recommande GO direct** — discipline brief↔code mature après
+6 cycles Phase 4 successifs.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2. HEAD reste `470c34e`.
+Working tree clean (`docs/probes/migration_github_push.md` toléré
+N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_scheduler_jobs_v1_0.md livré le
+2026-05-12 par Claude Trader. Verdict : **READY ✅**. 10/10 SCH-Q
+AGREE strict, 0 écart bloquant, effort S (3-5h Round 3). 17ème
+cycle bidirectionnel #4-bis maintenu (5 grep items cohérents).
+Pas de commit ni push.*
