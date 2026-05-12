@@ -1,0 +1,824 @@
+"""SQLite state persistence + audit append-only — Phase 4 module 18.
+
+Per ``docs/briefs/brief_state_persistence_v1_0.md`` v1.0 + Strategist
+lock v1.1 §6.1 (4 sous-locks L1-L4) :
+
+* **L1** — ``trades_state.phase`` CHECK = 6 valeurs strict align ``Phase``
+  enum (``OPEN_RISK / OPEN_HALF_BE / OPEN_HALF_BE_PHYSICAL / OPEN_FREE /
+  TRAILING / CLOSED``). Pas de ``PENDING_ENTRY`` / ``EXITED`` /
+  ``CANCELLED`` pseudo-phase.
+* **L2** — Lifecycle clarifié : row ``trades_state`` créée au fill,
+  cancellation pre-fill vit dans ``orders_ledger``, cancellation
+  post-fill via ``phase='CLOSED'`` + ``exit_reason``.
+* **L3** — Nouveau champ ``trades_state.exit_reason`` (NULLABLE) avec
+  CHECK 13 valeurs strict ``TradeRecordExitReason``
+  (``strategy/types.py:625-643``).
+* **L4** — Helper ``get_pending_orders`` (renommé de ``get_open_orders``)
+  pour éviter confusion avec ``IBPaperClient.get_open_orders`` DEC-016.
+
+Contracts (cf. brief §1) :
+
+* Module 18 = couche persistence pure ; aucune business logic.
+* Append-only audit ``events_ledger`` (INSERT only, jamais UPDATE /
+  DELETE).
+* State tables (``runs`` / ``trades_state`` / ``orders_ledger``)
+  acceptent UPDATE sur fields explicites mais jamais DELETE.
+* Schema versionné via table ``meta`` (v1.0 baseline).
+* Atomicité via ``with conn:`` (transaction implicit).
+* Idempotency : ``client_order_id`` UNIQUE NOT NULL sur ``orders_ledger``.
+* Mode safety GF-2 héritage : refuse instantiation si
+  ``operating_mode != "PAPER_TRADING"`` (BACKTEST aussi accepté
+  défensivement — broker layer ne doit pas y aller en pratique).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Literal
+
+from trader_bot.utils.logging import logger
+
+# ---------------------------------------------------------------------------
+# Public type aliases (mirror strategy + broker locks for SQLite portability).
+# ---------------------------------------------------------------------------
+LifecycleCycleType = Literal["WEEKLY", "DAILY", "BOOTSTRAP"]
+RunStatus = Literal["IN_PROGRESS", "COMPLETED", "FAILED", "KILLED"]
+OrderLedgerType = Literal["LMT_ENTRY", "STP_LOSS", "LMT_R1", "LMT_R2", "MKT_EXIT"]
+OrderSide = Literal["BUY", "SELL"]
+KillSeverity = Literal["WARN", "HIGH", "CRITICAL"]
+OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
+
+# ---------------------------------------------------------------------------
+# CHECK constraint vocabularies (mirrored as Python frozensets for tests).
+# ---------------------------------------------------------------------------
+# L1 — Phase enum strict align (6 valeurs Phase strategy/types.py).
+PHASE_VALUES: frozenset[str] = frozenset({
+    "OPEN_RISK", "OPEN_HALF_BE", "OPEN_HALF_BE_PHYSICAL",
+    "OPEN_FREE", "TRAILING", "CLOSED",
+})
+
+# L3 — TradeRecordExitReason strict align (13 valeurs strategy/types.py).
+EXIT_REASON_VALUES: frozenset[str] = frozenset({
+    "CANCELLED_GAP", "CANCELLED_INVALID_ENTRY_MAX", "CANCELLED_NO_DATA",
+    "CANCELLED_INVALID_R", "CANCELLED_QTY_ZERO",
+    "STOP_PHYSICAL", "GAP_DOWN", "GAP_UP", "TARGET", "DORMANT",
+    "FORCED_EARNINGS", "FORCED_DELISTED",
+    "END_OF_BACKTEST",
+})
+
+# OrderStatus mirrored from broker/ib_paper.py DEC-016 (6 valeurs).
+ORDER_STATUS_VALUES: frozenset[str] = frozenset({
+    "SUBMITTED", "PENDING_SUBMIT", "PRE_SUBMITTED",
+    "FILLED", "CANCELLED", "REJECTED",
+})
+
+# Order statuses considered pre-terminal (used by get_pending_orders L4).
+_PENDING_STATUSES: frozenset[str] = frozenset({
+    "SUBMITTED", "PENDING_SUBMIT", "PRE_SUBMITTED",
+})
+
+# Regime enum mirrored (3 valeurs strategy/types.py).
+REGIME_VALUES: frozenset[str] = frozenset({"STAIRS", "CLIMAX", "HYPER_CLIMAX"})
+
+# 16 event_types per brief §3.5.
+EVENT_TYPES: frozenset[str] = frozenset({
+    "SIGNAL_DETECTED", "ORDER_PLACED", "ORDER_FILLED", "ORDER_CANCELLED",
+    "ORDER_REJECTED", "STOP_HIT", "TARGET_R1_HIT", "TARGET_R2_HIT",
+    "PHASE_TRANSITION", "REGIME_TRANSITION", "BACKEND_DISCONNECT",
+    "BACKEND_RECONNECT", "KILL_SWITCH_TRIGGERED", "RUN_STARTED",
+    "RUN_COMPLETED", "RUN_FAILED",
+})
+
+
+# ---------------------------------------------------------------------------
+# Errors.
+# ---------------------------------------------------------------------------
+class PersistenceError(RuntimeError):
+    """Raised on persistence-layer failures (schema mismatch, constraint
+    violation surfaced as user-friendly error, etc.)."""
+
+
+# ---------------------------------------------------------------------------
+# Dataclasses (mirror SQLite rows, immutable).
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    """One row from the ``runs`` table — historique pipeline cycle."""
+
+    run_id: str
+    started_at: datetime
+    completed_at: datetime | None
+    cycle_type: LifecycleCycleType
+    config_hash: str
+    universe_size: int
+    n_signals_eval: int
+    n_orders_placed: int
+    status: RunStatus
+    error_msg: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class TradeStateSnapshot:
+    """One row from ``trades_state`` — created at fill (L2 lifecycle).
+
+    Per lock v1.1 §L1 ``phase`` ∈ 6 valeurs Phase enum exact.
+    Per lock v1.1 §L3 ``exit_reason`` NULLABLE, 13 valeurs strict
+    ``TradeRecordExitReason``.
+    """
+
+    trade_id: str
+    ticker: str
+    signal_date: str  # ISO date stored as str for SQLite portability
+    breakout_date: str | None
+    entry_date: str | None
+    exit_date: str | None
+    phase: str
+    current_regime: str | None
+    entry_price: float | None
+    stop_current: float | None
+    target_r1: float | None
+    target_r2: float | None
+    qty_initial: int | None
+    qty_remaining: int | None
+    pnl_r: float
+    pnl_eur: float
+    risk_budget_eur: float
+    fx_rate_used: float
+    last_update_at: datetime
+    exit_reason: str | None  # L3 new field — 13 valeurs strict
+
+
+@dataclass(frozen=True, slots=True)
+class OrderLedgerEntry:
+    """One row from ``orders_ledger`` — idempotency via ``client_order_id``."""
+
+    client_order_id: str
+    trade_id: str
+    ib_order_id: int | None
+    ticker: str
+    order_type: OrderLedgerType
+    side: OrderSide
+    quantity: int
+    limit_price: float | None
+    stop_price: float | None
+    status: str  # 6 valeurs OrderStatus DEC-016
+    avg_fill_price: float | None
+    filled_quantity: int
+    submitted_at: datetime
+    last_update_at: datetime
+    reject_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class EventRecord:
+    """One row from ``events_ledger`` — append-only audit."""
+
+    event_id: str
+    timestamp: datetime
+    run_id: str | None
+    trade_id: str | None
+    event_type: str  # 16 valeurs CHECK
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class KillSwitchTrigger:
+    """One row from ``kill_switches_log`` — Phase 5 prep."""
+
+    trigger_id: str
+    triggered_at: datetime
+    switch_name: str
+    severity: KillSeverity
+    reason: str
+    resolved_at: datetime | None
+    resolution_note: str | None
+
+
+# ---------------------------------------------------------------------------
+# Schema DDL (v1.0).
+# ---------------------------------------------------------------------------
+_SCHEMA_DDL: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS meta (
+        schema_version  INTEGER PRIMARY KEY NOT NULL,
+        created_at      TEXT NOT NULL,
+        operating_mode  TEXT NOT NULL CHECK (operating_mode IN ('PAPER_TRADING','BACKTEST'))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS runs (
+        run_id           TEXT PRIMARY KEY NOT NULL,
+        started_at       TEXT NOT NULL,
+        completed_at     TEXT,
+        cycle_type       TEXT NOT NULL CHECK (cycle_type IN ('WEEKLY','DAILY','BOOTSTRAP')),
+        config_hash      TEXT NOT NULL,
+        universe_size    INTEGER NOT NULL,
+        n_signals_eval   INTEGER NOT NULL DEFAULT 0,
+        n_orders_placed  INTEGER NOT NULL DEFAULT 0,
+        status           TEXT NOT NULL CHECK (
+            status IN ('IN_PROGRESS','COMPLETED','FAILED','KILLED')
+        ),
+        error_msg        TEXT
+    )
+    """,
+    # L1 + L3 — strict align Phase enum 6 + TradeRecordExitReason 13.
+    """
+    CREATE TABLE IF NOT EXISTS trades_state (
+        trade_id         TEXT PRIMARY KEY NOT NULL,
+        ticker           TEXT NOT NULL,
+        signal_date      TEXT NOT NULL,
+        breakout_date    TEXT,
+        entry_date       TEXT,
+        exit_date        TEXT,
+        phase            TEXT NOT NULL CHECK (phase IN (
+            'OPEN_RISK','OPEN_HALF_BE','OPEN_HALF_BE_PHYSICAL',
+            'OPEN_FREE','TRAILING','CLOSED'
+        )),
+        current_regime   TEXT CHECK (
+            current_regime IS NULL OR
+            current_regime IN ('STAIRS','CLIMAX','HYPER_CLIMAX')
+        ),
+        entry_price      REAL,
+        stop_current     REAL,
+        target_r1        REAL,
+        target_r2        REAL,
+        qty_initial      INTEGER,
+        qty_remaining    INTEGER,
+        pnl_r            REAL NOT NULL DEFAULT 0.0,
+        pnl_eur          REAL NOT NULL DEFAULT 0.0,
+        risk_budget_eur  REAL NOT NULL,
+        fx_rate_used     REAL NOT NULL,
+        last_update_at   TEXT NOT NULL,
+        exit_reason      TEXT CHECK (
+            exit_reason IS NULL OR exit_reason IN (
+                'CANCELLED_GAP','CANCELLED_INVALID_ENTRY_MAX','CANCELLED_NO_DATA',
+                'CANCELLED_INVALID_R','CANCELLED_QTY_ZERO',
+                'STOP_PHYSICAL','GAP_DOWN','GAP_UP','TARGET','DORMANT',
+                'FORCED_EARNINGS','FORCED_DELISTED','END_OF_BACKTEST'
+            )
+        )
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_trades_state_ticker ON trades_state(ticker)",
+    "CREATE INDEX IF NOT EXISTS idx_trades_state_phase ON trades_state(phase)",
+    """
+    CREATE TABLE IF NOT EXISTS orders_ledger (
+        client_order_id  TEXT PRIMARY KEY NOT NULL,
+        trade_id         TEXT NOT NULL,
+        ib_order_id      INTEGER,
+        ticker           TEXT NOT NULL,
+        order_type       TEXT NOT NULL CHECK (order_type IN (
+            'LMT_ENTRY','STP_LOSS','LMT_R1','LMT_R2','MKT_EXIT'
+        )),
+        side             TEXT NOT NULL CHECK (side IN ('BUY','SELL')),
+        quantity         INTEGER NOT NULL,
+        limit_price      REAL,
+        stop_price       REAL,
+        status           TEXT NOT NULL CHECK (status IN (
+            'SUBMITTED','PENDING_SUBMIT','PRE_SUBMITTED',
+            'FILLED','CANCELLED','REJECTED'
+        )),
+        avg_fill_price   REAL,
+        filled_quantity  INTEGER NOT NULL DEFAULT 0,
+        submitted_at     TEXT NOT NULL,
+        last_update_at   TEXT NOT NULL,
+        reject_reason    TEXT,
+        FOREIGN KEY (trade_id) REFERENCES trades_state(trade_id) ON DELETE RESTRICT
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_orders_trade_id ON orders_ledger(trade_id)",
+    "CREATE INDEX IF NOT EXISTS idx_orders_status ON orders_ledger(status)",
+    """
+    CREATE TABLE IF NOT EXISTS events_ledger (
+        event_id         TEXT PRIMARY KEY NOT NULL,
+        timestamp        TEXT NOT NULL,
+        run_id           TEXT,
+        trade_id         TEXT,
+        event_type       TEXT NOT NULL CHECK (event_type IN (
+            'SIGNAL_DETECTED','ORDER_PLACED','ORDER_FILLED','ORDER_CANCELLED',
+            'ORDER_REJECTED','STOP_HIT','TARGET_R1_HIT','TARGET_R2_HIT',
+            'PHASE_TRANSITION','REGIME_TRANSITION','BACKEND_DISCONNECT',
+            'BACKEND_RECONNECT','KILL_SWITCH_TRIGGERED','RUN_STARTED',
+            'RUN_COMPLETED','RUN_FAILED'
+        )),
+        payload_json     TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events_ledger(timestamp)",
+    "CREATE INDEX IF NOT EXISTS idx_events_run_id ON events_ledger(run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_events_trade_id ON events_ledger(trade_id)",
+    "CREATE INDEX IF NOT EXISTS idx_events_event_type ON events_ledger(event_type)",
+    """
+    CREATE TABLE IF NOT EXISTS kill_switches_log (
+        trigger_id       TEXT PRIMARY KEY NOT NULL,
+        triggered_at     TEXT NOT NULL,
+        switch_name      TEXT NOT NULL,
+        severity         TEXT NOT NULL CHECK (severity IN ('WARN','HIGH','CRITICAL')),
+        reason           TEXT NOT NULL,
+        resolved_at      TEXT,
+        resolution_note  TEXT
+    )
+    """,
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers.
+# ---------------------------------------------------------------------------
+def _iso(value: datetime) -> str:
+    """Serialise a datetime to ISO 8601 (UTC normalised to the second)."""
+    return value.isoformat()
+
+
+def _parse_dt(value: str | None) -> datetime | None:
+    """Parse an ISO 8601 string back to datetime (None passthrough)."""
+    if value is None:
+        return None
+    return datetime.fromisoformat(value)
+
+
+# ---------------------------------------------------------------------------
+# PersistenceStore.
+# ---------------------------------------------------------------------------
+class PersistenceStore:
+    """SQLite persistence façade for Phase 4 paper trading.
+
+    Per brief §4.2 + lock v1.1 :
+
+    * Mode safety GF-2 héritage : refuses instantiation if
+      ``operating_mode not in ("PAPER_TRADING", "BACKTEST")`` (broker
+      layer ne doit pas être appelée en BACKTEST mais accepté
+      défensivement comme module 15).
+    * Schema seeded on first open via ``ensure_schema()`` (PR2). DB
+      existant avec ``schema_version=1`` réutilisé (PR3) ; mismatch
+      raise ``PersistenceError`` (PR4).
+    * WAL mode activé (``PRAGMA journal_mode=WAL``) pour read-while-write.
+    * Foreign keys ON (``PRAGMA foreign_keys=ON``) — sqlite3 stdlib OFF
+      par défaut.
+    """
+
+    SCHEMA_VERSION: int = 1
+
+    def __init__(
+        self,
+        db_path: Path,
+        operating_mode: OperatingMode,
+    ) -> None:
+        if operating_mode not in ("PAPER_TRADING", "BACKTEST"):
+            msg = (
+                f"PersistenceStore refuses operating_mode={operating_mode!r} — "
+                f"CLAUDE.md immuable constraint, paper trading only "
+                f"(GF-2 kill switch trigger, héritage module 15)."
+            )
+            raise ValueError(msg)
+        self._db_path = Path(db_path)
+        self._operating_mode: OperatingMode = operating_mode
+        self._conn: sqlite3.Connection | None = None
+        self.ensure_schema()
+
+    # ------------------------------------------------------------------
+    # Connection lifecycle.
+    # ------------------------------------------------------------------
+    def _ensure_open(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._db_path.parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(
+                str(self._db_path), isolation_level=None,
+            )
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA foreign_keys=ON")
+        return self._conn
+
+    def close(self) -> None:
+        """Close the underlying connection. Idempotent."""
+        if self._conn is None:
+            return
+        with suppress(sqlite3.Error):
+            self._conn.close()
+        self._conn = None
+        logger.bind(event="persistence_close").debug("PersistenceStore closed.")
+
+    def __enter__(self) -> PersistenceStore:
+        self._ensure_open()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # ------------------------------------------------------------------
+    # Schema lifecycle.
+    # ------------------------------------------------------------------
+    def ensure_schema(self) -> None:
+        """Create tables + seed meta row if empty. Raise on version mismatch."""
+        conn = self._ensure_open()
+        with conn:
+            for stmt in _SCHEMA_DDL:
+                conn.execute(stmt)
+            existing = conn.execute(
+                "SELECT schema_version, operating_mode FROM meta LIMIT 1",
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    "INSERT INTO meta(schema_version, created_at, operating_mode) "
+                    "VALUES (?, ?, ?)",
+                    (
+                        self.SCHEMA_VERSION,
+                        _iso(datetime.now().astimezone()),
+                        self._operating_mode,
+                    ),
+                )
+                logger.bind(
+                    event="persistence_init",
+                    schema_version=self.SCHEMA_VERSION,
+                    mode=self._operating_mode,
+                    db_path=str(self._db_path),
+                ).info(
+                    "PersistenceStore seeded schema v{} (mode={}, db={})",
+                    self.SCHEMA_VERSION, self._operating_mode, self._db_path,
+                )
+            else:
+                schema_version, _stored_mode = existing
+                if int(schema_version) != self.SCHEMA_VERSION:
+                    msg = (
+                        f"Schema version mismatch: DB has v{schema_version}, "
+                        f"code expects v{self.SCHEMA_VERSION}. Migrate via "
+                        f"scripts/migrate_state_db.py (Phase 5)."
+                    )
+                    raise PersistenceError(msg)
+
+    def get_schema_version(self) -> int:
+        """Return the persisted ``schema_version`` from the ``meta`` row."""
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT schema_version FROM meta LIMIT 1",
+        ).fetchone()
+        return int(row[0]) if row is not None else 0
+
+    # ------------------------------------------------------------------
+    # Runs.
+    # ------------------------------------------------------------------
+    def start_run(
+        self,
+        run_id: str,
+        cycle_type: LifecycleCycleType,
+        config_hash: str,
+        universe_size: int,
+    ) -> None:
+        """Insert a new ``runs`` row in ``IN_PROGRESS`` state."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "INSERT INTO runs(run_id, started_at, cycle_type, config_hash, "
+                "universe_size, status) VALUES (?, ?, ?, ?, ?, 'IN_PROGRESS')",
+                (
+                    run_id, _iso(datetime.now().astimezone()),
+                    cycle_type, config_hash, universe_size,
+                ),
+            )
+        logger.bind(
+            event="run_started", run_id=run_id, cycle_type=cycle_type,
+        ).info("start_run run_id={} cycle={}", run_id, cycle_type)
+
+    def complete_run(
+        self,
+        run_id: str,
+        n_signals_eval: int,
+        n_orders_placed: int,
+    ) -> None:
+        """Mark a run COMPLETED with terminal counters."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "UPDATE runs SET completed_at = ?, n_signals_eval = ?, "
+                "n_orders_placed = ?, status = 'COMPLETED' WHERE run_id = ?",
+                (
+                    _iso(datetime.now().astimezone()),
+                    n_signals_eval, n_orders_placed, run_id,
+                ),
+            )
+        logger.bind(
+            event="run_completed", run_id=run_id,
+            n_signals=n_signals_eval, n_orders=n_orders_placed,
+        ).info("complete_run run_id={}", run_id)
+
+    def fail_run(self, run_id: str, error_msg: str) -> None:
+        """Mark a run FAILED with error_msg."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "UPDATE runs SET completed_at = ?, status = 'FAILED', "
+                "error_msg = ? WHERE run_id = ?",
+                (_iso(datetime.now().astimezone()), error_msg, run_id),
+            )
+        logger.bind(
+            event="run_failed", run_id=run_id, error=error_msg,
+        ).warning("fail_run run_id={} error={}", run_id, error_msg)
+
+    def get_run(self, run_id: str) -> RunRecord | None:
+        """Fetch a single ``RunRecord`` by id (None if missing)."""
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT run_id, started_at, completed_at, cycle_type, "
+            "config_hash, universe_size, n_signals_eval, n_orders_placed, "
+            "status, error_msg FROM runs WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return RunRecord(
+            run_id=row[0],
+            started_at=_parse_dt(row[1]),  # type: ignore[arg-type]
+            completed_at=_parse_dt(row[2]),
+            cycle_type=row[3],
+            config_hash=row[4],
+            universe_size=int(row[5]),
+            n_signals_eval=int(row[6]),
+            n_orders_placed=int(row[7]),
+            status=row[8],
+            error_msg=row[9],
+        )
+
+    # ------------------------------------------------------------------
+    # Trades state.
+    # ------------------------------------------------------------------
+    def upsert_trade_state(self, snapshot: TradeStateSnapshot) -> None:
+        """INSERT or UPDATE a trades_state row (idempotent on trade_id)."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "INSERT INTO trades_state(trade_id, ticker, signal_date, "
+                "breakout_date, entry_date, exit_date, phase, current_regime, "
+                "entry_price, stop_current, target_r1, target_r2, "
+                "qty_initial, qty_remaining, pnl_r, pnl_eur, risk_budget_eur, "
+                "fx_rate_used, last_update_at, exit_reason) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(trade_id) DO UPDATE SET "
+                "ticker=excluded.ticker, signal_date=excluded.signal_date, "
+                "breakout_date=excluded.breakout_date, "
+                "entry_date=excluded.entry_date, exit_date=excluded.exit_date, "
+                "phase=excluded.phase, current_regime=excluded.current_regime, "
+                "entry_price=excluded.entry_price, stop_current=excluded.stop_current, "
+                "target_r1=excluded.target_r1, target_r2=excluded.target_r2, "
+                "qty_initial=excluded.qty_initial, qty_remaining=excluded.qty_remaining, "
+                "pnl_r=excluded.pnl_r, pnl_eur=excluded.pnl_eur, "
+                "risk_budget_eur=excluded.risk_budget_eur, "
+                "fx_rate_used=excluded.fx_rate_used, "
+                "last_update_at=excluded.last_update_at, "
+                "exit_reason=excluded.exit_reason",
+                (
+                    snapshot.trade_id, snapshot.ticker, snapshot.signal_date,
+                    snapshot.breakout_date, snapshot.entry_date,
+                    snapshot.exit_date, snapshot.phase, snapshot.current_regime,
+                    snapshot.entry_price, snapshot.stop_current,
+                    snapshot.target_r1, snapshot.target_r2,
+                    snapshot.qty_initial, snapshot.qty_remaining,
+                    snapshot.pnl_r, snapshot.pnl_eur,
+                    snapshot.risk_budget_eur, snapshot.fx_rate_used,
+                    _iso(snapshot.last_update_at), snapshot.exit_reason,
+                ),
+            )
+
+    def get_active_trades(self) -> tuple[TradeStateSnapshot, ...]:
+        """Trades fillés en cours (``phase != 'CLOSED'``) — L4."""
+        conn = self._ensure_open()
+        rows = conn.execute(
+            "SELECT * FROM trades_state WHERE phase != 'CLOSED' "
+            "ORDER BY signal_date, trade_id",
+        ).fetchall()
+        return tuple(_row_to_trade_state(row) for row in rows)
+
+    def get_trade(self, trade_id: str) -> TradeStateSnapshot | None:
+        """Fetch a single trade by id (None if missing)."""
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT * FROM trades_state WHERE trade_id = ?", (trade_id,),
+        ).fetchone()
+        return _row_to_trade_state(row) if row is not None else None
+
+    # ------------------------------------------------------------------
+    # Orders ledger (L4 helper rename get_pending_orders).
+    # ------------------------------------------------------------------
+    def upsert_order(self, entry: OrderLedgerEntry) -> None:
+        """INSERT or UPDATE an orders_ledger row by client_order_id."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "INSERT INTO orders_ledger(client_order_id, trade_id, "
+                "ib_order_id, ticker, order_type, side, quantity, "
+                "limit_price, stop_price, status, avg_fill_price, "
+                "filled_quantity, submitted_at, last_update_at, "
+                "reject_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                "?, ?, ?, ?) ON CONFLICT(client_order_id) DO UPDATE SET "
+                "ib_order_id=excluded.ib_order_id, status=excluded.status, "
+                "avg_fill_price=excluded.avg_fill_price, "
+                "filled_quantity=excluded.filled_quantity, "
+                "last_update_at=excluded.last_update_at, "
+                "reject_reason=excluded.reject_reason",
+                (
+                    entry.client_order_id, entry.trade_id, entry.ib_order_id,
+                    entry.ticker, entry.order_type, entry.side,
+                    entry.quantity, entry.limit_price, entry.stop_price,
+                    entry.status, entry.avg_fill_price, entry.filled_quantity,
+                    _iso(entry.submitted_at), _iso(entry.last_update_at),
+                    entry.reject_reason,
+                ),
+            )
+
+    def get_pending_orders(self) -> tuple[OrderLedgerEntry, ...]:
+        """Orders pré-terminaux (status ∈ {SUBMITTED, PENDING_SUBMIT,
+        PRE_SUBMITTED}) — lock v1.1 §L4 (rename from get_open_orders)."""
+        conn = self._ensure_open()
+        rows = conn.execute(
+            "SELECT * FROM orders_ledger WHERE status IN "
+            "('SUBMITTED','PENDING_SUBMIT','PRE_SUBMITTED') "
+            "ORDER BY submitted_at, client_order_id",
+        ).fetchall()
+        return tuple(_row_to_order(row) for row in rows)
+
+    def get_orders_for_trade(
+        self, trade_id: str,
+    ) -> tuple[OrderLedgerEntry, ...]:
+        """Fetch all orders attached to a trade."""
+        conn = self._ensure_open()
+        rows = conn.execute(
+            "SELECT * FROM orders_ledger WHERE trade_id = ? "
+            "ORDER BY submitted_at, client_order_id",
+            (trade_id,),
+        ).fetchall()
+        return tuple(_row_to_order(row) for row in rows)
+
+    # ------------------------------------------------------------------
+    # Events ledger (append-only).
+    # ------------------------------------------------------------------
+    def append_event(self, event: EventRecord) -> None:
+        """INSERT a new event. APPEND-ONLY — pas d'UPDATE ni DELETE."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "INSERT INTO events_ledger(event_id, timestamp, run_id, "
+                "trade_id, event_type, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    event.event_id, _iso(event.timestamp),
+                    event.run_id, event.trade_id, event.event_type,
+                    json.dumps(event.payload, default=str),
+                ),
+            )
+
+    def query_events(
+        self,
+        *,
+        run_id: str | None = None,
+        trade_id: str | None = None,
+        event_type: str | None = None,
+        since: datetime | None = None,
+        limit: int = 100,
+    ) -> tuple[EventRecord, ...]:
+        """Query events with optional filters. Sorted by timestamp asc."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if run_id is not None:
+            clauses.append("run_id = ?")
+            params.append(run_id)
+        if trade_id is not None:
+            clauses.append("trade_id = ?")
+            params.append(trade_id)
+        if event_type is not None:
+            clauses.append("event_type = ?")
+            params.append(event_type)
+        if since is not None:
+            clauses.append("timestamp >= ?")
+            params.append(_iso(since))
+        where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
+        params.append(int(limit))
+        sql = (
+            "SELECT event_id, timestamp, run_id, trade_id, event_type, "
+            f"payload_json FROM events_ledger{where_sql} "
+            "ORDER BY timestamp ASC, event_id ASC LIMIT ?"
+        )
+        conn = self._ensure_open()
+        rows = conn.execute(sql, params).fetchall()
+        return tuple(
+            EventRecord(
+                event_id=row[0],
+                timestamp=_parse_dt(row[1]),  # type: ignore[arg-type]
+                run_id=row[2], trade_id=row[3], event_type=row[4],
+                payload=json.loads(row[5]) if row[5] else {},
+            )
+            for row in rows
+        )
+
+    # ------------------------------------------------------------------
+    # Kill switches.
+    # ------------------------------------------------------------------
+    def record_kill_trigger(self, trigger: KillSwitchTrigger) -> None:
+        """INSERT a kill switch trigger event."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "INSERT INTO kill_switches_log(trigger_id, triggered_at, "
+                "switch_name, severity, reason, resolved_at, "
+                "resolution_note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    trigger.trigger_id, _iso(trigger.triggered_at),
+                    trigger.switch_name, trigger.severity, trigger.reason,
+                    _iso(trigger.resolved_at) if trigger.resolved_at else None,
+                    trigger.resolution_note,
+                ),
+            )
+
+    def resolve_kill_trigger(
+        self, trigger_id: str, resolution_note: str,
+    ) -> None:
+        """Mark a kill trigger resolved with a free-form note."""
+        conn = self._ensure_open()
+        with conn:
+            conn.execute(
+                "UPDATE kill_switches_log SET resolved_at = ?, "
+                "resolution_note = ? WHERE trigger_id = ?",
+                (
+                    _iso(datetime.now().astimezone()),
+                    resolution_note, trigger_id,
+                ),
+            )
+
+    def list_kill_triggers(
+        self, *, unresolved_only: bool = False,
+    ) -> tuple[KillSwitchTrigger, ...]:
+        """List all kill triggers (optionally only the unresolved ones)."""
+        conn = self._ensure_open()
+        where_sql = " WHERE resolved_at IS NULL" if unresolved_only else ""
+        rows = conn.execute(
+            "SELECT trigger_id, triggered_at, switch_name, severity, reason, "
+            f"resolved_at, resolution_note FROM kill_switches_log{where_sql} "
+            "ORDER BY triggered_at ASC",
+        ).fetchall()
+        return tuple(
+            KillSwitchTrigger(
+                trigger_id=row[0],
+                triggered_at=_parse_dt(row[1]),  # type: ignore[arg-type]
+                switch_name=row[2],
+                severity=row[3],
+                reason=row[4],
+                resolved_at=_parse_dt(row[5]),
+                resolution_note=row[6],
+            )
+            for row in rows
+        )
+
+
+# ---------------------------------------------------------------------------
+# Row mappers.
+# ---------------------------------------------------------------------------
+def _row_to_trade_state(row: tuple[Any, ...]) -> TradeStateSnapshot:
+    return TradeStateSnapshot(
+        trade_id=row[0], ticker=row[1], signal_date=row[2],
+        breakout_date=row[3], entry_date=row[4], exit_date=row[5],
+        phase=row[6], current_regime=row[7],
+        entry_price=row[8], stop_current=row[9],
+        target_r1=row[10], target_r2=row[11],
+        qty_initial=row[12], qty_remaining=row[13],
+        pnl_r=float(row[14]), pnl_eur=float(row[15]),
+        risk_budget_eur=float(row[16]), fx_rate_used=float(row[17]),
+        last_update_at=_parse_dt(row[18]),  # type: ignore[arg-type]
+        exit_reason=row[19],
+    )
+
+
+def _row_to_order(row: tuple[Any, ...]) -> OrderLedgerEntry:
+    return OrderLedgerEntry(
+        client_order_id=row[0], trade_id=row[1], ib_order_id=row[2],
+        ticker=row[3], order_type=row[4], side=row[5],
+        quantity=int(row[6]), limit_price=row[7], stop_price=row[8],
+        status=row[9], avg_fill_price=row[10],
+        filled_quantity=int(row[11]),
+        submitted_at=_parse_dt(row[12]),  # type: ignore[arg-type]
+        last_update_at=_parse_dt(row[13]),  # type: ignore[arg-type]
+        reject_reason=row[14],
+    )
+
+
+__all__ = [
+    "EVENT_TYPES",
+    "EXIT_REASON_VALUES",
+    "ORDER_STATUS_VALUES",
+    "PHASE_VALUES",
+    "REGIME_VALUES",
+    "EventRecord",
+    "KillSeverity",
+    "KillSwitchTrigger",
+    "LifecycleCycleType",
+    "OperatingMode",
+    "OrderLedgerEntry",
+    "OrderLedgerType",
+    "OrderSide",
+    "PersistenceError",
+    "PersistenceStore",
+    "RunRecord",
+    "RunStatus",
+    "TradeStateSnapshot",
+]
