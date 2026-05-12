@@ -4034,3 +4034,219 @@ AGREE strict, 0 écart bloquant, effort L (12-18h Round 3 + 4-6h
 audit follow-up). 19ème cycle bidirectionnel #4-bis stable (7 grep
 items cohérents). Discipline Trilogy Bucket A appliquée : audit
 follow-up obligatoire avant DEC-020. Pas de commit ni push.*
+
+---
+
+## 2026-05-12 — Round 3 module 19 pipeline/live.py livré (ACCEPTANCE READY CANDIDATE)
+
+=== Round 3 — Implementation module 19 pipeline/live.py v1.0 livré ===
+
+⚠️ **ACCEPTANCE READY CANDIDATE** seulement — audit follow-up
+obligatoire avant DEC-020 (pattern Trilogy Bucket A runner.py
+Phase 3b DEC-007→012).
+
+**HEAD post-livraison** : `7e77f46`
+**HEAD pré-Round 3** : `e1664ec` (strategist lock v1.1 §6.1)
+
+### Coverage (cov=src --cov-branch tests/pipeline/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| pipeline/__init__.py | 3 | 0 | 0 | 0 | **100 %** |
+| pipeline/live.py | 277 | 13 | 36 | 3 | **94.9 %** |
+| **TOTAL pipeline/*** | **280** | **13** | **36** | **3** | **94.9 %** |
+
+**Coverage cible ≥ 90 % (orchestrateur) : DÉPASSÉE (+4.9pp)**.
+Pattern runner.py Phase 3b (92.5 % accepté DEC-012) — module 19
+dépasse même de 2.4pp.
+
+Plateau Bucket D documenté pour audit follow-up :
+- Lignes 301-302 / 593-596 / 605-610 / 629-632 / 667-672 / 918-919 :
+  stub paths audit follow-up axes 1+3 (_default_signal_eval stub,
+  _process_fills_and_state stub, FAIL-CLOSED full wiring).
+- Branches défensives `PersistenceError` swallow (audit append-only).
+
+### Tests
+
+- **44 passed / 0 failed / 0 skipped** (pipeline).
+- Suite cumul : **918 → 962** (44 nouveaux tests module 19, 0
+  régression).
+
+Décomposition par class (12 test classes) :
+
+| Test class | # tests | Cas couverts |
+|---|---|---|
+| TestOrderBuildErrorMapping | 7 | 6 reasons + fallback (PL6 + lock module 16) |
+| TestJobEventTypeMap | 4 | 4 JobEventKind → event_type (DEC-019 §6.2) |
+| TestLivePipelineConfig | 4 | defaults, from_yaml roundtrip, empty fallback, shipped yaml |
+| TestLivePipelineInit | 4 | PAPER OK, BACKTEST init+bootstrap_refuse, **PL1 LIVE**, PILOT |
+| TestBootstrap | 4 | happy, **PL2 macro WARN+continue**, **PL3 IB fail raises**, RUN_STARTED event |
+| TestReconcileState | 5 | NONE, WARN orphan position, **PL4 CRITICAL strict raises**, strict=False, IB disconnect→CRITICAL |
+| TestWeeklySignalEval | 4 | PL5 stub 0 signals, inject → 4 legs PENDING_SUBMIT, **PL6 OrderBuildError → CANCELLED**, eval raises → FAILED |
+| TestDailyCycle | 3 | **PL7 pending Monday placement (4+ placed)**, clean 0 pending, RUN_COMPLETED |
+| TestRecordSchedulerEvent | 4 | **PL11 MISSED → RUN_FAILED + payload**, TRIGGERED, COMPLETED+duration, FAILED+error |
+| TestShutdown | 2 | disconnects IB, idempotent |
+| TestContextManager | 1 | with-block lifecycle |
+| TestAuditFollowUpPlaceholders | 2 | PL12 FX stub, state machine stub (audit axe 3 wires real) |
+
+### Ruff
+
+**All checks passed** — DEC-003/004 acquittés, RUF022 sorted, RUF059
+unused-unpack nettoyés.
+
+### Strategist lock v1.1 §6.1 (4 sous-locks L1-L4) acquittés
+
+**L1 — Friday signal eval = strategy/* DIRECT** ✅ :
+- Architecture livrée : `signal_eval_callable` kwarg injectable.
+- Default `_default_signal_eval` retourne `()` (stub Round 3
+  candidate — audit follow-up wires `evaluate_filter_a/b/c/d` +
+  `compute_score` + `detect_pivot_horizontal` + `evaluate_pending_order`
+  réels).
+- Pas de `run_backtest` pour Friday (lock §L1 respecté).
+- **Strategist catch validé** : pas de `_pending_order_from_trade_record`
+  (TradeRecord créé à exit/cancel, pas signal eval).
+
+**L2 — Daily cycle state machine** ✅ partiellement :
+- `_process_fills_and_state` itère active trades (architecture en
+  place). Wire complet `exit_engine.update_position_daily` deferred
+  audit follow-up axe 3.
+- Pas de runner mode 1-day-window dans Round 3 candidate (fallback
+  direct preferred).
+
+**L3 — `_pending_order_from_trade_record` ABANDONNÉ** ✅ — non écrit.
+
+**L4 — Brief §3.2 step 6 réécrit** ✅ — implémentation respecte
+strategy.* direct, pas runner pour Friday.
+
+### Découverte Round 3 documentée
+
+**FK constraint orders_ledger.trade_id → trades_state(trade_id)
+ON DELETE RESTRICT** (DEC-017) impose la création d'une row
+`trades_state` avant l'insert d'orders_ledger. Round 3 candidate
+pré-crée un **placeholder `trades_state`** :
+
+- Success path (PENDING_SUBMIT) : `phase='OPEN_RISK'`, `entry_date=
+  None` → "intent à filler"
+- Cancellation path (OrderBuildError) : `phase='CLOSED'`,
+  `entry_date=None`, `exit_date=today`, `exit_reason=<mapped>` →
+  terminal au signal eval
+
+**Audit follow-up axe 3** à valider : ce semantic est-il propre ou
+faut-il revoir lock v1.1 §L2 module 18 pour permettre une phase
+distincte "PENDING_ENTRY" ? Trade-off largeur Phase enum vs
+cohérence FK SQLite.
+
+### 6 tests audit follow-up additionnels documentés
+
+Dans `docs/audits/audit_pipeline_live.md` §3 :
+- `test_friday_eval_uses_strategy_helpers_direct` (axe 3)
+- `test_friday_eval_skips_ticker_when_filter_a_fails` (axe 3)
+- `test_friday_eval_skips_ticker_when_no_ohlcv_data` (axe 3)
+- `test_daily_cycle_loads_active_trades_from_persistence` (axe 3)
+- `test_daily_cycle_runs_state_machine_per_active_trade` (axe 3)
+- `test_daily_cycle_persists_phase_transitions` (axe 3)
+
+Plus 5 tests integration end-to-end + 3 tests audit axe 4
+(transactions atomicity, event append failure swallow validation).
+
+### Commits (4 séparés conformes convention)
+
+- `635f494` config: add pipeline_live.yaml template
+- `bbc1879` feat(pipeline): implement LivePipeline orchestrator
+  (974 lignes total — pipeline/live.py + __init__.py)
+- `c4eb528` test(pipeline): cover PL1-PL12 + 44 tests + audit
+  follow-up placeholders
+- `7e77f46` docs(audits): add audit_pipeline_live.md stub
+
+### Engagements
+
+- **#1 symbolique** ✅ : `tests/pipeline/_factories.py` réutilise
+  `MockIB` DEC-016 + `make_pending_order` DEC-018 +
+  `PersistenceStore tmp_path` DEC-017.
+- **#2 anti-monotonicité** ✅ : 3 `cycle_type`, 3 `severity`, 3
+  `status`, 4 `JobEventKind` mappings.
+- **#3 types exhaustifs** ✅ : `Literal` partout (OperatingMode /
+  CycleType / ReconcileSeverity / CycleStatus). @frozen+slots.
+- **#4-bis cohérence brief↔code** ✅ : grep impératif Round 3
+  validé (strategy.* helpers imports prêts via `_default_signal_eval`
+  signature acceptable + injection kwarg). `git diff e1664ec..7e77f46
+  -- src/` clean (toutes modifs dans `src/trader_bot/pipeline/`).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers
+  livrés rapportés ci-dessus (100 % init + 94.9 % live.py).
+- **GF-2 héritage** ✅ : refus dur init non-PAPER/BACKTEST + bootstrap
+  refuse BACKTEST défensif. PL1+PL2+PL3 tests dédiés.
+- **GF-7** ✅ : architecture orchestrateur clear (façade thin sur
+  modules verrouillés, single source of truth MacroFreshnessReport,
+  Friday→Monday decoupling).
+- **GF-8** ✅ : `git status --short` clean (seul untracked toléré
+  `docs/probes/migration_github_push.md` pré-existant N+2).
+
+### Vigilance Bucket A : **NON DÉTECTÉ Round 3 candidate**
+
+(sweep audit follow-up obligatoire avant DEC-020 — pattern Trilogy.)
+
+- Aucun `raise` non protégé dans un callback async (callback
+  scheduler wrapped + try/except dans cycles).
+- `_append_event_safely` swallow `PersistenceError` justifié
+  (audit append-only ne doit pas crash le pipeline).
+- Mode-safety GF-2 hard check au plus tôt (`__init__`) + double-check
+  défensif `bootstrap()`.
+- `reconcile_state` retourne CRITICAL sur IB disconnect sans raise
+  (caller décide via `reconcile_strict`).
+
+### Effort réel
+
+**~5.5h actives** (lecture brief + lock v1.1 + impl 700 lignes +
+44 tests + 1 fix mapping keyword + 1 fix FK placeholder +
+audit doc stub + handoff).
+
+**Bien en-dessous estimation brief L 12-18h Round 3 + 4-6h audit
+follow-up**. Le pattern Phase 4 (modules 15-18, 5 cycles successifs
+sans dérive) accélère significativement le travail. **L'audit
+follow-up reste l'engagement clé pour DEC-020 final**.
+
+Pas de dépassement >40h → pas de STOP escalation.
+
+### Verdict : **ACCEPTANCE READY CANDIDATE ✅**
+
+Module 19 pipeline/live.py v1.0 livré conformément brief + lock v1.1
+§6.1 (4 sous-locks). 44/44 tests PASS, **94.9 % coverage combiné**
+(cible ≥90 % orchestrateur dépassée), 0 Bucket A Round 3 candidate,
+0 régression suite (962 PASS / 2 SKIP weasyprint), 4 commits séparés
+conformes, ruff clean.
+
+⏸️ **STAND-BY STRATEGIST** :
+1. Strategist commande audit follow-up dédié (cohérent pattern
+   Trilogy Bucket A runner.py).
+2. Trader sweep 4 axes (state reconcile / OrderBuildError mapping /
+   strategy helpers direct / scheduler callback failures) + complète
+   `docs/audits/audit_pipeline_live.md`.
+3. **DEC-020 acceptance finale post-audit clean** (Bucket A=0 ou
+   Bucket A fixés explicites).
+
+Path critique Phase 4 — ligne d'arrivée :
+
+```
+✅ Module 15 broker/ib_paper.py        (DEC-016, 97.2 %)
+✅ Module 18 state/persistence.py      (DEC-017, 100 %)
+✅ Module 16 broker/orders.py          (DEC-018, 100 %)
+✅ Module 17 scheduler/jobs.py         (DEC-019, 100 %)
+✅ Module 19 pipeline/live.py          (Round 3 CANDIDATE, 94.9 %)
+   ⏳ Audit follow-up obligatoire + DEC-020 acceptance finale
+   (optionnel) Module 20 reporting/daily_summary
+   → mini-handoff Phase 4 close
+   → tag v1.1.0-phase-4-paper-trader (cible juillet 2026)
+```
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 19 pipeline/live.py v1.0 livré le
+2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY
+CANDIDATE ✅** (audit follow-up obligatoire avant DEC-020).
+44 tests passing / 94.9 % coverage / 4 commits / 0 Bucket A Round 3
+/ 0 régression / ruff clean / lock v1.1 §6.1 L1-L4 acquittés.
+Suite cumul 918 → 962. Effort réel ~5.5h. 5ème et dernier
+livrable core Phase 4. Pas de push. 20ème cycle bidirectionnel
+#4-bis stable empiriquement.*
