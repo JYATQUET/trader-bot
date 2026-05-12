@@ -4446,3 +4446,290 @@ SQLite-pending-only reconcile). Pattern Trilogy Bucket A runner.py
 Phase 3b reproduit avec succès. Suite cumul 962 → 974. Effort réel
 ~2.5h. **DEC-020 acceptance finale demandée**. Pas de push.
 21ème cycle bidirectionnel #4-bis stable empiriquement.*
+
+---
+
+## 2026-05-12 — Round 2 pre-code review `brief_signal_eval_production_v1_0.md` (Phase 4-bis)
+
+=== Round 2 — Pre-code review brief_signal_eval_production_v1_0.md ===
+
+§1 HEAD pré-code : `401f041` (strategist GO Phase 4-bis + brief v1.0).
+
+§2 Pre-flight grep #4-bis (10 items) :
+
+- **`evaluate_filter_a`** (`strategy/filters.py:60-68`) :
+  ```python
+  evaluate_filter_a(
+      sp500_weekly, nasdaq_weekly, vix_daily, macro_report,
+      *, config: StrategyConfig, ref_date: pd.Timestamp,
+      a3_pivot_detector: PivotDetector | None = None,
+  ) -> FilterAResult
+  ```
+  ✅ MATCH brief §3.2 step 1.
+
+- **`evaluate_filter_b`** (`filters.py:142-149`) :
+  ```python
+  evaluate_filter_b(
+      weekly, daily, *, config, ref_date, pivot_detector=None,
+  ) -> FilterBResult
+  ```
+  ✅ MATCH brief §3.2 step 2c.
+
+- **`evaluate_filter_c`** (`filters.py:206-212`) :
+  ```python
+  evaluate_filter_c(
+      daily, pivot, *, config, breakout_date,
+  ) -> FilterCResult  # raises ValueError on invalid date
+  ```
+  ✅ MATCH brief §3.2 step 2e.
+
+- **`evaluate_filter_d`** (`filters.py:272-284`) :
+  ```python
+  evaluate_filter_d(
+      daily, weekly, *, ticker, config, breakout_date,
+      macro_calendar, macro_report,
+      earnings_lookup=None,
+      entry_pct_above_close=None, stop_pct_below_close=None,
+  ) -> FilterDResult
+  ```
+  ⚠️ **Note** : `ticker` est **keyword-only** (après `*`). Brief
+  l'évoque correctement via `earnings_lookup`. Implementation Round 3
+  doit appeler `evaluate_filter_d(daily, weekly, ticker=ticker, ...)`.
+
+- **`compute_score`** (`strategy/score.py:82-91`) :
+  ```python
+  compute_score(
+      weekly, daily, pivot, levels, *,
+      config, breakout_date, weights=None,
+  ) -> StrategyScore
+  ```
+  ⚠️ **Note critique** : signature requiert `pivot` + `levels` en
+  args positionnels. **`levels` doit être pré-calculé via
+  `compute_trade_levels` avant `compute_score`** (cohérent runner
+  pattern lignes 749-757 puis 781-789).
+
+- **`detect_pivot_horizontal`** (`strategy/pivot.py:67-77`) :
+  ```python
+  detect_pivot_horizontal(
+      weekly_ohlcv, *,
+      lookback_weeks, min_touches, max_spread_pct,
+      min_separation_weeks, side="bullish",
+      swing_order_k=2, current_close=None,
+  ) -> Pivot | None
+  ```
+  ✅ MATCH brief §3.3 (partial-applied via config-derived kwargs).
+
+- **`compute_trade_levels`** (`strategy/levels.py:87-94`) :
+  ```python
+  compute_trade_levels(
+      daily, pivot, *, config, breakout_date,
+  ) -> TradeLevels  # raises ValueError on invalid date
+  ```
+  ⚠️ **ÉCART NAMING brief §6.1** : brief §10 dit "`compute_levels`
+  signature (strategy/levels.py)" — **réalité `compute_trade_levels`**
+  (préfixe `trade_`). Mineur naming inconsistency.
+
+- **`evaluate_pending_order`** (`strategy/order_engine.py:50-73`) :
+  ```python
+  evaluate_pending_order(
+      order: PendingOrder, bar: DailyBar, today: date,
+  ) -> OrderEvaluationResult
+  ```
+  ⚠️ **ÉCART SÉMANTIQUE brief §6.2 CRITIQUE** : brief §3.2 step 2j
+  dit "**ORDER_ENGINE** : `evaluate_pending_order(...)` → PendingOrder".
+  Réalité : `evaluate_pending_order` est l'évaluation **Monday-matin
+  next-day open** (1/1 rule + 5 guard-rails + EXECUTED/CANCELLED) —
+  **ne produit pas un PendingOrder, l'évalue contre un bar**.
+  Voir §6.2 ci-dessous.
+
+- **`portfolio_engine`** 3 fonctions (`strategy/portfolio_engine.py:69
+  + :134 + :183`) :
+  ```python
+  build_portfolio_state(open_trades, last_close_provider,
+                       fx_rate_usd_per_eur, valuation_date,
+                       capital_reference_eur) -> PortfolioState
+  build_pending_orders(signals, portfolio_state, config) -> tuple[PendingOrder, ...]
+  select_orders(pending, portfolio_state, config) -> SelectionResult
+  ```
+  ✅ MATCH RUN-Q L3 lock 3 fonctions séquentielles.
+  **`build_pending_orders` est CE qui PRODUIT PendingOrder** à partir
+  de tuple[Signal, ...]. C'est la 3ème étape du portfolio_engine
+  pipeline.
+
+- **`PendingOrder`** (`strategy/types.py:470-516`) :
+  9 fields : ticker / signal_date / breakout_date / pivot / stop_initial
+  / entry_max / score / risk_budget_eur / fx_rate_usd_per_eur.
+  ✅ MATCH (déjà vérifié modules 16/19).
+
+- **`Signal`** (`strategy/types.py:785-815`) :
+  7 fields : ticker / signal_date / breakout_date / pivot / stop_initial
+  / entry_max / score. (PendingOrder = Signal + 2 portfolio-frozen
+  fields `risk_budget_eur` + `fx_rate_usd_per_eur`).
+  ✅ Vérifié — brief §6.3 implémentation Round 3 doit consommer
+  `Signal` (intermédiaire) avant `build_pending_orders`.
+
+- **`OHLCVBundle`** (`data/providers.py:60-86`) :
+  7 fields (ticker / frequency / raw / adjusted / actions / adj_close
+  / metadata). ✅ Vérifié module 14.
+
+- **`Universe.all_tickers`** (`data/universe.py:50-61`) :
+  ``@property`` returning sorted, dedup union sp500 + nasdaq100.
+  ✅ MATCH.
+
+- **`MacroFreshnessReport`** (`data/calendars.py:100-117`) :
+  6 fields + `must_block_in_pilot` property. ✅ MATCH (vérifié
+  module 19).
+
+§3 Réponses PSE-Q1..10 :
+
+- **PSE-Q1** (ré-implémenter `_evaluate_ticker_friday`) : **AGREE
+  strict** — anti-pattern import private cross-module (R3-D1
+  DEC-014). Caller-side wire OHLCVBundle déjà préfetché.
+
+- **PSE-Q2** (caller pre-fetch) : **AGREE strict** — fonction
+  pure-compute sur bundles fournis.
+
+- **PSE-Q3** (SPY history séparé) : **AGREE strict** — cohérent
+  REP-Q3 DEC-014.
+
+- **PSE-Q4** (indices_weekly arg séparé) : **AGREE strict** — caller
+  re-resample avant l'appel.
+
+- **PSE-Q5** (VIX daily) : **AGREE strict** — cohérent FILTER A4
+  `vix_daily` signature.
+
+- **PSE-Q6** (`risk_budget_per_trade_eur` constante caller) :
+  **AGREE strict** — simplicité v1.0 Phase 4-bis. Note : sera utilisé
+  via `PortfolioConfig(initial_capital_eur, risk_per_trade_pct)`
+  pour cohérence avec `build_pending_orders` signature.
+
+- **PSE-Q7** (`ref_date` injection) : **AGREE strict** — clock
+  injection DEC-020 LP-Q9 cohérent.
+
+- **PSE-Q8** (skip silencieux + WARN log) : **AGREE strict** —
+  cohérent runner. SignalEvalError UNIQUEMENT erreurs définitives.
+
+- **PSE-Q9** (MockOHLCVBundle factories + cached parquet) :
+  **AGREE strict** — pattern Phase 3a + DEC-018.
+
+- **PSE-Q10** (smoke test Jean-Yves, pas Trader) : **AGREE strict** —
+  IB-Q10 héritage DEC-016.
+
+§4 API à étendre :
+
+- `src/trader_bot/pipeline/signal_eval_production.py` (NEW, ~200-250
+  lignes).
+- `src/trader_bot/pipeline/__init__.py` (EXT, +6 lignes re-exports
+  `production_signal_eval` + `SignalEvalError`).
+- `tests/pipeline/_factories.py` (EXT, +50-80 lignes builders
+  `make_indices_frames`, `make_vix_frame`, `make_ohlcv_bundle_for_ticker`).
+- `tests/pipeline/test_signal_eval_production.py` (NEW, ~300-400
+  lignes, 20-25 tests).
+- **Aucune nouvelle dep**.
+
+§5 Effort estimé : **M (medium, 6-10h)** — confirmé brief §12.
+
+- Ré-implémentation `_evaluate_one_ticker` (B/C/D + pivot + levels +
+  score + Signal construction) : 2-3h
+- `production_signal_eval` orchestration (FILTER A + per-ticker loop
+  + portfolio_engine 3 fonctions + tuple return) : 2-3h
+- Helpers privés `_build_*_detector` : 0.5h
+- Factories extension : 0.5-1h
+- Tests PSE1-PSE8 + helpers + 2-3 integration cached parquet : 2-3h
+- Ruff + handoff : 0.5h
+
+§6 Écarts design↔réalité : **3 mineurs/moyens (lock v1.1 utile sur
+§6.2/§6.3)**.
+
+**§6.1 — Mineur naming `compute_levels` → `compute_trade_levels`** :
+Brief §10 dit "compute_levels signature (strategy/levels.py)" mais
+le nom réel est `compute_trade_levels` (préfixe `trade_`).
+Implementation Round 3 utilisera le nom réel.
+
+**§6.2 — Moyen : Inversion sémantique `evaluate_pending_order`** :
+Brief §3.2 step 2j dit "**ORDER_ENGINE** : `evaluate_pending_order(...)`
+→ PendingOrder". **Incorrect** sémantiquement :
+- `evaluate_pending_order(order: PendingOrder, bar: DailyBar, today:
+  date) -> OrderEvaluationResult` est l'évaluation **Monday next-day
+  open** (1/1 rule + 5 guard-rails).
+- Friday eval **PRODUIT** PendingOrder via portfolio_engine
+  `build_pending_orders(signals, portfolio_state, config)`.
+- `evaluate_pending_order` vit dans le pipeline Monday `run_daily_cycle`
+  (LivePipeline), pas dans Friday `signal_eval`.
+
+**Lock v1.1 utile** pour clarifier que Friday eval pipeline est :
+FILTER A → per-ticker (B/C/D + pivot + levels + score → Signal) →
+portfolio_engine (build_portfolio_state → build_pending_orders →
+select_orders) → tuple[PendingOrder, ...] retourné.
+
+**§6.3 — Moyen : Construction Signal intermédiaire manquante** :
+Brief §3.2 step 2 saute directement de `compute_score` à
+`evaluate_pending_order` (Friday). Réalité :
+1. Per-ticker eval produit un `Signal` (7 fields — strategy/types.py:
+   785-815).
+2. Au moment où tous les tickers ont été évalués (boucle complète),
+   le caller appelle portfolio_engine 3-step pipeline avec
+   `signals: tuple[Signal, ...]`.
+3. `build_pending_orders` produit `tuple[PendingOrder, ...]` à partir
+   des signals + frozen `fx_rate_usd_per_eur` + `risk_budget_eur =
+   initial_capital_eur × risk_per_trade_pct / 100`.
+4. `select_orders` applique les hard limits portfolio.
+5. La SelectionResult.accepted contient les PendingOrder finaux.
+
+**Lock v1.1 utile** pour ancrer ce pipeline correctement.
+
+§7 Verdict : **RFC ⚠️ — lock v1.1 recommandé sur §6.2 + §6.3**
+
+- 10/10 PSE-Q AGREE strict.
+- Grep #4-bis exhaustif : 10/10 items vérifiés (avec 3 écarts notés
+  brief↔réalité).
+- 0 écart **bloquant** code (les écarts sont sémantiques dans le
+  brief — l'implementation Round 3 saura suivre le pattern runner
+  réel) — mais lock v1.1 utile pour ancrer le pipeline correct
+  avant écriture, éviter Trader qui interprète incorrectement.
+
+### Demande Strategist (lock v1.1)
+
+**Recommandation Trader** : **Lock v1.1 §6.2 + §6.3 utile**.
+
+Les 2 écarts sont sémantiques (brief inverse le rôle de
+`evaluate_pending_order` Friday vs Monday + saute la construction
+intermédiaire `Signal` + portfolio_engine pipeline). Sans lock,
+le Trader pourrait :
+- Implémenter incorrectement `evaluate_pending_order` côté Friday →
+  bug ré-évalué dans Monday daily_cycle (double évaluation).
+- Sauter portfolio_engine 3-step → PendingOrder construit sans
+  `risk_budget_eur` ni `fx_rate_usd_per_eur` frozen → cassure
+  contrat DEC-018 (build_ib_bracket exige ces 2 fields).
+
+**Lock v1.1 proposé** (3 sous-locks) :
+
+- **L1 §6.2** : Friday signal_eval ne consomme PAS
+  `evaluate_pending_order`. C'est exclusivement une fonction Monday
+  next-day open (déjà appelée par `run_daily_cycle` Phase 4).
+- **L2 §6.3** : Friday pipeline produit `Signal` intermédiaire
+  (`strategy.types.Signal` 7 fields) puis appelle portfolio_engine
+  3-step pour produire `PendingOrder` (9 fields).
+- **L3 §6.1** : Nom réel `compute_trade_levels` (pas
+  `compute_levels`) à utiliser dans brief §10 + §3.2 step 2h.
+
+**Effort Round 3 ajusté** : M (6-10h) inchangé — les écarts sont
+sémantiques, l'implementation utilise le pattern runner réel
+qui est cohérent avec le lock.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `401f041`. Working tree clean. Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : **lock v1.1 recommandé sur §6.2 + §6.3
++ §6.1** avant Round 3.
+
+---
+
+*Round 2 pre-code review brief_signal_eval_production_v1_0.md livré
+le 2026-05-12 par Claude Trader. Verdict : **RFC ⚠️**. 10/10 PSE-Q
+AGREE strict mais 3 écarts brief↔réalité (1 mineur naming, 2 moyens
+sémantiques sur pipeline Friday signal_eval). Lock v1.1 recommandé
+pour ancrer le pipeline correct avant Round 3. Effort M (6-10h)
+post-lock. 22ème cycle bidirectionnel #4-bis stable (10 grep items
+cohérents). Pas de commit ni push.*
