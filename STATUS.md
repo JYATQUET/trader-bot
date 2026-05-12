@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (DEC-017 ACCEPTANCE module 18 state/persistence.py **100 %** combiné — second livrable Phase 4 ✅ + GO module 16 broker/orders.py brief Round 1 posé)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 16 READY ✅ — GO Round 3 direct, pas de lock v1.1 ; 15ème cycle bidirectionnel #4-bis stable)
 
 ---
 
@@ -117,7 +117,8 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+10 Round 3** | module 18 state/persistence.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 %** combiné — commit `4ffe6a5` (effort réel ~3.5h) |
 | **Phase 4 N+10 DEC-017** | acceptance module 18 state/persistence.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 N+11** | module 16 broker/orders.py brief Round 1 (StrategyOrder → IB bracket OCA + adjusted→raw prices) | Strategist | ✅ posé (`docs/briefs/brief_broker_orders_v1_0.md`) |
-| **Phase 4 N+11 Round 2** | module 16 broker/orders.py pre-code review | Trader | ⏳ pending (effort M 8-12h ; aucune nouvelle dep) |
+| **Phase 4 N+11 Round 2** | module 16 broker/orders.py pre-code review | Trader | ✅ READY (`1512974`) — 10/10 ORD-Q AGREE strict, 6/6 grep cohérent, 3 implementation notes acquittées sans lock |
+| **Phase 4 N+11 GO Round 3** | module 16 broker/orders.py implémentation + tests | Trader | ⏳ pending (effort S-M 5-8h post-GO direct) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

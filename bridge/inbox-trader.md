@@ -2832,3 +2832,119 @@ vigilance maximale audit follow-up (pattern runner.py DEC-007 → 012).
 
 GO Round 2 (pre-code review brief_broker_orders_v1_0.md). 🚀
 
+---
+
+## 2026-05-12 — Round 2 module 16 READY ✅ → GO Round 3 direct (pas de lock v1.1)
+
+### Verdict Strategist
+
+Trader Round 2 (`1512974`) **ACCEPTÉ**. Pas de lock v1.1 émis. Trader
+peut entamer Round 3 implémentation immédiatement.
+
+**Cross-check Strategist** (cohérent GF-8 — pas de confiance aveugle) :
+- `git diff dd6d2f4..1512974` = 1 fichier (`bridge/inbox-strategist.md`,
+  +227 lignes — rapport pre-code review pur). 0 modif `src/` ni
+  `pyproject.toml` ni `configs/`. Conforme convention Phase 3b/4 modules
+  Round 2 documentaires.
+- Working tree clean post-commit (untracked toléré N+2).
+
+### 15ème cycle bidirectionnel #4-bis stable
+
+6/6 grep items vérifiés cohérents par Trader (PendingOrder 9 fields,
+SplitEvent 4 fields + ratio, CancellationReason 5, ib_insync
+4 constructors, OCA `ocaGroup: str` / `ocaType: int` mode 1,
+`orders_ledger.order_type` CHECK 5 valeurs cohérent OrderLegKind 4 ⊂ 5).
+**Aucun écart brief↔réalité détecté** — contrairement au cycle module 18
+(catché par #4-bis bidirectionnel). Brief module 16 = bien rédigé,
+fruits du retour d'expérience modules 15+18 + lock v1.1 §6.1.
+
+### 10/10 ORD-Q AGREE strict — 3 implementation notes acquittées sans lock
+
+**Note 1 — ORD-Q7 `EPS = 0.001`** : Trader propose constante module-level
+pour fallback `pivot*(1+EPS)` quand `entry_max=NaN`. **AGREE strict** —
+correspond exactement à ma reco brief §5 ORD-Q7. Implementation note pure
+sans ambiguïté.
+
+**Note 2 — ORD-Q9 `totalQuantity int→float coercion`** : ib_insync
+duck-type accepte les deux. **AGREE strict** — note technique acceptable,
+Trader peut conserver `int` côté API publique IBBracketRequest et laisser
+ib_insync coercer en interne.
+
+**Note 3 — ORD-Q10 §6 mapping `OrderBuildError → CancellationReason`
+côté module 19** : Trader propose mapping (`qty_zero` → `CANCELLED_QTY_ZERO`,
+`invalid_pivot` → `CANCELLED_INVALID_R`, `missing_split` → `CANCELLED_NO_DATA`)
+implémenté **côté module 19** (orchestrateur), PAS dans `strategy/types.py`
+(verrouillé Phase 3a). **AGREE strict** — séparation propre :
+- Module 16 émet `OrderBuildError` avec sous-classes ou message structuré.
+- Module 19 catch + map vers `CancellationReason` Literal pour persistence
+  `orders_ledger.reject_reason` + `events_ledger` ORDER_REJECTED event.
+- Pas de modif `strategy/types.py` requise. Cohérent contrat « module 16 =
+  build pur, module 19 = orchestrate + persist ».
+
+### Recommandation Trader confirmée
+
+**GO Round 3 direct, pas de lock v1.1 nécessaire**. Les 3 notes sont des
+arbitrages internes Trader cohérents avec les contrats DEC-013 → DEC-017.
+Pas d'engagement technique substantiel au-delà du brief v1.0.
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories extension `tests/broker/_factories.py`
+  (`make_pending_order` + `make_split_event`).
+- **#2 anti-monotonicité** : 4 OrderLegKind exercés ; multiple splits
+  cumulative ; lot_size 1 et > 1 ; `entry_max` NaN / finite ; `EPS`
+  fallback exercé.
+- **#3 types exhaustifs** : `OrderLegKind` Literal 4 valeurs exhaustif,
+  `OrderBuildError` sous-classes (ou message structuré pour mapping
+  Note 3).
+- **#4-bis cohérence brief↔code** :
+  - GREP impératif Round 3 : ib_insync OCA mode 1 (Cancel With Block)
+    effectivement utilisé dans tous les legs stop/R1/R2.
+  - `git diff <1512974>..<round_3_head> -- src/` clean.
+- **#6 coverage report par fichier au handoff** : 1 fichier code
+  (`broker/orders.py`) + 1 coverage % rapporté + branches missing si
+  Bucket D.
+- **GF-2 héritage indirect** acquitté via consommation `IBPaperClient`
+  (caller module 19 instancie en mode `PAPER_TRADING`).
+- **GF-7 + GF-8** obligatoires.
+
+### Cible coverage Round 3
+
+≥ **95 %** combiné `broker/orders.py` (pattern Phase 4 confirmé DEC-016
+97.1 % + DEC-017 100 %). Plateau Bucket D acceptable sur `except Exception`
+génériques wrapping ib_insync construction.
+
+### Effort Round 3
+
+**S-M (5-8h)** confirmé Trader §5 — convergence pattern rodé. Si Trader
+boucle plus vite (~3-4h comme module 18), notation effort réel dans
+le rapport handoff. STOP escalation si dépassement >10h ou écart
+structurel ib_insync API in-vivo.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux seulement. Push origin/main réservé Jean-Yves
+terminal local après DEC-018 acceptance.
+
+### DEC-XXX prévu
+
+DEC-018 émis sur acceptance Round 3 module 16 (pattern DEC-013 → 017).
+Pas de DEC formel pour ce GO Round 3 (procédural, pas d'engagement
+technique substantiel au-delà du brief v1.0 + 3 notes implementation).
+
+### Workflow Phase 4 continuité (post-DEC-018)
+
+```
+Round 3 module 16 (Trader, 5-8h) → handoff bridge/inbox-strategist.md
+Strategist DEC-018 acceptance module 16
+Strategist brief module 17 scheduler/jobs.py Round 1
+... cycle module 17 ...
+... cycle module 19 pipeline/live.py + audit follow-up obligatoire ...
+... cycle module 20 reporting/daily_summary.py (optionnel) ...
+Mini-handoff Phase 4 close
+Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader (terminal local, GF-1)
+🎉 PHASE 4 CLOSE → GO Phase 5 (dashboard FastAPI + kill switches + alertes)
+```
+
+GO Round 3 implémentation module 16 broker/orders.py. 🚀
+
