@@ -11,6 +11,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import pandas as pd
+
 from tests.broker._factories import (
     MockIB,
     make_factory,
@@ -98,6 +101,45 @@ def stub_data_provider() -> YFinanceProvider:
     """Build a YFinanceProvider for type-compat (tests don't actually
     fetch — bootstrap doesn't invoke fetch in stub-only paths)."""
     return YFinanceProvider(cache=None)
+
+
+def make_indices_frames(
+    *,
+    n_weeks: int = 60,
+    bullish: bool = True,
+) -> dict[str, pd.DataFrame]:
+    """Build synthetic weekly OHLCV frames for ^GSPC + ^IXIC.
+
+    Default bullish trend (linear up) so FILTER A1/A2 pass.
+    """
+    idx = pd.bdate_range("2025-01-03", periods=n_weeks, freq="W-FRI")
+    base = (
+        np.linspace(4500.0, 5500.0, n_weeks) if bullish
+        else np.linspace(5500.0, 4500.0, n_weeks)
+    )
+    gspc = pd.DataFrame({
+        "open": base - 5.0, "high": base + 10.0, "low": base - 10.0,
+        "close": base, "volume": [int(1e9)] * n_weeks,
+    }, index=idx)
+    ixic = pd.DataFrame({
+        "open": base * 3 - 5.0, "high": base * 3 + 10.0,
+        "low": base * 3 - 10.0, "close": base * 3,
+        "volume": [int(5e8)] * n_weeks,
+    }, index=idx)
+    return {"^GSPC": gspc, "^IXIC": ixic}
+
+
+def make_vix_frame(*, n_days: int = 60, low_volatility: bool = True) -> pd.DataFrame:
+    """Build synthetic VIX daily frame (FILTER A4).
+
+    Default low volatility (~15) so A4 (VIX < 25) passes.
+    """
+    idx = pd.bdate_range("2025-01-02", periods=n_days, freq="B")
+    base = np.full(n_days, 15.0 if low_volatility else 30.0)
+    return pd.DataFrame({
+        "open": base - 0.5, "high": base + 0.5, "low": base - 1.0,
+        "close": base, "volume": [0] * n_days,
+    }, index=idx)
 
 
 def build_live_pipeline(
