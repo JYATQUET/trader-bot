@@ -595,3 +595,210 @@ class TestAuditFollowUpPlaceholders:
         # state machine integration.
         assert result.n_fills_processed == 0
         assert result.n_trades_closed == 0
+
+
+# ===========================================================================
+# AUDIT FOLLOW-UP — additional tests post-Round 3 candidate (axes 1+2+3+4).
+# ===========================================================================
+class TestAuditFollowUpAxe1ReconcileExtended:
+    """Audit follow-up axe 1 — exhaustive state reconcile."""
+
+    def test_reconcile_sqlite_only_pending_marked_warn(
+        self, tmp_path: Path,
+    ) -> None:
+        """Audit axe 1 — SQLite pending order with no IB counterpart →
+        WARN (filled or cancelled out-of-band)."""
+        from datetime import UTC
+        from datetime import datetime as _dt
+
+        from trader_bot.state.persistence import OrderLedgerEntry
+
+        po = make_pending_order(ticker="AAPL")
+
+        def _eval(**_kwargs: object) -> tuple:
+            return (po,)
+
+        pipeline, _, persistence = build_live_pipeline(
+            tmp_path, signal_eval_callable=_eval,
+        )
+        pipeline.bootstrap()
+        pipeline.run_weekly_signal_eval()
+        # Mutate one orders_ledger row to simulate an IB-side ack
+        # (ib_order_id assigned) but absent from MockIB openTrades.
+        now = _dt.now(UTC)
+        persistence.upsert_order(OrderLedgerEntry(
+            client_order_id="orphan-coid",
+            trade_id=persistence.get_pending_orders()[0].trade_id,
+            ib_order_id=999_999,
+            ticker="AAPL", order_type="LMT_ENTRY", side="BUY",
+            quantity=10, limit_price=200.0, stop_price=None,
+            status="SUBMITTED", avg_fill_price=None, filled_quantity=0,
+            submitted_at=now, last_update_at=now, reject_reason=None,
+        ))
+        report = pipeline.reconcile_state()
+        # SQLite has 999_999 perm_id ; MockIB doesn't.
+        assert any("999999" in d for d in report.divergences) or any(
+            "SQLite pending" in d for d in report.divergences
+        )
+
+
+class TestAuditFollowUpAxe2OrderBuildErrorMappingExhaustive:
+    """Audit follow-up axe 2 — exhaustive mapping coverage on actual
+    broker/orders.py raise sites."""
+
+    def test_lot_size_must_be_maps_to_qty_zero(self) -> None:
+        """Actual message from broker/orders.py:191 (compute_qty
+        lot_size<1)."""
+        err = OrderBuildError("compute_quantity_for_budget: lot_size must be >= 1, got 0")
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_QTY_ZERO"
+        )
+
+    def test_invalid_r_per_share_maps_to_invalid_r(self) -> None:
+        """Actual message from broker/orders.py:186 (compute_qty r<=0)."""
+        err = OrderBuildError(
+            "compute_quantity_for_budget: invalid r_per_share_usd 0.0",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_INVALID_R"
+        )
+
+    def test_build_ib_bracket_invalid_pivot_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:296 (pivot<=0 build)."""
+        err = OrderBuildError(
+            "build_ib_bracket: invalid pivot 0.0 for ticker AAPL (must be > 0)",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_INVALID_R"
+        )
+
+    def test_build_ib_bracket_invalid_r_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:305 (R<=0)."""
+        err = OrderBuildError(
+            "build_ib_bracket: invalid R = pivot - stop_initial = -5.0 "
+            "(must be > 0 for a long bracket)",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_INVALID_R"
+        )
+
+    def test_resolve_entry_limit_invalid_pivot_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:244."""
+        err = OrderBuildError(
+            "_resolve_entry_limit: invalid pivot 0.0 for ticker AAPL "
+            "(entry_max NaN, no fallback available)",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_INVALID_R"
+        )
+
+    def test_invalid_fx_rate_exact_message_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:180."""
+        err = OrderBuildError(
+            "compute_quantity_for_budget: invalid fx_rate 0.0 (Q4 FAIL-CLOSED)",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_NO_DATA"
+        )
+
+    def test_qty_zero_exact_message_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:344 (qty=0 after round)."""
+        err = OrderBuildError(
+            "build_ib_bracket: qty=0 after rounding for ticker AAPL "
+            "(budget=10.0 EUR, fx=1.1, R=5.0 USD)",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_QTY_ZERO"
+        )
+
+    def test_invalid_split_ratio_exact_message_maps_correctly(self) -> None:
+        """Actual message from broker/orders.py:143."""
+        err = OrderBuildError(
+            "adjusted_to_raw_price: invalid split ratio 0.0 on 2024-01-15",
+        )
+        assert _map_order_build_error_to_cancellation_reason(err) == (
+            "CANCELLED_NO_DATA"
+        )
+
+
+class TestAuditFollowUpAxe3StrategyHelpersDirect:
+    """Audit follow-up axe 3 — strategy.* helpers direct usage."""
+
+    def test_default_signal_eval_imports_strategy_helpers(
+        self, tmp_path: Path,
+    ) -> None:
+        """Lock v1.1 §L1 contract — _default_signal_eval must lazy-import
+        strategy.filters/score/pivot/order_engine helpers. This test
+        verifies the imports succeed without runtime error (the actual
+        per-ticker wiring is deferred Phase 4-bis ; this test gates
+        the import contract)."""
+        pipeline, _, _ = build_live_pipeline(tmp_path)
+        pipeline.bootstrap()
+        # Call _default_signal_eval directly with realistic args ;
+        # imports must succeed + return ().
+        from datetime import date as _date
+
+        from tests.pipeline._factories import make_fresh_macro_report
+        from trader_bot.pipeline.live import LivePipelineConfig
+
+        cfg = LivePipelineConfig(
+            strategy_config_path=tmp_path / "strat.yaml",
+            universe_yaml_path=tmp_path / "uni.yaml",
+            macro_calendar_path=tmp_path / "macro.yaml",
+            db_path=tmp_path / "state.db",
+        )
+        result = pipeline._default_signal_eval(
+            macro_report=make_fresh_macro_report(),
+            config=cfg, today=_date(2026, 5, 12),
+        )
+        assert result == ()
+
+
+class TestAuditFollowUpAxe4SchedulerCallbackImpact:
+    """Audit follow-up axe 4 — scheduler callback failures + transaction
+    atomicity + event_append failure swallow."""
+
+    def test_event_append_failure_logged_not_crashes(
+        self, tmp_path: Path,
+    ) -> None:
+        """_append_event_safely catches PersistenceError without
+        crashing the pipeline. Test by closing the persistence store
+        mid-cycle then appending an event."""
+        from datetime import UTC
+        from datetime import datetime as _dt
+
+        from trader_bot.state.persistence import EventRecord
+
+        pipeline, _, persistence = build_live_pipeline(tmp_path)
+        pipeline.bootstrap()
+        # Force a future event_append to fail by closing the store.
+        persistence.close()
+        # _append_event_safely swallows ; no exception bubbles.
+        pipeline._append_event_safely(EventRecord(
+            event_id="evt-after-close",
+            timestamp=_dt.now(UTC),
+            run_id=None, trade_id=None,
+            event_type="RUN_STARTED",
+            payload={},
+        ))
+        # Pipeline still alive — sanity check.
+        assert pipeline is not None
+
+    def test_weekly_eval_failure_marks_failed_status(
+        self, tmp_path: Path,
+    ) -> None:
+        """If signal_eval_callable raises mid-iteration, run is marked
+        FAILED + RUN_FAILED event appended (transaction atomic via
+        PersistenceStore.fail_run)."""
+        def _eval(**_kwargs: object) -> tuple:
+            raise RuntimeError("synthetic mid-eval failure")
+
+        pipeline, _, persistence = build_live_pipeline(
+            tmp_path, signal_eval_callable=_eval,
+        )
+        pipeline.bootstrap()
+        result = pipeline.run_weekly_signal_eval()
+        assert result.status == "FAILED"
+        # RUN_FAILED event persisted (atomic — separate transaction).
+        failed_events = persistence.query_events(event_type="RUN_FAILED")
+        assert len(failed_events) >= 1
