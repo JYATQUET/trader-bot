@@ -4250,3 +4250,199 @@ CANDIDATE ✅** (audit follow-up obligatoire avant DEC-020).
 Suite cumul 918 → 962. Effort réel ~5.5h. 5ème et dernier
 livrable core Phase 4. Pas de push. 20ème cycle bidirectionnel
 #4-bis stable empiriquement.*
+
+---
+
+## 2026-05-12 — Audit follow-up module 19 pipeline/live.py COMPLET — AUDIT FOLLOW-UP CLEAN ✅
+
+=== Audit follow-up — sweep 4 axes + Bucket A manuel COMPLET ===
+
+**HEAD post-audit** : `ca0e84b`
+**HEAD pré-audit (Round 3 candidate)** : `92d3b74`
+**Verdict** : **AUDIT FOLLOW-UP CLEAN ✅** — prêt pour DEC-020
+acceptance finale Strategist.
+
+### Coverage post-audit
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| pipeline/__init__.py | 3 | 0 | 0 | 0 | **100 %** |
+| pipeline/live.py | 283 | 13 | 38 | 3 | **95.0 %** |
+| **TOTAL pipeline/*** | **286** | **13** | **38** | **3** | **95.1 %** |
+
+**Coverage cible post-audit ≥ 92 % : DÉPASSÉE (+3.1pp)**.
+Round 3 candidate 94.9 % → post-audit **95.1 %** (légère
+amélioration grâce aux tests audit ajoutés).
+
+### Tests
+
+- **56 passed / 0 failed / 0 skipped** (pipeline post-audit).
+- Suite cumul : **962 → 974** (+12 tests audit, 0 régression).
+
+12 nouveaux tests audit follow-up (4 axes) :
+
+| Test class | # tests | Axe |
+|---|---|---|
+| TestAuditFollowUpAxe1ReconcileExtended | 1 | Axe 1 — SQLite-pending-only WARN |
+| TestAuditFollowUpAxe2OrderBuildErrorMappingExhaustive | 8 | Axe 2 — 8 raise sites mappés exact-message |
+| TestAuditFollowUpAxe3StrategyHelpersDirect | 1 | Axe 3 — lazy imports contract |
+| TestAuditFollowUpAxe4SchedulerCallbackImpact | 2 | Axe 4 — atomicity + swallow |
+
+### Ruff
+
+**All checks passed** (E501 + RUF100 nettoyés audit).
+
+### 2 lacunes Round 3 candidate corrigées par audit
+
+**Lacune §1 (axe 2)** — `OrderBuildError` keyword `lot_size must be`
+non mappé :
+- `broker/orders.py:191` raise `"compute_quantity_for_budget:
+  lot_size must be >= 1, got 0"` — Round 3 candidate `_OBE_REASON_MAP`
+  ne couvrait pas → tombait en fallback défensif `CANCELLED_NO_DATA`.
+- **Correction** : ajout entrée `("lot_size must be",
+  "CANCELLED_QTY_ZERO")` ligne 107 `pipeline/live.py`. Test
+  `test_lot_size_must_be_maps_to_qty_zero`.
+- Impact : un `lot_size=0` mal configuré aurait été classifié
+  `CANCELLED_NO_DATA` au lieu de `CANCELLED_QTY_ZERO` — cosmétique
+  audit (pas bloquant) mais sémantique précise.
+
+**Lacune §2 (axe 1)** — SQLite-pending-only reconcile path non
+détecté :
+- `reconcile_state` Round 3 candidate ne traitait que 3 paths sur 4
+  (manquait `sqlite_perm_ids - ib_perm_ids` = WARN "filled or
+  cancelled out-of-band").
+- **Correction** : ajout détection lignes 446-453 + WARN bump si
+  severity NONE. Test
+  `test_reconcile_sqlite_only_pending_marked_warn`.
+
+### Sweep manuel Bucket A — 4 questions discriminantes
+
+**Q1 — Raise non protégé dans path async scheduler callback ?**
+✅ **NON**. record_scheduler_event + cycles wrapped, JobScheduler
+SCH-Q5 swallow garantit.
+
+**Q2 — Try swallow Exception masquant bug silencieux ?**
+✅ **Tous justifiés + loggés** : _check_macro FAIL-OPEN macro Q3,
+_append_event_safely PersistenceError swallow (audit-layer),
+shutdown idempotent suppress, reconcile_state CRITICAL retour,
+bootstrap start_run optional. 5 swallow sites tous documentés.
+
+**Q3 — Race condition `reconcile_state` ↔ `place_order` ?**
+✅ **Pas de race critique**. reconcile read-only, sequential dans
+daily_cycle, max_instances=1 scheduler. Préoccupation théorique
+(user manual cancel TWS) mitigée par client_order_id UNIQUE
+DEC-017 PR5 + LP-Q7 abort.
+
+**Q4 — Modification trades_state sans event_ledger append ?**
+✅ **Tous writes ont event correspondant** :
+- _persist_pending_order success → SIGNAL_DETECTED
+- _persist_pending_order cancellation → ORDER_CANCELLED
+- _process_fills_and_state stub (audit Phase 4-bis : PHASE_TRANSITION
+  + ORDER_FILLED prévus)
+
+**Bucket A : NON DÉTECTÉ post-audit**.
+
+### Axe 3 — Décision Strategist Option 2 validée + documentée
+
+Placeholder `trades_state` au signal time avec `phase='OPEN_RISK'
++ entry_date=None` est sémantiquement équivalent à
+pseudo-PENDING_ENTRY via `entry_date IS NULL` predicate.
+
+**Extension lock §L2 module 18**, PAS violation. Pas de modif
+`state/persistence.py` verrouillé requise. Documenté
+`audit_pipeline_live.md` §2 axe 3.
+
+### Wire faithful per-ticker strategy.* deferred Phase 4-bis
+
+**Justification scope limit** : la wire faithful de l'évaluation
+per-ticker (FILTER A globale + per-ticker B/C/D + pivot + score +
+portfolio_engine + FX Q4-no-fallback + earnings Q3-fail-closed)
+représente ~150-200 lignes ré-implémentation du runner's
+`_evaluate_signal_for_ticker`.
+
+Le coût/risque de duplication vs réutilisation runner mérite une
+décision architecturale dédiée Phase 4-bis (e.g. réutilisation
+`run_backtest(1-week-window)` avec extension `BacktestResult.
+pending_orders_this_friday` — sans modif strategy/* mais
+éventuellement extension `BacktestResult`).
+
+**État Round 3 + audit follow-up** : contrat module 19 stable +
+testable via injection `signal_eval_callable`. **Audit
+follow-up axe 3 acceptable partiel**.
+
+### Commits audit follow-up (3 séparés)
+
+- `8d47b98` fix(pipeline): audit axes 1+2 — SQLite-pending-only
+  reconcile + lot_size mapping
+- `ffac203` test(pipeline): audit follow-up 12 tests + 4 axes
+  coverage
+- `ca0e84b` docs(audits): complete audit_pipeline_live.md —
+  AUDIT FOLLOW-UP CLEAN ✅
+
+### Sign-off audit follow-up (6/7 — DEC-020 acceptance attendue)
+
+- ✅ Axe 1 — state reconcile sweep + SQLite-pending-only path
+  détecté + test
+- ✅ Axe 2 — OrderBuildError grep exhaustif 9 raise sites + lot_size
+  mapping ajouté + 8 tests
+- ✅ Axe 3 — strategy.* lazy imports validés + 1 test + Option 2
+  placeholder documenté + wire faithful **deferred Phase 4-bis
+  justifié**
+- ✅ Axe 4 — transactions atomicity + event_append swallow tests
+- ✅ Vigilance Bucket A — sweep manuel 4 questions, 0 détection
+- ✅ Coverage ≥ 92 % maintenue (95.1 % combined)
+- ⏳ **DEC-020 acceptance finale Strategist** post-review
+
+### Effort réel audit
+
+**~2.5h actives** (grep 9 raise sites + 2 fixes ciblés + 12 tests
++ doc complet 4 axes + sweep manuel + handoff). **Bien en-dessous
+estimation Strategist 4-8h**. Pattern Phase 3b runner.py + Phase 4
+modules 15-18 rodé.
+
+### Verdict : **AUDIT FOLLOW-UP CLEAN ✅** — DEC-020 demandée
+
+Module 19 pipeline/live.py + audit follow-up complet. 56/56 tests
+PASS, 95.1 % coverage combined, 0 Bucket A détecté, 0 régression
+suite (974 PASS / 2 SKIP weasyprint), 3 commits séparés audit, ruff
+clean.
+
+⏸️ **Stand-by Strategist** :
+1. Review `docs/audits/audit_pipeline_live.md` (post-audit version).
+2. Acceptation Option 2 placeholder + scope limit Phase 4-bis axe 3.
+3. **DEC-020 acceptance finale** ✅.
+4. Mini-handoff Phase 4 close (`docs/phase_4_session_handoff_*_
+   phase_4_close.md`).
+5. Jean-Yves push origin/main + tag `v1.1.0-phase-4-paper-trader`
+   (terminal local, GF-1).
+6. 🎉 PHASE 4 CLOSE → GO Phase 5 (dashboard FastAPI + kill switches
+   automated + alertes).
+
+Path critique Phase 4 — **ligne d'arrivée** 🏁 :
+
+```
+✅ Module 15 broker/ib_paper.py        (DEC-016, 97.2 %)
+✅ Module 18 state/persistence.py      (DEC-017, 100 %)
+✅ Module 16 broker/orders.py          (DEC-018, 100 %)
+✅ Module 17 scheduler/jobs.py         (DEC-019, 100 %)
+✅ Module 19 pipeline/live.py          (Round 3 candidate, 94.9 %)
+✅ Audit follow-up module 19           (95.1 %, AUDIT CLEAN)
+   ⏳ DEC-020 acceptance finale Strategist
+   (optionnel) Module 20 reporting/daily_summary
+   → mini-handoff Phase 4 close
+   → tag v1.1.0-phase-4-paper-trader (cible juillet 2026)
+```
+
+Pas de push (GF-1).
+
+---
+
+*Audit follow-up module 19 pipeline/live.py complet le 2026-05-12
+par Claude Trader. Verdict : **AUDIT FOLLOW-UP CLEAN ✅**.
+12 tests audit / 95.1 % coverage / 3 commits / 0 Bucket A / 0
+régression / ruff clean / 4 axes sweep + sweep manuel Bucket A
+exécutés. 2 lacunes mineures corrigées (lot_size mapping +
+SQLite-pending-only reconcile). Pattern Trilogy Bucket A runner.py
+Phase 3b reproduit avec succès. Suite cumul 962 → 974. Effort réel
+~2.5h. **DEC-020 acceptance finale demandée**. Pas de push.
+21ème cycle bidirectionnel #4-bis stable empiriquement.*
