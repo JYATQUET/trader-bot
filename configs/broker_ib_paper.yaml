@@ -1,0 +1,21 @@
+# IBKR paper account connection config — Phase 4 module 15.
+#
+# Loaded by ``trader_bot.broker.ib_paper.IBPaperConfig.from_yaml``.
+# NOT for live trading — CLAUDE.md immuable contraints stricte
+# "Pas de connexion à un compte IBKR live (uniquement paper)".
+#
+# No credentials are stored here: ``ib_insync`` connects to a local
+# TWS / IB Gateway that Jean-Yves authenticates manually at session
+# start. The slot identified by ``client_id`` must be unique across
+# all clients connected to the same TWS instance.
+
+connection:
+  host: "127.0.0.1"
+  port: 7497                # TWS paper default. IB Gateway paper = 4002.
+  client_id: 42             # Arbitrary slot, unique per concurrent client.
+  connect_timeout_s: 10.0
+  request_timeout_s: 5.0
+
+retry:
+  max_reconnect_attempts: 3
+  reconnect_backoff_s: 2.0
