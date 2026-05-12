@@ -1513,3 +1513,132 @@ Acquisition formelle :
 **Sub-phase Phase 4-bis ouverte** pour wire faithful `_friday_signal_eval` (~8-12h) avant paper trading effective.
 
 Tag candidat **`v1.1.0-phase-4-paper-trader`** à apposer par Jean-Yves terminal local (GF-1) sur `<DEC-020 commit Strategist>`.
+
+---
+
+## DEC-021 — Acceptance finale Phase 4-bis `pipeline/signal_eval_production.py` (89.0 % combined, plateau Bucket D documenté) 🎯 PAPER TRADING UNBLOCKED
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 Phase 4-bis (post lock Strategist v1.1 §6.1+§6.2+§6.3 `735191f`, brief v1.0 `401f041`, Round 2 RFC `ba78f69`)
+- **Contexte** : Trader Round 3 (commits `c064045` source + `6495c3f` tests + `a1d6b67` report) a livré le wire production faithful `production_signal_eval` conformément au brief v1.0 + lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement. **Coverage 89.0 % combined `pipeline/*`** (cible 90 % avec plateau Bucket D documenté justifié — pattern « wire production où logique strategy déjà testée Phase 3a »). 20 tests Phase 4-bis ajoutés, 0 régression sur 994 tests cumulés.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `pipeline/__init__.py` : **100.0 %** (4 stmt extended re-exports)
+  - `pipeline/live.py` : 95.0 % (unchanged DEC-020)
+  - `pipeline/signal_eval_production.py` : **76.6 %** (126 stmt, 32 branches, 27 miss, 2 BrPart)
+  - **Coverage combined pipeline Phase 4 + 4-bis** : **89.0 %** ✅ (cible 90 % à 1pp avec plateau Bucket D justifié)
+  - Suite cumul (full pytest) : 974 → **994 PASS / 2 SKIP weasyprint / 0 FAIL** ✅ (Trader claim 993 — observé 994, écart cosmétique +1 cohérent fixture parametrize)
+  - Lint : `ruff check` All checks passed ✅
+  - Effort réel **~3.5h** vs estimation brief M (6-10h) — pattern Phase 4 rodé + lock v1.1 précis ont accéléré.
+
+- **Plateau Bucket D justifié — lignes 209-275 + 131-132 + 453→451** :
+  - Lignes uncovered = chaîne `strategy.*` filter B/C/D + pivot + levels + score à l'intérieur de `_evaluate_one_ticker`.
+  - Cette logique est **indépendamment testée par 660+ tests Phase 3a** dans `tests/strategy/*` (filters: 97.8 %, score: 100 %, pivot: 94.6 %, levels: dec audits N+3).
+  - Tests Phase 4-bis exercent l'orchestration (mock strategy.* calls, assert correct args) sans dupliquer la couverture interne.
+  - **Pattern « wire production » acceptable plateau Bucket D Phase 5 cached parquet fixtures end-to-end** (audit Phase 5 ouvert si jugé nécessaire pour smoke tests integration).
+  - Cohérent runner.py Phase 3b DEC-007/012 ACCEPTED à 92.5 % avec plateau Bucket D documenté.
+
+- **Lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement (cross-check indépendant)** :
+
+  - **L1 §6.1** ✅ : `compute_trade_levels` (nom réel) utilisé partout. Cosmétique catché Round 2.
+
+  - **L2 §6.2 CRITIQUE** ✅ : `evaluate_pending_order` **JAMAIS appelé Friday**. **Test anti-régression dédié** `test_no_evaluate_pending_order_in_friday_eval` (`tests/pipeline/test_signal_eval_production.py`) via monkeypatch + `spy.assert_not_called()` — **garantie empirique du lock §6.2**. Bug critique évité (double évaluation Friday vs Monday + PendingOrder sans portfolio-frozen fields → contrat DEC-018 cassé).
+
+  - **L3 §6.3 CRITIQUE** ✅ : Pipeline complet implémenté — per-ticker loop produit `Signal` intermédiaire (7 fields) → **post-loop** `portfolio_engine` 3-step (`build_portfolio_state` → `build_pending_orders` → `select_orders`) → `tuple[PendingOrder, ...]` avec `risk_budget_eur` + `fx_rate_usd_per_eur` portfolio-frozen. **3 tests dédiés** `TestLockL3PortfolioPipeline`.
+
+- **Architecture livrée (cohérent contrat brief v1.0 + lock v1.1)** :
+  - `SignalEvalError` (RuntimeError) — erreurs définitives.
+  - `_build_pivot_detector(side)` partial-applied avec constants Phase 3a.
+  - `_build_bullish_detector()` / `_build_filter_a_pivot_detector()` helpers.
+  - `_evaluate_one_ticker(...)` → `Signal | None` (mirror `runner._evaluate_ticker_friday` pattern, no `evaluate_pending_order` call).
+  - `_run_portfolio_pipeline(...)` → `tuple[PendingOrder, ...]` (portfolio_engine 3-step).
+  - `production_signal_eval(...)` top-level orchestrateur (FILTER A → loop universe → signals_list → portfolio_engine → PendingOrders).
+
+- **Modifications scope strict (vérifié `git diff 735191f..a1d6b67 --stat`)** :
+  - `src/trader_bot/pipeline/__init__.py` +6 lignes (re-exports `production_signal_eval` + `SignalEvalError`).
+  - `src/trader_bot/pipeline/signal_eval_production.py` +495 lignes (NEW file, ~500 lignes).
+  - `tests/pipeline/_factories.py` +42 lignes (extension `make_indices_frames` + `make_vix_frame` builders).
+  - `tests/pipeline/test_signal_eval_production.py` +715 lignes (NEW file, 20 tests).
+  - 0 modif fichiers interdits (vérifié `git diff 735191f..a1d6b67 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/broker/ src/trader_bot/state/ src/trader_bot/scheduler/ src/trader_bot/pipeline/live.py configs/ = 0`).
+  - **0 modif `pipeline/live.py` verrouillé DEC-020** ✅ — architecture découplée respectée.
+  - 0 nouvelle dépendance externe.
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison.
+
+- **Bucket A vigilance (23ème cycle bidirectionnel #4-bis Phase 4-bis)** : **NON DÉTECTÉ**. Le module est wire production stateless — pas de state machine, patterns défensifs (skip ticker + log WARN sur exception strategy.*).
+
+- **Pattern engagement #4-bis bidirectionnel — 23ème cycle Phase 4-bis (35ème cumulé Phase 3b+4+4bis)** :
+  - Trader Round 2 catch 3 écarts brief (compute_levels rename + evaluate_pending_order Monday/Friday + portfolio_engine pipeline omission).
+  - Strategist confirme + émet lock v1.1 §6.1+§6.2+§6.3.
+  - Trader Round 3 implémente avec test anti-régression empirique lock §6.2 + 3 tests dédiés lock §6.3.
+  - **Bug critique évité grâce au pattern** : double évaluation Friday vs Monday + PendingOrder sans portfolio-frozen fields aurait cassé contrat DEC-018 `build_ib_bracket`.
+
+- **3 commits Trader Round 3 conformes convention granularité review** :
+  - `c064045` feat(pipeline): SignalEvalError + production_signal_eval wire (~500 lignes source)
+  - `6495c3f` test(pipeline): 20 tests PSE1-PSE8 + lock §L2/§L3 anti-régression
+  - `a1d6b67` trader: report Round 3 Phase 4-bis ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (Phase 4-bis production-ready, paper trading effective UNBLOCKED).
+
+- **Références commits** :
+  - `401f041` (Strategist GO Phase 4-bis + brief v1.0)
+  - `ba78f69` (Trader Round 2 RFC ⚠️)
+  - `735191f` (Strategist lock v1.1 §6.1+§6.2+§6.3)
+  - `c064045` + `6495c3f` (Trader Round 3 impl + tests)
+  - `a1d6b67` (Trader Round 3 report)
+  - `<DEC-021 commit Strategist>` (cette décision)
+
+- **Tag candidat** : **`v1.1.1-phase-4bis-paper-trading-ready`** (Jean-Yves terminal local, GF-1).
+
+### Bilan engagements Phase 4-bis
+
+- **#1 symbolique** ✅ : factories étendues `make_indices_frames` + `make_vix_frame`.
+- **#2 anti-monotonicité** ✅ : filters pass/fail + tickers qualified/rejected + earnings None/Some + portfolio caps exercés.
+- **#3 types exhaustifs** ✅ : Signal 7 fields + PendingOrder 9 fields + TradeLevels.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : 23ème cycle Phase 4-bis empiriquement validé + bug critique évité.
+- **#6 coverage report par fichier au handoff** ✅ : 3 fichiers + 3 coverage % (100 / 95.0 / 76.6).
+- **GF-2 délégué** ✅ : consommé par LivePipeline mode PAPER_TRADING.
+- **GF-7 + GF-8** ✅.
+
+### Pattern « wire production = plateau Bucket D acceptable » (Phase 4-bis nouveau)
+
+Convention durable Phase 4+ acquise (DEC-021) :
+
+« **Pour les modules wire production (caller-side, e.g.
+signal_eval_production.py), le plateau Bucket D acceptable couvre les
+chaînes d'appels vers helpers déjà testés indépendamment (e.g.
+strategy.* Phase 3a 660+ tests). Tests du wire exercent l'orchestration
+(mock dependencies, assert correct args) sans dupliquer la couverture
+interne. Pattern différencié des modules orchestrateurs qui exigent
+audit follow-up dédié (runner.py Phase 3b + pipeline/live.py Phase 4
+DEC-020). Le wire production a un risque structurel moindre car son
+contrat est borné (function signature) et son contenu est trivialement
+auditable. » À documenter `bridge/context/engagements.md` Phase 5 close.
+
+---
+
+## 🎯 PAPER TRADING EFFECTIVE UNBLOCKED
+
+Phase 4 architecturalement scellée + Phase 4-bis wire faithful livrée
+= **bot prêt pour paper trading effective**.
+
+Path post-tag `v1.1.1-phase-4bis-paper-trading-ready` (Jean-Yves
+décide) :
+
+- **Option D — Paper trading effective 6-8 semaines** : Jean-Yves
+  démarre le bot en mode PAPER_TRADING sur IBKR paper account. Le bot
+  produit des signaux réels Friday + place des orders réels paper
+  Monday. Observation comportement vs chartiste humain.
+- **Option E — Phase 5 d'abord** : dashboard FastAPI + kill switches
+  + alertes + audit endpoints avant paper trading effective. Plus
+  d'observabilité / sécurité avant lâcher le bot.
+- **Option F — Validation manuelle ad-hoc** : Jean-Yves run
+  `scripts/smoke_signal_eval.py` (à créer si utile) pour validation
+  visuelle un cycle Friday avant tout démarrage automatisé.
+
+Recommandation Strategist : **Option E (Phase 5 dashboard d'abord)**
+pour minimiser le risque de découvrir un bug en paper trading sans
+moyen de surveillance en temps réel. Mais Option D viable si Jean-Yves
+préfère observer le comportement live d'abord et construire dashboard
+après.

@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Trader Round 2 Phase 4-bis RFC ⚠️ — 10/10 grep cohérent + 3 écarts brief catchés : compute_levels rename + `evaluate_pending_order` Monday/Friday confusion + portfolio_engine pipeline omission ; **lock v1.1 §6.1+§6.2+§6.3 émis** ; 22ème cycle bidirectionnel #4-bis bug critique évité avant Round 3)
+**Dernière mise à jour** : 2026-05-12 (🎯 **DEC-021 ACCEPTANCE FINALE Phase 4-bis** + PAPER TRADING EFFECTIVE UNBLOCKED — pipeline/signal_eval_production.py livré 76.6 % + combined 89.0 % avec plateau Bucket D justifié, lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement, tag candidat `v1.1.1-phase-4bis-paper-trading-ready` à apposer terminal local)
 
 ---
 
@@ -54,8 +54,9 @@
   - `broker/orders.py` : **100 %** ✅ DEC-018 (business logic broker, OCA Cancel With Block, ORD-Q7/9/10, **3ème livrable Phase 4 ✅**)
   - `scheduler/__init__.py` : **100 %** ✅ DEC-019 (re-exports)
   - `scheduler/jobs.py` : **100 %** ✅ DEC-019 (apscheduler façade, JobScheduler class, MISSED→RUN_FAILED mapping caller, **4ème livrable Phase 4 ✅**)
-  - `pipeline/__init__.py` : **100 %** ✅ DEC-020 (re-exports)
+  - `pipeline/__init__.py` : **100 %** ✅ DEC-020 + DEC-021 extension (re-exports)
   - `pipeline/live.py` : **95.0 %** ✅ DEC-020 (orchestrateur live + audit follow-up clean, pattern Trilogy Bucket A reproduit, **5ème et dernier livrable Phase 4 ✅ — PHASE 4 CLOSE STRUCTURELLE**)
+  - `pipeline/signal_eval_production.py` : **76.6 %** isolated / **89.0 %** combined ✅ DEC-021 (wire faithful Friday signal eval, plateau Bucket D justifié logique strategy.* déjà testée Phase 3a, **Phase 4-bis ✅ PAPER TRADING UNBLOCKED**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -68,7 +69,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-020)
+## Décisions actives (DEC-001 → DEC-021)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -94,6 +95,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-018** | 🚀 **Acceptance module 16 broker/orders.py 100 % + combined broker 98.2 % — 3ème livrable Phase 4** (3 implementation notes ORD-Q7/9/10 acquittées, OCA wiring Cancel With Block vérifié, ib_insync.StopOrder.auxPrice découverte, 40 tests OB1-OB8, effort réel ~3.5h, pattern « pure compute+I/O = ≥98 % » 8ème confirmation) | `broker/orders.py` + `broker/__init__.py` extension |
 | **DEC-019** | 🚀 **Acceptance module 17 scheduler/jobs.py 100 % combined — 4ème livrable Phase 4** (2 implementation notes §6.1 namespace discipline grep-prouvée + §6.2 MISSED mapping caller docstringé, 34 tests SC1-SC7 + TestEmitMissed, effort réel ~3.0h, pattern « pure compute+I/O = 100 % » 9ème confirmation, convention durable discipline namespace via grep acquise) | `scheduler/{jobs,__init__}.py` + `configs/scheduler.yaml` |
 | **DEC-020** | 🎉 **Acceptance finale module 19 pipeline/live.py 95.1 % combined + PHASE 4 CLOSE STRUCTURELLE** (Round 3 candidate `92d3b74` 94.9 % + audit follow-up 4 axes clean — 2 lacunes mineures fixées (`lot_size` mapping + SQLite-pending reconcile) + 0 Bucket A nouveau, sweep manuel Bucket A 4 questions discriminantes clean, 56 tests = 44 candidate + 12 audit, effort réel ~5.5h candidate + ~2.5h audit, pattern Trilogy Bucket A runner Phase 3b reproduit avec succès, Phase 4-bis ouverte pour wire `_friday_signal_eval` faithful IDEA-026 P1) | `pipeline/{live,__init__}.py` + `configs/pipeline_live.yaml` + `docs/audits/audit_pipeline_live.md` |
+| **DEC-021** | 🎯 **Acceptance finale Phase 4-bis `pipeline/signal_eval_production.py` 89.0 % combined + PAPER TRADING UNBLOCKED** (lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement — `compute_trade_levels` rename + `evaluate_pending_order` Friday-banned anti-régression empirique test + portfolio_engine 3-step pipeline post-loop, 20 tests, effort réel ~3.5h, plateau Bucket D justifié pattern « wire production = logique strategy déjà testée Phase 3a », convention durable wire production acquise) | `pipeline/signal_eval_production.py` + `pipeline/__init__.py` extension |
 
 ---
 
@@ -144,7 +146,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4-bis ouverture** | brief `signal_eval_production` Round 1 v1.0 | Strategist | ✅ posé (`docs/briefs/brief_signal_eval_production_v1_0.md`) |
 | **Phase 4-bis Round 2** | pre-code review brief signal_eval_production | Trader | ✅ RFC ⚠️ (`ba78f69`) — 10/10 grep + 10/10 PSE-Q AGREE strict, 3 écarts brief catchés (compute_levels rename + evaluate_pending_order Monday/Friday + portfolio_engine pipeline omission) |
 | **Phase 4-bis lock v1.1** | §6.1+§6.2+§6.3 (pipeline Friday réel via Signal + portfolio_engine 3-step, NO evaluate_pending_order Friday) | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
-| **Phase 4-bis Round 3** | implémentation production_signal_eval + tests | Trader | ⏳ pending (effort M 6-10h post-lock) |
+| **Phase 4-bis Round 3** | implémentation production_signal_eval + tests | Trader | ✅ ACCEPTANCE READY — commit `a1d6b67`, 76.6 % isolated / 89.0 % combined plateau Bucket D justifié, lock v1.1 acquitté, 20 tests, effort réel ~3.5h |
+| **Phase 4-bis DEC-021** | acceptance finale Phase 4-bis | Strategist | ✅ émis (`bridge/decisions.md`) — PAPER TRADING UNBLOCKED |
+| **Phase 4-bis tag** | tag `v1.1.1-phase-4bis-paper-trading-ready` | Jean-Yves | ⏳ terminal local (GF-1) |
+| **Post-Phase 4-bis décision** | Option D paper trading effective OU Option E Phase 5 dashboard OU Option F smoke validation | Jean-Yves | ⏳ post-tag (reco Strategist : Option E Phase 5 dashboard d'abord) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

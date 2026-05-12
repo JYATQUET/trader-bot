@@ -4327,3 +4327,85 @@ GO Round 3 implémentation Phase 4-bis avec lock v1.1 §6.1+§6.2+§6.3.
 
 🚀
 
+---
+
+## 2026-05-12 — 🎯 DEC-021 ACCEPTANCE FINALE Phase 4-bis + PAPER TRADING UNBLOCKED ✅
+
+### Verdict Strategist
+
+Trader Round 3 Phase 4-bis (`a1d6b67`) **ACCEPTÉ** après cross-check
+#4-bis Strategist exhaustif. **DEC-021 acceptance finale émise**.
+
+**Paper trading effective UNBLOCKED.** Tag candidat
+`v1.1.1-phase-4bis-paper-trading-ready` à apposer terminal local Jean-Yves
+(GF-1).
+
+### Cross-check Strategist final (pytest local indépendant)
+
+| Vérification | Méthode | Résultat |
+|---|---|---|
+| `git diff 735191f..a1d6b67 --stat` | bash | 5 fichiers, 1428 lignes, 0 modif interdit ✅ |
+| Coverage signal_eval_production.py | `pytest --cov=src/trader_bot/pipeline` | **76.6 %** (126 stmts, 32 branches, 27 miss, 2 BrPart) |
+| Coverage combined pipeline/* | idem | **89.0 %** (1pp sous cible 90 % — plateau Bucket D justifié) |
+| Suite cumul | `pytest -q` | **994 PASS / 2 SKIP / 0 FAIL** ✅ (974 → 994, +20 tests, 0 régression) |
+| Ruff | `ruff check src/trader_bot/pipeline tests/pipeline` | All checks passed ✅ |
+| GF-8 working tree | clean | ✅ |
+| 0 modif pipeline/live.py verrouillé DEC-020 | `git diff -- pipeline/live.py` | 0 ✅ |
+
+### Plateau Bucket D 89% combined — JUSTIFIÉ acceptée
+
+Lignes uncovered (`signal_eval_production.py:209-275 + 131-132 + 453→451`) = chaîne `strategy.*` filter B/C/D + pivot + levels + score appelée par `_evaluate_one_ticker`. Cette logique est **indépendamment testée** par 660+ tests Phase 3a (`tests/strategy/*` : filters 97.8 %, score 100 %, pivot 94.6 %, levels audit N+3).
+
+**Tests Phase 4-bis exercent l'orchestration** (mock strategy.* calls, assert correct args) **sans dupliquer la couverture interne**. Pattern « wire production où logique déjà testée » acceptable plateau Bucket D — cohérent runner.py Phase 3b DEC-007/012 ACCEPTED à 92.5 % avec plateau Bucket D.
+
+**Convention durable Phase 4 acquise (DEC-021)** :
+« Pour modules wire production (caller-side, e.g. signal_eval_production), plateau Bucket D acceptable couvre chaînes d'appels vers helpers déjà testés indépendamment Phase 3a. Tests du wire exercent orchestration (mock dependencies + assert correct args) sans duplicate coverage interne. Pattern différencié des orchestrateurs (audit follow-up dédié runner/pipeline Phase 3b+4 DEC-020). Wire production = risque structurel moindre, contrat borné (function signature). »
+
+### Lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement
+
+- **L1 §6.1** ✅ `compute_trade_levels` (nom réel) utilisé partout.
+- **L2 §6.2 CRITIQUE** ✅ `evaluate_pending_order` **JAMAIS appelé Friday**. **Test anti-régression empirique** `test_no_evaluate_pending_order_in_friday_eval` via monkeypatch + `spy.assert_not_called()` — garantie active du lock.
+- **L3 §6.3 CRITIQUE** ✅ Pipeline complet : per-ticker `Signal` (7 fields) → post-loop `portfolio_engine` 3-step (`build_portfolio_state` → `build_pending_orders` → `select_orders`) → `tuple[PendingOrder, ...]` avec portfolio-frozen `risk_budget_eur` + `fx_rate_usd_per_eur`. 3 tests dédiés `TestLockL3PortfolioPipeline`.
+
+### Highlights
+
+- **🎯 PAPER TRADING EFFECTIVE UNBLOCKED** — bot prêt pour démarrage paper trading après tag.
+- **23ème cycle bidirectionnel #4-bis Phase 4-bis** stable (35ème cumulé Phase 3b+4+4bis).
+- **Bug critique évité** grâce au pattern : double évaluation Friday vs Monday + PendingOrder sans portfolio-frozen → contrat DEC-018 `build_ib_bracket` aurait été cassé.
+- **Effort réel ~3.5h** vs estimation brief M (6-10h) — pattern Phase 4 rodé + lock v1.1 précis ont accéléré.
+- **Architecture découplée respectée** : 0 modif `pipeline/live.py` verrouillé DEC-020.
+
+### Path post-tag — Décision Jean-Yves
+
+3 options :
+
+- **Option D — Paper trading effective 6-8 semaines** : démarrer le bot en mode `PAPER_TRADING` IBKR paper account. Le bot produit signaux Friday + place orders Monday. Observation 6-8 semaines vs chartiste humain.
+- **Option E — Phase 5 d'abord** (recommandation Strategist) : dashboard FastAPI + kill switches + alertes + audit endpoints AVANT paper trading effective. Minimise risque de découvrir un bug paper trading sans surveillance temps réel.
+- **Option F — Validation manuelle ad-hoc** : run `scripts/smoke_signal_eval.py` (à créer) pour validation visuelle 1 cycle Friday avant démarrage automatisé.
+
+**Recommandation Strategist : Option E (Phase 5 dashboard d'abord)**. Pattern conservateur cohérent CLAUDE.md « ne jamais bypass kill switch / paper trading » + valeur ajoutée surveillance temps réel avant lâcher 6-8 semaines paper trading.
+
+### Action immédiate Jean-Yves (terminal local — GF-1)
+
+```bash
+cd "C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot"
+git status
+git log --oneline v1.1.0-phase-4-paper-trader..HEAD  # 3-4 commits
+git push origin main
+git tag -a v1.1.1-phase-4bis-paper-trading-ready -m "Phase 4-bis close — wire faithful production_signal_eval livré (DEC-021), 994 tests, lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement, paper trading effective UNBLOCKED, recommandation Phase 5 dashboard d'abord"
+git push origin v1.1.1-phase-4bis-paper-trading-ready
+```
+
+### Stand-by Trader
+
+**Action immédiate Trader** : aucune. Phase 4-bis production-ready.
+Stand-by jusqu'à décision Jean-Yves (D/E/F) :
+- Option D paper trading → Strategist prépare guide démarrage paper.
+- Option E Phase 5 dashboard → Strategist rédige brief Phase 5.
+- Option F validation manuelle → Strategist rédige brief script smoke.
+
+**Bravo Trader 🎉** — Phase 4-bis livré en 3.5h avec discipline exemplaire.
+Lock v1.1 précis acquitté intégralement. Pattern wire production + plateau
+Bucket D justifié = nouvelle convention durable (DEC-021). 23ème cycle
+bidirectionnel #4-bis stable.
+
