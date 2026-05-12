@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 19 READY ✅ caught brief §3.2 imprécision — lock v1.1 §6.1 L1+L2+L3+L4 émis : approche hybride strategy/* direct Friday + runner daily ; 19ème cycle #4-bis bidirectionnel + Strategist deep-dive catché bug sous-jacent TradeRecord lifecycle)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 3 module 19 ACCEPTANCE READY CANDIDATE ✅ 94.9 % combined — 🔍 mandate audit follow-up obligatoire émis ; pattern Trilogy Bucket A runner Phase 3b reproduit — DEC-020 finale UNIQUEMENT post-audit clean)
 
 ---
 
@@ -132,7 +132,11 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+13** | module 19 pipeline/live.py brief Round 1 ⚠️ ORCHESTRATEUR FINAL + audit follow-up obligatoire | Strategist | ✅ posé (`docs/briefs/brief_pipeline_live_v1_0.md`) |
 | **Phase 4 N+13 Round 2** | module 19 pipeline/live.py pre-code review | Trader | ✅ READY (`ede04ac`) — 15/15 LP-Q AGREE, 7/7 grep cohérent, 2 écarts (1 cosmétique + 1 structurel §6.1 deep-dived par Strategist) |
 | **Phase 4 N+13 lock v1.1** | module 19 §6.1 L1+L2+L3+L4 approche hybride strategy/* direct Friday + runner daily | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
-| **Phase 4 N+13 Round 3** | module 19 pipeline/live.py implémentation + tests | Trader | ⏳ pending (effort L 12-18h + ~4-6h audit follow-up post-Round 3) |
+| **Phase 4 N+13 Round 3** | module 19 pipeline/live.py implémentation + tests | Trader | ✅ ACCEPTANCE READY CANDIDATE **94.9 %** combined — commit `92d3b74` (effort réel ~5.5h, lock L1-L4 acquittés, _default_signal_eval stub à wirer audit axe 3) |
+| **Phase 4 N+13 audit follow-up** | mandate sweep 4 axes (axe 3 wire `_friday_signal_eval` réel + 6 tests / axe 1 SQLite-pending path + test / axe 2 OrderBuildError grep / axe 4 transactions atomicity) | Strategist | ✅ mandate émis (`bridge/inbox-trader.md` + `docs/audits/audit_pipeline_live.md`) |
+| **Phase 4 audit follow-up Round 3+** | sweep audit_pipeline_live.md + sign-off 7 items | Trader | ⏳ pending (effort 4-8h) |
+| **Phase 4 close DEC-020** | acceptance finale module 19 post-audit clean | Strategist | ⏳ post audit Bucket A=0 |
+| **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ⏳ post DEC-020 + mini-handoff Phase 4 close |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

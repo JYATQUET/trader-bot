@@ -3682,3 +3682,223 @@ directe — différence cruciale vs modules 15-18).
 GO Round 3 implémentation module 19 pipeline/live.py avec lock v1.1
 §6.1 L1+L2+L3+L4. ⚠️ AUDIT FOLLOW-UP OBLIGATOIRE post-Round 3. 🚀
 
+---
+
+## 2026-05-12 — Round 3 module 19 CANDIDATE ACCEPTÉ ✅ + 🔍 MANDATE AUDIT FOLLOW-UP obligatoire
+
+### Cross-check Strategist Round 3 candidate
+
+Trader Round 3 (`92d3b74`) livraison `ACCEPTANCE READY CANDIDATE` ✅
+vérifiée. **PAS DE DEC-020 émise maintenant** — pattern Trilogy Bucket A
+runner.py Phase 3b respecté (DEC-007 = acceptance différée + audit
+follow-up, puis DEC-008/009/010/011 fixes, puis DEC-012 acceptance
+finale). Module 19 mérite la même rigueur.
+
+**Cross-check Strategist (pytest local indépendant)** :
+- `pipeline/__init__.py` : **100.0 %** (3 stmts) ✅
+- `pipeline/live.py` : **94.9 %** (275 stmts, 36 branches, 13 miss, 3 BrPart) ✅ exact match Trader
+- Combined `pipeline/*` : **94.9 %** ✅ (cible ≥90 % orchestrateur dépassée +4.9pp)
+- Suite cumul : **962 PASS / 2 SKIP / 0 FAIL** ✅ exact (918 → 962, +44, 0 régression)
+- Ruff All checks passed ✅
+- GF-8 working tree clean ✅
+- `git diff e1664ec..92d3b74 --stat` : 8 fichiers, 2125 lignes, 0 modif interdit ✅
+
+### Lock v1.1 §6.1 L1-L4 acquittés (Round 3 candidate)
+
+- **L1** ✅ Friday eval = `strategy.*` direct via `signal_eval_callable` injection. **Default `_default_signal_eval` stub** retournant `()` — l'intégration réelle est testée via canned PendingOrder. **Wire réel deferré audit follow-up axe 3**.
+- **L2** ✅ partial — architecture `_process_fills_and_state` en place ; full `exit_engine.update_position_daily` wiring deferred audit axe 3.
+- **L3** ✅ `_pending_order_from_trade_record` ABANDONNÉ.
+- **L4** ✅ brief §3.2 step 6 implementation strategy.* direct.
+
+### Découverte Round 3 importante — Placeholder `trades_state` au signal time
+
+Trader a découvert que la FK `orders_ledger.trade_id → trades_state`
+ON DELETE RESTRICT (DEC-017) impose la création d'une row
+`trades_state` AU SIGNAL TIME (avant fill) pour permettre l'insertion
+des orders_ledger.
+
+**Design Round 3 candidate** :
+- Success path : `trades_state.phase='OPEN_RISK' + entry_date=None`
+- Cancellation path : `trades_state.phase='CLOSED' + exit_reason=<mapped>`
+
+**Tension avec lock module 18 §L2** (DEC-017) qui dit « row trades_state
+créée AU MOMENT DU FILL ». Le Round 3 candidate dévie pragmatiquement
+pour satisfaire la FK SQLite.
+
+**Décision Strategist** : **Option 2 retenue** — placeholder
+`trades_state.phase='OPEN_RISK' + entry_date IS NULL` est sémantiquement
+équivalent à un état « PENDING_ENTRY pseudo » au sens de la state
+machine Phase 3a. L'**audit follow-up doit documenter explicitement**
+cette révision du lock module 18 §L2 (NOT a violation, an extension
+through entry_date=NULL semantic). Pas de modif `state/persistence.py`
+(verrouillé DEC-017) — la convention vit dans le pipeline.
+
+---
+
+### 🔍 MANDATE AUDIT FOLLOW-UP — sweep 4 axes obligatoire avant DEC-020
+
+Document principal : [`docs/audits/audit_pipeline_live.md`](../docs/audits/audit_pipeline_live.md)
+(stub Round 3 par Trader, à compléter audit follow-up).
+
+**Effort estimé audit follow-up** : 4-8h Trader (cohérent estimation
+brief §13).
+
+**Priorités axes** :
+
+#### Axe 3 — Strategy helpers direct usage (PRIORITAIRE — le plus gros morceau)
+
+**Punch-list explicit** (cohérent audit_pipeline_live.md §2.3) :
+
+1. Wire `_friday_signal_eval()` réel (remplacer `_default_signal_eval`
+   stub par version production) :
+   - Fetch `^GSPC` / `^IXIC` / `^VIX` weekly + daily via `DataProvider`.
+   - Per-ticker loop universe :
+     - `evaluate_filter_a(sp500_weekly, nasdaq_weekly, vix_daily,
+       macro_report, *, config, ref_date, a3_pivot_detector)`.
+     - `evaluate_filter_b/c/d` avec daily + weekly bars + `earnings_
+       lookup` (FAIL-CLOSED Q3 wire).
+     - Si A∧B∧C∧D pass : `detect_pivot_horizontal` → `compute_score`
+       → portfolio_engine pipeline (3 fonctions séquentielles per
+       contract Phase 3a).
+     - Construct `PendingOrder` from output portfolio + `risk_budget_eur`
+       + FX rate (`fx_no_fallback` Q4 lock).
+   - Append `SIGNAL_DETECTED` event pour chaque PendingOrder qualifié.
+2. Ajouter 6 tests audit-follow-up dédiés (cohérent doc §3) :
+   - `test_friday_eval_uses_strategy_helpers_direct`
+   - `test_friday_eval_skips_ticker_when_filter_a_fails`
+   - `test_friday_eval_skips_ticker_when_no_ohlcv_data`
+   - `test_daily_cycle_loads_active_trades_from_persistence`
+   - `test_daily_cycle_runs_state_machine_per_active_trade`
+   - `test_daily_cycle_persists_phase_transitions`
+3. **Documenter explicitement** la révision lock module 18 §L2 dans
+   `audit_pipeline_live.md` :
+   « Placeholder `trades_state.phase='OPEN_RISK' + entry_date IS NULL`
+   au signal time est sémantiquement équivalent à un état pseudo-
+   PENDING_ENTRY. C'est une extension du lock §L2 module 18 via le
+   prédicat `entry_date IS NULL`, pas une violation. La row pré-fill
+   n'apparaît dans `get_active_trades()` que si on filtre par
+   `entry_date IS NOT NULL`. À garder en mémoire pour Phase 5+
+   dashboard. »
+
+#### Axe 2 — `OrderBuildError` → `CancellationReason` mapping exhaustif
+
+1. `grep -nE "OrderBuildError" src/trader_bot/broker/orders.py` →
+   confirmer **tous** les messages raise existants.
+2. Confronter chaque message à la table `_OBE_REASON_MAP` :
+   - `qty=0` / `qty_zero` / `too small to split` → `CANCELLED_QTY_ZERO` ✅
+   - `invalid pivot` / `invalid_pivot` → `CANCELLED_INVALID_R` ✅
+   - `invalid R` / `invalid_r` → `CANCELLED_INVALID_R` ✅
+   - `invalid fx_rate` / `invalid fx` / `invalid_fx` → `CANCELLED_NO_DATA` ✅
+   - `invalid split ratio` → `CANCELLED_NO_DATA` ✅
+3. Si keyword `missing_split` ou autres absent — confirmer fallback
+   défensif `_obe_to_reason("unknown") → CANCELLED_NO_DATA` couvre
+   bien.
+4. Test `test_unknown_error_defaults_to_cancelled_no_data` doit rester
+   green.
+
+#### Axe 1 — State reconcile divergence handling (4 paths)
+
+1. **SQLite-pending-only path** : ajouter détection + WARN log dans
+   `reconcile_state()` (path actuellement non-traité Round 3 candidate).
+2. Test dédié `test_reconcile_sqlite_only_pending_marked_correctly`.
+3. Valider reconcile invoqué en début de `run_daily_cycle` ligne ~470
+   avec comportement testé in-vivo (cycle context).
+
+#### Axe 4 — Scheduler callback failures impact pipeline state
+
+1. Test `test_weekly_eval_partial_persist_rolled_back` — vérifier
+   qu'une exception après 3 legs sur 4 ne laisse pas de partial commit
+   (transactions atomiques `with conn:`).
+2. Test `test_event_append_failure_logged_not_crashes` — vérifier
+   `_append_event_safely` swallow `PersistenceError` sans audit gap
+   critique (event TRIGGERED orphelin sans COMPLETED/FAILED).
+
+### Sweep manuel Bucket A — 4 questions discriminantes
+
+(Cohérent audit_pipeline_live.md §4) — Trader lit ligne par ligne
+`src/trader_bot/pipeline/live.py` (~933 lignes) avec ces 4 questions :
+
+1. `raise` non protégé dans path async (scheduler callback) qui
+   tuerait le scheduler ?
+2. `try` swallow Exception masquant un bug silencieux ?
+3. Race condition entre `reconcile_state` et `place_order` ?
+4. Modification `trades_state` sans append correspondant
+   `events_ledger` (contrat audit append-only) ?
+
+### Sign-off checklist (audit_pipeline_live.md §6)
+
+L'audit follow-up est considéré clean quand les 7 items signés :
+- [ ] Axe 1 sweep + tests
+- [ ] Axe 2 grep + mapping
+- [ ] Axe 3 wire `_friday_signal_eval` + 6 tests
+- [ ] Axe 4 transactions atomicity tests
+- [ ] Vigilance Bucket A — sweep manuel
+- [ ] Coverage ≥ 92 % maintenue post-audit (cohérent doc §5)
+- [ ] DEC-020 acceptance finale Strategist
+
+### Workflow post-audit
+
+```
+Trader sweep audit follow-up 4 axes (~4-8h)
+  → wire _friday_signal_eval réel + 6 tests dédiés axe 3
+  → ajouter tests axe 1+2+4 manquants
+  → documenter révision placeholder trades_state lock 18 §L2 (Option 2)
+  → sweep Bucket A manuel
+  → complete audit_pipeline_live.md sign-off
+Trader append rapport audit dans bridge/inbox-strategist.md
+Strategist review audit + DEC-020 acceptance finale
+Mini-handoff Phase 4 close (docs/phase_4_session_handoff_*_phase_4_close.md)
+Jean-Yves push origin/main + tag v1.1.0-phase-4-paper-trader (terminal local, GF-1)
+🎉 PHASE 4 CLOSE
+GO Phase 5 (dashboard FastAPI + kill switches automated + alertes + audit endpoints)
+```
+
+### Convention durable Phase 4 acquise — pattern Trilogy Bucket A
+
+Acquisition formelle (cohérent runner.py Phase 3b DEC-007/012) :
+
+« **Pour les modules orchestrateurs (e.g. runner.py, pipeline/live.py),
+Round 3 livraison = `ACCEPTANCE READY CANDIDATE` avec architecture
+squelette + tests via mocks/stubs. DEC acceptance finale émise UNIQUEMENT
+après audit follow-up dédié qui wire le réel + sweep Bucket A manuel +
+ajoute tests intégration. Cette discipline a fixé 3 bugs production
+évités sur runner.py Phase 3b. Module 19 reproduit le pattern. À
+documenter `bridge/context/engagements.md` Phase 4 close. »
+
+### Effort réel Round 3 candidate ~5.5h
+
+Bien en-dessous estimation brief L (12-18h) — le squelette + 44 tests
++ doc audit ont convergé vite grâce au pattern Phase 4 modules 15-18
+(~3.5h chacun) rodé. **L'effort restant audit follow-up (4-8h)** est
+le complément attendu.
+
+### DEC-XXX prévu
+
+**DEC-020 acceptance finale module 19 + Phase 4 close** émise après
+audit follow-up clean + Bucket A=0 (ou Bucket A fixés explicites).
+
+Tag candidat `v1.1.0-phase-4-paper-trader` posé par Jean-Yves
+terminal local post-DEC-020 + mini-handoff Phase 4 close.
+
+### Pattern Phase 4 — engagement #4-bis 20ème cycle
+
+19ème cycle Round 2 module 19 = Trader catch §6.1 + Strategist
+deep-dive catch sous-jacent (TradeRecord lifecycle).
+20ème cycle Round 3 candidate = Trader respect lock v1.1 L1-L4 +
+Strategist cross-check 94.9 % + accept candidate + mandate audit.
+
+Pattern productif confirmé. Module 19 = orchestrateur final Phase 4,
+discipline maximale appliquée.
+
+### Stand-by Trader
+
+**Action immédiate Trader** : entamer audit follow-up 4 axes sur
+`docs/audits/audit_pipeline_live.md` dès que possible. Priorité **axe 3
+strategy helpers direct usage** (le plus gros morceau — wire réel
+`_friday_signal_eval`). Sign-off audit doc puis append rapport
+`bridge/inbox-strategist.md` avec verdict `AUDIT FOLLOW-UP CLEAN`.
+
+Post-audit clean : DEC-020 acceptance finale + Phase 4 close.
+
+GO audit follow-up module 19. ⚠️ Pattern Trilogy Bucket A appliqué. 🚀
+
