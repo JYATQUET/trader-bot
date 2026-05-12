@@ -2508,3 +2508,244 @@ Pas de push (GF-1).
 46 tests passing / 97.2 % coverage / 5 commits / 0 Bucket A / 0
 régression / ruff clean / lock v1.1 L1+L2 acquittés. Suite cumul
 755 → 801. Pas de push. Premier livrable Phase 4.*
+
+---
+
+## 2026-05-12 — Round 2 pre-code review `brief_state_persistence_v1_0.md` (module 18)
+
+=== Round 2 — Pre-code review brief_state_persistence_v1_0.md ===
+
+§1 HEAD pré-code : `ff23b48` (strategist DEC-016 + brief module 18).
+
+§2 Pre-flight grep #4-bis :
+
+- **`Phase` enum** (`strategy/types.py:253`, StrEnum, **6 valeurs**) :
+  ```python
+  OPEN_RISK = "OPEN_RISK"
+  OPEN_HALF_BE = "OPEN_HALF_BE"
+  OPEN_HALF_BE_PHYSICAL = "OPEN_HALF_BE_PHYSICAL"
+  OPEN_FREE = "OPEN_FREE"
+  TRAILING = "TRAILING"
+  CLOSED = "CLOSED"
+  ```
+  ⚠️ **DIVERGE** vs brief §3.3 CHECK constraint qui liste **7
+  valeurs** (`PENDING_ENTRY`, `OPEN_HALF_BE`, `OPEN_HALF_BE_PHYSICAL`,
+  `OPEN_FREE`, `TRAILING`, `EXITED`, `CANCELLED`). Détail écart §6.1.
+
+- **`Regime` enum** (`strategy/types.py:190`, StrEnum, **3 valeurs**) :
+  ```python
+  STAIRS = "STAIRS"
+  CLIMAX = "CLIMAX"
+  HYPER_CLIMAX = "HYPER_CLIMAX"
+  ```
+  ✅ **MATCH PERFECT** avec brief §3.3 CHECK constraint
+  `current_regime IN ('STAIRS','CLIMAX','HYPER_CLIMAX')` (3/3 valeurs
+  identiques).
+
+- **`OrderStatus` Literal** (`broker/ib_paper.py:47-54`, DEC-016, **6
+  valeurs**) :
+  ```python
+  OrderStatus = Literal[
+      "SUBMITTED", "PENDING_SUBMIT", "PRE_SUBMITTED",
+      "FILLED", "CANCELLED", "REJECTED",
+  ]
+  ```
+  ✅ **MATCH PERFECT** avec brief §3.4 CHECK constraint
+  `orders_ledger.status` (6/6 valeurs identiques).
+
+- **`sqlite3` stdlib** : ✅ `import sqlite3` OK sous Python 3.12.3
+  (.venv worktree). `sqlite3.sqlite_version = "3.45.1"` (Python
+  bundled). Pas de dépendance externe à ajouter.
+
+- **`CancellationReason` Literal** (`strategy/types.py:461-468`, **5
+  valeurs**) : `"CANCELLED_GAP"`, `"CANCELLED_INVALID_ENTRY_MAX"`,
+  `"CANCELLED_NO_DATA"`, `"CANCELLED_INVALID_R"`, `"CANCELLED_QTY_ZERO"`.
+  Cette taxonomie est **distincte de `Phase` enum** — elle vit dans
+  l'`exit_reason` field, pas dans la state machine. **Implication** :
+  si brief §3.3 ajoute `'CANCELLED'` à `phase` CHECK, ça crée une
+  duplication sémantique avec `exit_reason='CANCELLED_*'`. Voir §6.1.
+
+§3 Réponses ST-Q1..10 :
+
+- **ST-Q1** (path `data/state.db` + `.gitignore`) : **AGREE strict**.
+  Cohérent pattern `out/` (Phase 3b R3-D2). Round 3 ajoutera
+  `data/*.db` au .gitignore.
+
+- **ST-Q2** (persistent across reboots) : **AGREE strict**. Critère
+  state recovery central. Pas de cleanup auto v1.0.
+
+- **ST-Q3** (WAL mode) : **AGREE strict**. `PRAGMA journal_mode=WAL`
+  après `connect()` — 1 ligne. Pattern stable Python sqlite3.
+
+- **ST-Q4** (v1.0 baseline + table `meta`, pas Alembic) : **AGREE
+  strict**. `PersistenceError` raised si schema_version mismatch
+  (PR4 testable).
+
+- **ST-Q5** (16 event_types exhaustifs v1.0) : **AGREE strict**. La
+  liste couvre signal → order → fill → phase → exit + kill switches
+  + run lifecycle. Extension v2 via migration future si Phase 5
+  ajoute (e.g. `DAILY_PNL_REPORT`).
+
+- **ST-Q6** (payload_json TEXT, pas JSON1) : **AGREE strict**.
+  Simplicité v1.0. JSON1 re-évalué Phase 5 dashboard si query
+  serveur-side requis.
+
+- **ST-Q7** (UUIDv4 caller-side) : **AGREE strict**. Cohérent pattern
+  `BacktestMetadata.run_id` Phase 3b — PersistenceStore accepte les
+  UUIDs en argument, ne génère pas.
+
+- **ST-Q8** (`ON DELETE RESTRICT` + interdire DELETE trades_state) :
+  **AGREE strict**. Sémantique append-only soft (UPDATE limités
+  fields explicites, jamais DELETE). Tests dédiés inclus.
+
+- **ST-Q9** (pas de tests concurrency v1.0) : **AGREE strict**. WAL
+  gère naturellement read/write. Scope Phase 5 dashboard si besoin.
+
+- **ST-Q10** (pas de rotation v1.0) : **AGREE strict**. Pas de
+  housekeeping. Script `scripts/archive_old_runs.py` Phase 5+ si DB
+  > 100 MB observé.
+
+§4 API à étendre :
+
+- `src/trader_bot/state/__init__.py` (NEW) : re-exports
+  `PersistenceStore`, `PersistenceError`, `RunRecord`,
+  `TradeStateSnapshot`, `OrderLedgerEntry`, `EventRecord`,
+  `KillSwitchTrigger`.
+- `src/trader_bot/state/persistence.py` (NEW, ~400-500 lignes) :
+  5 dataclasses + `PersistenceError` + `PersistenceStore` classe
+  (15 méthodes publiques + context manager). Schéma DDL inline
+  ou constantes module-level.
+- `configs/state_persistence.yaml` (NEW, ~15 lignes) : db_path
+  + retention (placeholder v1.0).
+- `tests/state/__init__.py` (NEW, vide).
+- `tests/state/_factories.py` (NEW, ~80-120 lignes) : builders
+  `make_run`, `make_trade_state_snapshot`, `make_order_entry`,
+  `make_event`.
+- `tests/state/test_persistence.py` (NEW, ~300-400 lignes, ~25-30
+  tests).
+- `.gitignore` : ajouter `data/*.db`.
+
+§5 Effort estimé : **S-M (medium-low, 5-9h)** — convergence Phase 3b
++ module 15 rodé.
+
+- Dataclasses + Config + PersistenceError : 0.5-1h.
+- Schema DDL + ensure_schema + WAL mode + seed meta row : 1-2h.
+- CRUD méthodes (15 méthodes publiques) : 2-3h.
+- Factories MockData + builders : 1h.
+- Tests PR1-PR8 + 25-30 tests : 2-3h.
+- YAML config + .gitignore + ruff/typecheck : 0.5h.
+
+Brief estime M (10-14h) ; je vise S-M (5-9h) basé sur effort réel
+modules 14 (~7h) et 15 (~5h).
+
+§6 Écarts design↔réalité : **1 majeur (lock v1.1 REQUIS) + 0 mineurs**.
+
+   **§6.1 — `trades_state.phase` CHECK constraint vs `Phase` enum**
+   (DIVERGENCE STRUCTURELLE — lock v1.1 mandatory) :
+
+   Brief §3.3 :
+   ```sql
+   phase IN (
+       'PENDING_ENTRY','OPEN_HALF_BE','OPEN_HALF_BE_PHYSICAL',
+       'OPEN_FREE','TRAILING','EXITED','CANCELLED'
+   )  -- 7 valeurs
+   ```
+
+   Reality `Phase` enum (`strategy/types.py:253`) :
+   ```python
+   OPEN_RISK, OPEN_HALF_BE, OPEN_HALF_BE_PHYSICAL,
+   OPEN_FREE, TRAILING, CLOSED  # 6 valeurs
+   ```
+
+   Différences :
+   - ❌ Brief **manque `OPEN_RISK`** — phase initiale après fill
+     (P0). Sans `OPEN_RISK`, un trade fraîchement fillé (avant R1
+     hit) n'a pas de valeur valide pour `phase`. **Bug latent
+     potentiel** : tests Round 3 ne pourraient pas insérer un trade
+     en P0.
+   - ❌ Brief **ajoute `PENDING_ENTRY`** — pas dans Phase enum.
+     Représente un état pré-fill (PendingOrder côté strategy). Mais
+     §9 brief affirme "Phase enum cohérent trades_state.phase CHECK
+     constraint" — incohérent.
+   - ❌ Brief **renomme `CLOSED` → `EXITED`** sans documenter
+     l'arbitrage. Sémantique équivalente mais vocabulaire divergent.
+   - ❌ Brief **ajoute `CANCELLED`** — chevauche avec
+     `CancellationReason` Literal (`strategy/types.py:461-468`,
+     5 reasons CANCELLED_*) qui vit dans `exit_reason` field, pas
+     dans Phase. Duplication sémantique.
+
+   **Engagement #4-bis** affirme cohérence brief↔code mais le brief
+   v1.0 inventé un vocabulaire qui ne correspond pas. **Une des trois
+   options est requise** :
+
+   - **Option A (recommandée Trader) — Strict align Phase enum** :
+     CHECK reduce à `('OPEN_RISK','OPEN_HALF_BE','OPEN_HALF_BE_PHYSICAL',
+     'OPEN_FREE','TRAILING','CLOSED')` = 6 valeurs exactes Phase
+     enum. Pour pending trades : `phase IS NULL` (pré-fill) ou
+     ajouter colonne `is_pending BOOLEAN`. Pour cancelled : utiliser
+     `exit_reason LIKE 'CANCELLED_%'` (cohérent
+     `CancellationReason`).
+
+   - **Option B — Adopter brief en ré-écrivant Phase enum** :
+     interdit par §10 brief (`Modifier strategy/*.py`). Hors scope.
+
+   - **Option C — Renommer colonne `phase` → `lifecycle_state`** :
+     documenter explicitement que c'est un super-enum englobant
+     Phase + lifecycle (PENDING / EXITED / CANCELLED). CHECK passe
+     à 9 valeurs (6 Phase + 3 lifecycle). Cohérent §4-bis si on
+     précise "lifecycle_state ⊇ Phase enum". Ajout `OPEN_RISK` au
+     CHECK obligatoire car manquant brief.
+
+   **Implication tests Round 3** : impossibilité de tester `phase`
+   constraint sans clarification. Trader bloquera la phase
+   d'implémentation si pas de lock v1.1 reçu.
+
+§7 Verdict : **RFC ⚠️ — lock v1.1 requis sur §6.1**
+
+   - 10/10 ST-Q AGREE strict.
+   - Grep #4-bis : 3/4 items cohérents (Regime ✓, OrderStatus ✓,
+     sqlite3 ✓) ; **1 écart structurel sur Phase enum** (§6.1).
+   - 0 écart sur les §3.1/§3.2/§3.4/§3.5/§3.6 — schémas runs /
+     orders_ledger / events_ledger / kill_switches_log sains.
+   - Effort S-M (5-9h) confirmé une fois lock §6.1 reçu.
+
+### Demande Strategist (lock v1.1 mandatory §6.1)
+
+**Recommandation Trader** : **lock v1.1 sur §6.1 obligatoire avant
+Round 3**. Sans clarification, Trader ne peut pas écrire le CHECK
+constraint sans risquer un bug latent (manque `OPEN_RISK`) ou une
+divergence brief↔code (vocabulaire `PENDING_ENTRY` / `EXITED` /
+`CANCELLED` hors Phase enum).
+
+**Trader vote Option A** (strict align Phase enum 6 valeurs) :
+- Plus simple à tester.
+- Cohérent #4-bis exacte.
+- État pending/cancelled tracé via colonnes auxiliaires (entry_date
+  IS NULL, exit_reason LIKE 'CANCELLED_%').
+- Le brief §3.3 implique déjà ces colonnes (`entry_date TEXT` nullable,
+  `exit_date TEXT` nullable) — les colonnes suffisent à exprimer
+  l'état lifecycle sans CHECK constraint étendu.
+
+**Si Strategist préfère Option C** (rename `lifecycle_state`) :
+arbitrage valide mais 1-2h de plus en Round 3 (renaming partout +
+documentation).
+
+**Option B refusée d'office** (interdit modifier strategy/*).
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2 (convention modules 12-15).
+HEAD reste `ff23b48`. Working tree clean (`docs/probes/migration_
+github_push.md` toléré N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : lock v1.1 §6.1 OU clarification
+(Option A vs C) avant GO Round 3.
+
+---
+
+*Round 2 pre-code review brief_state_persistence_v1_0.md livré le
+2026-05-12 par Claude Trader. Verdict : **RFC ⚠️**. 10/10 ST-Q AGREE
+strict mais 1 écart structurel §6.1 (Phase enum vs CHECK constraint
+phase) bloque Round 3. Recommandation Trader Option A (strict align
+6 valeurs Phase enum). Effort S-M (5-9h) post-lock. Pas de commit
+ni push.*
