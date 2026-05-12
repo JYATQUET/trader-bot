@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Track A demo ACCEPTÉ + Track B Round 2 ACCEPTÉ avec lock v1.1 module 15 §6.1+§6.4 → GO Round 3 ; IDEA-025 ouverte 0-trades mega-caps)
+**Dernière mise à jour** : 2026-05-12 (DEC-016 ACCEPTANCE module 15 broker/ib_paper.py 97.2 % combiné — PREMIER livrable Phase 4 ✅ + GO module 18 state/persistence.py brief Round 1 posé)
 
 ---
 
@@ -35,14 +35,20 @@
 | `score.py` | 89.1 % | **100.0 %** | ✅ DEC-005 (premier 100 %) |
 | `utils/logging.py` | 46.7 % | **100.0 %** | ✅ DEC-006 (deuxième 100 %) |
 
-- **Modules livrés N+4 / N+5-bis / N+7** :
-  - `backtest/types.py` : **100 %** (Round 3 N+4, 173 lignes) ✅ DEC-013
-  - `backtest/runner.py` : 57.8 % → 68.5 % → 72.5 % → 72.5 % → 76.1 % → **92.5 %** ✅ DEC-012 (trilogy Bucket A clôturée, sweep #5 clean, production-ready)
-  - `backtest/output.py` : **100 %** ✅ DEC-013 (addendum recovery + GF-8 GF établi)
-  - `reporting/types.py` : **100 %** ✅ DEC-014 (4 dataclasses : PerformanceMetrics, PhaseReachRates, ReportSection, EquityCurve)
+- **Modules Phase 3b livrés** :
+  - `backtest/types.py` : **100 %** ✅ DEC-013
+  - `backtest/runner.py` : **92.5 %** ✅ DEC-012 (trilogy Bucket A clôturée, production-ready)
+  - `backtest/output.py` : **100 %** ✅ DEC-013 (addendum recovery + GF-8 établi)
+  - `reporting/{types,regimes,json_export}.py` : **100 %** ✅ DEC-014/015
   - `reporting/metrics.py` : **97.7 %** ✅ DEC-014
-  - `reporting/regimes.py` : **100 %** ✅ DEC-014
   - `reporting/equity_curve.py` : **98.8 %** ✅ DEC-014
+  - `reporting/html_report.py` : **95.4 %** ✅ DEC-015
+  - `reporting/__init__.py` : **93.6 %** ✅ DEC-015 (orchestrateur)
+  - `reporting/pdf_report.py` : **35.7 %** ✅ DEC-015 (Bucket D R3-D2 weasyprint Windows)
+
+- **Modules Phase 4 livrés** :
+  - `broker/__init__.py` : **100 %** ✅ DEC-016 (re-exports)
+  - `broker/ib_paper.py` : **97.1 %** ✅ DEC-016 (façade thin ib_insync, lock L1+L2, GF-2 trigger, **PREMIER livrable Phase 4 ✅**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -55,7 +61,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-015)
+## Décisions actives (DEC-001 → DEC-016)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -76,6 +82,7 @@ Détail complet : `bridge/decisions.md`.
 | DEC-013 | ✅ Acceptance module 12 output.py 100 % + types.py 100 % + IDEA-023 ouverte + addendum recovery + GF-8 | `backtest/output.py` |
 | DEC-014 | ✅ Acceptance module 13 reporting 98.8 % (types 100 / metrics 97.7 / regimes 100 / equity_curve 98.8) | `reporting/{types,metrics,regimes,equity_curve}.py` |
 | **DEC-015** | 🎉 **Acceptance module 14 reports 96.4 % combiné + PHASE 3 CLOSE** (json_export 100 / html_report 95.4 / pdf_report 35.7 Bucket D / __init__ 93.6 orchestrateur) | `reporting/{json_export,html_report,pdf_report,__init__}.py` + templates |
+| **DEC-016** | 🚀 **Acceptance module 15 broker/ib_paper.py 97.2 % combiné + PREMIER livrable Phase 4** (lock v1.1 L1+L2 acquittés, GF-2 trigger acquitté, 10 tests _translate_ib_status, 46 tests, effort réel ~5h) | `broker/{ib_paper,__init__}.py` + `configs/broker_ib_paper.yaml` |
 
 ---
 
@@ -99,7 +106,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+9-bis Track A** | script `run_backtest_demo.py` yfinance E2E | Trader | ✅ LIVRÉ (`2cde795`+`e832354`) — 0 crash 5 ans × 23 tickers, 0 trades = finding IDEA-025 |
 | **Phase 4 N+9 Track B Round 2** | module 15 broker/ib_paper pre-code review | Trader | ✅ READY (`2720afd`) — 10/10 IB-Q AGREE, ib_insync 0.9.86 latest PyPI, 5 écarts mineurs/moyens |
 | **Phase 4 N+9 Track B lock v1.1** | module 15 broker/ib_paper §6.1 cancel_order Option A + §6.4 OrderStatus 6 valeurs | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
-| **Phase 4 N+9 Track B Round 3** | module 15 broker/ib_paper implémentation + tests | Trader | ⏳ pending (effort M, 10-14h) |
+| **Phase 4 N+9 Track B Round 3** | module 15 broker/ib_paper implémentation + tests | Trader | ✅ ACCEPTANCE READY 97.2 % combiné — commit `c67c4ad` (effort réel ~5h) |
+| **Phase 4 N+9 DEC-016** | acceptance module 15 broker/ib_paper.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 4 N+10** | module 18 state/persistence.py SQLite brief Round 1 | Strategist | ✅ posé (`docs/briefs/brief_state_persistence_v1_0.md`) |
+| **Phase 4 N+10 Round 2** | module 18 state/persistence.py pre-code review | Trader | ⏳ pending (effort M, 10-14h ; aucune nouvelle dep, sqlite3 stdlib) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

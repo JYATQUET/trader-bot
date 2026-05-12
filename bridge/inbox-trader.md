@@ -2193,3 +2193,189 @@ Jean-Yves push + tag v1.1.0-phase-4-paper-trader (terminal local, GF-1)
 
 GO Round 3 implémentation module 15 broker/ib_paper.py.
 
+---
+
+## 2026-05-12 — DEC-016 ACCEPTANCE module 15 ✅ + GO module 18 state/persistence.py brief Round 1
+
+### DEC-016 émis — module 15 broker/ib_paper.py ACCEPTÉ
+
+Trader Round 3 (`c67c4ad`) ACCEPTÉ après cross-check #4-bis Strategist
+exhaustif. **Premier livrable Phase 4** production-ready.
+
+**Cross-check Strategist (vérifications indépendantes pytest local)** :
+
+| Vérification | Méthode | Résultat |
+|---|---|---|
+| `git diff 6a12480..c67c4ad --stat` | bash | 8 fichiers, 1635 lignes, 0 modif interdit |
+| Coverage broker/* | `pytest --cov=src --cov-branch` | 100 % + 97.1 % = **97.2 % combiné** ✅ |
+| Suite cumul | `pytest -q` | **801 PASS / 2 SKIP / 0 FAIL** (755 → 801, +46) ✅ |
+| Ruff | `ruff check src/trader_bot/broker tests/broker` | All checks passed ✅ |
+| GF-8 working tree | `git status --short` | clean (untracked toléré) ✅ |
+| L1 cancel_order Option A | lecture `ib_paper.py:388-425` | lookup permId via openTrades ✅ |
+| L2 OrderStatus 6 valeurs + mapping | lecture `ib_paper.py:47-54 + 186-211` | 9 natifs → 6 publics + fallback REJECTED ✅ |
+| GF-2 refus dur __init__ + connect | lecture `ib_paper.py:240-246 + 263-269` | ValueError + IBConnectionError ✅ |
+| §6.2 portfolio() | lecture `ib_paper.py:437 + 583-594` | conforme ✅ |
+| §6.3 openTrades() | lecture `ib_paper.py:454 + 397` | conforme ✅ |
+| §6.5 logger.bind() | 13 occurrences | structured extras partout ✅ |
+| Tests CE1/CE2 dédiés | lecture `test_ib_paper.py:161-176` | ✅ |
+| 10 tests `_translate_ib_status` | lecture `test_ib_paper.py:65-96` | 9 natifs + 1 défensif ✅ |
+
+### Points remarquables Round 3
+
+- **Pattern « pure compute + I/O frontière = ≥98 % » 6ème confirmation**.
+- **13ème cycle bidirectionnel #4-bis** validé empiriquement.
+- **Effort réel ~5h vs estimation M 10-14h** — pattern Phase 3b rodé,
+  pas de blocage ib_insync API.
+- **Décision Trader défensive intelligente** : `_IB_STATUS_MAP.get(
+  ib_status, "REJECTED")` fallback pour unknown strings (non explicitement
+  demandé par lock L2 mais conforme à l'esprit défensif — bonne pratique
+  saluée).
+- **Bucket A NON DÉTECTÉ** — patterns défensifs propres
+  (`# pragma: no cover - defensive` documentés explicitement).
+- **Pas de mini-écart cosmétique** notable. Code propre, docstrings
+  cohérents lock v1.1.
+
+### DEC-016 dans `bridge/decisions.md` (append-only)
+
+Détail complet : `bridge/decisions.md` section DEC-016. Pattern
+acceptance cohérent DEC-013/014/015 (modules 12-14 Phase 3b).
+
+---
+
+### 🚀 GO module 18 — `state/persistence.py` brief Round 1 v1.0
+
+**Module 18 = second livrable Phase 4** (avant module 16 orders, cohérent
+plan Phase 4 §4 — la persistence définit le contrat de reconciliation
+que les modules 16 + 19 doivent respecter).
+
+Long brief → **[`docs/briefs/brief_state_persistence_v1_0.md`](../docs/briefs/brief_state_persistence_v1_0.md)**
+(~700 lignes).
+
+### Synthèse module 18
+
+- **`state/persistence.py`** = couche SQLite stdlib, **PAS d'ORM**
+  (cohérent CLAUDE.md stack).
+- **6 tables** v1.0 :
+  - `meta` (single-row schema_version + operating_mode)
+  - `runs` (historique cycles pipeline WEEKLY/DAILY/BOOTSTRAP)
+  - `trades_state` (snapshot trades in-flight — état mutable limité)
+  - `orders_ledger` (suivi ordres IB avec idempotency `client_order_id`
+    UNIQUE NOT NULL)
+  - `events_ledger` (**audit append-only** — 16 event_types CHECK
+    constraint)
+  - `kill_switches_log` (Phase 5 prep)
+- **5 dataclasses publiques** : `RunRecord`, `TradeStateSnapshot`,
+  `OrderLedgerEntry`, `EventRecord`, `KillSwitchTrigger`.
+- **`PersistenceStore` class** avec ~15 méthodes publiques (CRUD +
+  context manager + lifecycle).
+- **Mode safety GF-2 héritage** : refus dur si
+  `operating_mode != "PAPER_TRADING"`. Pattern symétrique module 15.
+- **Append-only audit** : `events_ledger` UNIQUEMENT INSERT, pas
+  d'UPDATE/DELETE. Historique complet pour reconciliation + dashboard
+  Phase 5.
+- **Idempotency** : `client_order_id` UNIQUE NOT NULL → tests PR5
+  duplicate violation.
+- **Schema versionné** via table `meta` — v1.0 baseline, migration
+  futures via script utilitaire dédié.
+- **WAL mode** activé pour read-while-write (préparation Phase 5
+  dashboard concurrent reads).
+- **10 questions ST-Q1..10** ouvertes avec recos Strategist.
+- **8 cas extrêmes PR1-PR8** mappés sur tests.
+
+### Spécificités (cf. brief §1-§3)
+
+- **Aucune nouvelle dépendance Python** (sqlite3 stdlib Python 3.11+
+  garanti). **AUCUNE modif pyproject.toml** côté deps.
+- **5 dataclasses + 1 exception + 1 classe** (~400-500 lignes
+  `persistence.py`).
+- **16 event_types CHECK constraint** baseline — couvre cycle
+  signal/order/fill/phase/regime/disconnect/kill/run.
+- **Phase enum / Regime enum cohérence cross-check Round 2** :
+  les CHECK constraints `trades_state.phase` et
+  `trades_state.current_regime` doivent matcher les enums
+  `strategy/types.py` (verrouillés Phase 3a).
+
+### Dépendances (toutes existantes)
+
+- stdlib : `sqlite3`, `dataclasses`, `pathlib`, `typing`, `contextlib`,
+  `datetime`.
+- `strategy/types.py` (Phase 3a) — `Phase`, `Regime`, `TradeEvent`.
+- `backtest/types.py` (DEC-012/013) — `BacktestMetadata`.
+- `broker/ib_paper.py` (DEC-016) — `OrderStatus`, `OperatingMode`.
+- `utils/logging.py` (DEC-006) — `logger`.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `Phase` enum dans `strategy/types.py` — liste exacte des valeurs
+  (cohérence `trades_state.phase` CHECK constraint).
+- `Regime` enum dans `strategy/types.py` — liste exacte (cohérence
+  `trades_state.current_regime` CHECK constraint).
+- `OrderStatus` Literal `broker/ib_paper.py` (DEC-016) — cohérence
+  `orders_ledger.status` CHECK constraint (6 valeurs identiques).
+- sqlite3 stdlib disponible Python 3.11+.
+- Pas de dependency externe à ajouter pyproject.toml.
+
+### Engagements
+
+#1 symbolique (factories `tests/state/_factories.py`), #2 anti-monotonicité
+(16 event_types exercés), #3 types exhaustifs (Literals partout),
+#4 / #4-bis cohérence, **#6 coverage report par fichier**. **GF-2
+héritage + GF-7 + GF-8 obligatoires** (acquis Phase 4 module 15).
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*` /
+  `utils/*` / `broker/*` (TOUS verrouillés DEC-001 → DEC-016).
+- Pas de modif `configs/strategy_*.yaml`.
+- **Pas de DELETE** anywhere — sémantique append-only stricte.
+- **Pas de credentials** dans SQLite.
+- Pas de push (GF-1).
+- Pas d'ajout de dependency externe (sqlite3 stdlib).
+
+### Cible coverage Round 3
+
+≥ **95 %** combiné `state/*` (pattern Phase 4 façade I/O — DEC-016
+confirme à 97.2 %). Plateau Bucket D acceptable sur :
+- `except sqlite3.Error` génériques wrapping bas-niveau.
+- Branches `if conn is None` post-close (defensive).
+
+### Effort estimé
+
+**M (medium, 10-14h)**. Cohérent module 15 (~5h réel grâce pattern
+rodé, possible convergence similaire ici).
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis Phase/Regime enums +
+                   OrderStatus cohérence + ST-Q1..10 + verdict
+Lock v1.1 (Strategist) → si besoin de clarifications (probable plus
+                          léger que module 15, schema simple stdlib)
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-017 (Strategist) → acceptance module 18
+```
+
+### Note méta — Phase 4 progression
+
+Module 18 = **second livrable Phase 4**. Path critique restant :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ⏳ Module 18 state/persistence.py (**ce brief**)
+3. Module 16 broker/orders.py (StrategyOrder → IB Order)
+4. Module 17 scheduler/jobs.py
+5. Module 19 pipeline/live.py (orchestrateur + audit follow-up obligatoire)
+6. Module 20 reporting/daily_summary.py (optionnel)
+7. Mini-handoff Phase 4 close
+8. Tag `v1.1.0-phase-4-paper-trader` (cible juillet 2026)
+9. GO Phase 5
+
+### Vigilance Trilogy Bucket A héritée Phase 3b
+
+Module 18 = couche persistence simple (CRUD SQLite). Faible risque
+Bucket A. Mais sweep pre-code review Round 2 sur les CHECK constraints
++ transactions atomicity reste obligatoire. Module 19 (`pipeline/live.py`)
+sera l'orchestrateur Phase 4 final — vigilance maximale à appliquer à
+ce moment-là (pattern DEC-007 → DEC-012 runner).
+
+GO Round 2 (pre-code review brief_state_persistence_v1_0.md). 🚀
+

@@ -986,3 +986,101 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
 ### Verdict de clôture Phase 3b
 
 🟢 **🎉 PHASE 3b CLÔTURÉE AVEC SUCCÈS — PHASE 3 CLOSE.** 14 modules livrés + audités, 15 DEC verrouillées, **3 Bucket A fixés avant Phase 4** (trilogy runner DEC-008→011 — 3 bugs production évités grâce méthodologie audit follow-up sans complaisance), 0 régression cumulée sur 12+ cycles de livraison, suite 755 tests / 96.4 % coverage combiné reporting / >95 % cumul Phase 3b. **Backtest engine + reporting layer = production-ready**. Le bot est prêt pour la **Phase 4 (IBKR paper trader + scheduler + pipeline live)** dès push origin/main + tag `v1.0.0-phase-3-complete` par Jean-Yves.
+
+---
+
+## DEC-016 — Acceptance Round 3 module 15 broker/ib_paper.py (97.2 % coverage combiné, PREMIER livrable Phase 4 ✅)
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 implémentation module 15 (post-lock Strategist v1.1 `6a12480` L1+L2, brief v1.0 `26a8c4c`)
+- **Contexte** : Trader Round 3 (commits `e5a9746` build deps + `28acea2` yaml config + `a1563a5` dataclasses + `c610f1c` IBPaperClient 615 lignes + `5904d01` 46 tests + `c67c4ad` report) a livré l'implémentation complète conformément au brief v1.0 + lock v1.1 L1 (cancel_order Option A) + L2 (OrderStatus 6 valeurs + `_translate_ib_status` 9→6 mapping exhaustif + fallback REJECTED défensif). **Coverage 97.2 % combiné** sur broker/*. 46 tests broker ajoutés, 0 régression sur 801 tests cumulés.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `broker/__init__.py` : **100.0 %** (3 stmt, 0 miss, 0 branch)
+  - `broker/ib_paper.py` : **97.1 %** (205 stmt, 2 miss, 38 branch, 5 BrPart)
+  - **Coverage combiné broker Phase 4** : **97.2 %** ✅ (cible 90 % dépassée 7.2 pp)
+  - Suite cumul (full pytest) : 755 → **801 PASS / 2 SKIP weasyprint / 0 FAIL** ✅ (Trader claim exact)
+  - Lint : `ruff check` All checks passed ✅
+  - Effort réel **~5h** vs estimation M (10-14h) — pattern Phase 3b modules 11-14 rodé. Pas de blocage ib_insync API.
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `c67c4ad` — **conforme**.
+
+- **Modifications scope strict (vérifié `git diff 6a12480..c67c4ad --stat`)** :
+  - `pyproject.toml` +1 ligne (`"ib_insync>=0.9.86"` dans `[project.dependencies]`)
+  - `configs/broker_ib_paper.yaml` +21 lignes (template connection + retry, **PAS de credentials**)
+  - `src/trader_bot/broker/__init__.py` +37 lignes (re-exports 7 symboles publics)
+  - `src/trader_bot/broker/ib_paper.py` +615 lignes (4 dataclasses + 2 Literals + IBLike Protocol + IBConnectionError + IBPaperClient + 4 helpers privés)
+  - `tests/broker/__init__.py` +0 lignes (package marker)
+  - `tests/broker/_factories.py` +254 lignes (MockIB stateful + Trade/Order/PortfolioItem/AccountValue builders)
+  - `tests/broker/test_ib_paper.py` +514 lignes (46 tests dont 10 TestTranslateIBStatus + CE1-CE8 + TestIBPaperConfig from_yaml)
+  - 0 modif fichiers interdits (vérifié `git diff 6a12480..c67c4ad -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ configs/strategy_*.yaml = 0`).
+
+- **Lock v1.1 Strategist acquitté (cross-check indépendant)** :
+
+  - **L1 — `cancel_order(ib_order_id: int) -> bool` Option A** ✅ `src/trader_bot/broker/ib_paper.py:388-425` :
+    - Signature exacte = lock v1.1 ✅
+    - Lookup interne via `ib.openTrades()` + filter `getattr(order_obj, "permId", None) == ib_order_id` ✅
+    - Return `False` si introuvable (ordre déjà terminal) ✅ avec log INFO structuré
+    - Replay-on-drop défensif (lignes 415-421, `# pragma: no cover - defensive`) ✅
+    - Pas d'objet Order exposé au caller — abstraction broker propre ✅
+
+  - **L2 — OrderStatus 6 valeurs Literal + `_translate_ib_status` helper** ✅ `src/trader_bot/broker/ib_paper.py:47-54 + 186-211` :
+    - 6 valeurs Literal exactes (`SUBMITTED`, `PENDING_SUBMIT`, `PRE_SUBMITTED`, `FILLED`, `CANCELLED`, `REJECTED`) ✅
+    - Table mapping `_IB_STATUS_MAP` exhaustive 9 natifs → 6 publics (PendingSubmit, ApiPending, PreSubmitted, Submitted, Filled, Cancelled, ApiCancelled, PendingCancel, Inactive) ✅
+    - **Fallback défensif** `_IB_STATUS_MAP.get(ib_status, "REJECTED")` pour unknown strings (ligne 211) — **bonne pratique Trader** non explicitement demandée par lock mais conforme à l'esprit défensif Phase 3b
+    - **10 tests `TestTranslateIBStatus`** (1 par valeur native = 9 + 1 défensif unknown/empty) ✅
+    - Helper privé `_trade_to_placement_result` (ligne 552-580) utilise `_translate_ib_status` pour mapper depuis ib_insync.Trade ✅
+
+- **Implementation notes Round 2 (§6.2 / §6.3 / §6.5) acquittées sans lock formel** :
+
+  - **§6.2 portfolio() pour IBPositionSnapshot** ✅ : `_portfolio_item_to_snapshot` (ligne 583-594) extrait `marketValue`, `unrealizedPNL`, `realizedPNL`, `averageCost`, `position` depuis `PortfolioItem`. Signature publique `get_positions() -> tuple[IBPositionSnapshot, ...]` inchangée.
+  - **§6.3 openTrades() pour get_open_orders** ✅ : `get_open_orders` (ligne 447-465) appelle `ib.openTrades()` puis mappe chaque Trade via `_trade_to_placement_result`. Permet récupération OrderStatus + fills + reject_reason.
+  - **§6.5 logger.bind() structured extras** ✅ : 13 occurrences `logger.bind(event=..., ...)` partout (connect/disconnect/place_order/cancel_order/getters + retry events). Phase 5 JSON sink ingèrera tel quel (cohérent DEC-006 utils/logging.py extension prévue).
+
+- **GF-2 trigger acquitté (premier garde-fou Phase 4 spécifique)** ✅ :
+  - `__init__` ligne 240-246 : `raise ValueError` si `operating_mode not in ("PAPER_TRADING", "BACKTEST")` avec message clair CLAUDE.md immuable constraint + GF-2 reference.
+  - `connect()` ligne 263-269 : second refus défensif si `operating_mode != "PAPER_TRADING"` (BACKTEST accepté `__init__` mais refusé au connect, double-check).
+  - **Tests CE1 (LIVE) + CE2 (PILOT) dédiés** vérifient le refus dur (`test_ce1_refuses_live_mode_at_init`, `test_ce2_refuses_pilot_mode_at_init`).
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison (sauf untracked `docs/probes/migration_github_push.md` pré-existant N+2 toléré). Pas de fix uncommitted en working tree post-livraison (pattern Phase 3b modules 11-14 maintenu sur 5ème cycle consécutif).
+
+- **Bucket A vigilance (13ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Le module 15 est une façade thin I/O frontière avec patterns défensifs explicites (try/except replay-on-drop, `_safe_float`, `# pragma: no cover` documentés). Pas de state machine. Pas de raise silencieux. `IBConnectionError` levée proprement sur définitive failure.
+
+- **Pattern « pure compute + I/O frontière = ≥98 % » 6ème confirmation** (`broker/__init__.py` 100 %, `broker/ib_paper.py` 97.1 %) :
+  - Précédents : `score.py` 100 %, `utils/logging.py` 100 %, `output.py` 100 %, `reporting/regimes.py` 100 %, `reporting/json_export.py` 100 %.
+  - Module 15 est plus complexe (Protocol IBLike + 4 dataclasses + 8 méthodes publiques + helpers + retry logic) mais **97.1 %** confirme pattern.
+
+- **6 commits Trader Round 3 conformes convention §11.5 (granularité review)** :
+  - `e5a9746` build(broker): ib_insync dep
+  - `28acea2` config: yaml template
+  - `a1563a5` feat(broker): dataclasses + Config
+  - `c610f1c` feat(broker): IBPaperClient 615 lignes
+  - `5904d01` test(broker): 46 tests + MockIB factory
+  - `c67c4ad` trader: report handoff
+
+- **Statut** : `active` ✅ (module 15 production-ready, PREMIER livrable Phase 4).
+
+- **Références commits** :
+  - `26a8c4c` (Phase 4 ouverte + brief module 15 Round 1 v1.0)
+  - `2720afd` (Trader Round 2 pre-code review READY)
+  - `6a12480` (Strategist lock v1.1 L1+L2 émis)
+  - `e5a9746` + `28acea2` + `a1563a5` + `c610f1c` + `5904d01` (Trader Round 3 impl + tests)
+  - `c67c4ad` (Trader Round 3 report)
+  - `<DEC-016 commit Strategist>` (cette décision + brief module 18)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 4 close `v1.1.0-phase-4-paper-trader` post-modules 16/17/18/19/20.
+
+- **Mini-écarts cosmétiques noté pour Phase 5+ (non bloquants)** : aucun cosmétique notable. Code Round 3 propre, docstrings cohérents lock v1.1, `# pragma: no cover` documentés explicitement.
+
+### Bilan engagements Phase 4 module 15
+
+- **#1 symbolique** ✅ : `tests/broker/_factories.py` MockIB stateful 254 lignes, builders Contract/Order/Trade/PortfolioItem/AccountValue. Pas de tickers/fixtures inventés.
+- **#2 anti-monotonicité** ✅ : 6 OrderStatus exercés, 9 statuts source ib_insync tous mappés et testés assert, reconnect attempts 1/2/3 exercés (CE3+CE4).
+- **#3 types exhaustifs** ✅ : `OrderStatus` Literal 6 valeurs, `OperatingMode` Literal 2 valeurs, `Optional[float]` pour `avg_fill_price`, `Optional[str]` pour `reject_reason`, tous les fields des 4 dataclasses typés.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : 13ème cycle empiriquement validé. Strategist grep `_translate_ib_status` mapping complet (9→6 sans omission) vérifié. `git diff 2720afd..c67c4ad -- src/` clean (0 drift interdits).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers livrés + 2 coverage % rapportés. Bucket D `# pragma: no cover - defensive` documenté explicitement sur 4 branches (lignes 340, 415, 538, 549).
+- **GF-2 acquitté** ✅ : refus dur __init__ + connect avec tests CE1+CE2.
+
+### Pattern « façade thin broker = 97.1 % » (Phase 4 nouveau)
+
+Convention durable Phase 4+ : **modules façades I/O externe (broker, scheduler, persistence) = pattern coverage ≥ 95 % avec plateau Bucket D defensive try/except retry/lazy import**. Module 15 confirme le pattern. Modules 16/17/18/19 à venir devraient suivre ce niveau (sauf module 19 orchestrateur = ≥ 90 % avec audit follow-up obligatoire pattern runner.py DEC-007/012).
