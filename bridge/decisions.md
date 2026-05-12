@@ -1084,3 +1084,129 @@ Module 11 est le **premier module orchestrateur** complètement audité de Phase
 ### Pattern « façade thin broker = 97.1 % » (Phase 4 nouveau)
 
 Convention durable Phase 4+ : **modules façades I/O externe (broker, scheduler, persistence) = pattern coverage ≥ 95 % avec plateau Bucket D defensive try/except retry/lazy import**. Module 15 confirme le pattern. Modules 16/17/18/19 à venir devraient suivre ce niveau (sauf module 19 orchestrateur = ≥ 90 % avec audit follow-up obligatoire pattern runner.py DEC-007/012).
+
+---
+
+## DEC-017 — Acceptance Round 3 module 18 state/persistence.py (100 % coverage, second livrable Phase 4 ✅)
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 implémentation module 18 (post-lock Strategist v1.1 `2a8e530` §6.1 L1+L2+L3+L4, brief v1.0 `ff23b48`)
+- **Contexte** : Trader Round 3 (commits `a89b558` gitignore + `5455e28` yaml + `0b4bb29` dataclasses + `ded14df` PersistenceStore 824 lignes + `4a4d16b` 43 tests + `4ffe6a5` report) a livré l'implémentation complète conformément au brief v1.0 + lock v1.1 §6.1 L1+L2+L3+L4 (Phase enum strict 6 valeurs, lifecycle contract clarifié, exit_reason field nouveau 13 valeurs strict TradeRecordExitReason, get_pending_orders renommé). **Coverage 100 % combiné** sur state/* (cible 95 % dépassée +5 pp). 43 tests state ajoutés, 0 régression sur 844 tests cumulés.
+
+- **Métriques Round 3 (vérifiées indépendamment Strategist par pytest local)** :
+  - `state/__init__.py` : **100.0 %** (3 stmt, 0 miss)
+  - `state/persistence.py` : **100.0 %** (231 stmt, 0 miss, 24 branches, 0 BrPart)
+  - **Coverage combiné state Phase 4** : **100.0 %** ✅ (cible 95 % dépassée 5 pp)
+  - Suite cumul (full pytest) : 801 → **844 PASS / 2 SKIP weasyprint / 0 FAIL** ✅ (Trader claim exact)
+  - Lint : `ruff check` All checks passed ✅
+  - Effort réel **~3.5h** vs estimation brief M (10-14h) + lock surcoût ~1h. Trader S-M (5-9h) estimation Round 2 légèrement sur-évaluée — pattern rodé + tooling Round 2 grep accélère.
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `4ffe6a5` — **conforme**.
+
+- **Modifications scope strict (vérifié `git diff 2a8e530..4ffe6a5 --stat`)** :
+  - `.gitignore` +3 lignes (`data/*.db`, `data/*.db-wal`, `data/*.db-shm` SQLite WAL artefacts)
+  - `configs/state_persistence.yaml` +19 lignes (path + retention placeholder)
+  - `src/trader_bot/state/__init__.py` +50 lignes (re-exports 7 symboles publics)
+  - `src/trader_bot/state/persistence.py` +824 lignes (5 dataclasses + PersistenceError + PersistenceStore + schema DDL inline + 15 méthodes publiques + context manager)
+  - `tests/state/__init__.py` +0 lignes (package marker)
+  - `tests/state/_factories.py` +142 lignes (5 builders cohérent pattern Phase 3b)
+  - `tests/state/test_persistence.py` +610 lignes (43 tests : 12 classes TestPersistenceStoreInit/TestPhaseCheckConstraint/TestExitReasonCheckConstraint/TestRuns/TestTradesState/TestOrdersLedger/TestEventsLedger/TestKillSwitches/TestLifecycle + PR1-PR8 + L1+L3 dédiés)
+  - 0 modif fichiers interdits (vérifié `git diff 2a8e530..4ffe6a5 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/broker/ configs/strategy_*.yaml = 0`).
+  - 0 nouvelle dépendance externe (sqlite3 stdlib, cohérent contrat ST-Q stdlib-only).
+
+- **Lock v1.1 §6.1 L1+L2+L3+L4 acquitté intégralement (cross-check indépendant)** :
+
+  - **L1 — `trades_state.phase` CHECK 6 valeurs strict Phase enum** ✅ `src/trader_bot/state/persistence.py:238` :
+    - CHECK constraint exactement les 6 valeurs `'OPEN_RISK','OPEN_HALF_BE','OPEN_HALF_BE_PHYSICAL','OPEN_FREE','TRAILING','CLOSED'` ✅
+    - NOT NULL ✅
+    - **4 tests dédiés `TestPhaseCheckConstraint`** ✅ : `test_phase_check_constraint_accepts_all_6_values` (insert × 6 OK) + `test_phase_check_constraint_rejects_pending_entry` (IntegrityError) + `test_phase_check_constraint_rejects_exited` (IntegrityError) + `test_phase_check_constraint_rejects_cancelled` (IntegrityError) — **les 3 erreurs brief v1.0 sont EXPLICITEMENT verifiees rejetees**, ce qui clôt définitivement le bug latent évité.
+
+  - **L2 — Lifecycle contract clarifié** ✅ docstrings classe `PersistenceStore` + méthode `upsert_trade_state` :
+    - Row `trades_state` créée au moment du fill (event `ORDER_FILLED`).
+    - Pre-fill : tracking uniquement dans `orders_ledger`.
+    - Cancellation pre-fill : `orders_ledger.status='CANCELLED'`, pas de row trades_state.
+    - Cancellation post-fill rare : `phase='CLOSED' + exit_reason ∈ CancellationReason 5`.
+
+  - **L3 — `trades_state.exit_reason` field nouveau, CHECK 13 valeurs strict TradeRecordExitReason** ✅ `persistence.py:257` :
+    - CHECK constraint exactement les 13 valeurs (5 CancellationReason + 7 ExitActionReason + 1 END_OF_BACKTEST) ✅
+    - NULLABLE (NULL tant que pas exited) ✅
+    - **3 tests dédiés `TestExitReasonCheckConstraint`** ✅ : `test_exit_reason_check_accepts_all_13_values` + `test_exit_reason_check_accepts_null` + `test_exit_reason_check_rejects_unknown`.
+    - `TradeStateSnapshot` dataclass `state/persistence.py` étendue avec field `exit_reason: str | None`.
+
+  - **L4 — Helpers query renommés** ✅ :
+    - `get_pending_orders` (renommé de `get_open_orders`) — `WHERE status IN ('PENDING_SUBMIT','SUBMITTED','PRE_SUBMITTED')` cohérent OrderStatus DEC-016 6 valeurs.
+    - `get_active_trades` conservé — `WHERE phase != 'CLOSED'` cohérent L1.
+    - Tests `test_get_pending_orders_filters_status` + `test_get_active_trades_excludes_closed`.
+    - Évite confusion sémantique avec `IBPaperClient.get_open_orders` DEC-016 (qui retourne `openTrades` ib_insync).
+
+- **PR1-PR8 tous couverts** ✅ :
+  - **PR1** `test_refuses_live_mode` : GF-2 trigger héritage module 15 ✅
+  - **PR2** `test_first_open_seeds_schema` : empty path → schema créé ✅
+  - **PR3** `test_existing_v1_db_reused` : DB v1 reused ✅
+  - **PR4** `test_schema_version_mismatch_raises` : PersistenceError sur mismatch ✅
+  - **PR5** `test_duplicate_coid_raises` : `client_order_id` UNIQUE violation ✅
+  - **PR6** `test_orphan_fk_handled_gracefully` : events_ledger.run_id pas de FK by design (Trader décision documentée — events système KILL_SWITCH_TRIGGERED/BACKEND_DISCONNECT sans run_id parent acceptables) — **bonne décision défensive**
+  - **PR7** `test_close_then_reopen_idempotent` : close/reopen preserve data ✅
+  - **PR8** `test_state_recovery_yields_pending` : simulated crash + reopen yields pending trades ✅
+
+- **6 tables v1.0 conformes brief §3** ✅ :
+  - `meta` (schema_version + operating_mode) ✅
+  - `runs` (cycle_type WEEKLY/DAILY/BOOTSTRAP, status IN_PROGRESS/COMPLETED/FAILED/KILLED) ✅
+  - `trades_state` (Phase strict L1, exit_reason 13 L3, Regime CHECK 3) ✅
+  - `orders_ledger` (idempotency PRIMARY KEY client_order_id, FK ON DELETE RESTRICT, OrderStatus 6 cohérent DEC-016) ✅
+  - `events_ledger` (APPEND-ONLY 16 event_types CHECK) ✅
+  - `kill_switches_log` (severity WARN/HIGH/CRITICAL, prep Phase 5) ✅
+  - **WAL mode** activé ligne 393 ✅
+  - **foreign_keys ON** activé ligne 394 ✅ (note Trader importante : sqlite3 stdlib désactive FK par défaut — sans `PRAGMA foreign_keys=ON` les CHECK constraints fonctionneraient mais les FOREIGN KEY seraient ignorées silencieusement)
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison (sauf untracked `docs/probes/migration_github_push.md` pré-existant N+2 toléré). Pattern Phase 3b/4 maintenu sur 6ème cycle consécutif.
+
+- **Bucket A vigilance (14ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Le module 18 est pure CRUD SQLite avec CHECK constraints exhaustifs. Pas de state machine, pas de retry logic. `PersistenceError` raised proprement sur schema mismatch (PR4). Atomicité via `with conn:` (transaction).
+
+- **🎉 Engagement #4-bis bidirectionnel — 14ème cycle empiriquement validé + bug latent évité** :
+  - Sans la review Trader Round 2 (1567bbd), le brief v1.0 §3.3 aurait produit un CHECK constraint qui aurait raised `IntegrityError` sur tous les inserts de trade fillé en phase `OPEN_RISK` (P0 post-fill) — **bug Phase 4 paper évité grâce au pattern bidirectionnel**.
+  - Engagement #4 Strategist (cohérence interne brief) faillé sur ce brief — j'avais inventé du vocabulaire sans grep.
+  - Engagement #4-bis Trader (cohérence brief↔code) catché l'erreur via grep authoritative `strategy/types.py:253-276`.
+  - Lock v1.1 §6.1 émis, Round 3 livre du code propre et 100 % coverage avec les 3 erreurs explicitement testées rejetées (tests L1).
+  - **Pattern PROUVÉ valeur ajoutée mesurable Phase 4**.
+
+- **Pattern « pure compute + I/O frontière = 100 % » 7ème confirmation** (`state/__init__.py` 100 %, `state/persistence.py` 100 %) :
+  - Précédents : `score.py` 100 %, `utils/logging.py` 100 %, `output.py` 100 %, `reporting/regimes.py` 100 %, `reporting/json_export.py` 100 %, `broker/__init__.py` 100 % (DEC-016).
+  - Module 18 est plus complexe (5 dataclasses + 15 méthodes publiques + 6 tables CHECK constraints + WAL/FK PRAGMAs + lifecycle) mais **100 %** maintient le pattern. Excellent.
+
+- **6 commits Trader Round 3 conformes convention granularité review** :
+  - `a89b558` build(.gitignore): exclude data/*.db
+  - `5455e28` config: yaml template
+  - `0b4bb29` feat(state): dataclasses
+  - `ded14df` feat(state): PersistenceStore 824 lignes
+  - `4a4d16b` test(state): 43 tests + factories
+  - `4ffe6a5` trader: report handoff
+
+- **Statut** : `active` ✅ (module 18 production-ready, SECOND livrable Phase 4).
+
+- **Références commits** :
+  - `ff23b48` (Strategist DEC-016 + brief module 18 Round 1)
+  - `1567bbd` (Trader Round 2 RFC ⚠️)
+  - `2a8e530` (Strategist lock v1.1 §6.1 L1+L2+L3+L4)
+  - `a89b558` + `5455e28` + `0b4bb29` + `ded14df` + `4a4d16b` (Trader Round 3 impl + tests)
+  - `4ffe6a5` (Trader Round 3 report)
+  - `<DEC-017 commit Strategist>` (cette décision + brief module 16)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 4 close `v1.1.0-phase-4-paper-trader` post-modules 16/17/19/20.
+
+- **Mini-écarts cosmétiques noté pour Phase 5+ (non bloquants)** : aucun.
+
+### Bilan engagements module 18
+
+- **#1 symbolique** ✅ : `tests/state/_factories.py` 142 lignes (5 builders cohérent pattern broker/reporting).
+- **#2 anti-monotonicité** ✅ : 16 event_types exercés au moins partiellement, 6 Phase × 13 ExitReason exercés.
+- **#3 types exhaustifs** ✅ : Literals partout (cycle_type, phase, event_type, order_type, side, status, severity, exit_reason).
+- **#4 cohérence brief** : **reconnu faillé** v1.0, lock v1.1 corrige rétrospectivement. Réussi sur brief v1.1 effectif.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : **14ème cycle validé** + valeur ajoutée mesurable (bug latent OPEN_RISK évité).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers + 2 coverage % (100 % + 100 %).
+- **GF-2 héritage** ✅ : tests `test_refuses_live_mode` + équivalent autres modes refusés.
+- **GF-7 + GF-8** ✅.
+
+### Convention durable Phase 4 — bidirectional engagement audit
+
+Acquisition formelle : « **L'erreur de l'auteur (Strategist ou Trader) peut être catchée par l'autre via grep authoritative AVANT impact code**. C'est précisément la valeur de l'engagement #4-bis bidirectionnel. » Documenter dans `bridge/context/engagements.md` lors d'une session ultérieure (incrémentation 14 cycles validés).

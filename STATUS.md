@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 18 RFC ⚠️ caught Strategist écart Phase enum — lock v1.1 §6.1 Option A émis avec L1+L2+L3+L4 → GO Round 3 ; 14ème cycle #4-bis bidirectionnel validé empiriquement)
+**Dernière mise à jour** : 2026-05-12 (DEC-017 ACCEPTANCE module 18 state/persistence.py **100 %** combiné — second livrable Phase 4 ✅ + GO module 16 broker/orders.py brief Round 1 posé)
 
 ---
 
@@ -49,6 +49,8 @@
 - **Modules Phase 4 livrés** :
   - `broker/__init__.py` : **100 %** ✅ DEC-016 (re-exports)
   - `broker/ib_paper.py` : **97.1 %** ✅ DEC-016 (façade thin ib_insync, lock L1+L2, GF-2 trigger, **PREMIER livrable Phase 4 ✅**)
+  - `state/__init__.py` : **100 %** ✅ DEC-017 (re-exports)
+  - `state/persistence.py` : **100 %** ✅ DEC-017 (SQLite persistence, lock v1.1 L1+L2+L3+L4, WAL + FK ON, **second livrable Phase 4 ✅**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -61,7 +63,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-016)
+## Décisions actives (DEC-001 → DEC-017)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -83,6 +85,7 @@ Détail complet : `bridge/decisions.md`.
 | DEC-014 | ✅ Acceptance module 13 reporting 98.8 % (types 100 / metrics 97.7 / regimes 100 / equity_curve 98.8) | `reporting/{types,metrics,regimes,equity_curve}.py` |
 | **DEC-015** | 🎉 **Acceptance module 14 reports 96.4 % combiné + PHASE 3 CLOSE** (json_export 100 / html_report 95.4 / pdf_report 35.7 Bucket D / __init__ 93.6 orchestrateur) | `reporting/{json_export,html_report,pdf_report,__init__}.py` + templates |
 | **DEC-016** | 🚀 **Acceptance module 15 broker/ib_paper.py 97.2 % combiné + PREMIER livrable Phase 4** (lock v1.1 L1+L2 acquittés, GF-2 trigger acquitté, 10 tests _translate_ib_status, 46 tests, effort réel ~5h) | `broker/{ib_paper,__init__}.py` + `configs/broker_ib_paper.yaml` |
+| **DEC-017** | 🎉 **Acceptance module 18 state/persistence.py 100 % combiné + second livrable Phase 4 + bug latent OPEN_RISK évité via #4-bis bidirectionnel** (lock v1.1 §6.1 L1+L2+L3+L4 acquittés, PR1-PR8 + L1+L3 dédiés, 43 tests, effort réel ~3.5h, pattern « pure compute+I/O = 100 % » 7ème confirmation) | `state/{persistence,__init__}.py` + `configs/state_persistence.yaml` |
 
 ---
 
@@ -111,7 +114,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+10** | module 18 state/persistence.py SQLite brief Round 1 | Strategist | ✅ posé (`docs/briefs/brief_state_persistence_v1_0.md`) |
 | **Phase 4 N+10 Round 2** | module 18 state/persistence.py pre-code review | Trader | ✅ RFC ⚠️ (`1567bbd`) — 10/10 ST-Q AGREE, écart structurel §6.1 Phase enum vs CHECK constraint |
 | **Phase 4 N+10 lock v1.1** | module 18 §6.1 Phase enum strict align (Option A) + exit_reason 13 valeurs TradeRecordExitReason | Strategist | ✅ émis (`bridge/inbox-trader.md`) — reconnaissance erreur Strategist #4 |
-| **Phase 4 N+10 Round 3** | module 18 state/persistence.py implémentation + tests | Trader | ⏳ pending (effort S-M 5-9h post-lock) |
+| **Phase 4 N+10 Round 3** | module 18 state/persistence.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 %** combiné — commit `4ffe6a5` (effort réel ~3.5h) |
+| **Phase 4 N+10 DEC-017** | acceptance module 18 state/persistence.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 4 N+11** | module 16 broker/orders.py brief Round 1 (StrategyOrder → IB bracket OCA + adjusted→raw prices) | Strategist | ✅ posé (`docs/briefs/brief_broker_orders_v1_0.md`) |
+| **Phase 4 N+11 Round 2** | module 16 broker/orders.py pre-code review | Trader | ⏳ pending (effort M 8-12h ; aucune nouvelle dep) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

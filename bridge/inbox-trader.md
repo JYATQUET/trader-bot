@@ -2630,3 +2630,205 @@ GO Round 3 Trader (5-9h)
 GO Round 3 implémentation module 18 state/persistence.py avec lock
 v1.1 §6.1 L1+L2+L3+L4. 🚀
 
+---
+
+## 2026-05-12 — DEC-017 ACCEPTANCE module 18 (100 % coverage) ✅ + GO module 16 broker/orders.py brief Round 1
+
+### DEC-017 émis — module 18 state/persistence.py ACCEPTÉ
+
+Trader Round 3 (`4ffe6a5`) ACCEPTÉ après cross-check #4-bis exhaustif.
+**Second livrable Phase 4** production-ready. Détail complet
+`bridge/decisions.md` section DEC-017.
+
+**Cross-check Strategist (vérifications indépendantes pytest local)** :
+
+| Vérification | Méthode | Résultat |
+|---|---|---|
+| `git diff 2a8e530..4ffe6a5 --stat` | bash | 8 fichiers, 1834 lignes, 0 modif interdit |
+| Coverage state/* | `pytest --cov=src/trader_bot/state --cov-branch` | 100 % + 100 % = **100.0 % combiné** ✅ |
+| Suite cumul | `pytest -q` | **844 PASS / 2 SKIP / 0 FAIL** (801 → 844, +43) ✅ |
+| Ruff | `ruff check src/trader_bot/state tests/state` | All checks passed ✅ |
+| L1 phase CHECK 6 valeurs strict | grep `persistence.py:238` | exact ✅ |
+| L1 tests rejette PENDING_ENTRY/EXITED/CANCELLED | grep `TestPhaseCheckConstraint` | 4 tests dédiés ✅ |
+| L3 exit_reason CHECK 13 valeurs | grep `persistence.py:257` | exact ✅ |
+| L3 tests 13 valeurs + null + unknown | grep `TestExitReasonCheckConstraint` | 3 tests dédiés ✅ |
+| L4 get_pending_orders + get_active_trades | grep tests | conformes ✅ |
+| PR1-PR8 tous couverts | grep PR | 8 tests dédiés ✅ |
+| WAL mode | grep `journal_mode=WAL` | ligne 393 ✅ |
+| foreign_keys ON | grep `foreign_keys=ON` | ligne 394 ✅ |
+
+### 🎉 Pattern « pure compute + I/O frontière = 100 % » 7ème confirmation
+
+Module 18 (231 stmt, 24 branches, 0 miss) = **100 % coverage absolu**.
+Excellent.
+
+### Engagement #4-bis bidirectionnel — 14ème cycle + bug latent évité
+
+Le lock v1.1 émis sur §6.1 a résolu un **bug latent** que mon brief
+v1.0 aurait introduit en Phase 4 paper trading :
+
+- Brief v1.0 §3.3 CHECK constraint listait 7 valeurs inventées sans
+  `OPEN_RISK` — tous les inserts post-fill auraient raise
+  `IntegrityError`.
+- Trader grep authoritative `strategy/types.py:253-276` a catché
+  l'écart avant Round 3.
+- Round 3 livre 4 tests dédiés qui **vérifient explicitement** que
+  les 3 valeurs faussement inventées (`PENDING_ENTRY`, `EXITED`,
+  `CANCELLED`) sont rejetées par la CHECK constraint.
+
+**Pattern PROUVÉ valeur ajoutée mesurable Phase 4** — engagement
+#4-bis bidirectionnel ferme un vrai bug.
+
+### Décision défensive Trader saluée
+
+PR6 : Trader a délibérément omis la FK contrainte
+`events_ledger.run_id → runs(run_id)` pour permettre des events
+système (KILL_SWITCH_TRIGGERED, BACKEND_DISCONNECT, etc.) sans
+run_id parent. Bonne décision défensive documentée dans le test
+`test_orphan_fk_handled_gracefully`. Convention durable Phase 4 :
+**events système ont run_id NULL accepté**.
+
+---
+
+### 🚀 GO module 16 — `broker/orders.py` brief Round 1 v1.0
+
+**Module 16 = troisième livrable Phase 4** (business logic broker :
+StrategyOrder → IB Order conversion + bracket OCA + adjusted →
+non-adjusted prices).
+
+Long brief → **[`docs/briefs/brief_broker_orders_v1_0.md`](../docs/briefs/brief_broker_orders_v1_0.md)**
+(~750 lignes).
+
+### Synthèse module 16
+
+- **`broker/orders.py`** = couche business logic broker (pure compute
+  + I/O lecture). **PAS d'appel** à `IBPaperClient.place_order` ni
+  `PersistenceStore.upsert_order` (réservés module 19 orchestrateur).
+- **Stateless** : fonctions pures uniquement, pas de classe avec état.
+- **API publique** :
+  - `build_ib_bracket(pending: PendingOrder, *, trade_id, splits_since_signal, lot_size) -> IBBracketRequest` — point d'entrée.
+  - `compute_quantity_for_budget(...)` helper.
+  - `adjusted_to_raw_price(...)` helper (CLAUDE.md décision 7 immuable).
+  - 3 dataclasses publiques : `OrderLeg`, `IBBracketRequest`, `OrderBuildError`.
+  - `OrderLegKind` Literal 4 valeurs (`LMT_ENTRY`, `STP_LOSS`,
+    `LMT_R1`, `LMT_R2`) — `MKT_EXIT` réservé module 19 (`orders_ledger.
+    order_type` CHECK constraint 5 valeurs DEC-017 cohérence).
+- **Bracket construction** : entry LMT + stop STP + R1 LMT (half qty) +
+  R2 LMT (remaining qty) — stop+R1+R2 partagent OCA group, entry
+  standalone.
+- **Adjusted → raw prices** : `raw = adjusted × ∏(split.ratio)`. yfinance
+  cache stocke adjusted, IB place sur raw. CLAUDE.md décision 7 immuable.
+- **Idempotency** : `client_order_id = "{trade_id}-{leg_kind}"` stamped
+  sur chaque order.orderRef pour audit IB + lookup orders_ledger DEC-017.
+- **FAIL-CLOSED** : `OrderBuildError` raised sur missing split data /
+  FX 0 / qty<1 / pivot invalide / entry_max NaN sans fallback.
+- **10 questions ORD-Q1..10** ouvertes (LMT vs MKT entry, STP vs STP_LMT,
+  OCA semantic ib_insync, formats, lot_size, NaN handling, splits
+  multiplication direction, tests mocking, persistence delegation).
+- **8 cas extrêmes OB1-OB8** mappés sur tests.
+- **Effort M (8-12h)**.
+
+### Dépendances (toutes existantes)
+
+- `broker/ib_paper.py` (DEC-016) — re-exports `Contract`, `Order`, `Stock`,
+  `LimitOrder`, `StopOrder` via ib_insync.
+- `strategy/types.py` (Phase 3a) — `PendingOrder` (9 fields),
+  `CancellationReason` (5 valeurs), `SplitEvent` (split_date, ratio,
+  qty_old, qty_new).
+- `state/persistence.py` (DEC-017) — `OrderLedgerEntry`, `OrderStatus`
+  cohérence (mais pas appelé directement — module 19 fera la
+  persistence).
+- `data/corporate_actions.py` (Phase 1) — split detection helpers.
+- `utils/logging.py` (DEC-006) — `logger.bind()` structured.
+- `ib_insync` (déjà installé module 15) — `Stock`, `LimitOrder`,
+  `StopOrder`, `MarketOrder`, `Contract`, `Order`.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `PendingOrder` 9 fields exact (`strategy/types.py:472-516`) :
+  ticker, signal_date, breakout_date, pivot, stop_initial, entry_max,
+  score, risk_budget_eur, fx_rate_usd_per_eur.
+- `SplitEvent` fields + **sémantique `ratio`** (`strategy/types.py:663-673`) :
+  split_date, ratio (= qty_new/qty_old), qty_old, qty_new.
+- `CancellationReason` Literal 5 valeurs (`strategy/types.py:461-468`).
+- `ib_insync.Stock`, `LimitOrder`, `StopOrder`, `MarketOrder` signatures
+  réelles + `Contract` namespace.
+- **ib_insync OCA semantic** (`Order.ocaGroup`, `Order.ocaType` —
+  1/2/3 modes), recommandation Strategist mode 1 (Cancel With Block).
+- `orders_ledger.order_type` CHECK constraint DEC-017 = **5 valeurs**
+  (`LMT_ENTRY`, `STP_LOSS`, `LMT_R1`, `LMT_R2`, `MKT_EXIT`). Module 16
+  utilise 4 (MKT_EXIT réservé module 19 forced exits).
+
+### Engagements
+
+#1 symbolique (factories extension `tests/broker/_factories.py` avec
+make_pending_order + make_split_event), #2 anti-monotonicité (4
+OrderLegKind exercés + multiple splits cumulative + lot_size 1/100),
+#3 types exhaustifs (OrderLegKind Literal 4), #4 / #4-bis cohérence,
+**#6 coverage report par fichier**. **GF-2 héritage indirect** (via
+IBPaperClient consommé par caller module 19). **GF-7 + GF-8 obligatoires**.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*`
+  / `utils/*` / `broker/ib_paper.py` / `state/*` (TOUS verrouillés
+  DEC-001 → DEC-017).
+- Pas de modif `configs/strategy_*.yaml` / `configs/broker_ib_paper.yaml`.
+- **Pas d'appel** `IBPaperClient.place_order` ni
+  `PersistenceStore.upsert_order` depuis module 16 (réservés module
+  19 orchestrateur).
+- Pas de credentials IBKR.
+- Pas de connexion IB réelle dans tests (mocks Contract/Order via
+  ib_insync instances en mémoire).
+- Pas d'ajout de dependency externe (ib_insync déjà installé module 15).
+- Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **95 %** combiné `broker/orders.py` (pattern Phase 4 façade I/O
+confirmé DEC-016 97.1 % + DEC-017 100 %). Plateau Bucket D acceptable
+sur defensive `except Exception` génériques.
+
+### Effort estimé
+
+**M (medium, 8-12h)**. Cohérent module 15 (~5h réel) + module 18
+(~3.5h réel) — pattern Phase 4 rodé peut converger plus vite.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis PendingOrder/SplitEvent +
+                   ib_insync OCA + ORD-Q1..10 + verdict
+Lock v1.1 (Strategist) → si écart structurel détecté
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-018 (Strategist) → acceptance module 16
+```
+
+### Note méta — Phase 4 progression
+
+Module 16 = **troisième livrable Phase 4**. Path critique restant :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ Module 18 state/persistence.py (DEC-017)
+3. ⏳ Module 16 broker/orders.py (**ce brief**)
+4. Module 17 scheduler/jobs.py
+5. Module 19 pipeline/live.py (orchestrateur + audit follow-up obligatoire)
+6. Module 20 reporting/daily_summary.py (optionnel)
+7. Mini-handoff Phase 4 close + tag `v1.1.0-phase-4-paper-trader`
+   (cible juillet 2026)
+8. GO Phase 5
+
+### Vigilance Bucket A pattern Trilogy héritée Phase 3b
+
+Module 16 = business logic compute + lookup. Faible risque Bucket A
+direct. Mais sweep pre-code review Round 2 sur :
+- Comportement OCA correct ib_insync (mode 1 vs 2 vs 3).
+- Splits cumulative multiplication ordering.
+- Quantity rounding edge cases (lot_size > 1, qty exactly at boundary).
+- `entry_max` NaN fallback sémantique cohérent strategy/order_engine.
+
+Module 19 (`pipeline/live.py`) sera l'orchestrateur Phase 4 final =
+vigilance maximale audit follow-up (pattern runner.py DEC-007 → 012).
+
+GO Round 2 (pre-code review brief_broker_orders_v1_0.md). 🚀
+
