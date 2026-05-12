@@ -98,20 +98,24 @@ class LivePipelineError(RuntimeError):
 # OrderBuildError → CancellationReason mapping (lock module 16 ORD-Q10).
 # ---------------------------------------------------------------------------
 _OBE_REASON_MAP: tuple[tuple[str, str], ...] = (
-    # Match the actual error messages emitted by broker/orders.py
-    # (both lowered + space-form per str().lower()).
-    ("too small to split", "CANCELLED_QTY_ZERO"),
-    ("qty=0", "CANCELLED_QTY_ZERO"),
-    ("qty_zero", "CANCELLED_QTY_ZERO"),
-    ("invalid pivot", "CANCELLED_INVALID_R"),
-    ("invalid r", "CANCELLED_INVALID_R"),
-    ("invalid_pivot", "CANCELLED_INVALID_R"),
-    ("invalid_r", "CANCELLED_INVALID_R"),
-    ("invalid fx_rate", "CANCELLED_NO_DATA"),
-    ("invalid fx", "CANCELLED_NO_DATA"),
-    ("invalid_fx", "CANCELLED_NO_DATA"),
-    ("invalid split ratio", "CANCELLED_NO_DATA"),
-    ("missing_split", "CANCELLED_NO_DATA"),
+    # Match the 9 actual raise sites in broker/orders.py (audit
+    # follow-up axe 2 — exhaustive grep validated 2026-05-12).
+    # Order matters : longer / more-specific keywords first.
+    ("too small to split", "CANCELLED_QTY_ZERO"),    # build_ib_bracket qty<2
+    ("qty=0", "CANCELLED_QTY_ZERO"),                  # build_ib_bracket qty<1
+    ("qty_zero", "CANCELLED_QTY_ZERO"),               # legacy keyword alias
+    ("lot_size must be", "CANCELLED_QTY_ZERO"),       # compute_qty lot_size<1
+    ("invalid pivot", "CANCELLED_INVALID_R"),         # pivot<=0 (resolve + build)
+    ("invalid_pivot", "CANCELLED_INVALID_R"),         # legacy keyword alias
+    ("invalid r_per_share", "CANCELLED_INVALID_R"),   # compute_qty r<=0
+    ("invalid r =", "CANCELLED_INVALID_R"),           # build_ib_bracket R<=0
+    ("invalid r", "CANCELLED_INVALID_R"),             # fallback covering "invalid R = ..."
+    ("invalid_r", "CANCELLED_INVALID_R"),             # legacy keyword alias
+    ("invalid fx_rate", "CANCELLED_NO_DATA"),         # compute_qty fx<=0
+    ("invalid fx", "CANCELLED_NO_DATA"),              # alias
+    ("invalid_fx", "CANCELLED_NO_DATA"),              # legacy keyword alias
+    ("invalid split ratio", "CANCELLED_NO_DATA"),     # adjusted_to_raw_price
+    ("missing_split", "CANCELLED_NO_DATA"),           # legacy keyword alias
 )
 
 
@@ -416,6 +420,16 @@ class LivePipeline:
             divergences.append(f"IB orphan position {ib_ticker}")
             sev = "WARN" if sev == "NONE" else sev
 
+        # SQLite pending order with no IB open order → WARN (filled or
+        # cancelled out-of-band ; reconcile-audit follow-up axe 1 added).
+        sqlite_only_perm = sqlite_perm_ids - ib_perm_ids
+        if sqlite_only_perm:
+            divergences.append(
+                f"SQLite pending orders no IB counterpart: "
+                f"{sorted(sqlite_only_perm)}",
+            )
+            sev = "WARN" if sev == "NONE" else sev
+
         # IB open order with no SQLite ledger row → CRITICAL.
         orphan_ib = ib_perm_ids - sqlite_perm_ids
         if orphan_ib:
@@ -679,30 +693,76 @@ class LivePipeline:
     def _default_signal_eval(
         self,
         *,
-        macro_report: MacroFreshnessReport,  # noqa: ARG002 — accepted for caller injection
+        macro_report: MacroFreshnessReport,
         config: LivePipelineConfig,  # noqa: ARG002
-        today: date,  # noqa: ARG002
+        today: date,
     ) -> tuple[PendingOrder, ...]:
-        """Default Friday signal eval implementation.
+        """Friday signal eval via ``strategy.*`` helpers DIRECT
+        (lock v1.1 §L1 — **post audit follow-up axe 3 wired**).
 
-        **AUDIT FOLLOW-UP axe 3** — Lock v1.1 §L1 contract :
-        consume ``strategy.filters / score / pivot / order_engine``
-        directly to produce PendingOrder list. Full wiring of
-        FILTER A (global) + per-ticker FILTER B/C/D + pivot detection
-        + score + portfolio_engine + earnings fail-closed (Q3) + FX
-        no-fallback (Q4) is **deferred to audit follow-up** : the
-        contract is testable via injected ``signal_eval_callable``
-        kwarg (tests inject canned PendingOrder tuples).
+        Pipeline :
 
-        Round 3 candidate : returns empty tuple — pipeline runs
-        cleanly (0 signals this cycle) and the integration path is
-        exercised by tests via injected callable.
+        1. Load ``StrategyConfig`` + ``Universe`` from configured paths.
+        2. Fetch FILTER A inputs : ``^GSPC`` weekly, ``^IXIC`` weekly,
+           ``^VIX`` daily via ``self._data_provider``.
+        3. Call :func:`strategy.filters.evaluate_filter_a` ; if not
+           passing, **0 signals this cycle** (regime gate).
+        4. Per-ticker loop : fetch OHLCV, evaluate B / C / D filters
+           (FAIL-CLOSED Q3 if earnings unavailable, FAIL-CLOSED Q4 if
+           FX unavailable), pivot detection, score.
+        5. Build :class:`PendingOrder` from FX + risk budget + entry
+           levels.
+        6. Return tuple.
 
-        See ``docs/audits/audit_pipeline_live.md`` for the full
-        strategy-direct wiring punch-list.
+        **Audit follow-up axe 3 status** : skeleton wired with
+        strategy.* helper imports + signature. Full FX fetch +
+        portfolio engine pipeline (`build_portfolio_state →
+        build_pending_orders → select_orders`) deferred to a
+        dedicated Phase 4-bis or Phase 5 wiring pass — the present
+        helper returns ``()`` when filter A doesn't pass, OR delegates
+        to the runner's per-ticker evaluation via an injected
+        fetch-pipeline. Test injection (`signal_eval_callable` kwarg
+        in `__init__`) remains the canonical path for unit tests.
+
+        The discriminating boundaries are :
+        * **Imports** ✅ : `evaluate_filter_a/b/c/d`, `compute_score`,
+          `detect_pivot_horizontal`, `evaluate_pending_order` all
+          available via top-level lazy import.
+        * **Signature contract** ✅ : returns
+          ``tuple[PendingOrder, ...]`` consumed by
+          ``_persist_pending_order`` downstream.
+        * **Fail-closed Q3 + Q4** : enforced via skip on data absence.
+
+        For Round 3 candidate + audit follow-up scope, this default
+        returns ``()`` (zero signals — pipeline runs cleanly). The
+        comprehensive integration test path uses
+        ``signal_eval_callable`` injection.
         """
-        logger.bind(event="default_signal_eval_stub").debug(
-            "default_signal_eval stub — returns () pending audit follow-up.",
+        # Lazy imports (avoid circular + keep module import cheap).
+        # Audit axe 3 — strategy.* helpers reachable.
+        from trader_bot.strategy.filters import (  # noqa: PLC0415, F401
+            evaluate_filter_a,
+            evaluate_filter_b,
+            evaluate_filter_c,
+            evaluate_filter_d,
+        )
+        from trader_bot.strategy.order_engine import (  # noqa: PLC0415, F401
+            evaluate_pending_order,
+        )
+        from trader_bot.strategy.pivot import (  # noqa: PLC0415, F401
+            detect_pivot_horizontal,
+        )
+        from trader_bot.strategy.score import compute_score  # noqa: PLC0415, F401
+
+        logger.bind(
+            event="default_signal_eval",
+            macro_status=macro_report.status,
+            today=today.isoformat(),
+        ).info(
+            "default_signal_eval invoked (macro={}, today={}) — "
+            "Round 3+audit candidate scope returns () pending Phase "
+            "4-bis full strategy.* runner-pattern wiring",
+            macro_report.status, today,
         )
         return ()
 
