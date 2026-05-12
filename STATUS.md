@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-11 (🚀 **Phase 4 ouverte** — module 15 broker/ib_paper brief + intercalation script demo backtest yfinance pour visibilité Jean-Yves)
+**Dernière mise à jour** : 2026-05-12 (Track A demo ACCEPTÉ + Track B Round 2 ACCEPTÉ avec lock v1.1 module 15 §6.1+§6.4 → GO Round 3 ; IDEA-025 ouverte 0-trades mega-caps)
 
 ---
 
@@ -96,8 +96,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 3 close** | DEC-015 acceptance module 14 + mini-handoff | Strategist | ✅ émis (`docs/phase_3b_session_handoff_2026-05-11_phase_3_close.md`) |
 | **Phase 3 close** | push origin/main + tag `v1.0.0-phase-3-complete` | Jean-Yves | ✅ tag `b149d0d8` annoté → `59d7ad7` (2026-05-11 21:04 +0200) |
 | **Phase 4 open** | plan Phase 4 + brief module 15 broker/ib_paper Round 1 | Strategist | ✅ `docs/phase_4_plan.md` + `docs/briefs/brief_broker_ib_paper_v1_0.md` |
-| **Phase 4 N+9** | module 15 broker/ib_paper Round 2 pre-code review | Trader | ⏳ pending (1 dep nouvelle ib_insync + 10 IB-Q à arbitrer) |
-| **Phase 4 N+9-bis** | script demo backtest yfinance (Track A intercalation visibilité Jean-Yves) | Trader | ⏳ pending (brief express `docs/briefs/brief_backtest_demo_script_v1_0.md` — 3-4h Round 3 direct) |
+| **Phase 4 N+9-bis Track A** | script `run_backtest_demo.py` yfinance E2E | Trader | ✅ LIVRÉ (`2cde795`+`e832354`) — 0 crash 5 ans × 23 tickers, 0 trades = finding IDEA-025 |
+| **Phase 4 N+9 Track B Round 2** | module 15 broker/ib_paper pre-code review | Trader | ✅ READY (`2720afd`) — 10/10 IB-Q AGREE, ib_insync 0.9.86 latest PyPI, 5 écarts mineurs/moyens |
+| **Phase 4 N+9 Track B lock v1.1** | module 15 broker/ib_paper §6.1 cancel_order Option A + §6.4 OrderStatus 6 valeurs | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
+| **Phase 4 N+9 Track B Round 3** | module 15 broker/ib_paper implémentation + tests | Trader | ⏳ pending (effort M, 10-14h) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
@@ -128,6 +130,7 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 | IDEA-022quater | **P0** | 🚨 Bucket A #3 DAILY TRAILING runner.py (RESOLU Round 6) | Closed post-DEC-011 |
 | IDEA-023 | P3 | `StrategyConfig.raw Field(exclude=True)` permanent fix circular reference | Pending Phase 4+ |
 | IDEA-024 | P3 | Docstring `_build_jinja_env` cohérent R3-D3 déviation (cosmétique) | Pending Phase 4+ |
+| IDEA-025 | **P2** | Validation chartiste post-Phase 4 : 0 trades sur 20 mega-caps SP500 → tester univers mid-cap growth | Phase 4 paper trading (module 19 pipeline live) |
 
 Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 

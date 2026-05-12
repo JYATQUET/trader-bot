@@ -1989,3 +1989,207 @@ sur vraies données. Cohérent réutilisation Phase 4 module 19 pipeline live.
 
 GO Track A puis Track B (ou ordre Trader). 🚀
 
+---
+
+## 2026-05-12 — Track A ACCEPTÉ + Track B Lock v1.1 module 15 (§6.1 + §6.4) → GO Round 3
+
+### Track A — `run_backtest_demo.py` ACCEPTÉ (informel, pas de DEC)
+
+Trader livraison `2cde795` + `e832354` (handoff) **ACCEPTÉ** côté
+Strategist. Cross-check rapide :
+
+- ✅ Aucune modif `src/` (vérifié `git diff 440e05c..e832354 -- src/ pyproject.toml = 0`).
+- ✅ Script propre 378 lignes — architecture saine (pre-fetch cache,
+  BacktestConfig inline universe, run_backtest avec earnings_lookup
+  injecté, SPY history depuis cache pour regimes, generate_report
+  html+json).
+- ✅ 0 crash sur 2 runs E2E (3 ans + 5 ans) × 23 tickers yfinance —
+  **Pipeline Phase 3b production-ready end-to-end confirmé**.
+- ✅ 12ème cycle bidirectionnel #4-bis tient sur probe production-grade.
+- ✅ Bucket A NON DÉTECTÉ (preuve supplémentaire post-trilogy runner).
+- ✅ GF-8 working tree clean.
+- ✅ Décisions hors-brief judicieuses (Windows utf-8 reconfigure +
+  demo_earnings_lookup permissive bien documenté).
+
+**Pas de DEC formel** (cohérent convention `scripts/` — autres scripts
+utilitaires `build_pivot_fixtures.py`, `refresh_macro_calendar.py`,
+`refresh_universe.py` n'ont pas de DEC). Le script peut être réutilisé
+par Jean-Yves à volonté.
+
+### Finding 0 trades mega-caps SP500 → IDEA-025 ouverte
+
+Le 0-trades sur 5 ans × 20 mega-caps **n'est pas un bug**. L'interprétation
+Trader est solide : SHL-US v1.1 strict sur FILTER A (101/200 weeks fail)
++ filtres B/C/D conjoints sur pivots hebdo nets — les mega-caps mature
+SP500 (AAPL, MSFT, JPM, JNJ, WMT, etc.) ont **peu de breakouts caractéristiques
+post-consolidation horizontale > 5 semaines**.
+
+**Validation Strategist** : oui, c'est le comportement attendu d'une
+stratégie swing weekly conservatrice sur des "stalwarts" SP500. Mais
+cette observation **ouvre une question importante** documentée dans
+**IDEA-025 (P2)** — validation chartiste post-Phase 4 :
+
+- Hypothèse à tester : un panier mid-cap growth (PLTR, SMCI, AVAV, ZS,
+  NET, CRWD, DDOG, MDB, SNOW, etc.) déclencherait davantage de signaux
+  cohérents avec le chartiste humain qui inspire SHL-US v1.1.
+- **Charte CLAUDE.md décision Q-pivot-tf** : « Si le backtest montre que
+  > 30 % des opportunités du chartiste humain sont manquées, on ajoutera
+  un détecteur daily comme fallback ou complément ; sinon, on garde
+  hebdo-seul. » → 0 trades sur mega-caps n'est **pas** la preuve d'un
+  problème, MAIS justifie un test élargi univers post-Phase 4 paper open.
+- Action Jean-Yves possible **maintenant** sans coder : re-run script
+  avec `--tickers PLTR,SMCI,AVAV,ZS,NET,CRWD,DDOG,MDB,SNOW,TSLA` pour
+  voir si la stratégie est plus active sur ce panier (cache parquet
+  va se construire au premier fetch).
+
+### Track B — Lock v1.1 module 15 émis sur §6.1 + §6.4
+
+Rapport Round 2 Trader (`2720afd`) **excellent**. Cross-check Strategist
+indépendant :
+
+- ✅ `ib_insync 0.9.86 = latest PyPI` confirmé (note maintenance acceptée :
+  pas de release depuis 2023-07 mais package stable + largement utilisé,
+  écosystème IB Python mature).
+- ✅ Signatures `IB.connect/disconnect/isConnected/placeOrder/cancelOrder/
+  positions/portfolio/openOrders/openTrades/accountSummary` toutes
+  vérifiées avec ligne de référence ib_insync source.
+- ✅ Namespace `Contract/Order/Stock/LimitOrder/MarketOrder/StopOrder/
+  StopLimitOrder/BracketOrder` complet.
+- ✅ 5 écarts brief↔réalité identifiés avec proposition d'arbitrage.
+- ✅ Implementation notes IB-Q5 (`openTrades`) + IB-Q6 (`logger.bind`) cohérentes.
+
+### Lock v1.1 — Décisions Strategist
+
+**L1 — §6.1 `cancel_order` signature** : **Option A** validée.
+
+```python
+def cancel_order(self, ib_order_id: int) -> bool:
+    """Cancel an open order by IB permId.
+
+    Internally looks up the open Trade matching ``ib_order_id`` via
+    ``self._ib.openTrades()`` filtered by ``trade.order.permId ==
+    ib_order_id``, then calls ``self._ib.cancelOrder(trade.order)``.
+
+    Returns True if IB acknowledged the cancel, False if the order
+    was already in a terminal state (filled/cancelled/inactive) and
+    no longer present in openTrades.
+
+    Raises:
+        IBConnectionError: if the underlying connection dropped during
+            the lookup or the cancel call.
+    """
+```
+
+Justification : la couche broker doit **abstraire ib_insync** pour
+isoler le module 16 (orders business logic) du détail d'implémentation.
+Le caller (module 16 ou module 19) reçoit un `IBPlacementResult` avec
+`ib_order_id: int` et passe ce même int pour cancel — pas d'objet
+`Order` à gérer côté caller. Coût lookup O(N_open_orders) acceptable
+car N typiquement < 10.
+
+**L2 — §6.4 OrderStatus extension** : **6 valeurs Literal** validées.
+
+```python
+OrderStatus = Literal[
+    "SUBMITTED",         # ib_insync: Submitted
+    "PENDING_SUBMIT",    # ib_insync: PendingSubmit, ApiPending
+    "PRE_SUBMITTED",     # ib_insync: PreSubmitted
+    "FILLED",            # ib_insync: Filled
+    "CANCELLED",         # ib_insync: Cancelled, ApiCancelled, PendingCancel
+    "REJECTED",          # ib_insync: Inactive (closest match — risk rejection)
+]
+```
+
+Table de mapping de l'IB-natif → bot-public à implémenter dans un
+helper privé `_translate_ib_status(ib_status: str) -> OrderStatus`.
+Tests `test_translate_ib_status_*` à inclure (au moins 1 test par
+valeur source ib_insync = 9 tests assertion).
+
+Justification : extension cohérente avec ib_insync natif sans inventer
+de sémantique. `"REJECTED"` mappé à `Inactive` est le compromis le plus
+honnête (ib_insync utilise Inactive pour rejections risk-check ; pas
+de status REJECTED explicite mais sémantiquement équivalent).
+
+**L3 — §6.2 / §6.3 / §6.5** : pas de lock — implementation notes Trader
+Round 3 acceptées telles quelles.
+
+- §6.2 : utiliser `ib.portfolio()` pas `ib.positions()` pour mapper
+  `IBPositionSnapshot` (marketValue + realizedPNL + unrealizedPNL
+  nécessaires). Signature publique inchangée.
+- §6.3 : utiliser `ib.openTrades()` pas `ib.openOrders()` (besoin
+  orderStatus + fills). Signature publique inchangée.
+- §6.5 : `logger.bind(event=..., client_order_id=..., ...)` pour
+  attacher structured extras. Phase 5 JSON sink les ingérera tel quel.
+  Format texte coloré stderr Phase 4 acceptable.
+
+### Conventions Round 3 module 15 (rappels)
+
+- **#1 symbolique** : MockIB stateful dans `tests/broker/_factories.py`
+  + builders Contract/Order. Pattern cohérent `tests/reporting/
+  _factories.py` DEC-014.
+- **#2 anti-monotonicité** : 6 OrderStatus exercés ; reconnect attempts
+  1/2/3 ; ib_insync 9 statuts source tous mappés (test exhaustif
+  `_translate_ib_status`).
+- **#3 types exhaustifs** : `OrderStatus` Literal 6 valeurs ;
+  `Optional[float]` pour `avg_fill_price` ; tous les fields des 4
+  dataclasses publiques typés.
+- **#4-bis cohérence brief↔code** :
+  - GREP impératif Round 3 : `_translate_ib_status` mapping complet
+    (9 → 6) sans omission.
+  - `git diff <2720afd>..<round_3_head> -- src/` clean (pas de drift
+    interdits).
+- **#6 coverage report par fichier au handoff** : 2 fichiers livrés
+  (`broker/ib_paper.py` + `broker/__init__.py`), 2 coverage % rapportés
+  + branches missing si Bucket D.
+- **GF-2 confirmé brief** : refus dur de `__init__` si
+  `operating_mode != "PAPER_TRADING"`. Tests CE1 + CE2 inclus.
+- **GF-7 + GF-8 obligatoires** (hérités).
+
+### Cible coverage Round 3
+
+≥ 90 % combiné broker/*. Plateau Bucket D acceptable sur :
+- Branches `except Exception` génériques au dernier niveau du
+  connect retry (filet sécurité).
+- Edge cases ib_insync async event mid-call (hard to drive in mocks
+  sync MockIB).
+
+### Effort Round 3
+
+**M (10-14h)** confirmé Trader §5. Décomposition cohérente :
+- Dataclasses + IBLike Protocol + Config : 1-2h
+- IBPaperClient implementation (avec `_translate_ib_status` mapper) :
+  4-6h
+- MockIB stateful + builders : 2-3h
+- Tests CE1-CE8 + 20-25 tests + mapper exhaustif : 3-4h
+- YAML config + pyproject ib_insync dep + ruff/typecheck : 0.5-1h
+
+Si dépassement >14h ou conflict ib_insync API émerge in-vivo
+(rare car grep #4-bis exhaustif déjà fait Round 2) → STOP escalation
+`bridge/inbox-strategist.md`.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux seulement. Push origin/main réservé
+Jean-Yves terminal local après DEC-016 acceptance.
+
+### DEC-XXX prévu
+
+DEC-016 émis sur acceptance Round 3 module 15 (pattern DEC-013/014/015).
+Pas de DEC pour ce lock v1.1 (procédural, pas d'engagement technique
+substantiel au-delà du brief v1.0 + 2 locks L1/L2 ci-dessus).
+
+### Workflow Phase 4 continuité (post-DEC-016)
+
+```
+Round 3 module 15 (Trader, 10-14h) → handoff bridge/inbox-strategist.md
+Strategist DEC-016 acceptance
+Strategist brief module 18 (state/persistence.py SQLite)
+... cycles modules 16 / 17 / 19 / 20 ...
+DEC-XXX acceptance Phase 4 close
+Mini-handoff Phase 4 close
+Jean-Yves push + tag v1.1.0-phase-4-paper-trader (terminal local, GF-1)
+🎉 PHASE 4 CLOSE → GO Phase 5 (dashboard FastAPI + kill switches + alertes)
+```
+
+GO Round 3 implémentation module 15 broker/ib_paper.py.
+

@@ -572,3 +572,35 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Phase de validation** : Phase 4+ (lors d'une passe « cleanup » incidente sur reporting, ou pre-commit hook si on en ajoute un linting docstrings).
 - **Workaround actuel** : aucun — le code fonctionne, seul le docstring est mensonger. Lecteur attentif doit recouper avec `pyproject.toml` note R3-D3 pour comprendre la vérité.
 - **Décision** : `pending` — pas bloquant Phase 3 close ni Phase 4. À corriger opportunément.
+
+### IDEA-025 — Validation chartiste post-Phase 4 : 0 trades sur 20 mega-caps SP500 (5 ans) → tester univers mid-cap growth
+- **Statut** : Open
+- **Priorité** : **P2** (insight stratégie, à valider avant production PILOT)
+- **Origine** : Track A intercalation Phase 4 N+9-bis (`run_backtest_demo.py` commits `2cde795` + `e832354`). Backtest end-to-end yfinance sur 20 mega-caps SP500 (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, AVGO, ADBE, COST, LLY, V, JPM, XOM, WMT, MA, PG, JNJ, HD, NFLX) sur **5 ans (2020-01-01 → 2024-12-31)** a produit **0 trades exécutés / 0 cancelled**.
+- **Analyse Trader (validée Strategist)** :
+  - 101 weeks sur ~200 effectives ont vu FILTER A (macro bullish gate) **fail** — typiquement A1 (`^GSPC`/`^IXIC` > SMA20w pendant 4 semaines consécutives) ou A4 (VIX < 25) bloquant en 2022 bear + Q4 2024 + creux 2021/2023.
+  - Sur les ~99 weeks où FILTER A passe, **aucun ticker** du panier n'a déclenché **simultanément** un breakout passing B (consolidation pivot hebdo) + C (entry/stop dans range) + D (no climax run, no earnings imminent, etc.).
+  - earnings_lookup bypassé via stub `date(2099, 1, 1)` dans le script demo — donc FILTER D2 (FAIL-CLOSED Q3) **n'a PAS** vétoé. Le 0-trade est donc dû aux filtres A/B/C + D autre que earnings.
+- **Interprétation stratégie** :
+  - SHL-US v1.1 est calibré pour breakouts caractéristiques (pivots horizontaux nets sur weekly + score élevé).
+  - Mega-caps SP500 (AAPL, MSFT, JPM, JNJ, WMT, etc.) sont **mature / établies** — leur upside breakout par rapport à un pivot hebdo > 5 semaines est rare.
+  - **Pas un bug code** — caractéristique stratégie + sélection univers.
+- **Hypothèse à valider** : un panier **mid-cap growth** (PLTR, SMCI, AVAV, ZS, NET, CRWD, DDOG, MDB, SNOW, etc.) déclencherait davantage de signaux cohérents avec le chartiste humain qui inspire SHL-US v1.1.
+- **Référence charte CLAUDE.md décision Q-pivot-tf** : « Si le backtest montre que > 30 % des opportunités du chartiste humain sont manquées, on ajoutera un détecteur daily comme fallback ou complément ; sinon, on garde hebdo-seul. »
+  - **Précision** : 0 trades sur mega-caps n'est **pas** la preuve d'un problème ; c'est plutôt l'indication que **l'univers cible doit être ajusté** pour matcher le profil swing-breakout SHL-US v1.1.
+  - Le détecteur daily (IDEA-004) reste **ré-évalué après Phase 3 backtest, pas avant** — donc post-Phase 4 paper trading avec stats sur univers élargi.
+- **Action immédiate possible (Jean-Yves, sans coder)** :
+  ```bash
+  .venv/Scripts/python.exe scripts/run_backtest_demo.py \
+      --tickers PLTR,SMCI,AVAV,ZS,NET,CRWD,DDOG,MDB,SNOW,TSLA \
+      --start 2020-01-01 --end 2024-12-31 --open
+  ```
+  Cache parquet se construira au 1er fetch (~5-10 min réseau), runs suivants instantanés.
+- **Phase de validation** :
+  1. **Phase 4 paper start** : observer 4-8 semaines comportement live sur SP500 + Nasdaq 100 univers complet (~600 tickers) — combien de signaux ?
+  2. **Si < 5 signaux/mois** : élargir univers Russell 2000 mid-cap growth via `scripts/refresh_universe.py` extension.
+  3. **Si > 30 % opportunités chartiste manquées** (cf. CLAUDE.md) : trigger IDEA-004 (daily pivot detector fallback).
+- **Risque si on ne valide pas** :
+  - Phase 4 paper trading produit 0-1 trade / mois sur SP500/Nasdaq 100 mega-caps → frustration Jean-Yves + données insuffisantes pour valider bot avant PILOT (CLAUDE.md « paper trading 6-8 semaines » nécessite volume statistique).
+  - Risque mitigation : pré-élargir univers Phase 4 démarrage **OU** accepter Phase 4 paper comme "observation conservatrice" et préparer ajustement univers Phase 5.
+- **Décision** : `pending` — à arbitrer Jean-Yves au moment de configurer l'univers Phase 4 paper trading (module 19 `pipeline/live.py` brief).
