@@ -49,6 +49,9 @@ htmlcov/
 # Cache directories created at runtime
 cache/
 data/runtime/
+data/*.db
+data/*.db-wal
+data/*.db-shm
 logs/
 *.log
 
