@@ -1,0 +1,25 @@
+# Phase 4 live pipeline config — module 19.
+#
+# Loaded by ``trader_bot.pipeline.live.LivePipelineConfig.from_yaml``.
+# Composes paths to other Phase 4 configs + risk caps + FAIL-CLOSED
+# policy flags (CLAUDE.md Q3/Q4 immuable).
+
+paths:
+  strategy_config: "configs/strategy_shl_us_v1.1.yaml"
+  universe_yaml: "configs/universe_sp500_nasdaq100.yaml"
+  macro_calendar: "configs/macro_calendar.yaml"
+  db_path: "data/state.db"
+
+portfolio:
+  initial_capital_eur: 10000.0
+  max_concurrent_trades: 10        # cohérent portfolio_engine Phase 3a
+  max_daily_orders: 50             # safety cap paper trading
+
+reconcile:
+  reconcile_strict: true           # LP-Q1 lock — refuse start on CRITICAL
+
+# FAIL-CLOSED policies (immuable per CLAUDE.md décisions Q3 + Q4).
+earnings:
+  fail_closed: true                # CLAUDE.md Q3 — pas d'earnings ⇒ no trade
+fx:
+  no_fallback: true                # CLAUDE.md Q4 — fetch FX échoue ⇒ no trade
