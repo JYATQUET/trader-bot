@@ -3989,3 +3989,135 @@ si Jean-Yves préfère cet ordre.
 avec discipline audit follow-up exemplaire. Pattern Trilogy Bucket A
 reproduit avec succès. Phase 4 architecturalement scellée.
 
+---
+
+## 2026-05-12 — 🚀 GO Phase 4-bis — brief `signal_eval_production` Round 1
+
+### Décision Jean-Yves post-tag Phase 4 close
+
+Tag `v1.1.0-phase-4-paper-trader` (`b38e3328` annoté → `3819b3e`)
+confirmé sur GitHub. Jean-Yves a déclenché **GO Phase 4-bis** (option
+A — wire faithful `_friday_signal_eval` avant Phase 5 ou paper trading
+effective).
+
+### Brief Phase 4-bis Round 1 v1.0 posé
+
+Long brief → **[`docs/briefs/brief_signal_eval_production_v1_0.md`](../docs/briefs/brief_signal_eval_production_v1_0.md)**
+(~700 lignes).
+
+### Synthèse Phase 4-bis
+
+- **`pipeline/signal_eval_production.py`** = caller-side wire qui
+  ré-implémente le pattern `_evaluate_ticker_friday` (~180-220 lignes)
+  en utilisant les helpers `strategy.*` publics Phase 3a verrouillés.
+- **PAS de modif `pipeline/live.py`** verrouillé DEC-020. Architecture
+  découplée respectée — `production_signal_eval` est injecté côté
+  caller dans `LivePipeline.signal_eval_callable`.
+- **API publique principale** :
+  - `production_signal_eval(ohlcv_bundles, spy_history, indices_weekly,
+    vix_daily, config, universe, macro_report, earnings_lookup,
+    fx_rate_usd_per_eur, risk_budget_per_trade_eur, ref_date) ->
+    tuple[PendingOrder, ...]`
+  - Exception `SignalEvalError` pour erreurs définitives (universe
+    vide, macro STALE strict, etc.).
+- **Stateless fonction pure** (cohérent module 16 broker/orders.py
+  pattern).
+- **FAIL-CLOSED Q3** earnings + **NO FALLBACK Q4** FX propagés via
+  signatures (CLAUDE.md immuable).
+- **3 helpers privés** :
+  - `_build_filter_a_pivot_detector` (partial-applied
+    `detect_pivot_horizontal`).
+  - `_build_bullish_detector` (idem pour FILTER B3).
+  - `_evaluate_one_ticker` (B/C/D + score + levels + portfolio +
+    order_engine — ~50-80 lignes mirror runner pattern).
+- **10 questions PSE-Q1..10** ouvertes (réutilisation pattern runner,
+  signature fetch vs pre-fetched, SPY séparé, indices weekly mode,
+  VIX daily, risk_budget constant, ref_date calc, error handling,
+  tests mocking, smoke test délégation).
+- **8 cas extrêmes PSE1-PSE8** mappés sur tests.
+- **Effort M (6-10h estimé)** — plus court que IDEA-026 estimation
+  initiale (8-12h) grâce à la précision audit follow-up §2.3 punch-list.
+
+### Dépendances (toutes existantes — aucune nouvelle dep)
+
+- `pipeline/live.py` (DEC-020) — consommateur via injection
+- `strategy/*` (Phase 3a verrouillé) — `filters`, `score`, `pivot`,
+  `levels`, `order_engine`, `portfolio_engine`
+- `data/providers.py` — `OHLCVBundle` type
+- `data/calendars.py` — `MacroFreshnessReport` type
+- `data/universe.py` — `Universe` type
+- `backtest/types.py` (DEC-012) — `BacktestConfig`
+- `strategy/types.py` (Phase 3a) — `PendingOrder`, `Pivot`, `Signal`
+- `utils/logging.py` (DEC-006) — `logger`
+
+### Pre-flight grep #4-bis impératif Round 2
+
+10 items grep à valider cohérents :
+- `evaluate_filter_a/b/c/d` signatures exactes
+- `compute_score` signature
+- `detect_pivot_horizontal` signature
+- `compute_levels` signature
+- `evaluate_pending_order` signature
+- `portfolio_engine` 3 fonctions séquentielles (RUN-Q L3 lock)
+- `PendingOrder` 9 fields exact
+- `OHLCVBundle` signature
+- `Universe.all_tickers` accessor
+- `MacroFreshnessReport` consumed FILTER A (invariant CLAUDE.md)
+
+### Engagements
+
+#1 symbolique (factories extension), #2 anti-monotonicité (filters
+pass/fail + tickers qualified/rejected + earnings None/Some), #3 types
+exhaustifs, #4 / #4-bis cohérence brief↔code, **#6 coverage report par
+fichier**. **GF-2 délégué** (consommé par LivePipeline mode PAPER).
+**GF-7 + GF-8** obligatoires.
+
+### Interdits transversaux (rappels)
+
+- ❌ **Pas de modif `pipeline/live.py`** verrouillé DEC-020.
+- ❌ Pas de modif `strategy/*` / `backtest/*` / `data/*` / autres
+  modules verrouillés DEC-001 → DEC-020.
+- ❌ Pas d'import private `_evaluate_ticker_friday` cross-module
+  (anti-pattern Python — ré-implémenter via helpers publics
+  `strategy.*`).
+- ❌ Pas de fetch yfinance dans `production_signal_eval` (caller
+  responsibility).
+- ❌ Pas de bypass FAIL-CLOSED Q3 ou NO FALLBACK Q4.
+- ❌ Pas de connexion IB réelle dans tests.
+- ❌ Aucune nouvelle dep Python (tout déjà installé Phase 1-4).
+- ❌ Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **90 %** combined `pipeline/signal_eval_production.py` (pattern wire
+production — testable mais avec MockOHLCVBundle factories +
+intégration parquet fixtures existants). Plateau Bucket D acceptable
+sur `except Exception` génériques wrapping strategy.* (skip ticker +
+log WARN).
+
+### Effort estimé
+
+**M (6-10h)** confirmé brief §12. Cohérent pattern Phase 4 modules
+15-18 rodé (~3.5h chacun) + module 19 (~5.5h + 2.5h audit). Phase 4-bis
+mini-phase = 1 cycle module.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : 10 items grep #4-bis + PSE-Q1..10 + verdict
+Lock v1.1 (Strategist) → si écart structurel détecté
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-021 (Strategist) → acceptance Phase 4-bis
+(optionnel) smoke test manuel Jean-Yves TWS paper ouvert
+Tag candidat v1.1.1-phase-4bis-paper-trading-ready
+GO paper trading effective 6-8 semaines OU GO Phase 5 (dashboard FastAPI)
+```
+
+### Note méta — Phase 4-bis = mini-phase wire (pas Phase 5)
+
+Phase 4-bis = **1 cycle module** (~1-2 jours Trader). Pas de mini-handoff
+formel post-Phase 4-bis (juste DEC-021 + tag candidate). Phase 5
+(dashboard + safety) reste à venir séparément.
+
+GO Round 2 (pre-code review brief_signal_eval_production_v1_0.md). 🚀
+

@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (🎉 **DEC-020 ACCEPTANCE FINALE module 19 + PHASE 4 CLOSE STRUCTURELLE** — pattern Trilogy Bucket A reproduit (2 lacunes mineures fixées + 0 Bucket A) — 5/5 modules core Phase 4 livrés + 20 DEC verrouillées + suite 974 / 95-100 % coverage — Phase 4-bis ouverte pour wire faithful signal_eval avant paper trading effective)
+**Dernière mise à jour** : 2026-05-12 (Phase 4 close officielle GitHub `v1.1.0-phase-4-paper-trader` `b38e3328` + 🚀 **GO Phase 4-bis** déclenché par Jean-Yves — brief `signal_eval_production` Round 1 v1.0 posé pour wire faithful avant paper trading effective)
 
 ---
 
@@ -140,8 +140,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 audit follow-up Round 3+** | sweep audit_pipeline_live.md + sign-off 6/7 items | Trader | ✅ AUDIT FOLLOW-UP CLEAN (commits `8d47b98`+`ffac203`+`ca0e84b`+`2ac1e47`) — 2 lacunes mineures fixées + 0 Bucket A nouveau, post-audit 95.1 % +12 tests |
 | **Phase 4 close DEC-020** | acceptance finale module 19 post-audit clean | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 close mini-handoff** | docs/phase_4_session_handoff_2026-05-12_phase_4_close.md | Strategist | ✅ rédigé |
-| **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ⏳ terminal local (GF-1) — push + tag commands fournies mini-handoff §8 |
-| **Phase 4-bis ouverture** | wire faithful `_friday_signal_eval` (IDEA-026, P1 gating paper trading effective) | Strategist | ⏳ brief Round 1 à rédiger post-tag Phase 4 close (effort 8-12h) |
+| **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ✅ pushed `b38e3328` annoté → `3819b3e` (2026-05-12 19:36 +0200) |
+| **Phase 4-bis ouverture** | brief `signal_eval_production` Round 1 v1.0 | Strategist | ✅ posé (`docs/briefs/brief_signal_eval_production_v1_0.md`) |
+| **Phase 4-bis Round 2** | pre-code review brief signal_eval_production | Trader | ⏳ pending (effort M 6-10h ; 10 items grep #4-bis + 10 PSE-Q + 8 PSE cas) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
