@@ -604,3 +604,28 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   - Phase 4 paper trading produit 0-1 trade / mois sur SP500/Nasdaq 100 mega-caps → frustration Jean-Yves + données insuffisantes pour valider bot avant PILOT (CLAUDE.md « paper trading 6-8 semaines » nécessite volume statistique).
   - Risque mitigation : pré-élargir univers Phase 4 démarrage **OU** accepter Phase 4 paper comme "observation conservatrice" et préparer ajustement univers Phase 5.
 - **Décision** : `pending` — à arbitrer Jean-Yves au moment de configurer l'univers Phase 4 paper trading (module 19 `pipeline/live.py` brief).
+
+### IDEA-026 — Phase 4-bis : wire faithful `_friday_signal_eval` avant paper trading effective
+- **Statut** : Open (P1 — gating paper trading effective)
+- **Priorité** : **P1** (critique pour démarrer paper trading)
+- **Origine** : DEC-020 audit follow-up module 19 pipeline/live.py axe 3 deferral justifié. `_default_signal_eval` stub Round 3 retourne `()` (tuple vide) — le caller (Jean-Yves / Phase 4-bis) doit injecter `signal_eval_callable` avec wire production. Architecture orchestrateur prête, le wire est hors scope module 19.
+- **Description** :
+  - Phase 4-bis = sub-phase wire production signal_eval.
+  - ~150-200 lignes ré-implémentation runner pattern.
+  - Composants à wirer :
+    - Fetch `^GSPC`/`^IXIC`/`^VIX` weekly + daily via `DataProvider`.
+    - Per-ticker loop universe :
+      - `evaluate_filter_a(sp500_weekly, nasdaq_weekly, vix_daily, macro_report, *, config, ref_date, a3_pivot_detector)`.
+      - `evaluate_filter_b/c/d` avec daily + weekly bars + `earnings_lookup` (FAIL-CLOSED Q3).
+      - Si A∧B∧C∧D pass : `detect_pivot_horizontal` → `compute_score` → portfolio_engine pipeline.
+      - Construct `PendingOrder` from output + `risk_budget_eur` + FX (`fx_no_fallback` Q4).
+    - Append `SIGNAL_DETECTED` event par PendingOrder qualifié.
+  - **Pattern dependency injection respecté** : Phase 4-bis ne touche PAS le pipeline core module 19 (verrouillé DEC-020). Caller-side wire uniquement.
+- **Risque** :
+  - **Critique pour paper trading effective** : sans ce wire, le bot ne placera jamais d'ordre en production. C'est P1 obligatoire.
+  - Effort modéré (8-12h estimé) — pattern Phase 3b runner connu.
+  - Tests integration end-to-end avec DataProvider réel (cached parquet) à ajouter.
+  - Smoke test manuel TWS paper ouvert post-wire avant 1er cycle live.
+- **Phase de validation** : Phase 4-bis (effort 8-12h Strategist brief + Trader Round 1/2/3). Brief à rédiger quand Jean-Yves donne GO post-Phase 4 close.
+- **Workaround actuel** : aucun — Phase 4-bis est la voie. Alternative : caller production fournit son propre `signal_eval_callable` ad-hoc (mais cela contournerait la rigueur audit Phase 4-bis).
+- **Décision** : `pending` — Jean-Yves arbitre démarrage Phase 4-bis post-tag `v1.1.0-phase-4-paper-trader`. **Préalable à Phase 5 paper trading effective.**

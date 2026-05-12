@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (Trader Round 3 module 19 ACCEPTANCE READY CANDIDATE ✅ 94.9 % combined — 🔍 mandate audit follow-up obligatoire émis ; pattern Trilogy Bucket A runner Phase 3b reproduit — DEC-020 finale UNIQUEMENT post-audit clean)
+**Dernière mise à jour** : 2026-05-12 (🎉 **DEC-020 ACCEPTANCE FINALE module 19 + PHASE 4 CLOSE STRUCTURELLE** — pattern Trilogy Bucket A reproduit (2 lacunes mineures fixées + 0 Bucket A) — 5/5 modules core Phase 4 livrés + 20 DEC verrouillées + suite 974 / 95-100 % coverage — Phase 4-bis ouverte pour wire faithful signal_eval avant paper trading effective)
 
 ---
 
@@ -54,6 +54,8 @@
   - `broker/orders.py` : **100 %** ✅ DEC-018 (business logic broker, OCA Cancel With Block, ORD-Q7/9/10, **3ème livrable Phase 4 ✅**)
   - `scheduler/__init__.py` : **100 %** ✅ DEC-019 (re-exports)
   - `scheduler/jobs.py` : **100 %** ✅ DEC-019 (apscheduler façade, JobScheduler class, MISSED→RUN_FAILED mapping caller, **4ème livrable Phase 4 ✅**)
+  - `pipeline/__init__.py` : **100 %** ✅ DEC-020 (re-exports)
+  - `pipeline/live.py` : **95.0 %** ✅ DEC-020 (orchestrateur live + audit follow-up clean, pattern Trilogy Bucket A reproduit, **5ème et dernier livrable Phase 4 ✅ — PHASE 4 CLOSE STRUCTURELLE**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -66,7 +68,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-019)
+## Décisions actives (DEC-001 → DEC-020)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -91,6 +93,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-017** | 🎉 **Acceptance module 18 state/persistence.py 100 % combiné + second livrable Phase 4 + bug latent OPEN_RISK évité via #4-bis bidirectionnel** (lock v1.1 §6.1 L1+L2+L3+L4 acquittés, PR1-PR8 + L1+L3 dédiés, 43 tests, effort réel ~3.5h, pattern « pure compute+I/O = 100 % » 7ème confirmation) | `state/{persistence,__init__}.py` + `configs/state_persistence.yaml` |
 | **DEC-018** | 🚀 **Acceptance module 16 broker/orders.py 100 % + combined broker 98.2 % — 3ème livrable Phase 4** (3 implementation notes ORD-Q7/9/10 acquittées, OCA wiring Cancel With Block vérifié, ib_insync.StopOrder.auxPrice découverte, 40 tests OB1-OB8, effort réel ~3.5h, pattern « pure compute+I/O = ≥98 % » 8ème confirmation) | `broker/orders.py` + `broker/__init__.py` extension |
 | **DEC-019** | 🚀 **Acceptance module 17 scheduler/jobs.py 100 % combined — 4ème livrable Phase 4** (2 implementation notes §6.1 namespace discipline grep-prouvée + §6.2 MISSED mapping caller docstringé, 34 tests SC1-SC7 + TestEmitMissed, effort réel ~3.0h, pattern « pure compute+I/O = 100 % » 9ème confirmation, convention durable discipline namespace via grep acquise) | `scheduler/{jobs,__init__}.py` + `configs/scheduler.yaml` |
+| **DEC-020** | 🎉 **Acceptance finale module 19 pipeline/live.py 95.1 % combined + PHASE 4 CLOSE STRUCTURELLE** (Round 3 candidate `92d3b74` 94.9 % + audit follow-up 4 axes clean — 2 lacunes mineures fixées (`lot_size` mapping + SQLite-pending reconcile) + 0 Bucket A nouveau, sweep manuel Bucket A 4 questions discriminantes clean, 56 tests = 44 candidate + 12 audit, effort réel ~5.5h candidate + ~2.5h audit, pattern Trilogy Bucket A runner Phase 3b reproduit avec succès, Phase 4-bis ouverte pour wire `_friday_signal_eval` faithful IDEA-026 P1) | `pipeline/{live,__init__}.py` + `configs/pipeline_live.yaml` + `docs/audits/audit_pipeline_live.md` |
 
 ---
 
@@ -134,9 +137,11 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+13 lock v1.1** | module 19 §6.1 L1+L2+L3+L4 approche hybride strategy/* direct Friday + runner daily | Strategist | ✅ émis (`bridge/inbox-trader.md`) |
 | **Phase 4 N+13 Round 3** | module 19 pipeline/live.py implémentation + tests | Trader | ✅ ACCEPTANCE READY CANDIDATE **94.9 %** combined — commit `92d3b74` (effort réel ~5.5h, lock L1-L4 acquittés, _default_signal_eval stub à wirer audit axe 3) |
 | **Phase 4 N+13 audit follow-up** | mandate sweep 4 axes (axe 3 wire `_friday_signal_eval` réel + 6 tests / axe 1 SQLite-pending path + test / axe 2 OrderBuildError grep / axe 4 transactions atomicity) | Strategist | ✅ mandate émis (`bridge/inbox-trader.md` + `docs/audits/audit_pipeline_live.md`) |
-| **Phase 4 audit follow-up Round 3+** | sweep audit_pipeline_live.md + sign-off 7 items | Trader | ⏳ pending (effort 4-8h) |
-| **Phase 4 close DEC-020** | acceptance finale module 19 post-audit clean | Strategist | ⏳ post audit Bucket A=0 |
-| **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ⏳ post DEC-020 + mini-handoff Phase 4 close |
+| **Phase 4 audit follow-up Round 3+** | sweep audit_pipeline_live.md + sign-off 6/7 items | Trader | ✅ AUDIT FOLLOW-UP CLEAN (commits `8d47b98`+`ffac203`+`ca0e84b`+`2ac1e47`) — 2 lacunes mineures fixées + 0 Bucket A nouveau, post-audit 95.1 % +12 tests |
+| **Phase 4 close DEC-020** | acceptance finale module 19 post-audit clean | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 4 close mini-handoff** | docs/phase_4_session_handoff_2026-05-12_phase_4_close.md | Strategist | ✅ rédigé |
+| **Phase 4 close tag** | tag `v1.1.0-phase-4-paper-trader` | Jean-Yves | ⏳ terminal local (GF-1) — push + tag commands fournies mini-handoff §8 |
+| **Phase 4-bis ouverture** | wire faithful `_friday_signal_eval` (IDEA-026, P1 gating paper trading effective) | Strategist | ⏳ brief Round 1 à rédiger post-tag Phase 4 close (effort 8-12h) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
@@ -168,6 +173,7 @@ Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 | IDEA-023 | P3 | `StrategyConfig.raw Field(exclude=True)` permanent fix circular reference | Pending Phase 4+ |
 | IDEA-024 | P3 | Docstring `_build_jinja_env` cohérent R3-D3 déviation (cosmétique) | Pending Phase 4+ |
 | IDEA-025 | **P2** | Validation chartiste post-Phase 4 : 0 trades sur 20 mega-caps SP500 → tester univers mid-cap growth | Phase 4 paper trading (module 19 pipeline live) |
+| **IDEA-026** | **P1** (NEW) | 🚨 **Phase 4-bis : wire faithful `_friday_signal_eval` AVANT paper trading effective** — `_default_signal_eval` stub retourne `()`, caller doit injecter wire production ~150-200 lignes (gating obligatoire paper trading effective) | Phase 4-bis (effort 8-12h) |
 
 Liste complète : `IDEAS.md` (18+ idées ouvertes Phase 1-3).
 

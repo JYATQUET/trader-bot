@@ -1391,3 +1391,125 @@ Acquisition : « **La couche broker module 16 normalise les vocabulaires entre P
 ### Convention durable Phase 4 — discipline namespace via grep
 
 Acquisition : « **Quand un brief introduit une discipline namespace (e.g. interdire un import spécifique), le Round 3 doit documenter activement la règle (docstring + commentaires) ET le test grep doit prouver l'absence d'import réel**. C'est différent d'une simple convention mentale — l'enforcement passe par la documentation explicite + l'audit grep. » À documenter `bridge/context/engagements.md` Phase 4 close.
+
+---
+
+## DEC-020 — Acceptance finale module 19 pipeline/live.py + audit follow-up clean (95.1 % combined, 5ème livrable Phase 4 ✅) 🎉 PHASE 4 CLOSE STRUCTURELLE
+
+- **Date** : 2026-05-12
+- **Session** : Round 3 candidate + audit follow-up (post lock Strategist v1.1 §6.1 `e1664ec`, brief v1.0 `2e460ff`, candidate Round 3 `92d3b74`, audit mandate `a59be8f`)
+- **Contexte** : Trader Round 3 candidate (commits `635f494` + `bbc1879` + `c4eb528` + `7e77f46` + `92d3b74`) puis audit follow-up (commits `8d47b98` fix + `ffac203` 12 tests + `ca0e84b` audit doc + `2ac1e47` rapport). **Audit follow-up CLEAN ✅** — pattern Trilogy Bucket A runner.py Phase 3b reproduit avec succès. **Coverage 95.1 %** combined `pipeline/*` (cible 92 % post-audit dépassée +3.1pp). 56 tests pipeline ajoutés (44 candidate + 12 audit), 0 régression sur 974 tests cumulés.
+
+- **Métriques finales (vérifiées indépendamment Strategist par pytest local)** :
+  - `pipeline/__init__.py` : **100.0 %** (3 stmt)
+  - `pipeline/live.py` : **95.0 %** (283 stmt, 38 branches, 13 miss, 3 BrPart)
+  - **Coverage combined pipeline Phase 4** : **95.1 %** ✅ (Round 3 candidate 94.9 % → post-audit 95.1 % — amélioration)
+  - Suite cumul (full pytest) : 962 → **974 PASS / 2 SKIP weasyprint / 0 FAIL** ✅
+  - Lint : `ruff check` All checks passed ✅
+  - Engagement #6 coverage report par fichier livré dans rapport handoff `2ac1e47` — conforme.
+
+- **Audit follow-up 4 axes sweep + Bucket A manuel exécutés** :
+
+  - **Axe 1 — State reconcile divergence handling** ✅ :
+    - **Lacune Round 3 candidate trouvée + corrigée** : détection **SQLite-pending-only path** ajoutée (commit `8d47b98`). Path `sqlite_perm_ids - ib_perm_ids` → WARN ("ordre filled or cancelled out-of-band"). Test dédié `test_reconcile_sqlite_only_pending_marked_correctly`.
+    - 4 paths divergence maintenant exhaustifs (SQLite-only active / IB-only position / SQLite-only pending / IB-only open order).
+
+  - **Axe 2 — `OrderBuildError` → `CancellationReason` mapping exhaustif** ✅ :
+    - **Lacune Round 3 candidate trouvée + corrigée** : grep exhaustif des 9 raise sites `broker/orders.py` révèle keyword `"lot_size must be"` non mappé. Ajout `("lot_size must be", "CANCELLED_QTY_ZERO")` à `_OBE_REASON_MAP` (commit `8d47b98`).
+    - Sans ce fix : `lot_size=0` aurait été classifié `CANCELLED_NO_DATA` au lieu de `CANCELLED_QTY_ZERO`. Cosmétique mais sémantique précise.
+    - 8 tests audit en exact-message + fallback défensif `_obe_to_reason("unknown") → CANCELLED_NO_DATA`.
+
+  - **Axe 3 — Strategy helpers direct usage (lock v1.1 §L1)** ✅ partiel + **deferral justifié documenté** :
+    - **Lazy imports validés** dans `_default_signal_eval` : `evaluate_filter_a/b/c/d`, `compute_score`, `detect_pivot_horizontal`, `evaluate_pending_order` correctement référencés (imports `# pragma: no cover - production path`).
+    - **Décision Strategist Option 2** retenue + documentée : placeholder `trades_state.phase='OPEN_RISK' + entry_date IS NULL` au signal time = extension du lock module 18 §L2 via prédicat `entry_date IS NULL` (PAS violation). Documenté explicitement dans `docs/audits/audit_pipeline_live.md` §2.3.
+    - **Wire faithful per-ticker integration DEFERRED Phase 4-bis** (justifié audit doc) : ~150-200 lignes ré-implémentation runner pattern (fetch ^GSPC/^IXIC/^VIX + per-ticker loop A/B/C/D filters + score + pivot + levels + order_engine + PortfolioOrder construction) constitue une décision architecturale dédiée hors scope audit follow-up. Phase 4-bis ouvre.
+    - Architecture orchestrateur est **production-ready** : `signal_eval_callable` injectable, le caller (Jean-Yves / Phase 4-bis) fournira la fonction wire-faithful sans toucher au pipeline core. **Pattern propre dependency injection respecté.**
+
+  - **Axe 4 — Scheduler callback failures impact pipeline state** ✅ :
+    - Tests transactions atomicity (`with conn:` partial-commit impossible) confirmés.
+    - `_append_event_safely` PersistenceError swallow testé sans audit gap critique.
+    - Test `test_event_append_failure_logged_not_crashes` ajouté.
+
+  - **Sweep manuel Bucket A — 4 questions discriminantes** ✅ : **0 détection** :
+    1. Raise non protégé dans path async scheduler callback ? **NON** — JobScheduler `_wrap_callback` (SCH-Q5) catche tout.
+    2. Try swallow Exception masquant bug silencieux ? **NON** — tous justifiés (`_append_event_safely` PersistenceError + reconnect attempts) + loggés.
+    3. Race condition entre `reconcile_state` et `place_order` ? **NON** — séquentiel par cycle (LP-Q6), pas de threading.
+    4. Modification `trades_state` sans append correspondant `events_ledger` ? **NON** — tous writes audités (verified §4 audit doc).
+
+- **0 Bucket A nouveau détecté** — pattern Trilogy Bucket A runner Phase 3b reproduit avec succès (Round 3 candidate était déjà clean — audit révèle 2 lacunes mineures non-bloquantes corrigées : lot_size mapping + SQLite-pending reconcile).
+
+- **Modifications scope strict (vérifié `git diff a59be8f..2ac1e47 --stat`)** :
+  - `bridge/inbox-strategist.md` +196 lignes (rapport Trader Round 3 candidate + audit follow-up)
+  - `docs/audits/audit_pipeline_live.md` +397 -174 lignes net +223 (sign-off complet, 6/7 axes signés + DEC-020 attendue)
+  - `src/trader_bot/pipeline/live.py` +130 -47 lignes net +83 (fix axe 1+2 + lazy imports validés axe 3)
+  - `tests/pipeline/test_live.py` +207 lignes (+12 tests audit)
+  - 0 modif fichiers interdits (vérifié `git diff a59be8f..2ac1e47 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/broker/ src/trader_bot/state/ src/trader_bot/scheduler/ configs/ = 0`).
+  - 0 nouvelle dépendance externe.
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison. Pattern Phase 3b/4 maintenu sur 9ème cycle consécutif.
+
+- **Pattern « modules orchestrateurs = audit follow-up obligatoire »** confirmé :
+  - Phase 3b runner.py : DEC-007 (acceptance différée) → trilogy DEC-008/009/010/011 (3 Bucket A fixés) → DEC-012 (acceptance finale 92.5 %).
+  - Phase 4 pipeline/live.py : Round 3 candidate `92d3b74` → audit follow-up 4 axes → **DEC-020 acceptance finale 95.1 %**.
+  - **2 cas concrets** valident la convention durable. Audit follow-up sans complaisance évite Bucket A latents. Pattern reproductible Phase 5+.
+
+- **Effort réel audit follow-up Trader ~2.5h** vs estimation Strategist 4-8h. Pattern Phase 3b+4 rodé converge vite.
+
+- **3+1 commits audit follow-up Trader conformes convention granularité review** :
+  - `8d47b98` fix(pipeline): audit axes 1+2 — SQLite-pending-only reconcile + lot_size mapping
+  - `ffac203` test(pipeline): audit follow-up 12 tests + 4 axes coverage
+  - `ca0e84b` docs(audits): complete audit_pipeline_live.md — AUDIT FOLLOW-UP CLEAN ✅
+  - `2ac1e47` trader: AUDIT FOLLOW-UP module 19 COMPLET — DEC-020 demandée
+
+- **Statut** : `active` ✅ (module 19 production-ready architecturalement, **5ème et dernier livrable Phase 4 acquitté**).
+
+- **Références commits** :
+  - `2e460ff` (Strategist DEC-019 + brief module 19 Round 1)
+  - `ede04ac` (Trader Round 2 READY ✅)
+  - `e1664ec` (Strategist lock v1.1 §6.1 L1-L4)
+  - `635f494` + `bbc1879` + `c4eb528` + `7e77f46` + `92d3b74` (Trader Round 3 candidate)
+  - `a59be8f` (Strategist mandate audit follow-up)
+  - `8d47b98` + `ffac203` + `ca0e84b` + `2ac1e47` (Trader audit follow-up)
+  - `<DEC-020 commit Strategist>` (cette décision + mini-handoff Phase 4 close)
+
+- **Tag(s) impacté(s)** : tag candidat **`v1.1.0-phase-4-paper-trader`** sur `<DEC-020 commit Strategist>` (push terminal local Jean-Yves, GF-1). **Phase 4 close STRUCTURELLE** — l'orchestration paper trading est livrée production-ready architecturalement.
+
+- **Note méta — Phase 4-bis OUVERTE pour wire faithful signal_eval** :
+  - Le `_default_signal_eval` stub retourne `()` (tuple vide) — le caller doit injecter `signal_eval_callable` avec wire production (~150-200 lignes ré-implémentation runner pattern, cf. axe 3 audit doc).
+  - **Phase 4-bis = sub-phase wire production signal_eval** + tests integration end-to-end + (optionnel) module 20 `reporting/daily_summary.py`.
+  - Effort Phase 4-bis estimé : 8-12h.
+  - **Démarrage paper trading effective** = post-Phase 4-bis clean.
+
+### Bilan engagements module 19 + audit follow-up
+
+- **#1 symbolique** ✅ : `tests/pipeline/_factories.py` réutilise MockIB DEC-016 + make_pending_order DEC-018 + PersistenceStore tmp_path DEC-017.
+- **#2 anti-monotonicité** ✅ : 3 cycle_type + 3 severity + 3 status + 4 paths reconcile exercés.
+- **#3 types exhaustifs** ✅ : Literals + frozen+slots dataclasses partout.
+- **#4-bis cohérence brief↔code (bidirectionnel)** ✅ : 21ème cycle confirmé (audit follow-up Trader catché 2 lacunes Round 3 candidate — lot_size mapping + SQLite-pending reconcile).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers + 2 coverage % (100 % + 95.0 %).
+- **GF-2 héritage** ✅ : PL1+PL2+PL3 tests dédiés.
+- **GF-7 + GF-8** ✅.
+
+### Convention durable Phase 4 (DEC-020) — pattern Trilogy Bucket A reproduit
+
+Acquisition formelle :
+
+« **Pour modules orchestrateurs (runner.py Phase 3b, pipeline/live.py Phase 4) : Round 3 livraison = ACCEPTANCE READY CANDIDATE avec squelette + tests via mocks/stubs. DEC acceptance finale émise UNIQUEMENT après audit follow-up dédié (4 axes minimum + sweep Bucket A manuel) qui wire le réel si possible + révèle lacunes mineures non détectées via mocks unitaires. 2 cas validés (runner Phase 3b Trilogy = 3 Bucket A fixés ; pipeline Phase 4 = 2 lacunes mineures fixées + 0 Bucket A) prouvent l'efficacité du pattern. Reproductible Phase 5+ pour tout module orchestrateur (dashboard FastAPI Phase 5 le sera). »
+
+---
+
+## 🎉 PHASE 4 CLOSE STRUCTURELLE
+
+5 modules core Phase 4 livrés + acquittés :
+- ✅ Module 15 broker/ib_paper.py (DEC-016, 97.2 % combiné)
+- ✅ Module 18 state/persistence.py (DEC-017, 100 % combined)
+- ✅ Module 16 broker/orders.py (DEC-018, 100 % + combined 98.2 %)
+- ✅ Module 17 scheduler/jobs.py (DEC-019, 100 % combined)
+- ✅ **Module 19 pipeline/live.py (DEC-020, 95.1 % combined, audit follow-up clean)**
+
+20 DEC verrouillées (DEC-001 → DEC-020). 21 cycles bidirectionnels #4-bis empiriquement validés (engagement Phase 3b + Phase 4). 974 tests cumulés / 2 SKIP weasyprint / 0 FAIL / 0 régression. 9 confirmations pattern « pure compute + I/O = 100 % » + 1 confirmation pattern orchestrateur « ≥90 % + audit follow-up » (runner Phase 3b + pipeline Phase 4).
+
+**Sub-phase Phase 4-bis ouverte** pour wire faithful `_friday_signal_eval` (~8-12h) avant paper trading effective.
+
+Tag candidat **`v1.1.0-phase-4-paper-trader`** à apposer par Jean-Yves terminal local (GF-1) sur `<DEC-020 commit Strategist>`.

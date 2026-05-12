@@ -3902,3 +3902,90 @@ Post-audit clean : DEC-020 acceptance finale + Phase 4 close.
 
 GO audit follow-up module 19. ⚠️ Pattern Trilogy Bucket A appliqué. 🚀
 
+---
+
+## 2026-05-12 — 🎉 DEC-020 ACCEPTANCE FINALE module 19 + PHASE 4 CLOSE STRUCTURELLE
+
+### Verdict Strategist
+
+Audit follow-up module 19 (`2ac1e47`) **CLEAN ✅** validé par
+cross-check Strategist exhaustif. **DEC-020 acceptance finale émise**.
+**Phase 4 close STRUCTURELLE** acquise.
+
+### Cross-check Strategist final (pytest local indépendant)
+
+| Vérification | Méthode | Résultat |
+|---|---|---|
+| `git diff a59be8f..2ac1e47 --stat` | bash | 4 fichiers, 756 lignes (174 supp + 582 ajout), 0 modif interdit ✅ |
+| Coverage pipeline/* post-audit | `pytest --cov=src/trader_bot/pipeline` | **95.1 % combined** (Round 3 candidate 94.9 % → +0.2pp) ✅ |
+| Suite cumul | `pytest -q` | **974 PASS / 2 SKIP / 0 FAIL** ✅ (962 → 974, +12 audit, 0 régression) |
+| Ruff | `ruff check src/trader_bot/pipeline tests/pipeline` | All checks passed ✅ |
+| GF-8 working tree | clean | ✅ |
+| 2 lacunes Round 3 candidate corrigées | `_OBE_REASON_MAP "lot_size must be"` + SQLite-pending reconcile path | ✅ |
+| Sweep manuel Bucket A | 4 questions discriminantes | 0 détection ✅ |
+| Sign-off audit doc | 6/7 items signés (7ème = DEC-020 Strategist) | ✅ |
+
+### Highlights
+
+- **🎉 Pattern Trilogy Bucket A reproduit avec succès** : Phase 4 module 19 = 2ème cas concret validant l'efficacité du pattern (runner Phase 3b = 1er cas, Trilogy DEC-008/009/010/011 = 3 Bucket A fixés ; pipeline Phase 4 = 2 lacunes mineures fixées + 0 Bucket A nouveau).
+- **Convention durable acquise (DEC-020)** : « Pour modules orchestrateurs, Round 3 livraison = ACCEPTANCE READY CANDIDATE + audit follow-up obligatoire avant DEC acceptance finale. 2 cas validés (runner Phase 3b + pipeline Phase 4) prouvent l'efficacité. Reproductible Phase 5+ pour tout module orchestrateur (dashboard FastAPI). »
+- **21ème cycle bidirectionnel #4-bis Phase 4** stable (33 cumulés Phase 3b+4).
+- **9 confirmations « pure compute + I/O = 100 % »** cumulées + **2 confirmations « orchestrateur ≥90 % + audit follow-up »**.
+- **Effort réel Phase 4 cumulé Trader ~23h** vs estimation plan 62-90h. Pattern Phase 3b rodé a significativement réduit.
+
+### Mini-handoff Phase 4 close
+
+Document principal : **[`docs/phase_4_session_handoff_2026-05-12_phase_4_close.md`](../docs/phase_4_session_handoff_2026-05-12_phase_4_close.md)** (~280 lignes — synthèse Phase 4 complète, conventions durables, IDEAs Phase 4+/4-bis, calendrier révisé, commande push/tag pour Jean-Yves).
+
+### 🎉 Bilan Phase 4 — 5 modules orchestrateur paper trading IBKR livrés
+
+```
+✅ Module 15 broker/ib_paper.py         DEC-016  97.2 % combined  ~5h
+✅ Module 18 state/persistence.py       DEC-017  100 % combined   ~3.5h
+✅ Module 16 broker/orders.py           DEC-018  100 % + combined broker 98.2 %  ~3.5h
+✅ Module 17 scheduler/jobs.py          DEC-019  100 % combined   ~3.0h
+✅ Module 19 pipeline/live.py           DEC-020  95.1 % combined + audit clean   ~5.5h + ~2.5h audit
+                                                                  Total ~23h Trader
+```
+
+**5 DEC verrouillées** Phase 4 (DEC-016 → DEC-020) + 20 DEC cumulées
+Phase 3b+4 (DEC-001 → DEC-020).
+
+### ⏳ Phase 4-bis ouverte — Wire faithful `_friday_signal_eval` (IDEA-026 P1)
+
+**Préalable critique paper trading effective** :
+
+- `_default_signal_eval` stub retourne `()` (tuple vide).
+- Caller doit injecter wire production ~150-200 lignes ré-implémentation runner pattern.
+- Composants à wirer :
+  - Fetch `^GSPC`/`^IXIC`/`^VIX` weekly + daily via `DataProvider`.
+  - Per-ticker loop : `evaluate_filter_a/b/c/d` + `compute_score` + `detect_pivot_horizontal` + portfolio_engine pipeline.
+  - Construct `PendingOrder` from output + `risk_budget_eur` + FX.
+- Effort estimé : **8-12h**.
+- Architecture découplée respectée (pas de modif `pipeline/live.py` verrouillé DEC-020).
+
+**Brief Phase 4-bis à rédiger** par Strategist post-tag `v1.1.0-phase-4-paper-trader` (sur GO Jean-Yves).
+
+### ⏸️ Action immédiate Jean-Yves (terminal local — GF-1)
+
+Commandes exactes dans le mini-handoff §8. Synthèse :
+
+```
+cd "C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot"
+git push origin main
+git tag -a v1.1.0-phase-4-paper-trader -m "Phase 4 close STRUCTURELLE — 5 modules orchestrateur ..."
+git push origin v1.1.0-phase-4-paper-trader
+```
+
+Post-tag : **GO Phase 4-bis** (brief Strategist) OU directement Phase 5 dashboard si tu préfères wirer le signal_eval ad-hoc dans un script utilitaire pour démarrer paper observation.
+
+### Stand-by Trader
+
+**Action immédiate Trader** : aucune. Phase 4 architecturalement close.
+Stand-by jusqu'à brief Phase 4-bis (post-tag Jean-Yves) OU brief Phase 5
+si Jean-Yves préfère cet ordre.
+
+**Bravo Trader 🎉** — 5 modules Phase 4 livrés en ~23h cumulés
+avec discipline audit follow-up exemplaire. Pattern Trilogy Bucket A
+reproduit avec succès. Phase 4 architecturalement scellée.
+
