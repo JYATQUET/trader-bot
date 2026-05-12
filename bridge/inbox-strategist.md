@@ -2935,3 +2935,230 @@ le 2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
 / 0 régression / ruff clean / lock v1.1 §6.1 (4 sous-locks L1-L4)
 acquittés. Suite cumul 801 → 844. Effort réel ~3.5h. Pas de push.
 Second livrable Phase 4.*
+
+---
+
+## 2026-05-12 — Round 2 pre-code review `brief_broker_orders_v1_0.md` (module 16)
+
+=== Round 2 — Pre-code review brief_broker_orders_v1_0.md ===
+
+§1 HEAD pré-code : `dd6d2f4` (strategist DEC-017 + brief module 16).
+
+§2 Pre-flight grep #4-bis :
+
+- **`PendingOrder` 9 fields exact** (`strategy/types.py:470-516`,
+  ``@dataclass(frozen=True, slots=True)``) :
+  ```python
+  ticker, signal_date, breakout_date, pivot, stop_initial,
+  entry_max, score, risk_budget_eur, fx_rate_usd_per_eur
+  ```
+  ✅ **MATCH brief §3.2** (9/9 fields). Invariants docstring (l.480-485) :
+  ``stop_initial < pivot``, ``risk_budget_eur > 0``,
+  ``fx_rate_usd_per_eur > 0``, ``entry_max`` MAY be NaN (LEV.5/LEV.6).
+
+- **`SplitEvent` 4 fields + ratio sémantique** (`strategy/types.py:663-673`,
+  ``@dataclass(frozen=True, slots=True)``) :
+  ```python
+  split_date: date
+  ratio: float
+  qty_old: int
+  qty_new: int
+  ```
+  Docstring : "Trace of a stock split applied during the trade's
+  lifetime". Sémantique ratio = ``qty_new / qty_old`` (confirmé par
+  noms des fields). Pour AAPL 4-for-1 août 2020 : ``ratio=4``,
+  ``qty_old=1``, ``qty_new=4``. ✅ **MATCH brief ORD-Q8** ratio
+  multiplicateur direct pour ``adjusted → raw``.
+
+- **`CancellationReason` Literal 5 valeurs** (`strategy/types.py:461-468`) :
+  ```python
+  Literal[
+      "CANCELLED_GAP",
+      "CANCELLED_INVALID_ENTRY_MAX",
+      "CANCELLED_NO_DATA",
+      "CANCELLED_INVALID_R",
+      "CANCELLED_QTY_ZERO",
+  ]
+  ```
+  ✅ **MATCH brief §1 contrat 4** FAIL-CLOSED reason vocabulaire. Le
+  module 19 caller mappera `OrderBuildError("qty_zero")` →
+  `CancellationReason="CANCELLED_QTY_ZERO"`,
+  `OrderBuildError("invalid_pivot")` → potentiellement nouveau
+  motif (à clarifier — `CANCELLED_INVALID_R` semble le plus proche).
+  Mineur — implementation note Round 3.
+
+- **`ib_insync.Stock / LimitOrder / StopOrder / MarketOrder` signatures**
+  (vérifiées via `inspect.signature` sur le venv) :
+  ```python
+  Stock(symbol: str = '', exchange: str = '', currency: str = '', **kwargs)
+  LimitOrder(action: str, totalQuantity: float, lmtPrice: float, **kwargs)
+  StopOrder(action: str, totalQuantity: float, stopPrice: float, **kwargs)
+  MarketOrder(action: str, totalQuantity: float, **kwargs)
+  ```
+  ✅ **MATCH brief §3.2** construction `Stock("AAPL", "SMART", "USD")`,
+  `LimitOrder("BUY", qty, entry_max)`,
+  `StopOrder("SELL", qty, stop_initial)`. **Note** : `totalQuantity`
+  est `float` upstream — Trader convertira `int → float` en
+  instanciation (acceptable, ib_insync accepte int via duck-typing).
+
+- **`ib_insync` OCA semantic** (`ib_insync/order.py:32-33`) :
+  ```python
+  ocaGroup: str = ''
+  ocaType: int = 0
+  ```
+  Fields settables sur n'importe quel `Order` subclass (incluant
+  `LimitOrder`, `StopOrder`). IB API standard semantic :
+  - `ocaType=1` = **Cancel With Block** (full cancellation when any
+    leg fills — comportement strict requis SHL-US v1.1).
+  - `ocaType=2` = Reduce With Block.
+  - `ocaType=3` = Reduce Non-Block.
+  ✅ **MATCH brief §ORD-Q3** reco "Cancel With Block".
+  Implementation note Round 3 : `order.ocaGroup = "OCA-{trade_id}"`
+  + `order.ocaType = 1` sur stop/R1/R2 ; entry standalone
+  (ocaGroup="").
+
+- **`orders_ledger.order_type` CHECK 5 valeurs DEC-017** (`state/
+  persistence.py:51`) :
+  ```python
+  OrderLedgerType = Literal["LMT_ENTRY","STP_LOSS","LMT_R1","LMT_R2","MKT_EXIT"]
+  ```
+  ✅ **MATCH brief §3.2** `OrderLegKind = Literal[4 valeurs sans
+  MKT_EXIT]`. Cohérent : MKT_EXIT réservé module 19 forced-exits
+  (delisted, earnings) qui ne passent pas par `build_ib_bracket`.
+  L'union des 4 leg kinds du module 16 ⊂ des 5 order_type du
+  module 18 — cohérence assurée.
+
+§3 Réponses ORD-Q1..10 :
+
+- **ORD-Q1** (LMT entry vs MKT) : **AGREE strict**. `LimitOrder(
+  "BUY", qty, entry_max ou pivot*(1+EPS))`. Protection slippage.
+
+- **ORD-Q2** (STP vs STP_LMT) : **AGREE strict**. `StopOrder("SELL",
+  qty, stop_initial)`. StopLimit non-fill catastrophique sur gap.
+
+- **ORD-Q3** (full bracket OCA placé d'un coup) : **AGREE strict**.
+  stop + R1 + R2 partagent `ocaGroup="OCA-{trade_id}"` +
+  `ocaType=1` (Cancel With Block — confirmé via grep ib_insync).
+  Entry standalone (ocaGroup="").
+
+- **ORD-Q4** (OCA group id format) : **AGREE strict** sur
+  `"OCA-{trade_id}"`. Helper privé `_build_oca_group_id(trade_id)`.
+
+- **ORD-Q5** (client_order_id format `{trade_id}-{leg_kind}`) :
+  **AGREE strict**. Helper `_make_client_order_id(trade_id, leg)`.
+  Stamping sur `order.orderRef`. Idempotency UNIQUE garantie via
+  `orders_ledger.client_order_id` PRIMARY KEY (DEC-017).
+
+- **ORD-Q6** (lot_size=1 default) : **AGREE strict**. Override via
+  kwarg. US equities = shares unitaires par défaut.
+
+- **ORD-Q7** (entry_max NaN fallback) : **AGREE strict** `pivot *
+  (1 + EPS)` avec **EPS = 0.001** (0.1%). Module top-level
+  constante `_ENTRY_PIVOT_OFFSET_EPS = 0.001`. Si `pivot <= 0` :
+  raise `OrderBuildError("invalid_pivot")`. **Implementation note** :
+  utiliser `math.isnan(entry_max)` pour la détection (cohérent
+  Phase 3b).
+
+- **ORD-Q8** (adjusted → raw multiplie ratio cumulatif) : **AGREE
+  strict**. `raw = adjusted * ∏(split.ratio for split in
+  splits_since)`. Si `splits_since=()` → `raw = adjusted`.
+
+- **ORD-Q9** (vraies instances ib_insync pour tests) : **AGREE
+  strict**. `Stock` / `LimitOrder` / `StopOrder` instanciables sans
+  connexion (vérifié). Asserts sur `.action / .totalQuantity /
+  .lmtPrice / .stopPrice / .ocaGroup / .ocaType / .orderRef`.
+
+- **ORD-Q10** (module 19 persiste, module 16 retourne seul) :
+  **AGREE strict**. Module 16 = stateless pure compute. Retour
+  `IBBracketRequest` ; pas d'appel `IBPaperClient.place_order`
+  ni `PersistenceStore.upsert_order`. **Test Round 3** :
+  vérifier que tests n'importent ni `IBPaperClient` ni
+  `PersistenceStore` (cohérent contrat §1.1).
+
+§4 API à étendre :
+
+- `src/trader_bot/broker/__init__.py` (EXT) : re-exports
+  `IBBracketRequest`, `OrderBuildError`, `OrderLeg`, `OrderLegKind`,
+  `build_ib_bracket`, `compute_quantity_for_budget`,
+  `adjusted_to_raw_price`.
+- `src/trader_bot/broker/orders.py` (NEW, ~350-450 lignes) :
+  3 dataclasses + `OrderLegKind` Literal + `OrderBuildError` +
+  3 fonctions publiques + ~5 helpers privés.
+- `tests/broker/_factories.py` (EXT, ~30-50 lignes) :
+  `make_pending_order`, `make_split_event` builders.
+- `tests/broker/test_orders.py` (NEW, ~350-450 lignes, ~25-30 tests).
+- **Aucune nouvelle dep** (ib_insync via module 15, sqlite3 via
+  module 18).
+
+§5 Effort estimé : **S-M (medium-low, 5-8h)** — pattern Phase 4
+modules 15+18 rodé converge plus vite que brief M (8-12h).
+
+- Dataclasses + Literal + OrderBuildError : 0.5h
+- `compute_quantity_for_budget` + `adjusted_to_raw_price` helpers : 0.5h
+- `build_ib_bracket` core logic (4 legs + OCA wiring) : 2-3h
+- Helpers privés `_build_*_order` + `_make_client_order_id` +
+  `_build_oca_group_id` : 0.5-1h
+- Factories extension : 0.3h
+- Tests OB1-OB8 + 25-30 tests : 1.5-2.5h
+- Ruff + handoff : 0.3h
+
+§6 Écarts design↔réalité : **0 bloquants / 1 mineur (note
+implémentation)**.
+
+   1. **Mineur** — `CancellationReason` 5 valeurs ne couvrent pas
+      directement `OrderBuildError("invalid_pivot")` ni
+      `OrderBuildError("invalid_fx")`. Mapping caller module 19 :
+      - `OrderBuildError("qty_zero")` → `CANCELLED_QTY_ZERO` ✅
+        direct match.
+      - `OrderBuildError("invalid_pivot")` → `CANCELLED_INVALID_R`
+        (le plus proche sémantiquement — pivot invalide = R impossible
+        à calculer). Implementation note Round 3 documentée dans
+        docstring `OrderBuildError`.
+      - `OrderBuildError("missing_split")` → `CANCELLED_NO_DATA`
+        (proche match).
+      Pas de modification `CancellationReason` requise — c'est le
+      caller module 19 qui mappe.
+
+§7 Verdict : **READY ✅**
+
+   - 10/10 ORD-Q AGREE strict (avec 3 implementation notes mineures :
+     EPS constante module-level, totalQuantity int→float coercion
+     duck-type ib_insync, OrderBuildError→CancellationReason mapping
+     caller module 19).
+   - 0 écart **bloquant** brief↔réalité (1 mineur anticipé non
+     bloquant Round 3).
+   - Grep #4-bis exhaustif : 6/6 items vérifiés cohérents (PendingOrder
+     9, SplitEvent ratio, CancellationReason 5, ib_insync 4 ctors,
+     OCA ocaGroup/ocaType, orders_ledger order_type 5).
+   - Effort S-M (5-8h) cohérent pattern Phase 4 modules 15+18.
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock
+v1.1 nécessaire**. Le brief v1.0 est suffisamment précis ; les 3
+notes implémentation sont des arbitrages Trader-side cohérents avec
+les contrats existants (DEC-013→017).
+
+Si Strategist préfère écrire un lock v1.1 pour ancrer :
+- EPS = 0.001 constante module-level,
+- mapping OrderBuildError → CancellationReason module 19 (mais ça
+  vit côté module 19, pas module 16),
+
+c'est trivial — mais pas indispensable.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+Pas de modif source/tests/yaml en Round 2 (convention modules
+12-15-18). HEAD reste `dd6d2f4`. Working tree clean (`docs/probes/
+migration_github_push.md` toléré N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3
+direct.
+
+---
+
+*Round 2 pre-code review brief_broker_orders_v1_0.md livré le
+2026-05-12 par Claude Trader. Verdict : **READY ✅**. 10/10 ORD-Q
+AGREE strict, 0 écart bloquant, effort S-M (5-8h Round 3). Pas de
+commit ni push. 15ème cycle bidirectionnel #4-bis maintenu (6 grep
+items tous cohérents).*
