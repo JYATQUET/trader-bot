@@ -3565,3 +3565,189 @@ N+2). Pas de push (GF-1).
 AGREE strict, 0 écart bloquant, effort S (3-5h Round 3). 17ème
 cycle bidirectionnel #4-bis maintenu (5 grep items cohérents).
 Pas de commit ni push.*
+
+---
+
+## 2026-05-12 — Round 3 module 17 scheduler/jobs.py livré
+
+=== Round 3 — Implementation module 17 scheduler/jobs.py v1.0 livré ===
+
+**HEAD post-livraison** : `022d7f7`
+**HEAD pré-Round 3** : `b12e2d3` (trader Round 2 READY)
+
+### Coverage (cov=src --cov-branch tests/scheduler/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| scheduler/__init__.py | 3 | 0 | 0 | 0 | **100 %** |
+| scheduler/jobs.py | 138 | 0 | 18 | 0 | **100 %** |
+| **TOTAL scheduler/*** | **141** | **0** | **18** | **0** | **100 %** |
+
+**Coverage cible ≥ 95 % combiné : DÉPASSÉE (100 %, +5pp)**. Pattern
+« pure compute + I/O frontière + façade thin = ≥98 % » **9ème
+confirmation** Phase 3b+4 (modules 13/14/15/16/17/18 = 5×100% +
+1×97% + 1×98%).
+
+### Tests
+
+- **34 passed / 0 failed / 0 skipped** (scheduler).
+- Suite cumul : **884 → 918** (34 nouveaux tests module 17, 0
+  régression).
+
+Décomposition par class (10 test classes) :
+
+| Test class | # tests | Cas couverts |
+|---|---|---|
+| TestJobSchedulerConfig | 4 | defaults match brief, from_yaml roundtrip, empty fallback, shipped configs/scheduler.yaml loadable |
+| TestJobSchedulerInit | 4 | PAPER accept, BACKTEST init+start_refuses, **SC1 LIVE refuse**, PILOT refuse |
+| TestLifecycle | 10 | start happy, **SC2 BACKTEST start raises**, **SC3 idempotent**, start fail raises, **SC7 shutdown wait T/F**, idempotent shutdown +double-call, restart reuses instance |
+| TestCallbackWrapping | 5 | **SC6 TRIGGERED→COMPLETED order**, **SC4 callback raise → FAILED + scheduler alive**, COMPLETED duration_s, buggy listener swallowed, on_job_event=None |
+| TestManualTrigger | 3 | **SC5 trigger_weekly_now without start**, trigger_daily_now DAILY_EXEC, manual trigger fail emits FAILED |
+| TestEmitMissed | 2 | MISSED weekly + daily surfacés (helper §6.2) |
+| TestIntrospection | 4 | get_next_run_time running, not_started returns None, both jobs, defensive None if job missing |
+| TestContextManager | 1 | with-block start + shutdown wait |
+| TestRegisterJobs | 1 | add_job cron kwargs (day_of_week/hour/minute/timezone) propagés |
+
+### Ruff
+
+**All checks passed** :
+- DEC-003 ×→x acquitté (aucune occurrence)
+- DEC-004 import order I001 propre (auto-fix)
+- RUF022 __all__ sorted (auto-fix)
+- RUF100 unused-noqa nettoyés (10 occurrences auto-fixed)
+- RET504 inline return (auto-applied get_next_run_time)
+
+### 2 Implementation notes Strategist acquittées
+
+**§6.1 — Namespace discipline JobEvent** ✅ :
+- `apscheduler.events.JobEvent` existe nativement (apscheduler/events.
+  py:82). Notre `trader_bot.scheduler.jobs.JobEvent` est distinct.
+- **Aucun** `from apscheduler.events import JobEvent` dans module 17
+  ni tests (vérifié : `grep -rn 'from apscheduler.events import
+  JobEvent' src/trader_bot/scheduler tests/scheduler` = **0 résultat**).
+- Docstring module ligne 13-19 + docstring JobEvent dataclass ligne
+  150-157 explicite la distinction.
+- Rename `SchedulerJobEvent` REJETÉ par Strategist — verbosité sans
+  bénéfice.
+
+**§6.2 — MISSED mapping côté caller module 19** ✅ :
+- Docstring module-level (lignes 21-47) documente le skeleton
+  `record_scheduler_event(event, store)` que module 19 caller
+  implémentera : TRIGGERED→RUN_STARTED, COMPLETED→RUN_COMPLETED,
+  FAILED+MISSED→RUN_FAILED (avec payload.reason=
+  "missed_trigger_window" si MISSED).
+- Module 17 émet `JobEvent` agnostique ; le mapping vit côté caller.
+- Helper public `emit_missed(job_name)` exposé pour permettre au
+  caller de surfacer un MISSED depuis le listener apscheduler
+  `EVENT_JOB_MISSED` (Phase 5 dashboard input).
+- 2 tests dédiés `TestEmitMissed`.
+
+### Engagement #4-bis Round 3 vérifié
+
+- `grep -rn "from apscheduler.events import JobEvent"
+  src/trader_bot/scheduler tests/scheduler` = **0 résultat** ✅
+- `apscheduler.add_job` appelé avec `trigger="cron"` + kwargs
+  `day_of_week / hour / minute / timezone` (vérifié test
+  `test_add_job_called_with_cron_kwargs`).
+- `CronTrigger` non-instancié directement (on passe la string
+  `"cron"` à apscheduler qui construit lui-même le trigger via
+  `**trigger_args` — pattern simple). Cohérent brief.
+
+### Commits (4 séparés conformes convention)
+
+- `95f1aac` build(scheduler): add apscheduler>=3.10 dep
+- `066439a` config: add scheduler.yaml template
+- `fd6b35e` feat(scheduler): add JobSchedulerConfig + JobEvent +
+  JobScheduler façade (520 lignes)
+- `022d7f7` test(scheduler): cover SC1-SC7 + 34 tests +
+  MockScheduler factory (554 lignes)
+
+### Engagements
+
+- **#1 symbolique** ✅ : `tests/scheduler/_factories.py`
+  MockScheduler stub apscheduler + FakeJob + make_scheduler_factory
+  closure. Pattern cohérent broker/state factories.
+- **#2 anti-monotonicité** ✅ : 4 JobEventKind tous exercés
+  (TRIGGERED via wrapper + manual trigger ; COMPLETED ; FAILED via
+  callback boom ; MISSED via emit_missed). Weekly + daily callbacks
+  testés isolément. Success + failure paths.
+- **#3 types exhaustifs** ✅ : JobEventKind Literal 4, JobName
+  Literal 2, OperatingMode Literal 2. @dataclass(frozen=True,
+  slots=True).
+- **#4-bis cohérence brief↔code** ✅ : grep namespace discipline
+  vérifié 0 résultat. `git diff b12e2d3..022d7f7 -- src/` clean
+  (toutes modifs dans `src/trader_bot/scheduler/` + 1 ligne
+  pyproject.toml deps).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers
+  livrés rapportés ci-dessus (100 % + 100 %).
+- **GF-2 héritage** ✅ : `__init__` refuse hard `operating_mode not
+  in ("PAPER_TRADING", "BACKTEST")` + `start()` refuse BACKTEST
+  défensif. SC1 + SC2 tests dédiés.
+- **GF-7** ✅ : architecture façade thin sans business logic ;
+  scheduler_factory injectable.
+- **GF-8** ✅ : `git status --short` clean (seul untracked toléré
+  `docs/probes/migration_github_push.md` pré-existant N+2).
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- Pure façade apscheduler stateless ; le state vit côté underlying
+  scheduler.
+- `_wrap_callback` exception swallow garantit que le scheduler
+  reste vivant (SC4 test verifie scheduler.is_running() True après
+  callback raise).
+- `_emit` exception swallow garantit qu'un listener buggy ne tue
+  pas le scheduler (test
+  `test_on_job_event_listener_swallowed_on_raise`).
+- `_default_scheduler_factory` marqué `# pragma: no cover` (cohérent
+  `_default_ib_factory` DEC-016 — production only, BackgroundScheduler
+  réel hors CI).
+- start retry policy : raise `SchedulerError` proprement si
+  underlying `start()` raise. PR4-equivalent test
+  `test_start_raises_on_underlying_failure`.
+
+### Effort réel
+
+**~3.0h actives** (lecture brief + impl jobs.py 520 lignes incl.
+docstring caller skeleton + MockScheduler 110 lignes + 34 tests
+554 lignes + 2 itérations ruff + 2 tests add pour 100% coverage +
+handoff).
+
+**Au-dessous estimation brief S (3-5h) + Trader S (3-5h)** — 7 cycles
+Phase 4 successifs rodent significativement. Aucune surprise API
+apscheduler (signatures conformes grep #4-bis Round 2).
+
+Pas de dépassement >8h → pas de STOP escalation.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 17 scheduler/jobs.py v1.0 livré conformément brief + 2
+implementation notes acquittées sans lock. 34/34 tests PASS,
+**100 % coverage combiné scheduler/***, 0 Bucket A, 0 régression
+suite (918 PASS / 2 SKIP weasyprint), 4 commits séparés conformes,
+ruff clean, 1 nouvelle dep `apscheduler>=3.10` installée.
+
+⏸️ Stand-by Strategist pour **DEC-019 acceptance** + brief module 19
+`pipeline/live.py` — **orchestrateur final Phase 4 + audit follow-up
+obligatoire** (pattern Trilogy Bucket A runner DEC-008→012). Path
+critique Phase 4 :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ Module 18 state/persistence.py (DEC-017)
+3. ✅ Module 16 broker/orders.py (DEC-018)
+4. ✅ **Module 17 scheduler/jobs.py (DEC-019 pending)**
+5. ⏳ Module 19 pipeline/live.py (final + audit follow-up obligatoire)
+6. ⏳ Module 20 reporting/daily_summary.py (optionnel)
+7. Mini-handoff Phase 4 close + tag `v1.1.0-phase-4-paper-trader`
+   cible juillet 2026
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 17 scheduler/jobs.py v1.0 livré le
+2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+34 tests passing / 100 % coverage / 4 commits / 0 Bucket A / 0
+régression / ruff clean / 2 implementation notes §6.1+§6.2
+acquittées. Suite cumul 884 → 918. Effort réel ~3.0h (8 cycles
+Phase 4 successifs sans dérive). 4ème livrable Phase 4. Pas de
+push. 18ème cycle bidirectionnel #4-bis stable empiriquement.*
