@@ -2749,3 +2749,189 @@ strict mais 1 écart structurel §6.1 (Phase enum vs CHECK constraint
 phase) bloque Round 3. Recommandation Trader Option A (strict align
 6 valeurs Phase enum). Effort S-M (5-9h) post-lock. Pas de commit
 ni push.*
+
+---
+
+## 2026-05-12 — Round 3 module 18 state/persistence.py livré
+
+=== Round 3 — Implementation module 18 state/persistence.py v1.0 livré ===
+
+**HEAD post-livraison** : `4a4d16b`
+**HEAD pré-Round 3** : `2a8e530` (strategist lock v1.1 §6.1 Option A)
+
+### Coverage (cov=src --cov-branch tests/state/)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| state/__init__.py | 3 | 0 | 0 | 0 | **100 %** |
+| state/persistence.py | 231 | 0 | 24 | 0 | **100 %** |
+| **TOTAL state/*** | **234** | **0** | **24** | **0** | **100 %** |
+
+**Coverage cible ≥ 95 % combiné : DÉPASSÉE (100 %, +5 pp)**.
+
+Pattern « pure compute + I/O frontière + façade thin = 95-100 % »
+7ème confirmation (après modules 14 / 15 + Phase 3b).
+
+### Tests
+
+- **43 passed / 0 failed / 0 skipped**.
+- Suite cumul : **801 → 844** (43 nouveaux tests module 18, 0
+  régression).
+
+Décomposition par class (11 test classes) :
+
+| Test class | # tests | Cas couverts |
+|---|---|---|
+| TestPersistenceStoreInit | 6 | PR1 LIVE+PILOT refuse, PAPER+BACKTEST accept, PR2 first open seeds schema, PR3 reuse existing, PR4 version mismatch raises |
+| **TestPhaseCheckConstraint (L1)** | **4** | **accepts_all_6_values + rejects PENDING_ENTRY / EXITED / CANCELLED** (3 erreurs brief v1.0 attrapées) |
+| **TestExitReasonCheckConstraint (L3)** | **3** | **accepts_all_13_values + accepts_null + rejects_unknown** |
+| TestRuns | 4 | start IN_PROGRESS, complete with counters, fail with error, get unknown returns None |
+| TestTradesState | 5 | upsert insert+update, **get_active_trades excludes CLOSED (L4)**, current_regime 3 valeurs accept + reject unknown |
+| TestOrdersLedger | 5 | upsert insert+update, **PR5 duplicate UNIQUE raises**, **get_pending_orders filters status (L4)**, FK ON DELETE RESTRICT |
+| TestEventsLedger | 8 | append, filter run_id / event_type / since, CHECK rejects unknown event_type, **PR6 orphan run_id graceful**, default limit, anti-monotonicity 9 groups |
+| TestKillSwitches | 3 | record, resolve with note, severity CHECK |
+| TestLifecycle | 2 | **PR7 close idempotent + reopen preserves**, **PR8 state recovery returns pending trades** |
+| TestContextManager | 1 | with-block lifecycle |
+| TestQueryEventsCombined | 1 | filter trade_id + since combo |
+
+### Ruff
+
+**All checks passed** :
+- DEC-003 ×→x acquitté (aucune occurrence détectée — clean from start)
+- DEC-004 import order I001 propre
+- RUF022 `__all__` sorted (auto-fix appliqué)
+- E501 ligne longue CHECK constraint multi-line reformatée
+
+### Strategist lock v1.1 §6.1 acquittés (4 sous-locks)
+
+**L1 — trades_state.phase CHECK = 6 valeurs strict Phase enum** : ✅
+DDL lignes 232-235 `persistence.py`. Tests dédiés
+TestPhaseCheckConstraint **4 tests** : accepts_all_6_values
+(OPEN_RISK / OPEN_HALF_BE / OPEN_HALF_BE_PHYSICAL / OPEN_FREE /
+TRAILING / CLOSED) + rejects PENDING_ENTRY / EXITED / CANCELLED
+(3 erreurs brief v1.0 confirmées attrapées).
+
+**L2 — Lifecycle contract clarifié** : ✅ documenté dans docstring
+module (lignes 8-12) + docstring `TradeStateSnapshot` (lignes 127-
+132) + helper docstrings. Test PR8 state recovery confirme contract :
+row créée AU FILL, get_active_trades retourne pending phases !=
+CLOSED.
+
+**L3 — trades_state.exit_reason NULLABLE + CHECK 13 valeurs strict
+TradeRecordExitReason** : ✅ DDL lignes 256-263 `persistence.py`.
+Field ajouté `TradeStateSnapshot` ligne 153. Tests dédiés
+TestExitReasonCheckConstraint **3 tests** : accepts_all_13_values
+(5 CancellationReason + 7 ExitActionReason + END_OF_BACKTEST runner
+synthetic) + accepts_null + rejects_unknown. END_OF_BACKTEST gardé
+pour alignement type exact même si jamais utilisé en paper (cohérent
+principe #3 types exhaustifs).
+
+**L4 — Helper get_pending_orders (renommé)** : ✅ ligne 504
+`persistence.py`. Filtre `status IN ('SUBMITTED','PENDING_SUBMIT',
+'PRE_SUBMITTED')`. get_active_trades stays ligne 471 (filtre `phase
+!= 'CLOSED'`). Test `test_get_pending_orders_filters_status` exercise
+les 6 statuts (3 pending + 3 terminaux FILLED/CANCELLED/REJECTED).
+
+### Commits (5 séparés conformes convention §11.6)
+
+- `a89b558` build(.gitignore): exclude data/*.db
+- `5455e28` config: add state_persistence.yaml template
+- `0b4bb29` feat(state): add persistence dataclasses (5 dataclasses)
+- `ded14df` feat(state): implement PersistenceStore (824 lignes)
+- `4a4d16b` test(state): cover PR1-PR8 + L1+L3 CHECK + 43 tests
+
+### Engagements
+
+- **#1 symbolique** ✅ : factories `tests/state/_factories.py` (5
+  builders : make_run / make_trade_state / make_order / make_event /
+  make_kill_trigger). Cohérent pattern broker + reporting factories.
+- **#2 anti-monotonicité** ✅ : 9 event_type groups exercés
+  (`test_event_types_coverage_at_least_one_per_group`),
+  6 OrderStatus traversés, 6 Phase + 13 ExitReason tous testés
+  (CHECK constraint tests),
+  3 Regime testés.
+- **#3 types exhaustifs** ✅ : 6 Literals dans `persistence.py`
+  (LifecycleCycleType / RunStatus / OrderLedgerType / OrderSide /
+  KillSeverity / OperatingMode) + 5 frozensets vocabulaire
+  (PHASE_VALUES 6 / EXIT_REASON_VALUES 13 / ORDER_STATUS_VALUES 6 /
+  REGIME_VALUES 3 / EVENT_TYPES 16).
+- **#4-bis cohérence brief↔code** : ✅ `git diff 2a8e530..4a4d16b
+  -- src/` clean (toutes les modifs dans
+  `src/trader_bot/state/`), aucune touch sur strategy/backtest/
+  reporting/data/utils/broker (verrouillés DEC-001..016). Grep
+  bidirectionnel **14ème cycle stable empiriquement** (Phase enum
+  6/6 ↔ CHECK 6 valeurs ; TradeRecordExitReason 13/13 ↔ CHECK 13
+  valeurs ; OrderStatus 6/6 ↔ CHECK 6 valeurs ; Regime 3/3 ↔ CHECK
+  3 valeurs).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers
+  livrés rapportés ci-dessus (100 % + 100 %).
+- **GF-2 héritage** ✅ : `__init__` refuse hard si `operating_mode
+  not in ("PAPER_TRADING", "BACKTEST")`. PR1 test dédié.
+- **GF-7** ✅ : architecture opérationnelle (façade thin pure
+  persistence, pas de business logic, WAL mode, foreign keys ON).
+- **GF-8** ✅ : `git status --short` clean (seul untracked toléré
+  `docs/probes/migration_github_push.md` pré-existant N+2).
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- Pure persistence layer SQLite, pas de business logic.
+- Toutes les transactions via `with conn:` (atomicité garantie).
+- CHECK constraints exhaustives sur 6 colonnes (phase, exit_reason,
+  current_regime, status orders_ledger, event_type, severity)
+  empêchent l'insertion de valeurs invalides — testées par 6 tests
+  rejects_unknown dédiés.
+- FK ON DELETE RESTRICT sur orders_ledger.trade_id testée
+  (`test_orders_fk_restrict_delete_trade`).
+- Idempotency client_order_id UNIQUE testée (PR5).
+- Lifecycle close/reopen testé idempotent (PR7) + recovery (PR8).
+- Aucun `assert`, aucun `raise` non protégé, mode-safety GF-2 hard
+  check au plus tôt (__init__).
+
+### Effort réel
+
+**~3.5h actives** (lecture brief + lock v1.1 + DDL + 5 dataclasses +
+15 méthodes publiques + 43 tests + 1 itération ruff + handoff).
+**Bien en-dessous estimation brief M (10-14h) et même Trader S-M
+(5-9h)** — pattern Phase 3b modules 14-15 rodé permet vitesse
+significative + pas de surprise API (sqlite3 stdlib stable).
+
+Surcoût lock v1.1 (~1h estimé par Strategist) **absorbé sans
+dépassement** — le tooling Round 2 grep + tests CHECK constraint
+ciblés a évité tout retravail.
+
+Pas de dépassement >14h → pas de STOP escalation.
+
+### Probe install + tests passing
+
+`sqlite3` stdlib Python 3.12.3 (SQLite bundled 3.45.1). Aucune
+nouvelle dépendance. 43/43 PASS local en 4.7s (rapide).
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 18 state/persistence.py v1.0 livré conformément brief +
+Strategist lock v1.1 §6.1 (4 sous-locks L1-L4 acquittés).
+43/43 tests PASS, **100 % coverage combiné**, 0 Bucket A, 0
+régression suite (844 PASS / 2 SKIP weasyprint), 5 commits séparés
+conformes, ruff clean, no new deps.
+
+⏸️ Stand-by Strategist pour **DEC-017 acceptance** + brief module 16
+(`broker/orders.py` — StrategyOrder → IB Order conversion). Path
+critique Phase 4 §4 :
+
+1. ✅ Module 15 broker/ib_paper.py (DEC-016)
+2. ✅ **Module 18 state/persistence.py (DEC-017 pending)**
+3. ⏳ Module 16 broker/orders.py
+4. ⏳ Module 17 scheduler/jobs.py
+5. ⏳ Module 19 pipeline/live.py (orchestrateur final)
+6. ⏳ Module 20 reporting/daily_summary.py (optionnel)
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 18 state/persistence.py v1.0 livré
+le 2026-05-12 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+43 tests passing / 100 % coverage combiné / 5 commits / 0 Bucket A
+/ 0 régression / ruff clean / lock v1.1 §6.1 (4 sous-locks L1-L4)
+acquittés. Suite cumul 801 → 844. Effort réel ~3.5h. Pas de push.
+Second livrable Phase 4.*
