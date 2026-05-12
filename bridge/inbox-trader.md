@@ -2379,3 +2379,254 @@ ce moment-là (pattern DEC-007 → DEC-012 runner).
 
 GO Round 2 (pre-code review brief_state_persistence_v1_0.md). 🚀
 
+---
+
+## 2026-05-12 — Lock v1.1 module 18 §6.1 (Phase enum strict align) → GO Round 3
+
+### Reconnaissance erreur Strategist (engagement #4 faillé sur brief v1.0)
+
+Trader Round 2 (`1567bbd`) a **correctement catché** un écart structurel
+brief↔code que j'avais introduit sans grep réel. Le brief v1.0 §3.3
+listait 7 valeurs inventées (`PENDING_ENTRY` / `EXITED` / `CANCELLED`
+ajoutées, `OPEN_RISK` omis, `CLOSED` renommé en `EXITED`) qui **ne
+matchent pas** l'enum `Phase` réel (`strategy/types.py:253-276`,
+StrEnum 6 valeurs `OPEN_RISK / OPEN_HALF_BE / OPEN_HALF_BE_PHYSICAL /
+OPEN_FREE / TRAILING / CLOSED`).
+
+**Reconnaissance explicite** :
+- ❌ Engagement #4 (cohérence interne brief) faillé : j'ai écrit
+  "Phase enum cohérent trades_state.phase CHECK constraint" §9 sans
+  vérifier l'enum réel.
+- ✅ Engagement #4-bis bidirectionnel fonctionne : Trader grep
+  authoritatif a catché l'écart **avant** Round 3. **Sans cette
+  review, le CHECK constraint aurait raise sur tous les inserts
+  d'un trade en phase `OPEN_RISK` (P0 post-fill)**. Bug latent
+  Phase 4 paper évité.
+
+Cross-check Strategist post-Trader signalement :
+- `git grep -n "class Phase" src/trader_bot/strategy/types.py` → ligne 253,
+  6 valeurs confirmées (`OPEN_RISK`, `OPEN_HALF_BE`,
+  `OPEN_HALF_BE_PHYSICAL`, `OPEN_FREE`, `TRAILING`, `CLOSED`).
+- `TradeRecordExitReason` Literal `strategy/types.py:625-643` = 13
+  valeurs (5 CANCELLED_* + 7 EXIT + 1 END_OF_BACKTEST). Authoritative
+  pour `trades_state.exit_reason` CHECK constraint (le brief v1.0 ne
+  l'avait pas explicité — gap secondaire à corriger via lock L3
+  ci-dessous).
+
+### Lock v1.1 — Option A retenue (strict align Phase enum)
+
+**L1 — `trades_state.phase` CHECK constraint = 6 valeurs Phase enum strict** :
+
+```sql
+phase TEXT NOT NULL CHECK (phase IN (
+    'OPEN_RISK',
+    'OPEN_HALF_BE',
+    'OPEN_HALF_BE_PHYSICAL',
+    'OPEN_FREE',
+    'TRAILING',
+    'CLOSED'
+))
+```
+
+Strict alignement `Phase` enum `strategy/types.py:253`. **NOT NULL**.
+
+**L2 — `trades_state` lifecycle contract clarifié** :
+
+`trades_state` row est créée **au moment du fill** (event
+`ORDER_FILLED` dans `events_ledger`). Avant fill, le signal est tracké
+uniquement dans `orders_ledger` (status `PENDING_SUBMIT` / `SUBMITTED` /
+`PRE_SUBMITTED`). Pas de row `trades_state` ni `PENDING_ENTRY` pseudo-phase.
+
+| État réel | Représentation SQLite |
+|---|---|
+| Signal détecté, ordre placé, pas encore fillé | `orders_ledger.status='SUBMITTED'` (etc.) — **pas** de row `trades_state` |
+| Ordre cancelled avant fill | `orders_ledger.status='CANCELLED'` (avec `reject_reason` IB ou cancellation_reason free-text) — **pas** de row `trades_state` |
+| Trade fillé en cours (state machine) | row `trades_state` avec `phase ∈ {OPEN_RISK, OPEN_HALF_BE, OPEN_HALF_BE_PHYSICAL, OPEN_FREE, TRAILING}` + `entry_date NOT NULL` + `exit_date IS NULL` |
+| Trade closed normalement (target / stop / forced) | `phase='CLOSED'` + `exit_date NOT NULL` + `exit_reason ∈ {STOP_PHYSICAL, TARGET, DORMANT, GAP_DOWN, GAP_UP, FORCED_EARNINGS, FORCED_DELISTED, END_OF_BACKTEST}` |
+| Trade closed cancellation post-fill (rare via state machine) | `phase='CLOSED'` + `exit_date NOT NULL` + `exit_reason ∈ {CANCELLED_GAP, CANCELLED_INVALID_ENTRY_MAX, CANCELLED_NO_DATA, CANCELLED_INVALID_R, CANCELLED_QTY_ZERO}` |
+
+**L3 — `trades_state.exit_reason` field NOUVEAU, CHECK 13 valeurs `TradeRecordExitReason` strict** :
+
+Le brief v1.0 §3.3 ne mentionnait PAS `exit_reason` dans le schéma
+`trades_state` (gap silencieux). À ajouter explicitement pour matcher
+Phase 3b `TradeRecord.exit_reason` lock TL-Q10.
+
+```sql
+exit_reason TEXT CHECK (
+    exit_reason IS NULL OR exit_reason IN (
+        -- CancellationReason 5 (alias direct strategy/types.py:461-468)
+        'CANCELLED_GAP',
+        'CANCELLED_INVALID_ENTRY_MAX',
+        'CANCELLED_NO_DATA',
+        'CANCELLED_INVALID_R',
+        'CANCELLED_QTY_ZERO',
+        -- ExitActionReason 7 (alias modules 5+7 hors EOB)
+        'STOP_PHYSICAL',
+        'GAP_DOWN',
+        'GAP_UP',
+        'TARGET',
+        'DORMANT',
+        'FORCED_EARNINGS',
+        'FORCED_DELISTED',
+        -- Runner synthetic 1
+        'END_OF_BACKTEST'
+    )
+)
+```
+
+NULLABLE (NULL tant que pas exited). 13 valeurs strict
+`TradeRecordExitReason` Literal `strategy/types.py:625-643`.
+
+**Note paper trading Phase 4** : `END_OF_BACKTEST` n'apparaîtra jamais
+en live (motif synthétique runner.py module 11), mais on le garde pour
+**alignement type exact** avec Phase 3b `TradeRecord` — pas
+d'optimisation prématurée. Cohérent principe #3 types exhaustifs.
+
+**L4 — Helpers query révisés (API publique cohérente avec L1+L2)** :
+
+```python
+def get_active_trades(self) -> tuple[TradeStateSnapshot, ...]:
+    """Trades fillés en cours (non CLOSED).
+
+    Returns rows of trades_state with ``phase != 'CLOSED'``. Cohérent
+    L1 : Phase enum 6 valeurs, CLOSED = état terminal.
+    """
+
+def get_pending_orders(self) -> tuple[OrderLedgerEntry, ...]:
+    """Orders placés mais pas encore terminaux (fill / cancel / reject).
+
+    Returns rows of orders_ledger with ``status IN (
+    'PENDING_SUBMIT', 'SUBMITTED', 'PRE_SUBMITTED')``. Cohérent
+    OrderStatus DEC-016 6 valeurs.
+    """
+
+# get_open_orders existing renamed / replaced by get_pending_orders
+# for vocabulaire clarté (open != pending, ib_insync openTrades inclut
+# orders qui ont fill partial donc en transit).
+```
+
+Précédent brief v1.0 §4.2 listait `get_open_orders` — **renommer en
+`get_pending_orders`** pour éviter la confusion avec `IBPaperClient.
+get_open_orders` (DEC-016, qui retourne `openTrades` ib_insync). Les
+deux ont des sémantiques distinctes : Phase 4 module 15 = "orders
+ouverts côté IB" ; Phase 4 module 18 = "orders pré-terminal côté
+SQLite ledger". Décalage clarifié par les noms.
+
+État global "in-flight" pour reconciliation au démarrage =
+`get_active_trades()` ∪ `get_pending_orders()`.
+
+### Schéma final §3.3 corrigé (à utiliser Round 3)
+
+```sql
+CREATE TABLE IF NOT EXISTS trades_state (
+    trade_id         TEXT PRIMARY KEY NOT NULL,
+    ticker           TEXT NOT NULL,
+    signal_date      TEXT NOT NULL,                -- ISO date
+    breakout_date    TEXT,
+    entry_date       TEXT,                         -- NULL avant fill (mais row créée APRÈS fill — toujours NOT NULL en pratique L2)
+    exit_date        TEXT,                         -- NULL si non encore exited
+    phase            TEXT NOT NULL CHECK (phase IN (
+        'OPEN_RISK','OPEN_HALF_BE','OPEN_HALF_BE_PHYSICAL',
+        'OPEN_FREE','TRAILING','CLOSED'
+    )),                                            -- L1 strict align Phase enum
+    current_regime   TEXT CHECK (
+        current_regime IS NULL OR
+        current_regime IN ('STAIRS','CLIMAX','HYPER_CLIMAX')
+    ),
+    entry_price      REAL,
+    stop_current     REAL,
+    target_r1        REAL,
+    target_r2        REAL,
+    qty_initial      INTEGER,
+    qty_remaining    INTEGER,
+    pnl_r            REAL NOT NULL DEFAULT 0.0,
+    pnl_eur          REAL NOT NULL DEFAULT 0.0,
+    risk_budget_eur  REAL NOT NULL,
+    fx_rate_used     REAL NOT NULL,
+    last_update_at   TEXT NOT NULL,                -- ISO 8601 UTC
+    exit_reason      TEXT CHECK (                  -- L3 NEW field, 13 valeurs strict TradeRecordExitReason
+        exit_reason IS NULL OR exit_reason IN (
+            'CANCELLED_GAP','CANCELLED_INVALID_ENTRY_MAX','CANCELLED_NO_DATA',
+            'CANCELLED_INVALID_R','CANCELLED_QTY_ZERO',
+            'STOP_PHYSICAL','GAP_DOWN','GAP_UP','TARGET','DORMANT',
+            'FORCED_EARNINGS','FORCED_DELISTED','END_OF_BACKTEST'
+        )
+    )
+);
+CREATE INDEX IF NOT EXISTS idx_trades_state_ticker ON trades_state(ticker);
+CREATE INDEX IF NOT EXISTS idx_trades_state_phase ON trades_state(phase);
+```
+
+`TradeStateSnapshot` dataclass §4.2 brief à mettre à jour avec field
+`exit_reason: str | None`.
+
+### Tests Round 3 à ajouter (cohérent L1+L3)
+
+| Test | Vérification |
+|---|---|
+| `test_phase_check_constraint_accepts_all_6_values` | Insert × 6 (OPEN_RISK ... CLOSED) OK |
+| `test_phase_check_constraint_rejects_PENDING_ENTRY` | INSERT phase='PENDING_ENTRY' → `sqlite3.IntegrityError` |
+| `test_phase_check_constraint_rejects_EXITED` | INSERT phase='EXITED' → `IntegrityError` |
+| `test_phase_check_constraint_rejects_CANCELLED` | INSERT phase='CANCELLED' → `IntegrityError` |
+| `test_exit_reason_check_accepts_all_13_values` | Insert × 13 valeurs `TradeRecordExitReason` OK |
+| `test_exit_reason_check_accepts_null` | INSERT exit_reason=NULL OK (trade pas encore exited) |
+| `test_exit_reason_check_rejects_unknown` | INSERT exit_reason='FOO_BAR' → `IntegrityError` |
+| `test_get_active_trades_excludes_closed` | Insert mix OPEN_RISK + CLOSED, query retourne seul OPEN_RISK |
+| `test_get_pending_orders_filters_status` | Insert mix SUBMITTED + FILLED, query retourne seul SUBMITTED |
+
+### Reste du brief v1.0 inchangé
+
+Les §3.1 (meta), §3.2 (runs), §3.4 (orders_ledger), §3.5
+(events_ledger), §3.6 (kill_switches_log) restent **valides telles
+quelles**. Idem §6 (Open questions ST-Q1..10, toutes AGREE), §7 (cas
+extrêmes PR1-PR8), §8 (catégories tests), §9 (conventions Phase 4 —
+sauf retirer la phrase fausse "Phase enum cohérent..." — je m'engage
+à l'oublier mentalement et tu peux ignorer cette phrase du brief
+v1.0).
+
+### Effort Round 3 ajusté
+
+**S-M (5-9h)** confirmé Trader §5. Coûts add Round 3 vs brief v1.0 :
+
+- L3 `exit_reason` field + CHECK constraint 13 valeurs : +0.3h
+- L4 helpers renommage (`get_pending_orders`) : +0.2h
+- 9 tests CHECK constraint (L1+L3 + helpers) : +0.5h
+
+Total surcoût lock v1.1 : **~1h** sur estimation 5-9h initial.
+
+### Engagements rappels (inchangés)
+
+- **#1 symbolique** : factories `tests/state/_factories.py`.
+- **#2 anti-monotonicité** : 6 Phase × 13 ExitReason × 6 OrderStatus
+  partiellement exercés.
+- **#3 types exhaustifs** : Literal 6 Phase, Literal 13
+  ExitReason (strictement aligné `TradeRecordExitReason`).
+- **#4 cohérence brief** : reconnaissance erreur Strategist, lock
+  v1.1 corrige.
+- **#4-bis cohérence brief↔code (bidirectionnel)** : **fonctionne
+  empiriquement — 14ème cycle confirme**. Sans Trader grep ce serait
+  un bug latent.
+- **#6 coverage report par fichier au handoff** : 2 fichiers livrés
+  + 2 coverage %.
+- **GF-2 héritage** ✅ : refus dur init si mode != PAPER_TRADING/
+  BACKTEST.
+
+### DEC-XXX prévu
+
+DEC-017 émis sur acceptance Round 3 module 18 (pattern DEC-013 → 016).
+Pas de DEC formel pour ce lock v1.1 (procédural, correction brief).
+
+### Workflow continuité
+
+```
+GO Round 3 Trader (5-9h)
+  → trader handoff bridge/inbox-strategist.md
+  → Strategist DEC-017 acceptance module 18
+  → Strategist brief module 16 broker/orders.py
+  → ... cycles modules 16 / 17 / 19 / 20 ...
+  → Mini-handoff Phase 4 close + tag v1.1.0-phase-4-paper-trader
+```
+
+GO Round 3 implémentation module 18 state/persistence.py avec lock
+v1.1 §6.1 L1+L2+L3+L4. 🚀
+

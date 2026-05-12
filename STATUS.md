@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-12 (DEC-016 ACCEPTANCE module 15 broker/ib_paper.py 97.2 % combiné — PREMIER livrable Phase 4 ✅ + GO module 18 state/persistence.py brief Round 1 posé)
+**Dernière mise à jour** : 2026-05-12 (Trader Round 2 module 18 RFC ⚠️ caught Strategist écart Phase enum — lock v1.1 §6.1 Option A émis avec L1+L2+L3+L4 → GO Round 3 ; 14ème cycle #4-bis bidirectionnel validé empiriquement)
 
 ---
 
@@ -109,7 +109,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 4 N+9 Track B Round 3** | module 15 broker/ib_paper implémentation + tests | Trader | ✅ ACCEPTANCE READY 97.2 % combiné — commit `c67c4ad` (effort réel ~5h) |
 | **Phase 4 N+9 DEC-016** | acceptance module 15 broker/ib_paper.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 4 N+10** | module 18 state/persistence.py SQLite brief Round 1 | Strategist | ✅ posé (`docs/briefs/brief_state_persistence_v1_0.md`) |
-| **Phase 4 N+10 Round 2** | module 18 state/persistence.py pre-code review | Trader | ⏳ pending (effort M, 10-14h ; aucune nouvelle dep, sqlite3 stdlib) |
+| **Phase 4 N+10 Round 2** | module 18 state/persistence.py pre-code review | Trader | ✅ RFC ⚠️ (`1567bbd`) — 10/10 ST-Q AGREE, écart structurel §6.1 Phase enum vs CHECK constraint |
+| **Phase 4 N+10 lock v1.1** | module 18 §6.1 Phase enum strict align (Option A) + exit_reason 13 valeurs TradeRecordExitReason | Strategist | ✅ émis (`bridge/inbox-trader.md`) — reconnaissance erreur Strategist #4 |
+| **Phase 4 N+10 Round 3** | module 18 state/persistence.py implémentation + tests | Trader | ⏳ pending (effort S-M 5-9h post-lock) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
