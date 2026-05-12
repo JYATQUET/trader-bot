@@ -1,0 +1,19 @@
+# State persistence config — Phase 4 module 18.
+#
+# Loaded by ``trader_bot.state.persistence.PersistenceStore`` (Phase 4
+# wiring module 19 will read this). Path is local to the install
+# (gitignored via .gitignore ``data/*.db`` entry).
+#
+# Schema is created on first open (PR2). Existing DB files are
+# reused if ``schema_version`` matches 1 (PR3) or rejected
+# (PR4 raises PersistenceError) if version mismatch.
+
+database:
+  path: "data/state.db"
+  schema_version: 1
+
+# Retention is a placeholder for Phase 5 housekeeping
+# (ST-Q10 — no rotation v1.0).
+retention:
+  max_db_size_mb: 100      # advisory only, not enforced v1.0
+  archive_after_days: 365
