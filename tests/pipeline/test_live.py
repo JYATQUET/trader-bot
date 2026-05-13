@@ -224,7 +224,7 @@ class TestBootstrap:
         # Bootstrap returns successfully (not raised).
         assert report.severity in ("NONE", "WARN")
         # KillSwitchTrigger recorded with severity WARN.
-        triggers = persistence.list_kill_triggers()
+        triggers, _ = persistence.list_kill_triggers()
         assert any(t.switch_name == "MACRO_STALE" for t in triggers)
 
     def test_pl3_bootstrap_raises_on_ib_connect_fail(
@@ -242,7 +242,7 @@ class TestBootstrap:
     ) -> None:
         pipeline, _, persistence = build_live_pipeline(tmp_path)
         pipeline.bootstrap()
-        events = persistence.query_events(event_type="RUN_STARTED")
+        events, _ = persistence.query_events(event_type="RUN_STARTED")
         bootstrap_events = [
             e for e in events
             if e.payload.get("cycle_type") == "BOOTSTRAP"
@@ -380,7 +380,7 @@ class TestWeeklySignalEval:
         result = pipeline.run_weekly_signal_eval()
         assert result.n_orders_cancelled == 1
         # Persisted ORDER_CANCELLED event.
-        events = ps.query_events(event_type="ORDER_CANCELLED")
+        events, _ = ps.query_events(event_type="ORDER_CANCELLED")
         assert len(events) == 1
 
     def test_weekly_eval_signal_callable_raises_marks_failed(
@@ -437,7 +437,7 @@ class TestDailyCycle:
         pipeline, _, persistence = build_live_pipeline(tmp_path)
         pipeline.bootstrap()
         pipeline.run_daily_cycle()
-        events = persistence.query_events(event_type="RUN_COMPLETED")
+        events, _ = persistence.query_events(event_type="RUN_COMPLETED")
         daily_events = [
             e for e in events
             if "n_fills_processed" in e.payload
@@ -461,7 +461,7 @@ class TestRecordSchedulerEvent:
             duration_s=None, error_msg=None,
         )
         pipeline.record_scheduler_event(event)
-        events = persistence.query_events(event_type="RUN_FAILED")
+        events, _ = persistence.query_events(event_type="RUN_FAILED")
         missed = [
             e for e in events
             if e.payload.get("reason") == "missed_trigger_window"
@@ -481,7 +481,7 @@ class TestRecordSchedulerEvent:
             duration_s=None, error_msg=None,
         )
         pipeline.record_scheduler_event(event)
-        events = persistence.query_events(event_type="RUN_STARTED")
+        events, _ = persistence.query_events(event_type="RUN_STARTED")
         triggered = [
             e for e in events
             if e.payload.get("job_name") == "WEEKLY_SIGNAL_EVAL"
@@ -500,7 +500,7 @@ class TestRecordSchedulerEvent:
             duration_s=12.5, error_msg=None,
         )
         pipeline.record_scheduler_event(event)
-        events = persistence.query_events(event_type="RUN_COMPLETED")
+        events, _ = persistence.query_events(event_type="RUN_COMPLETED")
         completed = [
             e for e in events
             if e.payload.get("job_name") == "DAILY_EXEC"
@@ -521,7 +521,7 @@ class TestRecordSchedulerEvent:
             error_msg="strategy bug",
         )
         pipeline.record_scheduler_event(event)
-        events = persistence.query_events(event_type="RUN_FAILED")
+        events, _ = persistence.query_events(event_type="RUN_FAILED")
         failed = [
             e for e in events
             if e.payload.get("error_msg") == "strategy bug"
@@ -800,5 +800,5 @@ class TestAuditFollowUpAxe4SchedulerCallbackImpact:
         result = pipeline.run_weekly_signal_eval()
         assert result.status == "FAILED"
         # RUN_FAILED event persisted (atomic — separate transaction).
-        failed_events = persistence.query_events(event_type="RUN_FAILED")
+        failed_events, _ = persistence.query_events(event_type="RUN_FAILED")
         assert len(failed_events) >= 1
