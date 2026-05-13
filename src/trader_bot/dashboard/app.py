@@ -181,6 +181,13 @@ def _build_lifespan(
         logger.bind(event="dashboard_starting").info(
             "Dashboard FastAPI lifespan: starting",
         )
+        # Drop any pre-existing SQLite connection so subsequent reads
+        # lazily reopen in the active serving thread. SQLite stdlib
+        # connections default to ``check_same_thread=True`` — without
+        # this reset, a store opened externally (tests, CLI bootstrap)
+        # would raise when used by FastAPI request handlers. ``close()``
+        # is idempotent (DEC-017 contract, suppresses ``sqlite3.Error``).
+        persistence.close()
         try:
             yield
         finally:
@@ -216,7 +223,7 @@ def _register_health_endpoint(app: FastAPI, config: DashboardConfig) -> None:
     """
 
     async def _healthz(
-        persistence: PersistenceStore = Depends(get_persistence),
+        persistence: PersistenceStore = Depends(get_persistence),  # noqa: B008
     ) -> HealthResponse:
         try:
             schema_version = persistence.get_schema_version()
@@ -225,7 +232,7 @@ def _register_health_endpoint(app: FastAPI, config: DashboardConfig) -> None:
                 schema_version=int(schema_version),
                 operating_mode=config.operating_mode,
             )
-        except Exception as exc:  # noqa: BLE001 — defensive, log + degrade
+        except Exception as exc:
             logger.bind(
                 event="dashboard_health_degraded",
                 error=str(exc),
