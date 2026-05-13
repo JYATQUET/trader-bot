@@ -6883,3 +6883,212 @@ façade 14ème confirmation. 32ème cycle bidirectionnel #4-bis Phase 5
 rapide grâce pattern rodé). 1 écart §9.1 mineur traité inline
 (_INITIAL_CAPITAL_EUR constante module-level vs DashboardConfig
 locked). Stand-by DEC-026.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_dashboard_main_v1_0.md` (Phase 5 module 26 — DERNIER core)
+
+=== Round 2 — Pre-code review brief_dashboard_main_v1_0.md ===
+
+§1 HEAD pré-code : `2c4dfa8` (Trader Round 3 module 25 ACCEPTANCE).
+Brief détaillé `docs/briefs/brief_dashboard_main_v1_0.md` non mergé
+sur main (branche worktree Strategist) — synthèse user-message
+exploitée (pattern Round 2 modules 24/25 déjà acceptés).
+
+§2 Pre-flight grep #4-bis (5 items) :
+
+**§2.1 — `typer.Typer / Option / Exit / CliRunner`** (typer 0.25.1 venv) :
+- `typer.Typer(help=...)` ✅.
+- `typer.Option(default, ..., min=N, max=N)` ✅ (port range
+  validation).
+- `typer.Exit(code=1)` ✅ raisable.
+- `from typer.testing import CliRunner` ✅ (tests).
+
+**§2.2 — `uvicorn.run` signature** :
+```python
+uvicorn.run(
+    app, *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    reload: bool = False,
+    ...
+) -> None
+```
+Match brief workflow `uvicorn.run(app, host=host, port=port,
+reload=reload)`. ✅
+
+**§2.3 — `cli.py` existing pattern data_app/universe_app** :
+
+```python
+app = typer.Typer(help="Trader-Bot v1 — SHL-US v1.1 swing long agent")
+data_app = typer.Typer(help="Data layer commands")
+universe_app = typer.Typer(help="Universe commands")
+app.add_typer(data_app, name="data")
+app.add_typer(universe_app, name="universe")
+```
+
+Pattern à reproduire pour `dashboard_app` :
+
+```python
+from trader_bot.dashboard.main import dashboard_app
+app.add_typer(dashboard_app, name="dashboard")
+```
+
+PH5-D26 sub-typer cohérent. ✅
+
+**§2.4 — `PersistenceStore.__init__` signature (DEC-017)** :
+
+```python
+PersistenceStore(
+    db_path: Path,
+    operating_mode: OperatingMode,
+) -> None
+```
+
+**Les 2 paramètres sont REQUIS** — pas de default sur
+`operating_mode`. Voir §6.1 ci-dessous.
+
+`operating_mode` strict refuse `"PILOT"` / `"LIVE"` /
+`"AUTONOMOUS"` via `ValueError` raise (DEC-017 PR1).
+
+**§2.5 — `DashboardConfig(operating_mode=...)` validator raise
+(DEC-024)** :
+
+```python
+@dataclass(frozen=True, slots=True)
+class DashboardConfig:
+    operating_mode: DashboardOperatingMode = "PAPER_TRADING"
+    ...
+```
+
+`DashboardConfig(operating_mode="PILOT")` ne raise PAS au
+constructeur (frozen dataclass + Literal sans validator runtime).
+**Le `ValueError` raise est dans `create_app()` DEC-024** via le
+check `effective_config.operating_mode not in _ALLOWED_MODES`.
+
+§3 Réponses DM-Q1..7 :
+
+- **DM-Q1** (host default `127.0.0.1`) : **AGREE strict**. Localhost
+  PH5-Q6 lock.
+- **DM-Q2** (port default 8000 + `Option(min=1, max=65535)`) :
+  **AGREE strict**. typer auto-422 si hors range.
+- **DM-Q3** (reload default `False`) : **AGREE strict**. Dev mode
+  manuel.
+- **DM-Q4** (`persistence-path` CLI arg `Path("./data/state.db")`) :
+  **AGREE strict**. Path arg standard.
+- **DM-Q5** (ENV `TRADER_BOT_OPERATING_MODE`) : **AGREE strict**.
+  PH5-D28 cohérent pattern Phase 5.
+- **DM-Q6** (catch `ValueError` → `typer.Exit(1)` avec message clair) :
+  **AGREE avec note §6.1** — l'ordre de raise diffère du brief
+  workflow (`PersistenceStore` raise AVANT `create_app` si
+  operating_mode invalid). Catch unique sur `ValueError` couvre les
+  deux sources sans branchement.
+- **DM-Q7** (`monkeypatch.setattr("trader_bot.dashboard.main.uvicorn
+  .run", mock)`) : **AGREE strict**. Pattern standard interdit
+  uvicorn réel pytest (PH5-D27).
+
+§4 API à étendre :
+
+- `src/trader_bot/dashboard/main.py` (NEW ~120-150 lignes) :
+  - `dashboard_app = typer.Typer(help="Dashboard server commands")`.
+  - `@dashboard_app.command("run") def dashboard_run(...)`.
+  - Helper privé `_load_operating_mode_from_env()` → `OperatingMode`
+    (Bucket A : validate env value strict).
+- `src/trader_bot/cli.py` (EXT +3-5 lignes) :
+  - Import `from trader_bot.dashboard.main import dashboard_app`.
+  - `app.add_typer(dashboard_app, name="dashboard")`.
+- `tests/dashboard/test_main.py` (NEW ~150-200 lignes, ~10-12 tests
+  DM1-DM6 + bonus boundary).
+
+§5 Effort estimé : **S (3-5h brief)**, Trader anticipe **lower
+bound S 2.5-3.5h** grâce :
+- Pattern Phase 5 façade rodé (modules 21-25 → moyenne ~4h).
+- Reproduction cli.py pattern `data_app` / `universe_app` directe.
+- Mock uvicorn.run trivial (monkeypatch setattr).
+
+§6 Écarts design↔réalité : **1 mineur (non bloquant)**.
+
+**§6.1 — Ordre de raise `ValueError` lors d'un mode invalide**
+(mineur, clarification documentaire) :
+
+Brief workflow §4 mentionne :
+
+```python
+store = PersistenceStore(persistence_path)              # ← manque operating_mode
+config = DashboardConfig(operating_mode=operating_mode)
+app = create_app(store, config=config)                  # raise PILOT
+```
+
+**Réalité DEC-017** : `PersistenceStore(db_path, operating_mode)`
+exige **les 2 paramètres**. Workflow corrigé Round 3 :
+
+```python
+operating_mode = os.environ.get(
+    "TRADER_BOT_OPERATING_MODE", "PAPER_TRADING",
+)
+try:
+    store = PersistenceStore(
+        db_path=persistence_path, operating_mode=operating_mode,
+    )                                            # PR1 raise si PILOT
+    config = DashboardConfig(operating_mode=operating_mode)
+    app = create_app(store, config=config)       # DA-Q7 raise si PILOT
+    extend_app_with_audit_router(app)
+    extend_app_with_web_router(app)
+except ValueError as exc:
+    logger.bind(event="dashboard_refused", error=str(exc)).error(
+        "Dashboard refused: {}", exc,
+    )
+    raise typer.Exit(code=1) from exc
+```
+
+**Conséquence pour DM5 test** : si
+`TRADER_BOT_OPERATING_MODE=PILOT`, **`PersistenceStore` raise le
+premier** (DEC-017 PR1 line 372). `create_app` DA-Q7 ne sera jamais
+atteint dans ce cas. Le catch `ValueError` reste correct
+(les 2 raises sont du même type) ; seul le `exc.__cause__` ou le
+message diffère selon la source.
+
+**Pas bloquant** — Round 3 implémente le `try/except ValueError`
+unifié + 1 test boundary supplémentaire `test_dm5_mode_pilot_
+persistence_raises` qui assert sur le message PR1 ("paper trading
+only").
+
+§7 Verdict : **READY ✅** (avec 1 nuance mineure §6.1
+documentaire).
+
+- 7/7 DM-Q AGREE strict (DM-Q6 avec note ordre de raise).
+- Grep #4-bis 5/5 items vérifiés (typer 0.25.1 / uvicorn.run
+  signature / cli.py pattern reproduit / PersistenceStore signature
+  / DashboardConfig validator).
+- **1 écart mineur §6.1** correctible Round 3 inline (passer
+  `operating_mode` explicite à `PersistenceStore` + catch unifié).
+- Effort S 3-5h brief, Trader anticipe 2.5-3.5h.
+- **Aucun lock v1.1 requis**.
+- **Aucune nouvelle dep Python** (typer + uvicorn déjà DEC-024).
+- **Aucune modif modules verrouillés** DEC-001..026.
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct**, pas de lock v1.1
+nécessaire. Écart §6.1 résolu inline Round 3 (signature
+`PersistenceStore` + `try/except ValueError` unifié).
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `2c4dfa8`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_dashboard_main_v1_0.md livré le
+2026-05-13 par Claude Trader. Verdict : **READY ✅**. 7/7 DM-Q AGREE
+strict, grep #4-bis 5/5 items vérifiés (typer.Typer/Option/Exit/
+CliRunner + uvicorn.run + cli.py pattern + PersistenceStore +
+DashboardConfig). 1 écart §6.1 mineur documentaire (operating_mode
+requis sur PersistenceStore, ordre de raise — résolu Round 3 inline).
+Effort S 3-5h brief, Trader anticipe 2.5-3.5h. Aucun lock v1.1,
+aucune nouvelle dep, aucune modif verrouillé. 33ème cycle bidirectionnel
+#4-bis Phase 5 (45ème cumulé). Module 26 = DERNIER core Phase 5 →
+proche du tag v1.2.0-phase-5-safety-dashboard. Pas de commit ni push.*
