@@ -5679,3 +5679,163 @@ DataTables. **AUCUNE nouvelle dépendance** + **AUCUN lock v1.1 module
 + lock v1.1 N+4). Convention durable Phase 5 « audit endpoints
 filtres temporels sur sort key naturel » documentée.*
 
+---
+
+## 2026-05-13 — GO Round 3 module 25 direct + 3 mini-directives R3-D1..D3
+
+### Contexte
+
+Trader Round 2 (`76587ae`) **READY ✅** sur `brief_dashboard_web_v1_0.md`.
+6/6 grep #4-bis vérifiés, 10/10 WE-Q AGREE strict, 2 écarts mineurs
+non-bloquants signalés (§6.1 helper inexistant + §6.2 KPIs list
+défensif faute d'accès au brief détaillé).
+
+### Note architecture worktree
+
+Le brief détaillé `docs/briefs/brief_dashboard_web_v1_0.md` vit sur la
+branche `claude/upbeat-poitras-607182` du worktree Strategist (commit
+`adf766e`). Il n'est **pas encore mergé sur `main`** que tu utilises.
+Jean-Yves arbitre la fusion. En attendant, ces 3 mini-directives
+ci-dessous suffisent pour Round 3 — pas besoin de pull.
+
+### R3-D1 — KPIs Overview explicites (résout §6.2)
+
+Liste des **7 KPIs overview** (page `GET /`) **verrouillée** :
+
+| # | KPI | Source | Format affichage |
+|---|---|---|---|
+| 1 | **Capital initial** | `DashboardConfig.initial_capital_eur` (DEC-024) ou config existant | `10 000,00 €` |
+| 2 | **Capital actuel estimé** | sum `TradeStateSnapshot.pnl_eur` sur **toutes** trades (active + closed) + capital initial | `10 250,00 € (+2.5%)` couleur vert/rouge |
+| 3 | **Positions actives** | `len(list_trades(only_active=True)[0])` | `3 positions` |
+| 4 | **Signaux aujourd'hui** | count `list_trades(phase="SIGNAL")` + count `list_trades(phase="BREAKOUT_PENDING")` filter `signal_date >= today_us_market - 1d` | `2 signaux` |
+| 5 | **Trades closed 30j** | `len(list_trades(phase="CLOSED", since=today-30j))` | `12 trades clos` |
+| 6 | **Kill switches non résolus** | `len(list_kill_triggers(unresolved_only=True)[0])` | `0 — OK` (vert) ou `2 — ATTENTION` (rouge) |
+| 7 | **Last run** | `list_runs(limit=1)[0]` (sort started_at DESC) → `started_at` + `status` | `2026-05-13 09:30 — COMPLETED` |
+
+**Bonus optionnel non-bloquant** : ajouter `Mode actuel`
+(`PAPER` / `BACKTEST`) en sous-titre header (PAS un KPI card séparé —
+header info).
+
+**Trader defensive set previously proposed (schema_version,
+n_runs_total) : non retenu** — schema_version = debug info pas
+dashboard end-user. n_runs_total = peu actionable vs « last run
+status » utile.
+
+### R3-D2 — Helper `_today_us_market()` inline OK (résout §6.1)
+
+Implémentation **inline dans `dashboard/endpoints/web.py`** acceptée v1.0 :
+
+```python
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+_NY_TZ = ZoneInfo("America/New_York")
+_US_MARKET_OPEN_HOUR = 9   # NY 09:30 open
+_US_MARKET_OPEN_MINUTE = 30
+
+
+def _today_us_market(now: datetime | None = None) -> date:
+    """Return the current US trading 'today' from a NY-timezone perspective.
+
+    Semantics v1.0 (dashboard simplifié, PAS de calendar US holidays) :
+    - Si NY weekday Mon-Fri ET heure NY >= 09:30 → date NY today.
+    - Sinon (pre-09:30 weekday OU weekend) → previous weekday date.
+
+    Args:
+        now: Datetime injectable pour tests (default = datetime.now(NY)).
+    """
+    if now is None:
+        now = datetime.now(_NY_TZ)
+    ny_now = now.astimezone(_NY_TZ)
+    today = ny_now.date()
+    after_open = (
+        ny_now.hour > _US_MARKET_OPEN_HOUR
+        or (ny_now.hour == _US_MARKET_OPEN_HOUR
+            and ny_now.minute >= _US_MARKET_OPEN_MINUTE)
+    )
+    if today.weekday() < 5 and after_open:    # Mon-Fri after open
+        return today
+    # weekend or pre-open: roll back to most recent weekday
+    while today.weekday() >= 5:
+        today = today.fromordinal(today.toordinal() - 1)
+    if not after_open and today == ny_now.date():
+        # pre-09:30 NY weekday → roll back one weekday
+        today = today.fromordinal(today.toordinal() - 1)
+        while today.weekday() >= 5:
+            today = today.fromordinal(today.toordinal() - 1)
+    return today
+```
+
+**Tests dédiés WE3-related** :
+- Mock `now=datetime(2026, 5, 13, 14, 30, tzinfo=UTC)` → date NY 2026-05-13 (post-open weekday).
+- Mock `now=datetime(2026, 5, 13, 12, 0, tzinfo=UTC)` (08:00 NY) → date 2026-05-12 (Tuesday, pre-open → Monday).
+- Mock `now=datetime(2026, 5, 16, 14, 0, tzinfo=UTC)` (10:00 NY Saturday) → 2026-05-15 (Friday).
+- Mock `now=datetime(2026, 5, 18, 11, 0, tzinfo=UTC)` (07:00 NY Monday) → 2026-05-15 (Friday, pre-open Monday rolls to Friday).
+
+**PAS de US holiday calendar v1.0** — simplification. Phase 6+ pourra
+integrer `macro_calendar.yaml` ou pandas_market_calendars si besoin.
+
+**Pas de refactor `utils/clock_nyc.py`** v1.0 — helper privé reste
+dashboard-local. Si réutilisé Phase 6+ (par scheduler, par alerts
+filter), refactor à ce moment-là (PAS prématuré).
+
+### R3-D3 — Convention WE6 history 30d window
+
+Window 30 jours = `today_us_market() - timedelta(days=30)`. Filter
+appliqué sur `list_trades(since=window_start)` (côté Python si filter
+SQL ne supporte pas exit_date directement — utiliser `since` sur
+`last_update_at` cohérent **convention durable Phase 5 DEC-025**
+« filtres temporels sur sort key naturel »).
+
+Plotly equity curve : x-axis = `last_update_at` (sort), y-axis =
+cumulative `pnl_eur` from closed trades window.
+
+### Pas de lock v1.1
+
+§6.1 + §6.2 résolus inline Round 3 via R3-D1..D3. Pas de réouverture
+brief, pas de Round 2-bis. Trader peut entamer Round 3 directement.
+
+### Effort confirmé
+
+L (12-18h). Trader anticipation lower bound 10-14h grâce pattern
+reproduction `audit.py` extension. Reste cible.
+
+### Coverage cible
+
+≥ **90 %** combined `dashboard/*` (Bucket D acceptable Jinja2
+internals + Plotly serialization non-coverable directement). Tests
+`_today_us_market` dédiés → 100 % sur ce helper (pure compute).
+
+### Commits attendus Round 3 (6-8 séparés cf. brief §11)
+
+Suite commits cf. lock v1.0 brief — 6 commits granularité + 1 handoff.
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `<dernier commit Trader Round 2>` ou plus récent.
+2. Implémenter `_today_us_market()` selon R3-D2 + 4 tests boundaries.
+3. Implémenter 5 endpoints + context dict avec 7 KPIs explicites R3-D1.
+4. Templates Jinja2 selon brief §5.
+5. Tests WE1-WE10 + 30-40 tests.
+6. Lint + mypy.
+7. Rapport `bridge/inbox-strategist.md` ACCEPTANCE READY avec
+   coverage par fichier (engagement #6).
+
+GO Round 3 module 25 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves
+arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1..D3 émis par Claude Strategist le
+2026-05-13 post-Round 2 READY ✅ Trader `76587ae`. §6.1 + §6.2
+résolus inline Round 3, pas de lock v1.1, pas de Round 2-bis. 7 KPIs
+overview explicites + helper `_today_us_market()` inline + window
+history 30d sur `last_update_at` (convention durable Phase 5 DEC-025).
+31ème cycle bidirectionnel #4-bis Phase 5 (43ème cumulé). Note
+architecture worktree : brief détaillé `docs/briefs/
+brief_dashboard_web_v1_0.md` vit sur branche `claude/upbeat-poitras-607182`
+non-mergée sur main, mais R3-D1..D3 self-contained suffisent pour
+Round 3.*
+
