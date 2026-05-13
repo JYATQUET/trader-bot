@@ -5646,3 +5646,159 @@ Pas de push (GF-1).
 A / 0 régression / ruff clean / 10 AL-Q AGREE acquittés. Suite
 cumul 1034 → 1067. Effort réel ~2.5h. **2ème livrable Phase 5**.
 Pas de push. 27ème cycle bidirectionnel #4-bis stable empiriquement.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_dashboard_app_v1_0.md` (Phase 5 module 23)
+
+=== Round 2 — Pre-code review brief_dashboard_app_v1_0.md ===
+
+§1 HEAD pré-code : `ec1a193` (strategist DEC-023 ACCEPTANCE +
+brief module 23).
+
+§2 Pre-flight grep #4-bis (6 items) :
+
+- **`fastapi` PyPI** : latest **0.136.1** (release 2025+, brief
+  constraint `>=0.110` largement satisfait).
+  ⚠️ **`fastapi` NOT installed dans venv** (`pip show fastapi` →
+  Package not found). **Confirme** : pyproject.toml ne contient
+  PAS fastapi. Brief §0 ligne 11 affirme "fastapi déjà installé
+  via reporting Phase 3b" — **incorrect**. `reporting/html_report.
+  py` (DEC-014/015) utilise `jinja2.Environment` directement,
+  **PAS fastapi**. Voir §6.1.
+
+- **`FastAPI` constructor + `lifespan` kwarg** : standard
+  `FastAPI(title=..., lifespan=AsyncContextManager)`. Lifespan
+  API stable depuis FastAPI 0.95 (Starlette 0.26+). v0.136.1
+  conforme. ✅
+
+- **`fastapi.Depends` + `fastapi.Request`** : APIs publiques
+  standards (`Depends(callable)` retourne marker, `Request` est
+  Starlette Request réexporté). ✅
+
+- **`pydantic.BaseModel` 2.x** : déjà installé via DEC-014
+  reporting (`pydantic>=2.6` confirmé pyproject.toml). API 2.x :
+  classes héritant `BaseModel` + Field defaults + Literal types.
+  Cohérent `BacktestConfig` Phase 3b. ✅
+
+- **`PersistenceStore.get_schema_version`** (DEC-017 vérifié
+  module 18) :
+  ```python
+  def get_schema_version(self) -> int:
+      """Return the persisted ``schema_version`` from the ``meta`` row."""
+  ```
+  ✅ MATCH brief §3.3 `/healthz` consumer.
+
+- **`uvicorn` PyPI** : latest **0.46.0** (brief constraint `>=0.27`
+  largement satisfait). Pas installé dans venv (NEW dep). ✅
+
+- **`httpx` PyPI** : NOT installed (NEW dev dep). Standard FastAPI
+  TestClient backend. ✅
+
+§3 Réponses DA-Q1..10 :
+
+- **DA-Q1** (fastapi>=0.110) : **AGREE strict**. Latest 0.136.1
+  largement compatible.
+
+- **DA-Q2** (uvicorn production dep) : **AGREE strict**. Cohérent
+  pattern ib_insync DEC-016 + apscheduler DEC-019.
+
+- **DA-Q3** (httpx dev dep) : **AGREE strict**. Cohérent
+  pytest/ruff/black/mypy dans `[project.optional-dependencies] dev`.
+
+- **DA-Q4** (CORS `["*"]` default) : **AGREE strict**. Localhost
+  dev. Resserrage Phase 6+ si exposé.
+
+- **DA-Q5** (aucune auth v1.0) : **AGREE strict**. PH5-Q6 lock.
+
+- **DA-Q6** (`PersistenceStore.get_schema_version` source) :
+  **AGREE strict**. Si raise → `status="degraded"`. Test dédié.
+
+- **DA-Q7** (refus PILOT/AUTONOMOUS) : **AGREE strict**.
+  `ValueError` au `create_app(operating_mode=...)`.
+
+- **DA-Q8** (lifespan close idempotent) : **AGREE strict**.
+  Pattern défensif (DEC-017 `PersistenceStore.close()` est
+  idempotent via `with suppress(sqlite3.Error)`).
+
+- **DA-Q9** (`app.state.persistence` mechanism) : **AGREE strict**.
+  Permet override tests via `app.state.persistence = mock_store`.
+
+- **DA-Q10** (TestClient sync v1.0) : **AGREE strict**. Plus simple.
+  `httpx.AsyncClient` réservé Phase 6+ si WebSocket.
+
+§4 API à étendre :
+
+- `src/trader_bot/dashboard/__init__.py` (NEW ~25 lignes) :
+  re-exports `DashboardConfig` + `create_app` + `get_persistence`.
+- `src/trader_bot/dashboard/app.py` (NEW ~250-350 lignes) :
+  `DashboardConfig` + `HealthResponse` Pydantic + `create_app` +
+  `get_persistence` + 3 helpers privés (`_build_lifespan` +
+  `_register_health_endpoint` + `_register_cors_middleware`).
+- `tests/dashboard/__init__.py` (NEW, vide).
+- `tests/dashboard/_factories.py` (NEW, ~50-80 lignes) :
+  PersistenceStore in-memory + config builder.
+- `tests/dashboard/test_app.py` (NEW, ~250-350 lignes, 20-25 tests).
+- `pyproject.toml` (EXT) : **3 deps à ajouter** (cf. §6.1) :
+  - `"fastapi>=0.110"` dans `[project.dependencies]`
+  - `"uvicorn>=0.27"` dans `[project.dependencies]`
+  - `"httpx>=0.27"` dans `[project.optional-dependencies] dev`
+
+§5 Effort estimé : **S-M (5-8h estimé brief)** — Trader anticipe
+**S (3-5h)** grâce pattern Phase 5 modules 21+22 rodés
+(~2.5-3h chacun) + simplicité façade FastAPI vs business logic.
+
+§6 Écarts design↔réalité : **1 mineur/moyen (non bloquant)**.
+
+**§6.1 — `fastapi` NOT installed dans venv** (brief §0 dep statement
+incorrect) :
+
+Brief §0 ligne 11 affirme "`fastapi` (déjà installé via reporting
+Phase 3b — vérifier version)". **Réalité** : pyproject.toml
+`[project.dependencies]` ne contient PAS fastapi. Vérifié via `pip
+show fastapi` → "Package not found". Le module `reporting/html_
+report.py` (DEC-014/015) utilise `jinja2.Environment(loader=
+FileSystemLoader(...))` directement, **sans fastapi**.
+
+**Correction Round 3** : ajouter `fastapi>=0.110` dans
+`[project.dependencies]` au même titre que `uvicorn>=0.27`. Brief
+§11 mentionne "+2 deps : uvicorn + httpx dev" — corriger à
+"**+3 deps** : fastapi + uvicorn + httpx dev".
+
+Pas bloquant — Round 3 ajoute fastapi + 2 autres deps en un seul
+commit pyproject.toml extension. Pattern cohérent R3-D2 module 14
+(jinja2 + plotly + weasyprint trinity) + DEC-016 (ib_insync) +
+DEC-019 (apscheduler).
+
+§7 Verdict : **READY ✅**
+
+- 10/10 DA-Q AGREE strict.
+- Grep #4-bis 6/6 items vérifiés (fastapi PyPI latest 0.136.1,
+  uvicorn 0.46.0, httpx latest, FastAPI/Depends/Request/BaseModel
+  APIs stables, PersistenceStore.get_schema_version cohérent
+  DEC-017).
+- **1 écart mineur §6.1** corrigé Round 3 : fastapi à ajouter
+  pyproject.toml (brief assumait déjà installé via reporting —
+  inexact).
+- Effort S-M (5-8h brief, Trader anticipe S 3-5h).
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock
+v1.1 nécessaire**. Écart §6.1 est correctible Round 3 (add fastapi
+to pyproject.toml). Brief précis sur le reste.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `ec1a193`. Working tree clean. Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3
+direct.
+
+---
+
+*Round 2 pre-code review brief_dashboard_app_v1_0.md livré le
+2026-05-13 par Claude Trader. Verdict : **READY ✅**. 10/10 DA-Q
+AGREE strict, 1 écart §6.1 mineur (fastapi NEW dep, brief assumait
+déjà installé — incorrect), effort S-M (5-8h brief, Trader S 3-5h).
+28ème cycle bidirectionnel #4-bis stable. Pas de commit ni push.*
