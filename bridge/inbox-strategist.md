@@ -5106,3 +5106,185 @@ cosmétique, OperatingMode local 4 valeurs superset architectural),
 effort M (8-12h brief, Trader anticipe S-M 5-8h). Pas de commit ni
 push. 24ème cycle bidirectionnel #4-bis Phase 5 (36ème cumulé) — 4
 grep items cohérents avec lectures précédentes (modules 18/19).*
+
+---
+
+## 2026-05-13 — Round 3 module 21 safety/kill_switches.py livré
+
+=== Round 3 — Implementation module 21 safety/kill_switches.py v1.0 livré ===
+
+**HEAD post-livraison** : `dd1baf9`
+**HEAD pré-Round 3** : `<post-strategist GO + IDEA-027>`
+
+### Coverage (cov=src/trader_bot/safety --cov-branch)
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| safety/__init__.py | 3 | 0 | 0 | 0 | **100 %** |
+| safety/kill_switches.py | 113 | 0 | 46 | 0 | **100 %** |
+| **TOTAL safety/*** | **116** | **0** | **46** | **0** | **100 %** |
+
+**Coverage cible ≥ 95 % combined : DÉPASSÉE (+5pp, 100 %)**.
+Pattern « pure compute + façade I/O frontière = 100 % » 10ème
+confirmation Phase 4 + Phase 5 (DEC-017 + DEC-018 + DEC-019 + DEC-021
++ DEC-022 candidate).
+
+### Tests
+
+- **40 passed / 0 failed / 0 skipped** (safety).
+- Suite cumul : **993 → 1034** (+41 incluant 1 audit safety, 0
+  régression).
+
+Décomposition (13 test classes) :
+
+| Test class | # | Cas couverts |
+|---|---|---|
+| TestKillSwitchConfig | 4 | defaults, from_yaml override, empty fallback, shipped yaml |
+| **TestOperatingModeSubsetCompat** | **3** | **§6.2 anti-régression Literal[2]→Literal[4] superset** |
+| TestSeverityForMode | 3 | PAPER WARN / PILOT base / AUTONOMOUS base |
+| TestKS1BacktestBypass | 1 | **KS1** BACKTEST mode returns () |
+| TestKS2AllDisabled | 1 | **KS2** all disabled returns () |
+| TestKS3KS4MacroStale | 4 | **KS3 PAPER WARN + KS4 PILOT CRITICAL** + MISSING + FRESH |
+| TestMacroExpiringSoon | 3 | PAPER WARN + PILOT HIGH + STALE suppress |
+| TestKS5DailyLossLimit | 4 | **KS5** exceeds + exact cap + positive + PILOT CRITICAL |
+| TestKS6MaxConsecutiveLosses | 3 | **KS6** exceeds + at-threshold + PILOT HIGH |
+| TestKS7IBDisconnected | 4 | **KS7** long + short + connected + defensive no-ts |
+| TestEarningsFailClosed | 2 | threshold + at-limit |
+| TestKS8MultipleTriggers | 1 | **KS8** multiple deterministic order (5 fires) |
+| TestPrivateHelpers | 6 | disabled flag per _eval_* (defensive) |
+| TestTriggerIdFactoryDefault | 1 | default uuid.uuid4 format |
+
+### Ruff
+
+**All checks passed**.
+
+### Strategist 10 KS-Q AGREE strict acquittés + 2 écarts §6 corrigés
+
+**§6.1** ✅ : `KillSwitchTrigger` 7 fields (DEC-017 réutilisé tel
+quel ; brief disait 6 — cosmétique sans impact code).
+
+**§6.2** ✅ : `OperatingMode` Literal **4 valeurs local** (superset
+PAPER+BACKTEST+PILOT+AUTONOMOUS). Test anti-régression
+`test_caller_with_existing_operating_mode_literal_2_assignable`
+valide la subset compatibility Python (caller LivePipeline DEC-020
+verrouillé passe Literal[2] value sans cast). **IDEA-027 P3 Phase 6+
+documenté** pour centralisation `utils/types.py` partagé pré-bascule
+PILOT octobre-novembre 2026.
+
+### Architecture livrée (~440 lignes source + 614 lignes tests)
+
+- `OperatingMode` Literal 4 valeurs LOCAL (§6.2)
+- `SwitchName` Literal 6 valeurs (brief §3.2)
+- `KillSwitchConfig` (frozen+slots, 10 fields) + `from_yaml`
+- `KillSwitchEvaluator` (frozen+slots) bundle config + mode
+- `evaluate_kill_switches(...)` orchestrateur stateless pure
+- 6 helpers privés `_eval_*` (un par switch)
+- `_severity_for_mode` mode-aware mapping
+- `_make_trigger` factory helper (7 fields DEC-017)
+- Mode-aware severity (KS-Q5) :
+  * PAPER → WARN
+  * PILOT/AUTONOMOUS → base (HIGH/CRITICAL)
+  * BACKTEST → bypass (KS1)
+- Ordre déterministe hardcoded (KS-Q8) : MACRO_STALE →
+  MACRO_EXPIRING_SOON → DAILY_LOSS_LIMIT → MAX_CONSECUTIVE_LOSSES →
+  IB_DISCONNECTED → EARNINGS_FAIL_CLOSED
+- MACRO_STALE suppresses MACRO_EXPIRING_SOON (même root cause)
+- `trigger_id_factory` kwarg injection (KS-Q6) ; default
+  `uuid.uuid4()`
+- `resolved_at=None` initial (KS-Q7)
+- Single source of truth `MacroFreshnessReport` consommé tel quel
+  (CLAUDE.md invariant, **PAS recalculé**)
+- Pas de side effects — caller persiste + route
+
+### Commits (3 séparés)
+
+- `ccafd8d` config: add kill_switches.yaml template
+- `aa5a2df` feat(safety): implement evaluate_kill_switches + 6 helpers
+  (574 lignes total : __init__ + kill_switches.py)
+- `dd1baf9` test(safety): cover KS1-KS8 + 40 tests + 100 pct coverage
+  (614 lignes : __init__ + _factories + test_kill_switches)
+
+### Engagements
+
+- **#1 symbolique** ✅ : `tests/safety/_factories.py` builders
+  réutilisables (MockMacroReport FRESH/EXPIRING_SOON/STALE/MISSING,
+  deterministic_trigger_id_factory, fixed_now).
+- **#2 anti-monotonicité** ✅ : **6 SwitchName exercés** + 3 severity
+  (WARN/HIGH/CRITICAL) exercés + 4 OperatingMode (PAPER/BACKTEST/
+  PILOT/AUTONOMOUS) exercés.
+- **#3 types exhaustifs** ✅ : SwitchName Literal 6 + OperatingMode
+  Literal 4 local + KillSeverity Literal 3 (DEC-017 réutilisé).
+  Tous dataclasses `frozen=True, slots=True`.
+- **#4-bis grep impératif Round 3** ✅ : KillSwitchTrigger 7 fields
+  utilisés (§6.1) ; OperatingMode local Literal 4 valeurs avec
+  test subset compatibility (§6.2).
+- **#6 coverage report par fichier au handoff** ✅ : 2 fichiers
+  rapportés (100 % + 100 %).
+- **GF-2 délégué** ✅ : module 21 non instanciable directement
+  (fonction pure + dataclasses). Caller LivePipeline DEC-020 +
+  scheduler/jobs.py DEC-019 instancieront en mode `PAPER_TRADING`
+  (Phase 5 paper trading exclusivement).
+- **GF-7** ✅ : architecture façade thin (DEC-017 types réutilisés
+  + MacroFreshnessReport single source of truth + pas de side
+  effects).
+- **GF-8** ✅ : `git status --short` clean.
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- Pure compute stateless function.
+- `MacroFreshnessReport` consommé tel quel (PAS recalculé — CLAUDE.md
+  invariant respecté).
+- `BACKTEST` mode bypass (KS1) testé empiriquement.
+- Ordre déterministe testé (KS8 — assert exact list order).
+- Mode-aware severity mapping testé pour 3 modes × 3 base severities.
+- 6 helpers privés testés isolément (defensive disabled flag paths).
+- Pas de `raise` non-protégé. Pas de `try` masquant bug silencieux.
+
+### Effort réel
+
+**~3h actives** (lecture brief + lock IDEA-027 + 440 lignes impl
+kill_switches.py + 614 lignes tests + 1 ajustement ruff F401/I001 +
+handoff).
+
+**Bien en-dessous brief M (8-12h)** et **anticipation Trader S-M (5-8h)**
+— pattern Phase 4 + module 21 sont stateless purs, structure
+modulaire (6 helpers indépendants) facilite testing exhaustif.
+Cohérent module 17 scheduler (~3h) + module 18 (~3.5h) + module 16
+broker/orders (~3.5h) + Phase 4-bis (~3.5h).
+
+Pas de dépassement >14h → pas de STOP escalation.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 21 safety/kill_switches.py v1.0 livré conformément brief +
+10 KS-Q AGREE strict + 2 écarts §6 corrigés sans lock formel.
+**40/40 tests PASS, 100 % coverage combined** (cible ≥95 % dépassée
++5pp), 0 Bucket A, 0 régression suite (1034 PASS / 2 SKIP weasyprint
+/ 0 FAIL), 3 commits séparés, ruff clean, aucune nouvelle dep.
+
+⏸️ **Stand-by Strategist** pour **DEC-022 acceptance finale** +
+brief module 22 safety/alerts.py Round 1 (routage Email/Slack/Telegram).
+
+Path critique Phase 5 :
+
+```
+✅ Module 21 safety/kill_switches.py   (DEC-022 pending, 100 %)
+   ⏳ Module 22 safety/alerts.py        (routage notifications)
+   ⏳ Module 23 dashboard/app.py        (FastAPI setup)
+   ⏳ Module 24 dashboard/endpoints/audit.py (read-only API)
+   ⏳ Module 25 dashboard/endpoints/web.py + templates (UI live)
+   ⏳ Module 26 dashboard/main.py       (CLI entry)
+   → mini-handoff Phase 5 close + tag v1.2.0-phase-5-safety-dashboard
+   → GO paper trading effectif 6-8 semaines (août-septembre 2026)
+```
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 21 safety/kill_switches.py v1.0 livré
+le 2026-05-13 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+40 tests passing / 100 % coverage combined / 3 commits / 0 Bucket A
+/ 0 régression / ruff clean / 10 KS-Q AGREE + 2 écarts §6 corrigés.
+Suite cumul 993 → 1034. Effort réel ~3h. **Premier livrable Phase 5**.
+Pas de push. 25ème cycle bidirectionnel #4-bis stable empiriquement.*
