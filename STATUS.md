@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-024 ACCEPTANCE module 23 dashboard/app.py 100 % combined** — 3ème livrable Phase 5 ✅ + GO module 24 dashboard/endpoints/audit.py brief Round 1 + IDEA-028 P2 thread-safety SQLite Phase 6+)
+**Dernière mise à jour** : 2026-05-13 (🔒 **Lock v1.1 module 24 — Path A retenu** post-Round 2 RFC ⚠️ Trader : extension module 18 minimale 4 méthodes paginated `list_runs` + `list_trades` + `query_events` étendu + `list_kill_triggers` étendu, levée partielle DEC-017 ciblée, GF-8 #4-bis Strategist 4/4 claims confirmés, 0 call-site src/ pour breaking signature safe → GO Round 3 direct, effort cumulé 11-15.5h)
 
 ---
 
@@ -174,7 +174,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+3 GO Round 3** | module 23 dashboard/app.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 % combined** — commit `351714c` (effort réel ~3h, mypy 0 issues bonus) |
 | **Phase 5 N+3 DEC-024** | acceptance module 23 dashboard/app.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 5 N+4** | module 24 dashboard/endpoints/audit.py brief Round 1 (5 endpoints + 5 Pydantic + pagination + filters) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_audit_v1_0.md`) |
-| **Phase 5 N+4 Round 2** | module 24 dashboard/endpoints/audit.py pre-code review | Trader | ⏳ pending (effort M 8-12h ; aucune nouvelle dep) |
+| **Phase 5 N+4 Round 2** | module 24 dashboard/endpoints/audit.py pre-code review | Trader | ✅ RFC ⚠️ (`4390591`) — 10/10 AU-Q AGREE strict + 4/4 grep #4-bis cohérent, écart §6.1 BLOQUANT (DEC-017 méthodes publiques insuffisantes pour 3/5 endpoints), §6.2 mineur signal_date Pydantic coerce auto |
+| **Phase 5 N+4 lock v1.1** | module 24 Path A retenu — extension module 18 minimale (`list_runs` + `list_trades` + `query_events` étendu + `list_kill_triggers` étendu) | Strategist | ✅ émis (`bridge/inbox-trader.md` + addendum `docs/briefs/brief_dashboard_audit_v1_0.md`) — GF-8 #4-bis 4/4 claims Trader confirmés grep direct + 0 call-site src/ pour breaking signature `tuple → (tuple, int)` |
+| **Phase 5 N+4 Round 3** | module 24 + extension module 18 implémentation + tests + migration 24 call-sites tests existants | Trader | ⏳ pending (effort cumulé 11-15.5h ; coverage cibles 100 % module 18 maintenu + ≥ 95 % module 24) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
