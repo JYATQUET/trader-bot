@@ -6203,3 +6203,191 @@ pour 3 endpoints), §6.2 mineur (signal_date type). Trader recommande
 29ème cycle bidirectionnel #4-bis Phase 5 (41ème cumulé) — Bucket B
 détecté grâce grep impératif #4-bis (méthodes manquantes vs brief
 filters). Pas de commit ni push.*
+
+---
+
+## 2026-05-13 — Round 3 Path A ACCEPTANCE module 24 `dashboard/endpoints/audit.py` (Phase 5)
+
+=== Round 3 Path A — ACCEPTANCE READY module 24 dashboard/endpoints/audit.py ===
+
+§1 HEAD livré : `0265d2c`. Branche `main`, +24 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` pré-existant).
+
+§2 Chaîne 4 commits Round 3 Path A :
+
+- `33a55b6` — **feat(state): lock v1.1 module 18 §L1-§L4 — paginated
+  query helpers (Path A)**. +241/-25 lignes persistence.py.
+- `7b21fad` — **test(state): migrate 24 call-sites L3/L4 BREAKING +
+  add 25 Path A tests**. 2 fichiers tests, +447/-22 lignes.
+- `fd964f6` — **feat(dashboard): add audit endpoints — 5 Pydantic
+  models + router + extension helper**. +506 lignes (audit.py +
+  __init__.py + pyproject B008 + cleanup).
+- `0265d2c` — **test(dashboard): cover AU1-AU10 + 39 tests +
+  make_seeded_persistence factory**. +653/-2 lignes.
+
+§3 Tests : **1159/1161 PASS** (1095 baseline + 25 module 18 Path A +
+39 module 24). 2 SKIPPED (weasyprint host-only pré-existant). 0 FAIL.
+0 régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+**Module 18 (persistence.py — lock v1.1 maintenu)** :
+```
+src\trader_bot\state\persistence.py    301 stmts   0 miss
+                                        54 branches 0 miss   100.0 %
+```
+
+**Module 24 + Module 23 (dashboard combined)** :
+```
+src\trader_bot\dashboard\__init__.py               2 stmts  0 miss  100.0 %
+src\trader_bot\dashboard\app.py                   70 stmts  0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\__init__.py     2 stmts  0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\audit.py      125 stmts  0 miss  100.0 %
+                                                  8 branches 0 miss
+-------------------------------------------------------------------------
+TOTAL dashboard/*                                199 stmts  0 miss  100.0 %
+                                                  8 branches 0 miss
+```
+
+**100 % combined** dashboard/* — dépasse cible brief ≥ 95 %.
+**100 % maintenu** module 18 (lock v1.1 + 25 nouveaux tests).
+
+§5 Mapping cas extrêmes AU1-AU10 (brief §6) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **AU1** | `test_au1_events_empty_returns_empty_list` | ✅ |
+| **AU2** | `test_au2_events_with_filters` | ✅ |
+| **AU3** | `test_au3_events_pagination` | ✅ |
+| **AU4** | `test_au4_trades_active_filter` | ✅ |
+| **AU5** | `test_au5_trade_not_found_404` | ✅ |
+| **AU6** | `test_au6_runs_filter_status` | ✅ |
+| **AU7** | `test_au7_kill_switches_unresolved` | ✅ |
+| **AU8** | `test_au8_limit_too_high_422` | ✅ |
+| **AU9** | `test_au9_persistence_error_500` | ✅ |
+| **AU10** | `test_au10_extension_mounts_routes` | ✅ |
+
++ 29 tests additionnels (filtres combinatoires, by_id 200, pagination
+multi-pages, Literal validation, phase precedence L2, Pydantic
+conversion round-trip + signal_date coercion AU-Q10).
+
+§6 Surface publique livrée :
+
+**Module 18 (lock v1.1 §L1-§L4)** — 4 méthodes publiques :
+
+- **`list_runs(*, cycle_type, status, since, until, limit=50,
+  offset=0) -> (rows, total)`** §L1 NEW. Sort `started_at DESC,
+  run_id ASC`.
+- **`list_trades(*, ticker, phase, only_active=False, since, until,
+  limit=50, offset=0) -> (rows, total)`** §L2 NEW. Sort
+  `last_update_at DESC, trade_id ASC`. **Precedence** : explicit
+  `phase` WINS over `only_active` (documenté docstring + test
+  `test_list_trades_phase_wins_over_only_active`).
+- **`query_events(... + until, offset, limit=100)`** §L3 EXTEND
+  BREAKING — return changed `tuple[EventRecord, ...]` →
+  `tuple[tuple[EventRecord, ...], int]`.
+- **`list_kill_triggers(*, switch_name, severity, unresolved_only,
+  since, until, limit=100, offset=0) -> (rows, total)`** §L4 EXTEND
+  BREAKING.
+
+Helper privé `_row_to_run` extrait (réutilisé par `get_run` +
+`list_runs`).
+
+**Module 24 (dashboard/endpoints/audit.py)** :
+
+- 5 Pydantic v2 response models (frozen via `ConfigDict`) :
+  `EventResponse`, `TradeStateResponse`, `RunResponse`,
+  `KillSwitchTriggerResponse`, `PaginatedResponse` envelope.
+- 6 endpoints `/api/...` read-only via `audit_router` (prefix `/api`,
+  tags `["audit"]`).
+- `extend_app_with_audit_router(app)` helper public PH5-D22.
+- Conversion helpers `_event_to_response` / `_trade_to_response` /
+  `_run_to_response` / `_kill_to_response` (coerce auto signal_date
+  str→date via Pydantic `model_validate`).
+- `_wrap_persistence_call` 500-handler (PersistenceError +
+  defensive Exception) avec detail générique "persistence error"
+  (AU-Q8 lock, jamais leak SQL).
+
+§7 Migration BREAKING tests (GF-8 #4-bis Strategist confirmation 0
+call-site src/) :
+
+24 call-sites migrés mécaniquement :
+- `tests/state/test_persistence.py` : 11 `query_events` + 3
+  `list_kill_triggers` → destructure `(rows, total)`.
+- `tests/pipeline/test_live.py` : 9 `query_events` + 1
+  `list_kill_triggers` → idem.
+
+§8 Engagements Phase 5 respectés :
+
+- **#1 symbolique** : `make_seeded_persistence` factory +
+  builders existants réutilisés.
+- **#2 anti-monotonicité** : 5 endpoints × ok/404/500 × pagination
+  single/multi-page × phase precedence vs only_active × combined
+  filters (kill switches all-criteria test).
+- **#3 types exhaustifs** : 5 Pydantic + Literal sur status/severity/
+  cycle_type + `tuple[tuple[...], int]` return.
+- **#4-bis bidirectionnel** : Round 2 grep catché écart §6.1 → Path
+  A retenu → Round 3 lock v1.1 module 18 minimal délivré.
+- **#6 coverage par fichier** : 100 / 100 / 100 / 100 / 100 (5
+  fichiers tous 100 %).
+- **GF-2** délégué (read-only mode-agnostic).
+- **GF-7 + GF-8** : 0 régression src/ production grâce GF-8 #4-bis
+  Strategist (BREAKING signature → 0 call-site src/).
+
+§9 Effort réel : **~5h** (anticipation lower bound M Path A 8-10h —
+**plus rapide grâce pattern Phase 5 façade rodé + GF-8 #4-bis
+Strategist pre-validation 0 src/ call-site qui a évité tout risque
+production).
+
+§10 Lint + types :
+
+- `ruff check src/trader_bot/dashboard src/trader_bot/state/persistence.py
+  tests/state tests/pipeline tests/dashboard` → **All checks passed**.
+- `mypy src/trader_bot/dashboard src/trader_bot/state/persistence.py`
+  → **Success : no issues found in 5 source files**.
+
+§11 Conformité interdits :
+
+- ❌ Modif `dashboard/app.py` DEC-024 : **AUCUNE** (extension via
+  helper).
+- ❌ Modif autres parties module 18 (schema/dataclasses/writes) :
+  **AUCUNE** (uniquement 4 méthodes read-only + 1 helper privé).
+- ❌ Endpoint POST/PUT/DELETE : **AUCUN** (read-only strict v1.0).
+- ❌ Auth : **AUCUNE** (PH5-Q6 lock).
+- ❌ Accès `persistence._conn` ou `_private` : **AUCUN**.
+- ❌ Nouvelle dep Python : **AUCUNE** (fastapi + pydantic + httpx
+  déjà DEC-024).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+### Verdict Trader Round 3 Path A
+
+**READY ✅ ACCEPTANCE** — 1159/1161 tests pass, **100 % coverage**
+combined dashboard/* + **100 % maintenu** module 18, lint + mypy
+clean, conforme brief v1.0 + 10 AU-Q AGREE strict + 10 cas extrêmes
+AU1-AU10 + lock v1.1 module 18 §L1-§L4 Path A.
+
+### Demande Strategist
+
+**DEC-025 émission** : ACCEPTANCE module 24 → GO module 25
+`dashboard/endpoints/web.py + templates jinja2` brief Round 1 (le
+plus gros L Phase 5, 12-18h estimé).
+
+HEAD attendu référence DEC-025 : `0265d2c`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict).
+
+⏸️ **Stand-by Strategist** : DEC-025 acceptance + brief module 25.
+
+---
+
+*Round 3 Path A module 24 dashboard/endpoints/audit.py livré le
+2026-05-13 par Claude Trader. **READY ✅ ACCEPTANCE**, **100 %
+coverage** combined dashboard/* (199 stmts, 8 branches, 0 miss) +
+**100 % maintenu** module 18 (301 stmts, 54 branches, 0 miss).
+Pattern Phase 5 façade confirmé (DEC-022 100 %, DEC-023 99.7 %,
+DEC-024 100 %, DEC-025 attendu 100 %). 30ème cycle bidirectionnel
+#4-bis Phase 5 (42ème cumulé). Effort réel ~5h (anticipation lower
+bound Path A 8-10h, plus rapide grâce GF-8 #4-bis Strategist 0
+call-site src/). Stand-by DEC-025.*
