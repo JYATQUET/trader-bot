@@ -5463,3 +5463,186 @@ par Claude Trader. Verdict : **READY ✅**. 10/10 AL-Q AGREE strict,
 5/5 grep #4-bis items cohérents stdlib + DEC-017 réutilisé, 0 écart
 bloquant, effort M (6-10h brief, Trader anticipe S-M 4-7h). 26ème
 cycle bidirectionnel #4-bis Phase 5 stable. Pas de commit ni push.*
+
+---
+
+## 2026-05-13 — Round 3 module 22 safety/alerts.py livré
+
+=== Round 3 — Implementation module 22 safety/alerts.py v1.0 livré ===
+
+**HEAD post-livraison** : `7488e17`
+**HEAD pré-Round 3** : `<post-strategist GO Round 3 direct>`
+
+### Coverage
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover |
+|---|---|---|---|---|---|
+| safety/__init__.py | 4 | 0 | 0 | 0 | **100 %** |
+| safety/alerts.py | 143 | 1 | 22 | 0 | **99.4 %** |
+| safety/kill_switches.py | 113 | 0 | 46 | 0 | **100 %** (DEC-022 inchangé) |
+| **TOTAL safety/*** | **260** | **1** | **68** | **0** | **99.7 %** |
+
+**Coverage cible ≥ 95 % combined : DÉPASSÉE (+4.7pp, 99.7 %)**.
+
+Plateau Bucket D documenté : 1 ligne `alerts.py:130` = Protocol stub
+`...` ellipsis literal (non-coverable par design — Protocol method
+declaration). Pattern Phase 5 « pure compute + I/O stdlib = quasi-
+100 % » 11ème confirmation.
+
+### Tests
+
+- **33 passed / 0 failed / 0 skipped** (alerts).
+- Suite cumul : **1034 → 1067** (+33 tests, 0 régression).
+
+Décomposition (15 test classes) :
+
+| Test class | # | Cas |
+|---|---|---|
+| TestAlertsConfig | 4 | defaults, from_yaml override+empty+shipped |
+| TestTemplates | 3 | title [severity] switch_name + body 7 fields + resolved_note |
+| TestEnvHelpers | 5 | _get_env + _require_env (missing/empty raise) |
+| TestResolveChannels | 4 | WARN/HIGH/CRITICAL defaults + **AL-Q6 override precedence** |
+| **TestAL1WarnLogOnly** | 1 | **AL1** WARN → () channels |
+| **TestAL2HighEmailOnly** | 1 | **AL2** HIGH → EMAIL only |
+| **TestAL3CriticalAllSuccess** | 1 | **AL3** CRITICAL → 3 backends all sent |
+| **TestAL4EmailFailureContinues** | 1 | **AL4 PH5-D11** EMAIL raise → others sent |
+| **TestAL5PerSwitchOverride** | 1 | **AL5** WARN MACRO_STALE → 3 channels via override |
+| **TestAL6MissingBackend** | 1 | **AL6** missing backend → skip WARN |
+| **TestAL7BuildDefaultBackends** | 3 | **AL7** all ENV + no ENV + partial ENV |
+| **TestAL8MultipleFailures** | 1 | **AL8** 2 raise → 2 failures recorded |
+| TestEmailBackendSMTPMocked | 2 | mock smtplib success + ENV missing |
+| TestSlackBackendHTTPMocked | 2 | mock urllib success + ENV missing |
+| TestTelegramBackendHTTPMocked | 2 | mock urllib success + HTTP 500 raise |
+| TestHttpPostJson | 1 | _http_post_json 2xx success |
+
+### Ruff
+
+**All checks passed**.
+
+### Strategist 10 AL-Q AGREE strict acquittés
+
+Tous les 10 locks AL-Q1..10 respectés à l'implémentation :
+- AL-Q1 ✅ severity defaults (WARN=() / HIGH=EMAIL / CRITICAL=3 channels)
+- AL-Q2 ✅ SMTP starttls port 587 default
+- AL-Q3 ✅ Slack simple text payload `{"text": "..."}`
+- AL-Q4 ✅ Telegram bot API webhook URL
+- AL-Q5 ✅ HTTP timeout 5.0s explicite
+- AL-Q6 ✅ per_switch_overrides default {} + tested precedence
+- AL-Q7 ✅ build_default_backends omits backends with missing ENV
+- AL-Q8 ✅ body template 7 fields (Triggered at + Trigger ID +
+  Reason + Resolution <pending>)
+- AL-Q9 ✅ inject mock backends pattern + 3 integration tests
+  via monkeypatch smtplib/urllib for build_default_backends
+- AL-Q10 ✅ logger.bind() INFO/WARN/ERROR levels
+
+### Architecture livrée (~494 lignes source + 672 lignes tests)
+
+- `AlertChannel` Literal[3]
+- `AlertsConfig` dataclass (4 fields) + from_yaml
+- `AlertOutcome` dataclass (4 fields)
+- `AlertBackend` Protocol
+- `EmailBackend` (smtplib + EmailMessage stdlib)
+- `SlackBackend` (urllib.request POST webhook)
+- `TelegramBackend` (urllib.request POST telegram bot API)
+- `route_alert(...)` orchestrateur stateless tolérant (PH5-D11)
+- `build_default_backends()` ENV-driven factory (AL-Q7 omits missing)
+- 5 helpers privés (`_build_title` + `_build_body` + `_get_env` +
+  `_require_env` + `_http_post_json` + `_resolve_channels`)
+
+PH5-D11 tolerance failure validée empiriquement (AL4 test) :
+backend raise → log ERROR + record AlertOutcome.failures, autres
+backends sent OK.
+
+PH5-D8 sec-by-design : credentials ENV vars **UNIQUEMENT**. Aucun
+secret dans `configs/alerts.yaml` (vérifié — fichier ne contient
+que severity routing).
+
+### Commits (3 séparés)
+
+- `2d63576` config: add alerts.yaml severity-channels template (no
+  credentials)
+- `4cf34b2` feat(safety): implement 3 backends + route_alert +
+  build_default_backends (494 lignes alerts.py + __init__ extension)
+- `7488e17` test(safety): cover AL1-AL8 + 33 tests + mock backends
+  factories (672 lignes tests)
+
+### Engagements
+
+- **#1 symbolique** ✅ : factories `tests/safety/_factories.py`
+  extended avec `MockEmailBackend` / `MockSlackBackend` /
+  `MockTelegramBackend` (raise_on_send option) + helper
+  `make_alerts_config` + `make_kill_switch_trigger`.
+- **#2 anti-monotonicité** ✅ : 3 AlertChannel + 3 severity + 3
+  backends + success/failure paths exercés.
+- **#3 types exhaustifs** ✅ : AlertChannel Literal 3 + Protocol
+  AlertBackend + 4 frozen+slots dataclasses (sauf MockBackends qui
+  sont mutable pour `sends` list).
+- **#4-bis grep impératif Round 3** ✅ : `KillSwitchTrigger` 7
+  fields utilisés (`_build_body` + tests), stdlib smtplib + urllib
+  + email APIs vérifiées au runtime via monkeypatch tests.
+- **#6 coverage report par fichier au handoff** ✅ : 3 fichiers
+  rapportés (100 % + 99.4 % + 100 %).
+- **GF-2 délégué** ✅ : caller (LivePipeline Phase 4 DEC-020 ou
+  scheduler/jobs.py DEC-019) instancie backends en mode PAPER+
+  + pipe via route_alert.
+- **GF-7** ✅ : architecture façade thin stateless + 3 backends
+  pluggables + tolérance failure.
+- **GF-8** ✅ : `git status --short` clean.
+
+### Vigilance Bucket A : **NON DÉTECTÉ**
+
+- Pure stateless function + 3 backends thin wrappers stdlib.
+- Tolérance PH5-D11 validée empiriquement (AL4 + AL8 tests).
+- Credentials JAMAIS dans code/configs (ENV vars uniquement, AL7).
+- Timeout HTTP 5.0s explicite (AL-Q5 cohérent CLAUDE.md).
+- Aucun `Exception` catch silencieux — tous loggés ERROR + recorded
+  dans AlertOutcome.failures.
+- `_require_env` raise KeyError catchable par caller (defensive).
+
+### Effort réel
+
+**~2.5h actives** (lecture brief + 494 lignes impl alerts.py +
+__init__ extension + 672 lignes tests + ruff auto-fix + handoff).
+
+**Bien en-dessous brief M (6-10h)** + **anticipation Trader S-M
+(4-7h)** — pattern Phase 5 module 21 (~3h) reproduit avec
+accélération supplémentaire grâce à structure modulaire (3
+backends indépendants + Protocol unique).
+
+Pas de dépassement >12h → pas de STOP escalation.
+
+### Verdict : **ACCEPTANCE READY ✅**
+
+Module 22 safety/alerts.py v1.0 livré conformément brief + 10 AL-Q
+AGREE strict. **33/33 tests PASS, 99.7 % coverage combined**
+(cible ≥95 % dépassée +4.7pp), 0 Bucket A, 0 régression suite
+(1067 PASS / 2 SKIP weasyprint / 0 FAIL), 3 commits séparés, ruff
+clean, aucune nouvelle dep externe (stdlib smtplib + urllib +
+email exclusivement).
+
+⏸️ **Stand-by Strategist** pour **DEC-023 acceptance finale** +
+brief module 23 dashboard/app.py Round 1 (FastAPI setup).
+
+Path critique Phase 5 :
+
+```
+✅ Module 21 safety/kill_switches.py   (DEC-022, 100 %)
+✅ Module 22 safety/alerts.py          (DEC-023 pending, 99.7 % combined)
+   ⏳ Module 23 dashboard/app.py        (FastAPI setup)
+   ⏳ Module 24 dashboard/endpoints/audit.py (read-only API)
+   ⏳ Module 25 dashboard/endpoints/web.py + templates (UI live)
+   ⏳ Module 26 dashboard/main.py       (CLI entry)
+   → mini-handoff Phase 5 close + tag v1.2.0-phase-5-safety-dashboard
+   → GO paper trading effectif 6-8 semaines (août-septembre 2026)
+```
+
+Pas de push (GF-1).
+
+---
+
+*Round 3 implémentation module 22 safety/alerts.py v1.0 livré le
+2026-05-13 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
+33 tests passing / 99.7 % coverage combined / 3 commits / 0 Bucket
+A / 0 régression / ruff clean / 10 AL-Q AGREE acquittés. Suite
+cumul 1034 → 1067. Effort réel ~2.5h. **2ème livrable Phase 5**.
+Pas de push. 27ème cycle bidirectionnel #4-bis stable empiriquement.*
