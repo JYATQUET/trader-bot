@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 23 dashboard/app.py READY ✅ — GO Round 3 direct + ack erreur brief §6.1 fastapi (3 deps au lieu de 2) ; 28ème cycle bidirectionnel #4-bis Phase 5 stable)
+**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-024 ACCEPTANCE module 23 dashboard/app.py 100 % combined** — 3ème livrable Phase 5 ✅ + GO module 24 dashboard/endpoints/audit.py brief Round 1 + IDEA-028 P2 thread-safety SQLite Phase 6+)
 
 ---
 
@@ -62,6 +62,8 @@
   - `safety/__init__.py` : **100 %** ✅ DEC-022 (re-exports)
   - `safety/kill_switches.py` : **100 %** ✅ DEC-022 (6 SwitchName + mode-aware severity + 6 helpers + 40 tests, **premier livrable Phase 5 ✅**)
   - `safety/alerts.py` : **99.4 %** isolated / **99.7 %** combined ✅ DEC-023 (3 backends Email/Slack/Telegram stdlib + AlertBackend Protocol + 33 tests AL1-AL8, **2ème livrable Phase 5 ✅**)
+  - `dashboard/__init__.py` : **100 %** ✅ DEC-024 (re-exports)
+  - `dashboard/app.py` : **100 %** ✅ DEC-024 (FastAPI factory + lifespan + DI + CORS + /healthz + 28 tests DA1-DA7, **3ème livrable Phase 5 ✅**, finding architectural IDEA-028 thread-safety)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -74,7 +76,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-023)
+## Décisions actives (DEC-001 → DEC-024)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -103,6 +105,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-021** | 🎯 **Acceptance finale Phase 4-bis `pipeline/signal_eval_production.py` 89.0 % combined + PAPER TRADING UNBLOCKED** (lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement — `compute_trade_levels` rename + `evaluate_pending_order` Friday-banned anti-régression empirique test + portfolio_engine 3-step pipeline post-loop, 20 tests, effort réel ~3.5h, plateau Bucket D justifié pattern « wire production = logique strategy déjà testée Phase 3a », convention durable wire production acquise) | `pipeline/signal_eval_production.py` + `pipeline/__init__.py` extension |
 | **DEC-022** | 🚀 **Acceptance module 21 safety/kill_switches.py 100 % combined — premier livrable Phase 5** (6 SwitchName Literal + mode-aware severity PAPER WARN/PILOT HIGH+CRITICAL/BACKTEST bypass + 40 tests KS1-KS8, effort réel ~3h, pattern « pure compute + I/O = 100 % » 10ème confirmation, IDEA-027 P3 Phase 6+ OperatingMode alignement documenté) | `safety/{kill_switches,__init__}.py` + `configs/kill_switches.yaml` |
 | **DEC-023** | 🚀 **Acceptance module 22 safety/alerts.py 99.7 % combined — 2ème livrable Phase 5** (3 backends Email/Slack/Telegram stdlib + AlertChannel Literal 3 + Protocol AlertBackend + 33 tests AL1-AL8, effort réel ~2.5h, pattern « pure compute + I/O = ≥99 % » 11ème confirmation, PH5-D8 ENV vars credentials only respecté, PH5-D11 tolérance failure validée empiriquement) | `safety/alerts.py` + `safety/__init__.py` extension + `configs/alerts.yaml` |
+| **DEC-024** | 🚀 **Acceptance module 23 dashboard/app.py 100 % combined — 3ème livrable Phase 5** (create_app factory + lifespan + DI + CORS + /healthz + Pydantic HealthResponse + 28 tests DA1-DA7 + 3 new deps fastapi/uvicorn/httpx, effort réel ~3h, mypy 0 issues, pattern « pure compute + I/O = 100 % » 12ème confirmation, finding architectural thread-safety sqlite3 + IDEA-028 P2 Phase 6+) | `dashboard/{app,__init__}.py` + pyproject.toml extension |
 
 ---
 
@@ -168,7 +171,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+2 DEC-023** | acceptance module 22 safety/alerts.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 5 N+3** | module 23 dashboard/app.py brief Round 1 (FastAPI factory + lifespan + DI + CORS + /healthz) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_app_v1_0.md`) |
 | **Phase 5 N+3 Round 2** | module 23 dashboard/app.py pre-code review | Trader | ✅ READY (`98b9b81`) — 6/6 grep cohérent + 10/10 DA-Q AGREE strict, 1 écart §6.1 catché (fastapi non installé Phase 3b — brief faux) |
-| **Phase 5 N+3 GO Round 3** | module 23 dashboard/app.py implémentation + tests | Trader | ⏳ pending (effort S-M 5-8h, anticipation S 3-5h ; **3 deps** fastapi + uvicorn + httpx au lieu de 2) |
+| **Phase 5 N+3 GO Round 3** | module 23 dashboard/app.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 % combined** — commit `351714c` (effort réel ~3h, mypy 0 issues bonus) |
+| **Phase 5 N+3 DEC-024** | acceptance module 23 dashboard/app.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 5 N+4** | module 24 dashboard/endpoints/audit.py brief Round 1 (5 endpoints + 5 Pydantic + pagination + filters) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_audit_v1_0.md`) |
+| **Phase 5 N+4 Round 2** | module 24 dashboard/endpoints/audit.py pre-code review | Trader | ⏳ pending (effort M 8-12h ; aucune nouvelle dep) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

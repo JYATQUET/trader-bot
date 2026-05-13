@@ -5105,3 +5105,134 @@ Pas de DEC formel pour ce GO Round 3 (procédural — correction brief
 GO Round 3 implémentation module 23 dashboard/app.py avec correction
 3 deps fastapi+uvicorn+httpx. 🚀
 
+---
+
+## 2026-05-13 — DEC-024 ACCEPTANCE module 23 ✅ + GO module 24 dashboard/endpoints/audit.py brief Round 1 + IDEA-028 thread-safety
+
+### DEC-024 émis — module 23 dashboard/app.py ACCEPTÉ
+
+Trader Round 3 (`351714c`) ACCEPTÉ. **3ème livrable Phase 5**.
+**29ème cycle bidirectionnel #4-bis** (41ème cumulé).
+
+**Cross-check Strategist** (vérification indépendante post-install
+fastapi+uvicorn+httpx dans ma venv) :
+- `dashboard/__init__.py` : **100.0 %** (2 stmts)
+- `dashboard/app.py` : **100.0 %** (70 stmts, 4 branches, 0 miss)
+- Combined `dashboard/*` : **100.0 %** ✅
+- Suite cumul : 1067 → **1095 PASS / 2 SKIP / 0 FAIL** ✅ exact
+- Ruff All checks passed + **mypy 0 issues** (bonus Trader)
+
+**🎉 Pattern « pure compute + I/O = 100 % » 12ème confirmation**.
+
+### Finding architectural important — thread-safety sqlite3
+
+Trader Round 3 a découvert un **vrai problème production** :
+`PersistenceStore` (DEC-017) ouvre sqlite3 stdlib avec
+`check_same_thread=True` (défaut Python). FastAPI TestClient/uvicorn
+servent depuis un thread différent du caller → handler raise
+`sqlite3.ProgrammingError`.
+
+**Solution Trader Round 3 (workaround Phase 5 v1.0)** :
+`_build_lifespan` startup appelle `persistence.close()` AVANT yield →
+drop conn préalable → lazy reopen dans thread serveur sur premier
+`get_schema_version()` call. Respecte DEC-017 close idempotent.
+Pas de modif `state/persistence.py` verrouillé.
+
+**Dette technique Phase 6+** documentée : **IDEA-028** P2 ouverte.
+
+### IDEA-028 ouverte — Thread-safety SQLite Phase 6+
+
+P2, scope Phase 6+ pré-PILOT :
+- En production PILOT, dashboard + pipeline live + scheduler tourneront
+  multi-thread simultanément. Le workaround « close + lazy reopen » ne
+  supporte pas N threads concurrents.
+- **Reco refactor** : `PersistenceStore` utilise `threading.local()`
+  pour conn locale par thread. Effort M (8-12h refactor + tests).
+- **Surveillance pendant paper trading effective** : si `sqlite3.
+  ProgrammingError` ou divergence state observée, escalation
+  Phase 6+ avant PILOT.
+- Cf. `IDEAS.md` IDEA-028 pour détails complets.
+
+---
+
+### 🚀 GO module 24 — `dashboard/endpoints/audit.py` brief Round 1 v1.0
+
+**Module 24 = 4ème livrable Phase 5** (endpoints API read-only audit).
+
+Long brief → **[`docs/briefs/brief_dashboard_audit_v1_0.md`](../docs/briefs/brief_dashboard_audit_v1_0.md)**
+(~750 lignes).
+
+### Synthèse module 24
+
+- **`dashboard/endpoints/audit.py`** = endpoints API read-only.
+- **5 endpoints principaux** :
+  - `GET /api/events` — query events_ledger + filters
+  - `GET /api/trades` — query trades_state + filters
+  - `GET /api/trades/{trade_id}` — single trade row
+  - `GET /api/runs` — query runs + filters
+  - `GET /api/runs/{run_id}` — single run row
+  - `GET /api/kill_switches` — query kill_switches_log + filters
+- **5 Pydantic v2 response models** (frozen via ConfigDict, cohérent
+  HealthResponse DEC-024).
+- **Pagination uniforme** `limit/offset` (default 50, max 500 — PH5-Q8).
+- **Filters communs** : `since`/`until` datetime + filtres spécifiques
+  par endpoint.
+- **APIRouter mount** via helper public `extend_app_with_audit_router(app)`
+  **PAS de modif `app.py` verrouillé** DEC-024.
+- **DI via `Depends(get_persistence)`** (DEC-024 héritage).
+- **Mode-agnostic** : read-only fonctionne PAPER et BACKTEST.
+- **Error handling** : 404 not found, 422 validation, 500 PersistenceError.
+- **10 questions AU-Q1..10** + **10 cas extrêmes AU1-AU10**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (fastapi/pydantic déjà DEC-024).
+- **PAS de modif `dashboard/app.py`** verrouillé DEC-024 — extension
+  via helper `extend_app_with_audit_router(app)` appelé par caller.
+- **Volumétrie SQLite paper trading reste modeste** — `COUNT(*)`
+  acceptable v1.0 (AU-Q4).
+- **DEC-017 query methods consommées** : `query_events`,
+  `get_active_trades`, `get_trade`, `get_run`. **Si méthodes
+  manquantes** pour `/api/trades` filtres ou `/api/kill_switches`
+  query, Trader Round 2 propose alternative (filtre Python-side
+  acceptable v1.0 OU lock v1.1 module 18 réouverture).
+
+### Dépendances (toutes existantes)
+
+- `dashboard/app.py` (DEC-024) — `create_app`, `get_persistence`.
+- `state/persistence.py` (DEC-017) — query methods + dataclasses.
+- `safety/kill_switches.py` (DEC-022) — `KillSwitchTrigger` consumed.
+- `fastapi` + `pydantic` (DEC-024).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `PersistenceStore` méthodes publiques disponibles DEC-017 : `query_events`,
+  `get_active_trades`, `get_trade`, `get_run`. **Vérifier disponibilité
+  pour query `/api/trades` avec filtres + `/api/kill_switches`**.
+  Si méthode manquante → RFC + proposer extension lock v1.1 module 18
+  OU alternative filtre Python-side.
+- `fastapi.APIRouter` + `Depends` + `HTTPException` + `Query` API.
+- Pydantic v2 `ConfigDict` import.
+- DEC-017 dataclasses fields exhaustifs.
+
+### Engagements / Interdits
+
+#1 (factories réutilisent DEC-024 + `make_seeded_persistence`),
+#2 anti-monotonicité (5 endpoints × paginate × filters × success/404/500),
+#3 types exhaustifs (5 Pydantic + Literals), #4 / #4-bis, **#6 coverage
+par fichier**. **GF-2 délégué** + **GF-7 + GF-8**.
+
+❌ Modif `dashboard/app.py` DEC-024 (mount via helper extension).
+❌ Modif `state/persistence.py` DEC-017 (lock v1.1 séparé si besoin).
+❌ Endpoint POST/PUT/DELETE (read-only strict).
+❌ Auth v1.0.
+❌ Accès `persistence._conn` private.
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+≥ **95 %** combined `dashboard/*`. Effort **M (8-12h)**.
+
+GO Round 2 (pre-code review brief_dashboard_audit_v1_0.md). 🚀
+

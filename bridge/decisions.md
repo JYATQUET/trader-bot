@@ -1725,7 +1725,90 @@ après.
 
 ---
 
-## DEC-023 — Acceptance Round 3 module 22 safety/alerts.py (99.7 % combined, 2ème livrable Phase 5 ✅)
+## DEC-024 — Acceptance Round 3 module 23 dashboard/app.py (100 % combined, 3ème livrable Phase 5 ✅)
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 module 23 (post GO Round 3 direct `48a12ce` post Round 2 READY `98b9b81`, brief v1.0 `ec1a193`)
+- **Contexte** : Trader Round 3 (commits `562df70` deps + `e762597` source + `a63f3a3` 28 tests + `351714c` report) a livré FastAPI app squelette conformément brief v1.0 + correction §6.1 (3 deps au lieu de 2 — fastapi non installé Phase 3b). **Coverage 100 % combined dashboard/***. 28 tests dashboard ajoutés, 0 régression sur 1095 tests cumulés.
+
+- **Métriques (vérifiées indépendamment Strategist pytest local)** :
+  - `dashboard/__init__.py` : **100.0 %** (2 stmt)
+  - `dashboard/app.py` : **100.0 %** (70 stmt, 4 branches, 0 miss, 0 BrPart)
+  - **Coverage combined dashboard/* Phase 5** : **100.0 %** ✅ (+5pp vs cible 95 %)
+  - Suite cumul : 1067 → **1095 PASS / 2 SKIP / 0 FAIL** ✅ exact (+28, 0 régression)
+  - Ruff All checks passed ✅
+  - **mypy 0 issues** ✅ (bonus Trader pas obligatoire)
+  - Effort réel **~3h** vs estimation brief S-M (5-8h) + Trader anticipation S (3-5h). Pattern Phase 5 modules 21+22 rodés (~2.5-3h chacun).
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 12ème confirmation** :
+  - Précédents : score / utils/logging / output / reporting/regimes / reporting/json_export / broker/__init__ / state / broker/orders / scheduler / safety/kill_switches / safety/alerts (~99.7 % avec Protocol non-coverable).
+  - **dashboard/* 100 %** = 12ème confirmation pattern parfaitement stable.
+
+- **Finding architectural important — thread-safety sqlite3** :
+  - **Problème** : `PersistenceStore` (DEC-017) ouvre sqlite3 stdlib avec `check_same_thread=True` (défaut Python). FastAPI TestClient/uvicorn servent depuis un thread différent du caller qui a créé le store → handler raise `sqlite3.ProgrammingError`.
+  - **Solution Trader Round 3** : `_build_lifespan` startup appelle `persistence.close()` AVANT yield. La fixture/caller crée le store, puis lifespan close la conn, puis lazy reopen dans le thread serveur sur premier `get_schema_version()` call.
+  - **Respect DEC-017** : `close()` est documenté idempotent dans le contrat module 18 (PR7). Pas de modif `state/persistence.py` verrouillé.
+  - **Workaround acceptable Phase 5 v1.0** mais **dette technique Phase 6+** : en production PILOT, dashboard + pipeline live + scheduler tourneront en multi-thread simultanément. Le pattern « close + lazy reopen » ne supporte pas N threads concurrents. Refactor module 18 pour connection-per-thread (ou pool de connections) requis.
+  - **Documenté IDEA-028** P2 Phase 6+ pré-PILOT.
+
+- **Modifications scope strict (vérifié `git diff 48a12ce..351714c --stat`)** :
+  - `pyproject.toml` +3 lignes (`fastapi>=0.110` + `uvicorn>=0.27` + `httpx>=0.27` dev).
+  - `src/trader_bot/dashboard/__init__.py` +20 lignes (NEW re-exports).
+  - `src/trader_bot/dashboard/app.py` +250 lignes (NEW core).
+  - `tests/dashboard/__init__.py` +0 lignes.
+  - `tests/dashboard/_factories.py` +70 lignes (NEW PersistenceStore tmp_path builder + MockConfig).
+  - `tests/dashboard/test_app.py` +450 lignes (28 tests dont DA1-DA7 + lifespan conn reset + 21 tests additionnels anti-monotonicité).
+  - 0 modif fichiers interdits.
+
+- **DA1-DA7 mapping complet vérifié** ✅ :
+  - DA1 PAPER mode success ✅
+  - DA2 BACKTEST mode success ✅
+  - DA3 PILOT raise ValueError ✅
+  - DA4 /healthz returns ok ✅
+  - DA5 /healthz degraded on error ✅
+  - DA6 Lifespan startup+shutdown logs ✅
+  - DA7 CORS cross-origin accepts ✅
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean.
+
+- **Bucket A vigilance (29ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Refus dur PILOT/AUTONOMOUS testé (DA3). Lifespan close idempotent. CORS configurable. Health check graceful degradation on schema error.
+
+- **Conformité interdits brief v1.0** :
+  - ❌ Endpoint métier : AUCUN ✅ (réservés modules 24+25).
+  - ❌ Endpoint écriture : AUCUN ✅ (read-only dashboard).
+  - ❌ Auth : AUCUNE ✅ (PH5-Q6 lock).
+  - ❌ Uvicorn pytest : AUCUN ✅ (TestClient only).
+  - ❌ Modif DEC-001..023 : AUCUNE ✅.
+  - ❌ Config YAML : AUCUNE ✅ (DashboardConfig direct).
+  - ❌ git push : AUCUN ✅ (GF-1).
+
+- **4 commits Trader Round 3 conformes convention** :
+  - `562df70` build(dashboard): add fastapi + uvicorn + httpx deps (§6.1 fix)
+  - `e762597` feat(dashboard): add create_app factory + DashboardConfig + HealthResponse
+  - `a63f3a3` test(dashboard): cover DA1-DA7 + 28 tests + lifespan conn reset
+  - `351714c` trader: report ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (module 23 production-ready, **3ème livrable Phase 5**).
+
+- **Références commits** :
+  - `ec1a193` (Strategist DEC-023 + brief module 23 Round 1)
+  - `98b9b81` (Trader Round 2 READY ✅)
+  - `48a12ce` (Strategist GO Round 3 direct + ack §6.1)
+  - `562df70` + `e762597` + `a63f3a3` (Trader Round 3 impl + tests)
+  - `351714c` (Trader Round 3 report)
+  - `<DEC-024 commit Strategist>` (cette décision + IDEA-028 + brief module 24)
+
+- **Tag(s) impacté(s)** : tag candidat Phase 5 close `v1.2.0-phase-5-safety-dashboard` post-modules 24+25+26.
+
+### Bilan engagements module 23
+
+- **#1 symbolique** ✅ : `tests/dashboard/_factories.py` PersistenceStore tmp_path + MockConfig.
+- **#2 anti-monotonicité** ✅ : 2 operating_mode × health ok/degraded × CORS default/custom × lifespan startup/shutdown.
+- **#3 types exhaustifs** ✅ : Literal 2 + Pydantic HealthResponse + frozen+slots DashboardConfig.
+- **#4-bis** ✅ : 29ème cycle (41ème cumulé) + écart brief §6.1 catché.
+- **#6 coverage report par fichier** ✅ : 2 fichiers + 2 coverage % (100/100).
+- **GF-2 héritage** ✅ : DA3 PILOT refuse.
+- **GF-7 + GF-8** ✅. — Acceptance Round 3 module 22 safety/alerts.py (99.7 % combined, 2ème livrable Phase 5 ✅)
 
 - **Date** : 2026-05-13
 - **Session** : Round 3 module 22 (post GO Round 3 direct `208a8b1` post Round 2 READY `e68b34b`, brief v1.0 `9e7e93f`)

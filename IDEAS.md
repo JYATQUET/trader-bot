@@ -653,3 +653,25 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Phase de validation** : Phase 6 (bascule PILOT). Idéalement octobre 2026 pré-Go/No-Go (cf. CLAUDE.md calendrier).
 - **Workaround actuel** : type local module 21 (Round 3 acceptable pour Phase 5 paper trading où seul PAPER_TRADING est instancié).
 - **Décision** : `pending` Phase 6+. Test Round 3 module 21 `test_caller_with_existing_operating_mode_literal_2_assignable` ancre la subset compatibility pour éviter régression silencieuse.
+
+### IDEA-028 — Thread-safety SQLite `PersistenceStore` Phase 6+ (multi-thread production)
+- **Statut** : Open (P2 — préalable Phase 6 PILOT production)
+- **Priorité** : **P2** (workaround Phase 5 v1.0 acceptable, refactor nécessaire pour Phase 6 PILOT production multi-thread concurrent)
+- **Origine** : Round 3 module 23 `dashboard/app.py` (commit `351714c`) finding architectural Trader. **Problème** : `PersistenceStore` (DEC-017) ouvre sqlite3 stdlib avec `check_same_thread=True` (défaut Python). FastAPI TestClient/uvicorn servent depuis un thread différent du caller qui a créé le store → handler raise `sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread`.
+- **Solution Phase 5 v1.0 (workaround Trader Round 3)** : `_build_lifespan` startup appelle `persistence.close()` AVANT yield. La fixture/caller crée le store, puis lifespan close la conn, puis lazy reopen dans le thread serveur sur premier `get_schema_version()` call. **Respecte DEC-017 close idempotent** (PR7). **Pas de modif `state/persistence.py` verrouillé**.
+- **Pourquoi insuffisant Phase 6 PILOT** :
+  - En production PILOT, dashboard + pipeline live + scheduler tourneront en multi-thread simultanément.
+  - Le pattern « close + lazy reopen single thread » ne supporte pas N threads concurrents.
+  - Race conditions possibles : pipeline live thread écrit `trades_state` pendant que dashboard thread lit `events_ledger`.
+- **Description Phase 6+ refactor** :
+  - **Option A — Connection per thread** : `PersistenceStore` utilise `threading.local()` pour conn locale. Chaque thread accède automatiquement à sa propre conn sqlite3. Effort moyen (refactor PersistenceStore + tests).
+  - **Option B — Connection pool** : utiliser `sqlite3` avec `check_same_thread=False` + locks explicites pour write serialization. Plus complexe mais permet pool.
+  - **Option C — SQLAlchemy** : migrer vers SQLAlchemy avec pool intégré. Gros refactor + nouvelle dep externe.
+- **Reco Strategist** : **Option A** (connection per thread via `threading.local()`). Minimal impact API publique PersistenceStore. SQLite WAL mode déjà activé (DEC-017) supporte concurrence read-while-write naturellement. Effort estimé **M (8-12h refactor + tests)**.
+- **Risque** :
+  - **Modéré** : refactor module 18 verrouillé DEC-017 → nécessite réouverture lock (`brief_state_persistence_v1_1.md` ou similaire).
+  - **Tests existants Phase 4 doivent continuer à passer** (43 tests state).
+  - **Tests integration multi-thread à ajouter** (concurrent reads + write).
+- **Phase de validation** : Phase 6 (préparation bascule PILOT octobre-novembre 2026 tentatif). Idéalement août-septembre 2026 pendant paper trading effective si Jean-Yves observe des erreurs threading.
+- **Workaround actuel** : `_build_lifespan` close + lazy reopen module 23 (Phase 5 v1.0 acceptable car dashboard read-only seul, pas concurrence avec pipeline live).
+- **Décision** : `pending` Phase 6+. **Surveillance pendant paper trading effective** : si Jean-Yves observe `sqlite3.ProgrammingError` ou divergence state durant les 6-8 semaines, escalation Phase 6+ avant PILOT.
