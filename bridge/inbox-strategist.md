@@ -7319,3 +7319,260 @@ lower bound S 2.5-3.5h match). 🎉 **MODULE 26 = DERNIER core Phase
 5**. Path critique modules 21-26 complet à 100 %. Stand-by DEC-027
 + mini-handoff Phase 5 close + tag v1.2.0-phase-5-safety-dashboard
 (GF-1 Jean-Yves décide push).*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review `brief_persistence_thread_safety_v1_0.md` (Phase 6+ module 27 — PREMIER pré-PILOT)
+
+=== Round 2 — Pre-code review brief_persistence_thread_safety_v1_0.md ===
+
+§1 HEAD pré-code : `0eec296` (Strategist ouverture Phase 6+ + brief
+module 27). Plan Phase 6+ + brief 482 lignes pulled sur main.
+
+§2 Pre-flight grep #4-bis (6 items) :
+
+**§2.1 — `state/persistence.py __init__` + `check_same_thread`** :
+
+```python
+def __init__(self, db_path: Path, operating_mode: OperatingMode) -> None:
+    if operating_mode not in ("PAPER_TRADING", "BACKTEST"):
+        raise ValueError(...)                       # PR1 PILOT/AUTONOMOUS
+    self._db_path = Path(db_path)
+    self._operating_mode: OperatingMode = operating_mode
+    self._conn: sqlite3.Connection | None = None    # single conn cached
+    self.ensure_schema()                            # → _ensure_open()
+```
+
+**`check_same_thread` non passé** à `sqlite3.connect()` → défaut
+Python = **`True`** (cause racine IDEA-028). ✅
+
+**§2.2 — `_ensure_open` pattern existant** (`state/persistence.py:387-395`) :
+
+```python
+def _ensure_open(self) -> sqlite3.Connection:
+    if self._conn is None:
+        self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(
+            str(self._db_path), isolation_level=None,
+        )
+        self._conn.execute("PRAGMA journal_mode=WAL")    # ✅ WAL confirmé
+        self._conn.execute("PRAGMA foreign_keys=ON")
+    return self._conn
+```
+
+**Toutes les méthodes publiques appellent `conn = self._ensure_open()`
+au début** — pattern existant à re-implémenter thread-local.
+**WAL mode ACTIF** (PT-Q5 confirmé). ✅
+
+**§2.3 — `dashboard/app.py` `_build_lifespan` workaround à retirer** :
+
+Localisation (`dashboard/app.py:181-198`) :
+
+```python
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    logger.bind(event="dashboard_starting").info(...)
+    # Drop any pre-existing SQLite connection so subsequent reads
+    # lazily reopen in the active serving thread. ...
+    persistence.close()       # ← LIGNE 190 À RETIRER (workaround DEC-024)
+    try:
+        yield
+    finally:
+        logger.bind(event="dashboard_stopping").info(...)
+        persistence.close()   # ← LIGNE 197 RESTE (cleanup normal shutdown)
+```
+
+**Diff précis Round 3** : ligne 190 `persistence.close()` + commentaire
+explicatif 183-189 à retirer. Le `close()` final shutdown (197) reste
+intact (cleanup propre). ✅
+
+**§2.4 — `tests/dashboard/test_app.py DA6`** :
+
+```python
+def test_da6_lifespan_logs_startup_and_shutdown(...) -> None:
+    ...
+    joined = " | ".join(records)
+    assert "starting" in joined
+    assert "stopping" in joined
+```
+
+**Pas d'assertion explicite sur close pre-yield** — DA6 reste valide
+tel quel post-retrait. Pas de modif obligatoire DA6. Modif optionnelle
+: docstring DA6 si on veut renforcer la sémantique post-refactor. ✅
+
+**§2.5 — `threading.local / Lock / Barrier / Event` API** (Python 3.12.3 venv) :
+- `threading.local` ✅ classe stdlib pour storage per-thread.
+- `threading.Lock` ✅ pour `_close_lock` protégeant
+  `_all_connections` iteration.
+- `threading.Barrier(parties)` ✅ pour synchronisation tests N threads.
+- `threading.Event` ✅ pour signal explicit.
+
+**§2.6 — `concurrent.futures.ThreadPoolExecutor`** ✅
+disponible stdlib. `submit()` retourne `Future` avec `.result()`
+exception-propagating — pattern déterministe pour tests.
+
+**§2.7 — Bonus** : `sqlite3.threadsafety = 3` (SERIALIZED mode au
+niveau C) — le module sqlite3 stdlib lui-même est entièrement
+thread-safe. Notre couche Python doit fournir la stratégie
+(connection-per-thread). WAL + threadsafety=3 → multi-readers + 1
+writer concurrent supporté. ✅
+
+§3 Réponses PT-Q1..10 :
+
+- **PT-Q1** (connection-per-thread via `threading.local`) : **AGREE
+  strict**. Pattern stdlib + cohérent WAL + sqlite3.threadsafety=3
+  C-level. Évite contention.
+- **PT-Q2** (`ThreadPoolExecutor` + `Barrier`/`Event`/`Future`) :
+  **AGREE strict**. Pattern déterministe, futures.result()
+  re-raise exception → assertions claires.
+- **PT-Q3** (`close()` ferme TOUTES + clear local) : **AGREE strict**.
+  Implémentation : `_all_connections: list[sqlite3.Connection]` +
+  `_close_lock: threading.Lock`. `_ensure_open` ajoute conn au
+  collector sous lock. `close()` itère sous lock + ferme chacune +
+  clear `_local.__dict__`. PR7 idempotent préservé (re-call sur
+  liste vide).
+- **PT-Q4** (retrait workaround DEC-024 lifespan) : **AGREE strict**.
+  Ligne 190 + commentaire 183-189 retirés. Ligne 197 final close
+  reste (cleanup normal).
+- **PT-Q5** (WAL confirmé) : **AGREE strict — VÉRIFIÉ §2.2** ligne
+  393 `PRAGMA journal_mode=WAL` actif depuis DEC-017 PR2.
+- **PT-Q6** (SQLite serialize writes acceptable) : **AGREE strict**.
+  Paper trading volume writes faible (1-5/min). `synchronous=FULL`
+  par défaut WAL conservé (pas de data loss subtle sur crash).
+- **PT-Q7** (migration call-sites tests NON) : **AGREE strict**.
+  API publique préservée signature à signature (PH6-D3) → 68 tests
+  test_persistence.py + 50 tests test_live.py passent sans modif.
+- **PT-Q8** (15-25 tests dédiés `test_persistence_threading.py`) :
+  **AGREE strict**. Trader anticipe **~20 tests** couvrant PT1-PT9
+  + 2-3 boundary additionnels (BUSY timeout simulation, GC
+  vérifiable).
+- **PT-Q9** (audit sweep 4 axes OBLIGATOIRE) : **AGREE strict**.
+  Pattern Trilogy Bucket A reproduit (low-level concurrency = bug
+  latent élevé). DEC-028 acceptance gated sur audit clean
+  Bucket A=0.
+- **PT-Q10** (`v1.3.0-phase-6-thread-safe-aligned` semver minor) :
+  **AGREE strict**. Refactor structurant + alignment cross-modules
+  ≠ patch trivial.
+
+§4 API à modifier :
+
+**Refactor scope** (lock v2.0 acceptée) :
+
+- `src/trader_bot/state/persistence.py` :
+  - Remplacer `self._conn: sqlite3.Connection | None = None` par
+    `self._local: threading.local()` + `self._all_connections:
+    list[sqlite3.Connection]` + `self._close_lock: threading.Lock()`.
+  - `_ensure_open()` : read `self._local.conn` si exists ; sinon
+    open new sqlite3 + apply pragmas + register dans
+    `_all_connections` sous `_close_lock` + store dans
+    `_local.conn`.
+  - `close()` : itère `_all_connections` sous `_close_lock` + ferme
+    chacune avec `suppress(sqlite3.Error)` + clear list + clear
+    `_local.__dict__`. Idempotent.
+  - Pas de modif `ensure_schema` (s'appuie sur `_ensure_open`).
+  - Pas de modif signatures publiques (PR1-PR8 + L1-L4 préservés).
+
+- `src/trader_bot/dashboard/app.py` :
+  - Retrait ligne 190 + commentaire 183-189 (~10 lignes diff).
+  - Ligne 197 final close shutdown intact.
+
+- `tests/state/test_persistence_threading.py` (NEW, ~300-400 lignes,
+  ~20 tests PT1-PT9 + boundaries).
+
+- `tests/dashboard/test_app.py` :
+  - DA6 reste valide tel quel (pas d'assertion sur close pre-yield).
+  - Modif optionnelle docstring DA6 si désir d'expliciter sémantique
+    post-refactor. Trader propose modif minimale (+5 lignes pour
+    `test_da6_no_pre_yield_close` PT9 dédié, OU intégrer dans
+    test_persistence_threading.py).
+
+§5 Effort estimé : **M-L (10-15h brief)**, Trader anticipe **lower
+bound M-L 8-12h** grâce :
+
+- Pattern Phase 5 façade rodé (modules 21-26).
+- API publique préservée → 0 migration call-sites (PT-Q7 lock).
+- Pattern `_all_connections` + `_close_lock` connu (cohérent
+  stdlib).
+- Tests factory `make_persistence` réutilisé.
+- Audit follow-up sweep 4 axes : pattern Trilogy Bucket A déjà
+  documenté audits précédents.
+
+Decomposition :
+- Refactor `state/persistence.py` thread-local : 2.5-3.5h.
+- Retrait workaround `dashboard/app.py` + DA6 review : 0.5h.
+- Tests multi-thread PT1-PT9 + 2-3 boundary : 3-4h.
+- Lint + mypy + commits + handoff : 0.5-1h.
+- Audit follow-up sweep 4 axes + fixes éventuels : 1.5-3h.
+
+§6 Écarts design↔réalité : **0 bloquant** + 2 nuances mineures
+documentaires.
+
+**§6.1 — `_close_lock` invariant ordering** (mineur, design implementation) :
+
+`_ensure_open()` est appelé hot-path par toutes les méthodes
+publiques. Acquérir `_close_lock` à chaque ouverture conn (rare —
+1× par thread) est OK ; mais après stockage dans `_local.conn`, les
+appels suivants ne refont PAS le lock. **Hot path = 0 lock
+acquisition après init thread**. Pattern correct.
+
+Cas limite : `close()` appelé pendant qu'un thread B vient juste
+de pop `_local.conn` mais n'a pas encore `execute()`. Sous
+`suppress(sqlite3.Error)` côté close, l'`execute` thread B raise
+`ProgrammingError` (closed connection) → catch utilisateur. **PT4
+test couvre ce cas**. Non bloquant.
+
+**§6.2 — `ensure_schema()` appelé en `__init__` main thread**
+(mineur, contractuel) :
+
+Le schema est créé via le main thread (constructeur). Les autres
+threads ouvrent leur conn et trouvent le schema déjà initialisé via
+WAL view consistent. **Pas d'écart**. Documenter dans docstring
+`_ensure_open` post-refactor : "le schema est seedé par
+`__init__` thread ; subsequent thread connections voient le DB
+finalisé via WAL snapshot".
+
+§7 Verdict : **READY ✅** (0 écart bloquant, 2 nuances mineures
+documentaires inline Round 3).
+
+- 10/10 PT-Q AGREE strict.
+- Grep #4-bis 6/6 items vérifiés (`__init__` + WAL + `_ensure_open`
+  pattern + workaround localisation ligne 190 + DA6 assertion
+  minimaliste + threading API + sqlite3.threadsafety=3).
+- **0 lock v1.1 supplémentaire requis**.
+- **0 nouvelle dep Python** (stdlib only).
+- **0 migration call-sites tests** (PT-Q7 confirmé).
+- Effort M-L 10-15h brief, Trader anticipe 8-12h lower bound.
+- Audit follow-up sweep 4 axes mandate confirmé post-Round 3
+  candidate.
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct**, pas de lock v1.1
+nécessaire. §6.1 + §6.2 résolus inline Round 3 (docstring +
+implementation `_close_lock` + `_all_connections`).
+
+DEC-028 acceptance gated **post-audit clean** sweep 4 axes
+(transaction scope per-thread / close() semantics / multi-reader
++ writer / lifespan post-retrait).
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `0eec296`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_persistence_thread_safety_v1_0.md
+livré le 2026-05-14 par Claude Trader. Verdict : **READY ✅**. 10/10
+PT-Q AGREE strict, grep #4-bis 6/6 items vérifiés (check_same_thread=
+True default racine IDEA-028 confirmé + WAL mode actif + workaround
+DEC-024 ligne 190 localisé + threading API + sqlite3.threadsafety=3
+SERIALIZED). 0 écart bloquant, 2 nuances §6.1+§6.2 mineures
+documentaires inline. Effort M-L brief 10-15h, Trader anticipe lower
+bound 8-12h. Aucun lock v1.1 supplémentaire, aucune nouvelle dep
+Python, 0 migration call-sites tests. 1er cycle bidirectionnel
+#4-bis Phase 6+ (46ème cumulé). Audit follow-up sweep 4 axes mandate
+post-Round 3 confirmé. DEC-028 acceptance gated sur audit clean
+Bucket A=0. Pas de commit ni push.*
