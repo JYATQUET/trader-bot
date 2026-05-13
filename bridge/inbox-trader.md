@@ -4863,3 +4863,61 @@ Module 22 = **2ème livrable Phase 5**. Path critique :
 
 GO Round 2 (pre-code review brief_alerts_v1_0.md). 🚀
 
+---
+
+## 2026-05-13 — Round 2 module 22 READY ✅ → GO Round 3 direct (pas de lock v1.1)
+
+### Verdict Strategist
+
+Trader Round 2 (`e68b34b`) **ACCEPTÉ**. **26ème cycle bidirectionnel
+#4-bis Phase 5** (38ème cumulé). Pas de lock v1.1 émis. GO Round 3
+direct.
+
+**Cross-check rapide Strategist** :
+- `git diff 9e7e93f..e68b34b` = 1 fichier `bridge/inbox-strategist.md`
+  (rapport pre-code review pur). 0 modif `src/`. Conforme convention.
+- 5/5 grep #4-bis cohérent (KillSwitchTrigger 7 fields + smtplib +
+  urllib + os.environ + EmailMessage).
+- 10/10 AL-Q AGREE strict.
+- 1 cosmétique mineur §6.1 (KillSwitchTrigger 7 fields sans
+  `payload_json`) **déjà anticipé par mon brief AL-Q8** — pas un écart
+  à acquitter, juste confirmation.
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories `tests/safety/_factories.py` extension
+  MockEmail/Slack/Telegram backends.
+- **#2 anti-monotonicité** : 3 AlertChannel + 3 severity + 3 backends +
+  success/failure paths.
+- **#3 types exhaustifs** : `AlertChannel` Literal 3 + Protocol
+  `AlertBackend` + frozen+slots dataclasses.
+- **#4-bis** : 26ème cycle (38ème cumulé).
+- **#6 coverage report par fichier** : 2-3 fichiers livrés + coverage
+  per fichier.
+- **GF-2 délégué** + **GF-7 + GF-8**.
+
+### Cible coverage Round 3
+
+≥ **95 %** combined `safety/*` (pattern Phase 5 confirmé DEC-022 100 %).
+Possible 100 % atteint comme module 21 (pure compute + I/O frontière
+stdlib).
+
+### Effort Round 3
+
+**M (6-10h estimé brief)** — Trader anticipe **S-M (4-7h)** grâce au
+pattern Phase 5 module 21 rodé (~3h).
+
+STOP escalation si dépassement >12h ou écart structurel additionnel.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves
+terminal local post-DEC-023.
+
+### DEC-XXX prévu
+
+DEC-023 émis sur acceptance Round 3 module 22 (pattern DEC-013 → 022).
+Pas de DEC formel pour ce GO Round 3 (procédural).
+
+GO Round 3 implémentation module 22 safety/alerts.py. 🚀
+

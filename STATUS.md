@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-022 ACCEPTANCE module 21 safety/kill_switches.py 100 % combined** — premier livrable Phase 5 ✅ — pattern « pure compute + I/O = 100 % » 10ème confirmation + GO module 22 safety/alerts.py brief Round 1 posé)
+**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 22 safety/alerts.py READY ✅ — GO Round 3 direct sans lock v1.1 ; 26ème cycle bidirectionnel #4-bis Phase 5 stable ; 5/5 grep cohérent + 10/10 AL-Q AGREE strict)
 
 ---
 
@@ -161,7 +161,8 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+1 GO Round 3** | module 21 safety/kill_switches.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 % combined** — commit `77d9276` (effort réel ~3h) |
 | **Phase 5 N+1 DEC-022** | acceptance module 21 safety/kill_switches.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 5 N+2** | module 22 safety/alerts.py brief Round 1 (3 backends Email/Slack/Telegram) | Strategist | ✅ posé (`docs/briefs/brief_alerts_v1_0.md`) |
-| **Phase 5 N+2 Round 2** | module 22 safety/alerts.py pre-code review | Trader | ⏳ pending (effort M 6-10h ; aucune nouvelle dep stdlib) |
+| **Phase 5 N+2 Round 2** | module 22 safety/alerts.py pre-code review | Trader | ✅ READY (`e68b34b`) — 5/5 grep cohérent + 10/10 AL-Q AGREE strict, 1 cosmétique §6.1 anticipé brief |
+| **Phase 5 N+2 GO Round 3** | module 22 safety/alerts.py implémentation + tests | Trader | ⏳ pending (effort M 6-10h, anticipation Trader S-M 4-7h) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
