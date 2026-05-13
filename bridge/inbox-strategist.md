@@ -5288,3 +5288,178 @@ le 2026-05-13 par Claude Trader. Verdict : **ACCEPTANCE READY ✅**.
 / 0 régression / ruff clean / 10 KS-Q AGREE + 2 écarts §6 corrigés.
 Suite cumul 993 → 1034. Effort réel ~3h. **Premier livrable Phase 5**.
 Pas de push. 25ème cycle bidirectionnel #4-bis stable empiriquement.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_alerts_v1_0.md` (Phase 5 module 22)
+
+=== Round 2 — Pre-code review brief_alerts_v1_0.md ===
+
+§1 HEAD pré-code : `9e7e93f` (strategist DEC-022 ACCEPTANCE + brief
+module 22).
+
+§2 Pre-flight grep #4-bis (5 items) :
+
+- **`KillSwitchTrigger` 7 fields DEC-017** (`state/persistence.py:
+  190-199`) — déjà vérifié module 21 :
+  ```python
+  trigger_id: str
+  triggered_at: datetime
+  switch_name: str
+  severity: KillSeverity        # Literal["WARN","HIGH","CRITICAL"]
+  reason: str
+  resolved_at: datetime | None
+  resolution_note: str | None
+  ```
+  ✅ MATCH brief §3.5 (_build_title + _build_body consument
+  `trigger.severity`, `.switch_name`, `.triggered_at`, `.trigger_id`,
+  `.reason`).
+
+- **`smtplib` API** (vérifié via `inspect.signature` Python 3.12.3
+  stdlib) :
+  ```python
+  SMTP.__init__(host='', port=0, local_hostname=None, timeout=...)
+  SMTP.starttls(*, context=None)
+  SMTP.login(user, password, *, initial_response_ok=True)
+  SMTP.send_message(msg, from_addr=None, to_addrs=None, ...)
+  ```
+  ✅ MATCH brief §3.3 EmailBackend usage.
+
+- **`urllib.request` API + `timeout` kwarg** :
+  ```python
+  Request(url, data=None, headers={}, origin_req_host=None,
+          unverifiable=False, method=None)
+  urlopen(url, data=None, timeout=..., *, cafile=None, capath=None,
+          cadefault=False, context=None)
+  ```
+  ✅ MATCH brief §3.5 _http_post_json + AL-Q5 timeout=5.0s.
+
+- **`os.environ.get(key, default=None)`** :
+  ```python
+  os.environ.get(key, default=None)
+  ```
+  ✅ MATCH brief §3.5 _get_env helper.
+
+- **`email.message.EmailMessage`** :
+  ```python
+  EmailMessage(policy=None)
+  ```
+  Standard `.set_content(body)` + headers via dict-like `["Subject"]
+  = title` + `["From"] = from_addr` + `["To"] = to_addr`. ✅
+  MATCH brief §3.3 EmailBackend.
+
+§3 Réponses AL-Q1..10 :
+
+- **AL-Q1** (severity → channels default WARN=() / HIGH=EMAIL /
+  CRITICAL=3 channels) : **AGREE strict** — pas spam PAPER WARN
+  trivial, CRITICAL exige attention immédiate.
+
+- **AL-Q2** (SMTP starttls port 587) : **AGREE strict** — Gmail
+  default. Configurable via `TRADER_BOT_SMTP_PORT` ENV var.
+
+- **AL-Q3** (Slack simple text v1.0) : **AGREE strict** — payload
+  `{"text": "[CRITICAL] MACRO_STALE\n..."}` simple JSON. Block Kit
+  Phase 6+ si besoin.
+
+- **AL-Q4** (Telegram bot setup Jean-Yves @BotFather) : **AGREE
+  strict** — instructions doc `docs/setup_alerts.md` à créer Round 3
+  optionnel ou Phase 5 post-DEC-023.
+
+- **AL-Q5** (HTTP timeout 5.0s) : **AGREE strict** — cohérent
+  CLAUDE.md « tout appel réseau timeout explicite ».
+
+- **AL-Q6** (per_switch_overrides default `{}`) : **AGREE strict** —
+  flexibilité Jean-Yves pour escalade MACRO_STALE etc.
+
+- **AL-Q7** (backends manquants ENV → omitted + WARN log) :
+  **AGREE strict** — pas crash, Jean-Yves démarre avec seul EMAIL
+  configuré possible.
+
+- **AL-Q8** (body template) : **AGREE strict** — format simple
+  `[severity] switch_name\n\nTriggered at: ISO 8601\nTrigger ID: ...\n
+  Reason: ...\nResolution: <pending>`. **Note** : KillSwitchTrigger
+  DEC-017 a `resolution_note` (pas `payload_json`) — pas de payload
+  dict à inclure (brief §6 confirme correct).
+
+- **AL-Q9** (inject mock backends pour tests, `monkeypatch` smtplib/
+  urllib seulement pour integration `build_default_backends`) :
+  **AGREE strict** — pattern Phase 4/5 (cohérent MockIB DEC-016 +
+  MockScheduler DEC-019).
+
+- **AL-Q10** (logging levels INFO/WARN/ERROR via `logger.bind`) :
+  **AGREE strict** — pattern Phase 4 standard.
+
+§4 API à étendre :
+
+- `src/trader_bot/safety/alerts.py` (NEW, ~400-500 lignes) :
+  `AlertChannel` Literal[3] + `AlertsConfig` + `AlertOutcome` +
+  `AlertBackend` Protocol + `EmailBackend`/`SlackBackend`/
+  `TelegramBackend` + `route_alert` + `build_default_backends` +
+  4 helpers privés.
+- `src/trader_bot/safety/__init__.py` (EXT +15 lignes) — re-exports
+  9 symbols.
+- `configs/alerts.yaml` (NEW ~25 lignes) — severity routing only,
+  PAS credentials (PH5-D8).
+- `tests/safety/_factories.py` (EXT ~30-50 lignes) :
+  `make_alerts_config`, `make_kill_switch_trigger`, `MockEmailBackend`/
+  `MockSlackBackend`/`MockTelegramBackend`.
+- `tests/safety/test_alerts.py` (NEW ~350-450 lignes, 25-30 tests).
+- **Aucune nouvelle dep** (smtplib + urllib.request + email.message +
+  os stdlib).
+
+§5 Effort estimé : **M (6-10h estimé brief)** — Trader anticipe
+**S-M (4-7h)** grâce pattern Phase 5 module 21 rodé (~3h).
+
+- Dataclasses + Protocol + AlertsConfig + from_yaml : 0.5-1h
+- 3 backends (Email + Slack + Telegram) : 1.5-2h
+- `route_alert` orchestration + `build_default_backends` : 1h
+- Mock backends factory + helpers privés : 0.5h
+- Tests AL1-AL8 + 25-30 tests : 1.5-2.5h
+- YAML + ruff + handoff : 0.5h
+
+§6 Écarts design↔réalité : **0 bloquants** / **1 cosmétique mineur**.
+
+**§6.1 MINEUR cosmétique** — Brief §3.5 AL-Q8 mentionne :
+> "+ payload pretty JSON dump si présent dans `trigger.payload_json`
+> (future field — DEC-017 type a `resolution_note` mais pas payload
+> dict ; ignorer pour v1.0 si non-applicable)."
+
+**Confirmé** : `KillSwitchTrigger` DEC-017 a 7 fields **sans
+`payload_json`** (vérifié module 21 Round 2 grep). Le body template
+v1.0 utilise les 7 fields existants uniquement (`trigger_id`,
+`triggered_at`, `switch_name`, `severity`, `reason`, `resolved_at`,
+`resolution_note`). Pas d'écart — brief le note explicitement comme
+"non-applicable v1.0". Implementation Round 3 ignore le payload
+pretty JSON.
+
+§7 Verdict : **READY ✅**
+
+- 10/10 AL-Q AGREE strict.
+- Grep #4-bis 5/5 items vérifiés cohérents (stdlib smtplib + urllib
+  + os + email + DEC-017 réutilisé).
+- 0 écart bloquant brief↔réalité (1 cosmétique anticipé par le brief
+  lui-même).
+- Effort M (6-10h) cohérent — Trader anticipe S-M (4-7h) pattern
+  Phase 5 module 21 rodé.
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock
+v1.1 nécessaire**. Brief v1.0 précis, stdlib confirmée disponible
+(smtplib/urllib/email/os), pattern Phase 5 rodé.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `9e7e93f`. Working tree clean (1 untracked toléré
+pré-existant N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3
+direct.
+
+---
+
+*Round 2 pre-code review brief_alerts_v1_0.md livré le 2026-05-13
+par Claude Trader. Verdict : **READY ✅**. 10/10 AL-Q AGREE strict,
+5/5 grep #4-bis items cohérents stdlib + DEC-017 réutilisé, 0 écart
+bloquant, effort M (6-10h brief, Trader anticipe S-M 4-7h). 26ème
+cycle bidirectionnel #4-bis Phase 5 stable. Pas de commit ni push.*
