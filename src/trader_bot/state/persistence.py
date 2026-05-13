@@ -530,18 +530,66 @@ class PersistenceStore:
         ).fetchone()
         if row is None:
             return None
-        return RunRecord(
-            run_id=row[0],
-            started_at=_parse_dt(row[1]),  # type: ignore[arg-type]
-            completed_at=_parse_dt(row[2]),
-            cycle_type=row[3],
-            config_hash=row[4],
-            universe_size=int(row[5]),
-            n_signals_eval=int(row[6]),
-            n_orders_placed=int(row[7]),
-            status=row[8],
-            error_msg=row[9],
-        )
+        return _row_to_run(row)
+
+    def list_runs(
+        self,
+        *,
+        cycle_type: LifecycleCycleType | None = None,
+        status: RunStatus | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[tuple[RunRecord, ...], int]:
+        """List runs with optional filters and pagination.
+
+        Per Phase 5 lock v1.1 module 18 §L1 (NEW) — paginated query
+        helper consumed by module 24 ``/api/runs`` endpoint.
+
+        Args:
+            cycle_type: Filter on ``cycle_type`` (``WEEKLY`` /
+                ``DAILY`` / ``BOOTSTRAP``).
+            status: Filter on ``status`` (``IN_PROGRESS`` /
+                ``COMPLETED`` / ``FAILED`` / ``KILLED``).
+            since: Inclusive lower bound on ``started_at``.
+            until: Inclusive upper bound on ``started_at``.
+            limit: Max rows returned (default 50).
+            offset: Skip first ``offset`` rows (default 0).
+
+        Returns:
+            ``(rows, total)`` — ``rows`` is the paginated tuple in
+            ``started_at DESC, run_id ASC`` order ; ``total`` is the
+            full filtered COUNT(*) ignoring limit/offset.
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        if cycle_type is not None:
+            clauses.append("cycle_type = ?")
+            params.append(cycle_type)
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(status)
+        if since is not None:
+            clauses.append("started_at >= ?")
+            params.append(_iso(since))
+        if until is not None:
+            clauses.append("started_at <= ?")
+            params.append(_iso(until))
+        where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
+        conn = self._ensure_open()
+        total_row = conn.execute(
+            f"SELECT COUNT(*) FROM runs{where_sql}", params,
+        ).fetchone()
+        total = int(total_row[0]) if total_row is not None else 0
+        rows = conn.execute(
+            "SELECT run_id, started_at, completed_at, cycle_type, "
+            "config_hash, universe_size, n_signals_eval, n_orders_placed, "
+            f"status, error_msg FROM runs{where_sql} "
+            "ORDER BY started_at DESC, run_id ASC LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchall()
+        return tuple(_row_to_run(row) for row in rows), total
 
     # ------------------------------------------------------------------
     # Trades state.
@@ -599,6 +647,72 @@ class PersistenceStore:
             "SELECT * FROM trades_state WHERE trade_id = ?", (trade_id,),
         ).fetchone()
         return _row_to_trade_state(row) if row is not None else None
+
+    def list_trades(
+        self,
+        *,
+        ticker: str | None = None,
+        phase: str | None = None,
+        only_active: bool = False,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[tuple[TradeStateSnapshot, ...], int]:
+        """List trades with optional filters and pagination.
+
+        Per Phase 5 lock v1.1 module 18 §L2 (NEW) — paginated query
+        helper consumed by module 24 ``/api/trades`` endpoint.
+
+        **Precedence** : when both ``phase`` and ``only_active`` are
+        provided, ``phase`` wins (explicit filter overrides the
+        ``phase != 'CLOSED'`` shortcut). The ``only_active`` flag is
+        silently ignored in that case.
+
+        Args:
+            ticker: Filter on ticker exact match.
+            phase: Filter on exact phase value (6 valeurs PHASE_VALUES).
+                Takes precedence over ``only_active``.
+            only_active: When ``True`` and ``phase`` is ``None``, keep
+                only rows where ``phase != 'CLOSED'``.
+            since: Inclusive lower bound on ``last_update_at``.
+            until: Inclusive upper bound on ``last_update_at``.
+            limit: Max rows returned (default 50).
+            offset: Skip first ``offset`` rows (default 0).
+
+        Returns:
+            ``(rows, total)`` — ``rows`` is the paginated tuple in
+            ``last_update_at DESC, trade_id ASC`` order ; ``total`` is
+            the full filtered COUNT(*) ignoring limit/offset.
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        if ticker is not None:
+            clauses.append("ticker = ?")
+            params.append(ticker)
+        if phase is not None:
+            clauses.append("phase = ?")
+            params.append(phase)
+        elif only_active:
+            clauses.append("phase != 'CLOSED'")
+        if since is not None:
+            clauses.append("last_update_at >= ?")
+            params.append(_iso(since))
+        if until is not None:
+            clauses.append("last_update_at <= ?")
+            params.append(_iso(until))
+        where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
+        conn = self._ensure_open()
+        total_row = conn.execute(
+            f"SELECT COUNT(*) FROM trades_state{where_sql}", params,
+        ).fetchone()
+        total = int(total_row[0]) if total_row is not None else 0
+        rows = conn.execute(
+            f"SELECT * FROM trades_state{where_sql} "
+            "ORDER BY last_update_at DESC, trade_id ASC LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchall()
+        return tuple(_row_to_trade_state(row) for row in rows), total
 
     # ------------------------------------------------------------------
     # Orders ledger (L4 helper rename get_pending_orders).
@@ -676,9 +790,33 @@ class PersistenceStore:
         trade_id: str | None = None,
         event_type: str | None = None,
         since: datetime | None = None,
+        until: datetime | None = None,
         limit: int = 100,
-    ) -> tuple[EventRecord, ...]:
-        """Query events with optional filters. Sorted by timestamp asc."""
+        offset: int = 0,
+    ) -> tuple[tuple[EventRecord, ...], int]:
+        """Query events with optional filters.
+
+        Per Phase 5 lock v1.1 module 18 §L3 (BREAKING) — return type
+        changed from ``tuple[EventRecord, ...]`` to ``tuple[tuple[
+        EventRecord, ...], int]`` (rows + total COUNT) for paginated
+        audit endpoints (module 24). New filters ``until`` and
+        ``offset`` keep paginated semantics symmetric with
+        :meth:`list_runs` / :meth:`list_trades` / :meth:`list_kill_triggers`.
+
+        Args:
+            run_id: Filter on a specific run.
+            trade_id: Filter on a specific trade.
+            event_type: Filter on a specific event_type (16 valeurs).
+            since: Inclusive lower bound on ``timestamp``.
+            until: Inclusive upper bound on ``timestamp``.
+            limit: Max rows returned (default 100, unchanged from v1.0).
+            offset: Skip first ``offset`` rows (default 0).
+
+        Returns:
+            ``(rows, total)`` — ``rows`` is the paginated tuple in
+            ``timestamp ASC, event_id ASC`` order ; ``total`` is the
+            full filtered COUNT(*) ignoring limit/offset.
+        """
         clauses: list[str] = []
         params: list[Any] = []
         if run_id is not None:
@@ -693,16 +831,24 @@ class PersistenceStore:
         if since is not None:
             clauses.append("timestamp >= ?")
             params.append(_iso(since))
+        if until is not None:
+            clauses.append("timestamp <= ?")
+            params.append(_iso(until))
         where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
-        params.append(int(limit))
+        conn = self._ensure_open()
+        total_row = conn.execute(
+            f"SELECT COUNT(*) FROM events_ledger{where_sql}", params,
+        ).fetchone()
+        total = int(total_row[0]) if total_row is not None else 0
         sql = (
             "SELECT event_id, timestamp, run_id, trade_id, event_type, "
             f"payload_json FROM events_ledger{where_sql} "
-            "ORDER BY timestamp ASC, event_id ASC LIMIT ?"
+            "ORDER BY timestamp ASC, event_id ASC LIMIT ? OFFSET ?"
         )
-        conn = self._ensure_open()
-        rows = conn.execute(sql, params).fetchall()
-        return tuple(
+        rows = conn.execute(
+            sql, [*params, int(limit), int(offset)],
+        ).fetchall()
+        records = tuple(
             EventRecord(
                 event_id=row[0],
                 timestamp=_parse_dt(row[1]),  # type: ignore[arg-type]
@@ -711,6 +857,7 @@ class PersistenceStore:
             )
             for row in rows
         )
+        return records, total
 
     # ------------------------------------------------------------------
     # Kill switches.
@@ -747,17 +894,70 @@ class PersistenceStore:
             )
 
     def list_kill_triggers(
-        self, *, unresolved_only: bool = False,
-    ) -> tuple[KillSwitchTrigger, ...]:
-        """List all kill triggers (optionally only the unresolved ones)."""
+        self,
+        *,
+        switch_name: str | None = None,
+        severity: KillSeverity | None = None,
+        unresolved_only: bool = False,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[tuple[KillSwitchTrigger, ...], int]:
+        """List kill triggers with optional filters and pagination.
+
+        Per Phase 5 lock v1.1 module 18 §L4 (BREAKING) — extended
+        signature accepting ``switch_name`` / ``severity`` / ``since``
+        / ``until`` / ``limit`` / ``offset`` filters, returns
+        ``(rows, total)`` for paginated dashboard audit endpoints
+        (module 24 ``/api/kill_switches``).
+
+        Args:
+            switch_name: Filter on a specific switch name (e.g.
+                ``"MACRO_STALE"``).
+            severity: Filter on severity (``"WARN"`` / ``"HIGH"`` /
+                ``"CRITICAL"``).
+            unresolved_only: When ``True``, keep only rows where
+                ``resolved_at IS NULL``.
+            since: Inclusive lower bound on ``triggered_at``.
+            until: Inclusive upper bound on ``triggered_at``.
+            limit: Max rows returned (default 100).
+            offset: Skip first ``offset`` rows (default 0).
+
+        Returns:
+            ``(rows, total)`` — ``rows`` is the paginated tuple in
+            ``triggered_at ASC`` order ; ``total`` is the full
+            filtered COUNT(*) ignoring limit/offset.
+        """
+        clauses: list[str] = []
+        params: list[Any] = []
+        if switch_name is not None:
+            clauses.append("switch_name = ?")
+            params.append(switch_name)
+        if severity is not None:
+            clauses.append("severity = ?")
+            params.append(severity)
+        if unresolved_only:
+            clauses.append("resolved_at IS NULL")
+        if since is not None:
+            clauses.append("triggered_at >= ?")
+            params.append(_iso(since))
+        if until is not None:
+            clauses.append("triggered_at <= ?")
+            params.append(_iso(until))
+        where_sql = " WHERE " + " AND ".join(clauses) if clauses else ""
         conn = self._ensure_open()
-        where_sql = " WHERE resolved_at IS NULL" if unresolved_only else ""
+        total_row = conn.execute(
+            f"SELECT COUNT(*) FROM kill_switches_log{where_sql}", params,
+        ).fetchone()
+        total = int(total_row[0]) if total_row is not None else 0
         rows = conn.execute(
             "SELECT trigger_id, triggered_at, switch_name, severity, reason, "
             f"resolved_at, resolution_note FROM kill_switches_log{where_sql} "
-            "ORDER BY triggered_at ASC",
+            "ORDER BY triggered_at ASC LIMIT ? OFFSET ?",
+            [*params, int(limit), int(offset)],
         ).fetchall()
-        return tuple(
+        records = tuple(
             KillSwitchTrigger(
                 trigger_id=row[0],
                 triggered_at=_parse_dt(row[1]),  # type: ignore[arg-type]
@@ -769,11 +969,27 @@ class PersistenceStore:
             )
             for row in rows
         )
+        return records, total
 
 
 # ---------------------------------------------------------------------------
 # Row mappers.
 # ---------------------------------------------------------------------------
+def _row_to_run(row: tuple[Any, ...]) -> RunRecord:
+    return RunRecord(
+        run_id=row[0],
+        started_at=_parse_dt(row[1]),  # type: ignore[arg-type]
+        completed_at=_parse_dt(row[2]),
+        cycle_type=row[3],
+        config_hash=row[4],
+        universe_size=int(row[5]),
+        n_signals_eval=int(row[6]),
+        n_orders_placed=int(row[7]),
+        status=row[8],
+        error_msg=row[9],
+    )
+
+
 def _row_to_trade_state(row: tuple[Any, ...]) -> TradeStateSnapshot:
     return TradeStateSnapshot(
         trade_id=row[0], ticker=row[1], signal_date=row[2],
