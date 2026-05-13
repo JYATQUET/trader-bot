@@ -1,0 +1,21 @@
+# Phase 5 module 21 kill switches thresholds.
+# Override defaults per environment. Loaded via
+# KillSwitchConfig.from_yaml(). Per brief_kill_switches_v1_0.md §4.3.
+
+macro:
+  enabled_macro_stale: true        # KS3/KS4 — MacroFreshnessReport STALE/MISSING
+  enabled_macro_expiring_soon: true  # MacroFreshnessReport.expires_at_imminent
+
+financial:
+  enabled_daily_loss_limit: true
+  daily_loss_limit_eur: 500.0      # KS-Q1 — 5% of 10k EUR initial capital
+
+  enabled_max_consecutive_losses: true
+  max_consecutive_losses: 5        # KS-Q2
+
+operational:
+  enabled_ib_disconnected: true
+  ib_disconnected_threshold_s: 300.0   # KS-Q3 — 5 min
+
+  enabled_earnings_fail_closed: true
+  earnings_missing_tickers_threshold: 3   # KS-Q4
