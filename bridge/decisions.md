@@ -1893,3 +1893,113 @@ après.
 - **#4-bis** ✅ : 27ème cycle (39ème cumulé Phase 3b+4+4bis+5).
 - **#6 coverage report par fichier** ✅ : 3 fichiers + 3 coverage % (100/99.4/100).
 - **GF-2 délégué** + **GF-7 + GF-8** ✅.
+
+---
+
+## DEC-025 — Acceptance Round 3 Path A module 24 dashboard/endpoints/audit + extension module 18 (100 % combined, 4ème livrable Phase 5 ✅)
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 Path A module 24 (post Lock v1.1 Strategist `9a3be69` post Round 2 RFC ⚠️ Trader `4390591`, brief v1.0 + addendum v1.1 `9a3be69`)
+- **Contexte** : Trader Round 3 Path A (chaîne 5 commits `33a55b6` extension module 18 §L1-§L4 paginated + `7b21fad` migration 24 call-sites + 25 Path A tests + `fd964f6` audit endpoints 5 Pydantic + router + helper + `0265d2c` AU1-AU10 + 39 tests + factory + `271bd16` handoff) a livré l'intégralité du mandate Lock v1.1 — extension PersistenceStore minimale 4 méthodes paginated + module 24 6 endpoints read-only + helper extension PH5-D22 + migration tests existants. **Coverage 100 % combined dashboard/*** + **100 % maintenu module 18**. 64 tests ajoutés (25 module 18 + 39 module 24), 0 régression sur 1095 tests cumulés.
+
+- **Métriques (vérifiées indépendamment Strategist via diff + git show)** :
+  - `state/persistence.py` (étendu) : **100.0 %** (301 stmts, 54 br, 0 miss) — DEC-017 100 % maintenu post-extension
+  - `dashboard/__init__.py` : **100.0 %** (2 stmts)
+  - `dashboard/app.py` : **100.0 %** (70 stmts, 4 br) — DEC-024 maintenu
+  - `dashboard/endpoints/__init__.py` : **100.0 %** (2 stmts)
+  - `dashboard/endpoints/audit.py` : **100.0 %** (125 stmts, 4 br, 0 miss)
+  - **Coverage combined dashboard/* Phase 5** : **100.0 %** ✅ (+5pp vs cible 95 %)
+  - Suite cumul : 1095 → **1159 PASS / 2 SKIP / 0 FAIL** ✅ exact (+64, 0 régression)
+  - Ruff All checks passed ✅ (5 fichiers touchés)
+  - **mypy 0 issues** ✅ (5 source files)
+  - Effort réel **~5h** (Trader anticipation lower bound M Path A 8-10h). Pattern Phase 5 façade FastAPI rodé + GF-8 #4-bis Strategist 0 src/ call-site préalable a confirmé BREAKING signatures SAFE production → accélération significative.
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 13ème confirmation** :
+  - Précédents : score / utils/logging / output / reporting/regimes / reporting/json_export / broker/__init__ / state / broker/orders / scheduler / safety/kill_switches / safety/alerts (~99.7 % Protocol non-coverable) / dashboard/app + __init__.
+  - **dashboard/endpoints/* + state/persistence étendu 100 %** = 13ème confirmation pattern parfaitement stable.
+
+- **GF-8 #4-bis Strategist (cross-check indépendant `git diff 4390591..271bd16`)** :
+  - ✅ Scope src/ : 3 fichiers (endpoints/__init__ NEW 22 lignes + endpoints/audit NEW 482 lignes + state/persistence +266 lignes) — strictement conforme mandate Lock v1.1.
+  - ✅ 0 modif `dashboard/app.py` DEC-024 + `dashboard/__init__.py` (helper extension uniquement).
+  - ✅ 0 modif schema SQL / dataclasses / writes module 18 (grep CREATE TABLE / ALTER / @dataclass / class : 0 diff).
+  - ✅ `pyproject.toml` +1 ligne = lint config `B008` per-file-ignore pour pattern FastAPI `Depends/Query in defaults` (PAS nouvelle dep Python — claim Trader « AUCUNE nouvelle dep » validé).
+  - ✅ L1 `list_runs` signature spec match + bonus typing strict `LifecycleCycleType | None` + `RunStatus | None` (Literal aliases).
+  - ⚠️ L2 `list_trades` **1 divergence design intentionnelle** : Trader filtre `since/until` sur `last_update_at` (typed `datetime`) au lieu du spec Lock `signal_date` (typed `date`). **Documenté docstring** + **tested** (`tests/state/test_persistence.py:831` construit explicit `last_update_at`). **Propagation cohérente côté `/api/trades` endpoint** (`since/until: datetime | None`). **Acceptable** : `last_update_at` est le sort key DESC, sémantique « trades updated since X » plus utile pour audit dashboard que « trades signalled in window ». Marquer comme **convention durable Phase 5** : audit endpoints filtres temporels sur sort key naturel.
+  - ✅ L3 `query_events` BREAKING signature spec match (return `tuple[tuple[EventRecord,...], int]`).
+  - ✅ L4 `list_kill_triggers` BREAKING signature spec match + bonus `KillSeverity` Literal.
+  - ✅ 6 endpoints **tous GET** read-only (l.279, 311, 345, 364, 396, 415) — 0 POST/PUT/DELETE/PATCH.
+  - ✅ 5 Pydantic v2 response models (EventResponse + TradeStateResponse + RunResponse + KillSwitchTriggerResponse + PaginatedResponse) — toutes `ConfigDict(frozen=True)`.
+  - ✅ 4 `_to_response` helpers privés + `_wrap_persistence_call` wrapper PersistenceError→500 (AU-Q8 « no leak SQL »).
+  - ✅ `extend_app_with_audit_router(app)` helper public PH5-D22 (l.450) — pattern extension sans modif app.py verrouillé.
+  - ✅ Migration 24 call-sites tests (`tests/state/test_persistence.py` 11+3 + `tests/pipeline/test_live.py` 9+1) — destructure `rows, total = store.xxx(...)`.
+  - ✅ Helper privé `_row_to_run` extrait (réutilisé `get_run` + `list_runs`) — refactor propre, pas de duplication.
+
+- **AU1-AU10 mapping complet vérifié** ✅ :
+  - AU1 events empty ✅
+  - AU2 events with filters ✅
+  - AU3 events pagination ✅
+  - AU4 trades only_active ✅
+  - AU5 trade not found 404 ✅
+  - AU6 runs filter status ✅
+  - AU7 kill_switches unresolved ✅
+  - AU8 limit > 500 → 422 ✅
+  - AU9 PersistenceError → 500 ✅
+  - AU10 extension mounts routes ✅
+  - + 29 tests additionnels anti-monotonicité (5 endpoints × pagination × filters × success/404/422/500).
+
+- **L1-L4 module 18 Path A** :
+  - **L1 NEW** `list_runs(*, cycle_type, status, since, until, limit=50, offset=0) -> (rows, total)` sort `started_at DESC`.
+  - **L2 NEW** `list_trades(*, ticker, phase, only_active=False, since, until, limit=50, offset=0) -> (rows, total)` sort `last_update_at DESC` — phase explicite gagne sur only_active (documenté + test).
+  - **L3 EXTEND BREAKING** `query_events` + `until` + `offset` + return `(rows, total)`.
+  - **L4 EXTEND BREAKING** `list_kill_triggers` + `switch_name` + `severity` + `since` + `until` + `limit` + `offset` + return `(rows, total)`.
+
+- **Conformité interdits brief v1.0 + lock v1.1** :
+  - ❌ Modif `dashboard/app.py` DEC-024 : AUCUNE ✅ (helper extension `extend_app_with_audit_router`).
+  - ❌ Endpoint POST/PUT/DELETE/PATCH : AUCUN ✅ (6/6 GET).
+  - ❌ Auth : AUCUNE ✅ (PH5-Q6 lock).
+  - ❌ Accès `persistence._conn` ou `_private` : AUCUN ✅.
+  - ❌ Modif DEC-001..024 (hors L1-L4 module 18 autorisés par lock v1.1) : AUCUNE ✅.
+  - ❌ Modif schema SQL / dataclasses / writes module 18 : AUCUNE ✅.
+  - ❌ Nouvelle dépendance Python : AUCUNE ✅.
+  - ❌ git push : AUCUN ✅ (GF-1).
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean.
+
+- **Bucket A vigilance (30ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Tous filtres SQL paginated avec parametrized queries (pas d'injection). `_wrap_persistence_call` catch generic detail « persistence error » (AU-Q8 no leak SQL). 404 propre via HTTPException. fastapi.Query validation `ge/le/Literal` → 422 auto. `model_validate(dataclass)` coerce str ISO → date documenté + tested.
+
+- **§6.2 mineur acquitté** : signal_date / breakout_date / entry_date / exit_date stockés str ISO côté DEC-017, Pydantic v2 `model_validate` coerce auto → `date` via helpers `_to_response`. 1 test dédié `TestPydanticConversion`.
+
+- **L2 divergence design (convention durable Phase 5 audit endpoints)** :
+  - Le spec Lock v1.1 disait : `since/until: date | None` sur `signal_date`.
+  - Trader a implémenté : `since/until: datetime | None` sur `last_update_at` (sort key DESC).
+  - **Convention acquise** : audit endpoints filtres temporels sur **sort key naturel de la table** (`last_update_at` pour trades, `started_at` pour runs, `timestamp` pour events, `triggered_at` pour kill_switches). Cohérence sémantique « what changed in window » plus utile pour dashboard surveillance que « what was issued in window ».
+  - Documenté pour modules futurs Phase 5+/Phase 6+.
+
+- **5 commits Trader Round 3 Path A conformes convention granularité** :
+  - `33a55b6` feat(state): lock v1.1 module 18 §L1-§L4 paginated query helpers
+  - `7b21fad` test(state): migrate 24 call-sites L3/L4 BREAKING + add 25 Path A tests
+  - `fd964f6` feat(dashboard): add audit endpoints — 5 Pydantic models + router + extension helper
+  - `0265d2c` test(dashboard): cover AU1-AU10 + 39 tests + make_seeded_persistence factory
+  - `271bd16` trader: Round 3 Path A module 24 dashboard/endpoints/audit — ACCEPTANCE READY ✅ 100 pct
+
+- **Statut** : `active` ✅ (module 24 production-ready, **4ème livrable Phase 5**).
+
+- **Références commits** :
+  - `6860d49` (Strategist DEC-024 + brief module 24 audit Round 1)
+  - `4390591` (Trader Round 2 RFC ⚠️)
+  - `9a3be69` (Strategist Lock v1.1 Path A + addendum brief)
+  - `33a55b6` + `7b21fad` + `fd964f6` + `0265d2c` (Trader Round 3 Path A impl + tests)
+  - `271bd16` (Trader Round 3 report)
+  - `<DEC-025 commit Strategist>` (cette décision + brief module 25 web v1.0)
+
+- **Tag(s) impacté(s)** : tag candidat Phase 5 close `v1.2.0-phase-5-safety-dashboard` post-modules 25+26.
+
+### Bilan engagements module 24 Path A
+
+- **#1 symbolique** ✅ : `tests/dashboard/_factories.py` extension `make_seeded_persistence` avec builders RunRecord/TradeStateSnapshot/EventRecord/KillSwitchTrigger.
+- **#2 anti-monotonicité** ✅ : 5 endpoints × paginate × filters × success/404/422/500.
+- **#3 types exhaustifs** ✅ : 5 Pydantic v2 ConfigDict frozen + Literal types (LifecycleCycleType/RunStatus/KillSeverity) + Optional query params.
+- **#4-bis bidirectionnel** ✅ : 30ème cycle Phase 5 (42ème cumulé Phase 3b+4+4bis+5). Bucket B remonté légitimement par Trader Round 2 (DEC-017 méthodes manquantes), arbitré Path A par Strategist, livré conforme Round 3. Pattern lock v1.1 module verrouillé étendu via Strategist arbitrage reproduit (3ème fois après Phase 4 N+10 module 18 + N+13 pipeline + 4-bis signal_eval).
+- **#6 coverage report par fichier** ✅ : 5 fichiers + 5 coverage % (100/100/100/100/100).
+- **GF-2 héritage** ✅ : read-only API, refus dur PILOT côté app.py DEC-024 inchangé.
+- **GF-7 + GF-8** ✅. GF-8 cross-check Strategist 4/4 claims pre-code review confirmés grep direct + scope diff vérifié.

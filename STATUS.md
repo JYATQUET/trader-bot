@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🔒 **Lock v1.1 module 24 — Path A retenu** post-Round 2 RFC ⚠️ Trader : extension module 18 minimale 4 méthodes paginated `list_runs` + `list_trades` + `query_events` étendu + `list_kill_triggers` étendu, levée partielle DEC-017 ciblée, GF-8 #4-bis Strategist 4/4 claims confirmés, 0 call-site src/ pour breaking signature safe → GO Round 3 direct, effort cumulé 11-15.5h)
+**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-025 ACCEPTANCE module 24 dashboard/endpoints/audit.py + extension module 18 Path A 100 % combined** — 4ème livrable Phase 5 ✅ + GO brief module 25 dashboard/endpoints/web.py + templates Jinja2 Round 1 + convention durable « audit endpoints filtres temporels sur sort key naturel » documentée)
 
 ---
 
@@ -176,7 +176,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+4** | module 24 dashboard/endpoints/audit.py brief Round 1 (5 endpoints + 5 Pydantic + pagination + filters) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_audit_v1_0.md`) |
 | **Phase 5 N+4 Round 2** | module 24 dashboard/endpoints/audit.py pre-code review | Trader | ✅ RFC ⚠️ (`4390591`) — 10/10 AU-Q AGREE strict + 4/4 grep #4-bis cohérent, écart §6.1 BLOQUANT (DEC-017 méthodes publiques insuffisantes pour 3/5 endpoints), §6.2 mineur signal_date Pydantic coerce auto |
 | **Phase 5 N+4 lock v1.1** | module 24 Path A retenu — extension module 18 minimale (`list_runs` + `list_trades` + `query_events` étendu + `list_kill_triggers` étendu) | Strategist | ✅ émis (`bridge/inbox-trader.md` + addendum `docs/briefs/brief_dashboard_audit_v1_0.md`) — GF-8 #4-bis 4/4 claims Trader confirmés grep direct + 0 call-site src/ pour breaking signature `tuple → (tuple, int)` |
-| **Phase 5 N+4 Round 3** | module 24 + extension module 18 implémentation + tests + migration 24 call-sites tests existants | Trader | ⏳ pending (effort cumulé 11-15.5h ; coverage cibles 100 % module 18 maintenu + ≥ 95 % module 24) |
+| **Phase 5 N+4 Round 3** | module 24 + extension module 18 implémentation + tests + migration 24 call-sites tests existants | Trader | ✅ ACCEPTANCE READY **100 % combined** — chaîne 5 commits `33a55b6` → `271bd16` (effort réel ~5h vs anticipation 8-10h Path A — accélération préparation Strategist #4-bis 0 call-site src/) |
+| **Phase 5 N+4 DEC-025** | acceptance module 24 dashboard/endpoints/audit + extension module 18 Path A | Strategist | ✅ émis (`bridge/decisions.md`) — 13ème confirmation pattern « pure compute + I/O = 100 % », convention durable Phase 5 « audit filtres temporels sur sort key naturel » documentée, 64 tests +0 régression (1095 → 1159 PASS / 2 SKIP / 0 FAIL) |
+| **Phase 5 N+5** | module 25 dashboard/endpoints/web.py + templates Jinja2 brief Round 1 (5 pages overview/signals/positions/history/kill_switches + 4 partials + Plotly CDN) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_web_v1_0.md`) — L (12-18h estimé), 0 nouvelle dep, 0 lock v1.1 module 18 supplémentaire attendu |
+| **Phase 5 N+5 Round 2** | module 25 dashboard/endpoints/web.py pre-code review | Trader | ⏳ pending |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

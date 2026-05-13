@@ -5502,3 +5502,180 @@ production). 30ème cycle bidirectionnel #4-bis Phase 5 (42ème
 cumulé) — Bucket B remonté légitimement par Trader, arbitré en Path
 A par Strategist. Effort cumulé estimé 11-15.5h.*
 
+---
+
+## 2026-05-13 — 🎯 DEC-025 ACCEPTANCE module 24 Path A + GO brief module 25 web Round 2
+
+### DEC-025 ACCEPTANCE module 24 + extension module 18 — 100 % combined ✅
+
+Trader Round 3 Path A (chaîne 5 commits `33a55b6` → `271bd16`) **ACCEPTED**.
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage : 100 % `state/persistence.py` maintenu + 100 % `dashboard/*`
+  (5 fichiers, 199 stmts + 8 branches, 0 miss).
+- Tests : 1095 → **1159 PASS / 2 SKIP / 0 FAIL** (+64 sans régression).
+- Ruff All checks passed ✅ + mypy 0 issues ✅.
+- Effort réel ~5h (vs Trader anticipation 8-10h Path A — accélération
+  significative grâce préparation Strategist #4-bis 0 call-site src/).
+- **🎉 13ème confirmation pattern « pure compute + I/O = 100 % »**.
+
+**Cross-check Strategist (commits diff)** :
+- ✅ Scope src/ conforme mandate (3 fichiers : endpoints/__init__ NEW
+  + endpoints/audit NEW + state/persistence +266 lignes).
+- ✅ 0 modif `dashboard/app.py` DEC-024 + dashboard/__init__.py.
+- ✅ 0 modif schema SQL / dataclasses / writes module 18.
+- ✅ `pyproject.toml` +1 ligne = lint config `B008` (PAS nouvelle dep).
+- ✅ L1-L4 signatures match spec lock v1.1 (bonus typing strict
+  `LifecycleCycleType` / `RunStatus` / `KillSeverity` Literals).
+- ✅ 6 endpoints **tous GET** read-only + 5 Pydantic models + 4
+  `_to_response` helpers + `_wrap_persistence_call` + `extend_app_with_audit_router`.
+- ✅ Migration 24 call-sites tests destructure `(rows, total)`.
+- ✅ AU1-AU10 mapping complet + 29 tests additionnels.
+
+### ⚠️ L2 divergence design INTENTIONNELLE acceptée — convention durable Phase 5
+
+Spec Lock v1.1 disait : `since/until: date | None` sur `signal_date`.
+Trader a livré : `since/until: datetime | None` sur **`last_update_at`**
+(sort key DESC).
+
+**Décision Strategist** : **acceptée** comme convention durable Phase 5
+audit endpoints : **filtres temporels sur sort key naturel de la table**
+(`last_update_at` trades, `started_at` runs, `timestamp` events,
+`triggered_at` kill_switches). Sémantique « what changed in window »
+plus utile pour dashboard surveillance que « what was issued in window ».
+
+Documenté DEC-025 pour modules futurs Phase 5+/Phase 6+. Brief module
+25 ci-dessous applique la convention.
+
+### Bucket A vigilance (30ème cycle bidirectionnel #4-bis Phase 5)
+
+**NON DÉTECTÉ**. Tous filtres SQL paginated parametrized queries (pas
+d'injection). `_wrap_persistence_call` catch generic detail. 404
+propre HTTPException. fastapi.Query validation ge/le/Literal → 422.
+`model_validate(dataclass)` coerce str ISO → date documenté + tested.
+
+### Statut
+
+Module 24 production-ready, **4ème livrable Phase 5** ✅.
+Détail complet : `bridge/decisions.md` DEC-025.
+
+---
+
+### GO Round 2 — Brief module 25 `dashboard/endpoints/web.py` + templates Jinja2
+
+**Module 25 = 5ème module Phase 5 (le plus gros L 12-18h)**.
+
+Long brief → **[`docs/briefs/brief_dashboard_web_v1_0.md`](../docs/briefs/brief_dashboard_web_v1_0.md)**
+(~430 lignes).
+
+### Synthèse module 25
+
+- **`dashboard/endpoints/web.py`** = 5 pages web HTMLResponse Jinja2.
+- **5 pages principales** :
+  - `GET /` — overview dashboard (KPIs + last runs + active positions
+    + unresolved kill switches summary)
+  - `GET /signals/today` — signaux du jour (table SIGNAL/BREAKOUT_PENDING)
+  - `GET /positions/active` — positions actives (table OPEN/R1_HIT/TRAILING)
+  - `GET /history/30d` — historique 30j + Plotly equity curve
+  - `GET /kill-switches/log` — log kill switches (filter unresolved/severity)
+- **Templates Jinja2 dans `dashboard/templates/`** (PH5-D23) : base.html
+  + 5 pages + 4 partials (header/footer/kpi_card/pagination).
+- **Static assets via CDN uniquement** (PH5-D24 — Plotly + Bootstrap
+  + DataTables CDN, PAS de `static/` dir v1.0).
+- **APIRouter mount** via helper public `extend_app_with_web_router(app)`
+  PAS de modif `app.py` verrouillé DEC-024 (PH5-D22).
+- **Réutilise `PersistenceStore` query helpers** étendus DEC-017 +
+  lock v1.1 (PH5-D25 — pas de round-trip Pydantic audit, conversion
+  directe dataclass → contexte template).
+- **DI via `Depends(get_persistence)`** (DEC-024).
+- **Auth = AUCUNE v1.0** (PH5-Q6 lock).
+- **Mode-agnostic** : pages fonctionnent PAPER ou BACKTEST.
+- **10 questions WE-Q1..10** + **10 cas extrêmes WE1-WE10**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (jinja2 + plotly déjà bundled
+  Phase 3b DEC-015 reporting templates).
+- **PAS de modif `dashboard/app.py`** DEC-024 ni `audit.py` DEC-025.
+- **PAS de `static/` dir** (CDN only PH5-D24).
+- **Pattern Jinja2 + Plotly CDN** : réutiliser conventions
+  `reporting/html_report.py` DEC-015 SANS modifier ce fichier.
+- **5 query helpers DEC-017 + lock v1.1 disponibles** : `list_runs`,
+  `list_trades` (with filters), `list_kill_triggers` (with filters),
+  `query_events`. **0 lock v1.1 supplémentaire attendu**.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `fastapi.templating.Jinja2Templates` import path dispo.
+- `fastapi.responses.HTMLResponse` + `fastapi.Request` dispo.
+- `PersistenceStore.list_trades / list_runs / list_kill_triggers` +
+  `query_events` DEC-017 + lock v1.1 disponibles (DEC-025).
+- `audit.py` `extend_app_with_audit_router` pattern pour reproduire
+  `extend_app_with_web_router`.
+- `reporting/html_report.py` (DEC-015) pour pattern Jinja2 + Plotly
+  CDN — **LIRE seulement, NE PAS modifier**.
+- `jinja2` + `plotly` versions installées venv.
+
+### Reco Strategist sur WE-Q1..10
+
+- WE-Q1 Localization : **EN** v1.0.
+- WE-Q2 Auto-refresh : **PAS de refresh auto** v1.0 (F5 manuel).
+- WE-Q3 Overview KPIs : 7 indicateurs (capital init+actuel / positions
+  actives / signaux jour / closed 30j / kill switches unresolved /
+  last run date+status / mode).
+- WE-Q4 « today » filter : `today_us_market()` (NY 09:30 + fallback now).
+- WE-Q5 Positions active : `list_trades(only_active=True)` pagination 50.
+- WE-Q6 History 30d chart : Plotly **line equity curve cumulative**
+  pnl_eur par trade exit_date + table en dessous.
+- WE-Q7 Kill switches filters : **links pre-configured** v1.0 (pas
+  form HTML).
+- WE-Q8 Pagination : links « prev/next » uniformes + indicateur
+  `offset+1..offset+limit / total`.
+- WE-Q9 Partials Jinja2 : header + footer + kpi_card + pagination.
+- WE-Q10 Tests rendering : **TestClient + assertions content**, PAS
+  snapshot HTML brittle.
+
+### Engagements / Interdits
+
+#1 (factories étendues `make_full_seeded_persistence`), #2 anti-monotonicité
+(5 pages × empty/populated × filters × pagination), #3 types exhaustifs
+(consume DEC-017 + DEC-025), #4 / #4-bis, **#6 coverage par fichier**.
+**GF-2 délégué** + **GF-7 + GF-8**.
+
+❌ Modif `dashboard/app.py` DEC-024 (helper extension).
+❌ Modif `audit.py` DEC-025.
+❌ Modif autres src/ verrouillés DEC-001..025.
+❌ Endpoint POST/PUT/DELETE (read-only strict).
+❌ Auth v1.0.
+❌ Accès `persistence._conn` private.
+❌ `static/` directory (CDN only PH5-D24).
+❌ Aucune nouvelle dep Python.
+❌ Snapshot HTML brittle tests.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+≥ **90 %** combined `dashboard/*` (Bucket D acceptable Jinja2 internals
++ Plotly serialization). Effort **L (12-18h)** :
+- 5 templates HTML + 4 partials : 4-6h
+- 5 endpoints + context dict : 3-4h
+- Helper extension + __init__ : 0.5h
+- Factories extension : 1-1.5h
+- Tests WE1-WE10 + 30-40 tests : 3-4h
+- Lint + handoff : 0.5-1h
+
+GO Round 2 (pre-code review `brief_dashboard_web_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*DEC-025 acceptance + brief module 25 web Round 1 émis par Claude
+Strategist le 2026-05-13. **Module 24 + extension module 18 Path A
+ACCEPTED** (100 % combined, 1159 PASS, 0 régression). Module 25 le
+plus gros L Phase 5 (12-18h estimé) — 5 pages Jinja2 + Plotly CDN +
+DataTables. **AUCUNE nouvelle dépendance** + **AUCUN lock v1.1 module
+18 supplémentaire attendu** (toutes méthodes consumées dispo DEC-017
++ lock v1.1 N+4). Convention durable Phase 5 « audit endpoints
+filtres temporels sur sort key naturel » documentée.*
+
