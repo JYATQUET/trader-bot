@@ -1642,3 +1642,83 @@ pour minimiser le risque de découvrir un bug en paper trading sans
 moyen de surveillance en temps réel. Mais Option D viable si Jean-Yves
 préfère observer le comportement live d'abord et construire dashboard
 après.
+
+---
+
+## DEC-022 — Acceptance Round 3 module 21 safety/kill_switches.py (100 % combined, premier livrable Phase 5 ✅)
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 module 21 (post GO Round 3 direct `4da9520` post Round 2 READY `9564720`, brief v1.0 `1435718`)
+- **Contexte** : Trader Round 3 (commits `ccafd8d` yaml + `aa5a2df` source 574 lignes + `dd1baf9` tests 614 lignes + `77d9276` report) a livré l'implémentation conformément brief v1.0 + 2 écarts §6.1/§6.2 acquittés via solution Trader (KillSwitchTrigger 7 fields + OperatingMode local 4 valeurs superset). **Coverage 100 % combined safety/*** (cible 95 % dépassée +5pp). 40 tests safety ajoutés, 0 régression sur 1034 tests cumulés.
+
+- **Métriques (vérifiées indépendamment Strategist pytest local)** :
+  - `safety/__init__.py` : **100.0 %** (3 stmt)
+  - `safety/kill_switches.py` : **100.0 %** (113 stmt, 46 branches, 0 miss, 0 BrPart)
+  - **Coverage combined safety/* Phase 5** : **100.0 %** ✅ (+5pp vs cible 95 %)
+  - Suite cumul : 993 → **1034 PASS / 2 SKIP / 0 FAIL** ✅ exact (+41 tests, 0 régression)
+  - Ruff All checks passed ✅
+  - Effort réel **~3h** vs estimation brief M (8-12h) + Trader anticipation S-M (5-8h). Pattern Phase 4 rodé + structure modulaire 6 helpers indépendants converge très vite.
+
+- **Écarts brief acquittés via Trader solution (cross-check Strategist)** :
+
+  - **§6.1 cosmétique** ✅ : `KillSwitchTrigger` 7 fields DEC-017 réutilisé tel quel (incluant `resolution_note` que mon brief avait omis).
+
+  - **§6.2 architectural** ✅ : `OperatingMode` Literal **4 valeurs LOCAL** module 21 (superset PAPER + BACKTEST + PILOT + AUTONOMOUS). Test anti-régression `test_caller_with_existing_operating_mode_literal_2_assignable` valide Python subset compatibility (caller Literal[2] → fonction Literal[4]). Pas de modif modules verrouillés DEC-016/017/019/020.
+    - **Dette technique documentée** : IDEA-027 P3 Phase 6+ pour alignement `utils/types.py` partagé pré-bascule PILOT.
+
+- **Architecture livrée (cohérent contrat brief v1.0 + 10/10 KS-Q AGREE)** :
+  - **6 `SwitchName` Literal** : MACRO_STALE / MACRO_EXPIRING_SOON / DAILY_LOSS_LIMIT / MAX_CONSECUTIVE_LOSSES / IB_DISCONNECTED / EARNINGS_FAIL_CLOSED.
+  - **`KillSwitchConfig`** (10 fields enabled_* + thresholds) + `from_yaml`.
+  - **`KillSwitchEvaluator`** dataclass stateless bundle config + mode.
+  - **`evaluate_kill_switches`** orchestrateur pure compute.
+  - **6 helpers privés `_eval_*`** (1 par switch) + `_severity_for_mode` + `_make_trigger`.
+  - **Mode-aware severity** (KS-Q5) : PAPER → WARN / PILOT+AUTONOMOUS → base HIGH/CRITICAL / BACKTEST → bypass (KS1).
+  - **Ordre déterministe hardcoded** (KS-Q8) sans short-circuit.
+  - **MACRO_STALE suppresses MACRO_EXPIRING_SOON** (même root cause, décision Trader pragmatique).
+  - **`trigger_id_factory` injection** (KS-Q6) default `uuid.uuid4()`.
+
+- **Modifications scope strict (vérifié `git diff 4da9520..77d9276 --stat`)** :
+  - `configs/kill_switches.yaml` +29 lignes (NEW template thresholds).
+  - `src/trader_bot/safety/__init__.py` +30 lignes (NEW re-exports).
+  - `src/trader_bot/safety/kill_switches.py` +544 lignes (NEW core).
+  - `tests/safety/__init__.py` +0 lignes.
+  - `tests/safety/_factories.py` +94 lignes (NEW MockMacroReport + state builders).
+  - `tests/safety/test_kill_switches.py` +520 lignes (40 tests dont KS1-KS8 + test_caller_with_existing_operating_mode_literal_2_assignable anti-régression §6.2).
+  - 0 modif fichiers interdits (vérifié `git diff 4da9520..77d9276 -- src/trader_bot/strategy/ src/trader_bot/backtest/ src/trader_bot/data/ src/trader_bot/utils/ src/trader_bot/reporting/ src/trader_bot/broker/ src/trader_bot/state/ src/trader_bot/scheduler/ src/trader_bot/pipeline/ configs/strategy_*.yaml configs/macro_calendar.yaml = 0`).
+  - 0 nouvelle dépendance externe.
+
+- **GF-7 respecté** : architecture Code Desktop confirmée, branche `main`.
+- **GF-8 respecté** : `git status --short` clean post-livraison.
+
+- **Bucket A vigilance (25ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. `MacroFreshnessReport` consommé tel quel (PAS recalculé — single source of truth CLAUDE.md invariant respecté). BACKTEST bypass testé (KS1). Ordre déterministe asserté. Mode-aware testé pour 3 modes × 3 severities.
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 10ème confirmation** :
+  - Précédents : score (100 %), utils/logging (100 %), output (100 %), reporting/regimes (100 %), reporting/json_export (100 %), broker/__init__ (100 %), state (100 %), scheduler (100 %), broker/orders (100 %).
+  - Maintenant **safety 100 %** pour le 10ème module — pattern parfaitement reproductible.
+
+- **3+1 commits Trader Round 3 conformes convention granularité review** :
+  - `ccafd8d` config: kill_switches.yaml template
+  - `aa5a2df` feat(safety): kill_switches.py 574 lignes
+  - `dd1baf9` test(safety): 40 tests + MockMacroReport factories
+  - `77d9276` trader: report Round 3 module 21 ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (module 21 production-ready, **premier livrable Phase 5**).
+
+- **Références commits** :
+  - `1435718` (Strategist GO Phase 5 + brief module 21 Round 1)
+  - `9564720` (Trader Round 2 READY ✅)
+  - `4da9520` (Strategist GO Round 3 direct + IDEA-027)
+  - `ccafd8d` + `aa5a2df` + `dd1baf9` (Trader Round 3 impl + tests)
+  - `77d9276` (Trader Round 3 report)
+  - `<DEC-022 commit Strategist>` (cette décision + brief module 22)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 5 close `v1.2.0-phase-5-safety-dashboard` post-modules 22+23+24+25+26.
+
+### Bilan engagements module 21
+
+- **#1 symbolique** ✅ : `tests/safety/_factories.py` MockMacroReport + state builders.
+- **#2 anti-monotonicité** ✅ : 6 SwitchName + 3 severity + 4 OperatingMode local exercés (sans 3 PILOT/AUTONOMOUS qui restent via test anti-régression subset).
+- **#3 types exhaustifs** ✅ : Literals strict + frozen+slots.
+- **#4-bis bidirectionnel** ✅ : 25ème cycle (37ème cumulé Phase 3b+4+4bis+5).
+- **#6 coverage report par fichier** ✅ : 2 fichiers + 2 coverage % (100 % + 100 %).
+- **GF-2 délégué** + **GF-7 + GF-8** ✅.

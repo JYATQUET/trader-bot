@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 21 READY ✅ — GO Round 3 direct, IDEA-027 ouverte (`OperatingMode` Literal alignment Phase 6+ pré-PILOT), 24ème cycle bidirectionnel #4-bis Phase 5)
+**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-022 ACCEPTANCE module 21 safety/kill_switches.py 100 % combined** — premier livrable Phase 5 ✅ — pattern « pure compute + I/O = 100 % » 10ème confirmation + GO module 22 safety/alerts.py brief Round 1 posé)
 
 ---
 
@@ -58,6 +58,10 @@
   - `pipeline/live.py` : **95.0 %** ✅ DEC-020 (orchestrateur live + audit follow-up clean, pattern Trilogy Bucket A reproduit, **5ème et dernier livrable Phase 4 ✅ — PHASE 4 CLOSE STRUCTURELLE**)
   - `pipeline/signal_eval_production.py` : **76.6 %** isolated / **89.0 %** combined ✅ DEC-021 (wire faithful Friday signal eval, plateau Bucket D justifié logique strategy.* déjà testée Phase 3a, **Phase 4-bis ✅ PAPER TRADING UNBLOCKED**)
 
+- **Modules Phase 5 livrés** :
+  - `safety/__init__.py` : **100 %** ✅ DEC-022 (re-exports)
+  - `safety/kill_switches.py` : **100 %** ✅ DEC-022 (6 SwitchName + mode-aware severity + 6 helpers + 40 tests, **premier livrable Phase 5 ✅**)
+
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
   - Round 2 pre-code review : ✅ READY (`f56527a`) — 10/10 REPRT-Q AGREE strict, 0 écart bloquant
@@ -69,7 +73,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-021)
+## Décisions actives (DEC-001 → DEC-022)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -96,6 +100,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-019** | 🚀 **Acceptance module 17 scheduler/jobs.py 100 % combined — 4ème livrable Phase 4** (2 implementation notes §6.1 namespace discipline grep-prouvée + §6.2 MISSED mapping caller docstringé, 34 tests SC1-SC7 + TestEmitMissed, effort réel ~3.0h, pattern « pure compute+I/O = 100 % » 9ème confirmation, convention durable discipline namespace via grep acquise) | `scheduler/{jobs,__init__}.py` + `configs/scheduler.yaml` |
 | **DEC-020** | 🎉 **Acceptance finale module 19 pipeline/live.py 95.1 % combined + PHASE 4 CLOSE STRUCTURELLE** (Round 3 candidate `92d3b74` 94.9 % + audit follow-up 4 axes clean — 2 lacunes mineures fixées (`lot_size` mapping + SQLite-pending reconcile) + 0 Bucket A nouveau, sweep manuel Bucket A 4 questions discriminantes clean, 56 tests = 44 candidate + 12 audit, effort réel ~5.5h candidate + ~2.5h audit, pattern Trilogy Bucket A runner Phase 3b reproduit avec succès, Phase 4-bis ouverte pour wire `_friday_signal_eval` faithful IDEA-026 P1) | `pipeline/{live,__init__}.py` + `configs/pipeline_live.yaml` + `docs/audits/audit_pipeline_live.md` |
 | **DEC-021** | 🎯 **Acceptance finale Phase 4-bis `pipeline/signal_eval_production.py` 89.0 % combined + PAPER TRADING UNBLOCKED** (lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement — `compute_trade_levels` rename + `evaluate_pending_order` Friday-banned anti-régression empirique test + portfolio_engine 3-step pipeline post-loop, 20 tests, effort réel ~3.5h, plateau Bucket D justifié pattern « wire production = logique strategy déjà testée Phase 3a », convention durable wire production acquise) | `pipeline/signal_eval_production.py` + `pipeline/__init__.py` extension |
+| **DEC-022** | 🚀 **Acceptance module 21 safety/kill_switches.py 100 % combined — premier livrable Phase 5** (6 SwitchName Literal + mode-aware severity PAPER WARN/PILOT HIGH+CRITICAL/BACKTEST bypass + 40 tests KS1-KS8, effort réel ~3h, pattern « pure compute + I/O = 100 % » 10ème confirmation, IDEA-027 P3 Phase 6+ OperatingMode alignement documenté) | `safety/{kill_switches,__init__}.py` + `configs/kill_switches.yaml` |
 
 ---
 
@@ -153,7 +158,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 plan** | docs/phase_5_plan.md (décomposition modules 21-26 + 20 optionnel) | Strategist | ✅ posé |
 | **Phase 5 N+1** | module 21 safety/kill_switches.py brief Round 1 | Strategist | ✅ posé (`docs/briefs/brief_kill_switches_v1_0.md`) |
 | **Phase 5 N+1 Round 2** | module 21 safety/kill_switches.py pre-code review | Trader | ✅ READY (`9564720`) — 4/4 grep cohérent, 10/10 KS-Q AGREE strict, 2 écarts mineurs (KillSwitchTrigger 7 fields cosmétique + OperatingMode local superset architectural) |
-| **Phase 5 N+1 GO Round 3** | module 21 safety/kill_switches.py implémentation + tests | Trader | ⏳ pending (effort M 8-12h, anticipation S-M 5-8h pattern Phase 4 rodé) |
+| **Phase 5 N+1 GO Round 3** | module 21 safety/kill_switches.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **100 % combined** — commit `77d9276` (effort réel ~3h) |
+| **Phase 5 N+1 DEC-022** | acceptance module 21 safety/kill_switches.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 5 N+2** | module 22 safety/alerts.py brief Round 1 (3 backends Email/Slack/Telegram) | Strategist | ✅ posé (`docs/briefs/brief_alerts_v1_0.md`) |
+| **Phase 5 N+2 Round 2** | module 22 safety/alerts.py pre-code review | Trader | ⏳ pending (effort M 6-10h ; aucune nouvelle dep stdlib) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

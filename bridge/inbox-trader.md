@@ -4711,3 +4711,155 @@ DEC-022 émis sur acceptance Round 3 module 21 (pattern DEC-013 →
 
 GO Round 3 implémentation module 21 safety/kill_switches.py. 🚀
 
+---
+
+## 2026-05-13 — DEC-022 ACCEPTANCE module 21 ✅ + GO module 22 safety/alerts.py brief Round 1
+
+### DEC-022 émis — module 21 safety/kill_switches.py ACCEPTÉ
+
+Trader Round 3 (`77d9276`) ACCEPTÉ. **Premier livrable Phase 5**
+production-ready. **25ème cycle bidirectionnel #4-bis** (37ème cumulé).
+
+**Cross-check Strategist** :
+- safety/__init__.py : **100.0 %** ✅
+- safety/kill_switches.py : **100.0 %** (113 stmts, 46 branches, 0 miss)
+- Combined safety/* : **100.0 %** ✅ (+5pp vs cible 95 %)
+- Suite cumul : 993 → **1034 PASS / 2 SKIP / 0 FAIL** ✅ (+41, 0 régression)
+- Ruff All checks passed ✅
+- GF-8 working tree clean ✅
+
+### 🎉 Pattern « pure compute + I/O = 100 % » 10ème confirmation
+
+Module 21 = 10ème module à atteindre 100 % coverage exhaustif. Précédents :
+score / utils/logging / output / reporting/regimes / reporting/json_export /
+broker/__init__ / state / broker/orders / scheduler. **Pattern reproductible
+empiriquement.**
+
+### Effort réel Trader ~3h
+
+Vs estimation brief M (8-12h) + anticipation Trader S-M (5-8h). Pattern
+Phase 4 rodé + structure modulaire 6 helpers indépendants converge très
+vite. Cohérent module 17 scheduler ~3h.
+
+---
+
+### 🚀 GO module 22 — `safety/alerts.py` brief Round 1 v1.0
+
+**Module 22 = 2ème livrable Phase 5** (routage `KillSwitchTrigger` →
+Email + Slack + Telegram).
+
+Long brief → **[`docs/briefs/brief_alerts_v1_0.md`](../docs/briefs/brief_alerts_v1_0.md)**
+(~750 lignes).
+
+### Synthèse module 22
+
+- **`safety/alerts.py`** = couche routage alerts via 3 backends pluggables.
+- **3 backends** : `EmailBackend` (smtplib stdlib) + `SlackBackend`
+  (urllib.request webhook) + `TelegramBackend` (urllib.request webhook).
+- **Credentials ENV vars uniquement** (PH5-D8 PH5-Q5) — JAMAIS dans
+  configs versionnés ou code :
+  - SMTP : `TRADER_BOT_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM`, `_TO`.
+  - Slack : `TRADER_BOT_SLACK_WEBHOOK_URL`.
+  - Telegram : `TRADER_BOT_TELEGRAM_BOT_TOKEN` + `_CHAT_ID`.
+- **API publique** :
+  - `route_alert(trigger, *, config, backends) -> AlertOutcome` (stateless).
+  - `build_default_backends() -> dict[AlertChannel, AlertBackend]`
+    (read ENV + omit missing).
+  - 3 dataclasses (`AlertChannel` Literal 3, `AlertsConfig`, `AlertOutcome`)
+    + `AlertBackend` Protocol.
+- **Severity → channels default mapping** :
+  - WARN → `()` (log only)
+  - HIGH → `("EMAIL",)`
+  - CRITICAL → `("EMAIL", "SLACK", "TELEGRAM")`
+- **Per-switch overrides** dict pour cas spéciaux (e.g. MACRO_STALE
+  toujours CRITICAL channels même en PAPER WARN).
+- **Tolérance failure** (PH5-D11) : si un backend raise, log ERROR +
+  `AlertOutcome.failures` mais **PAS de raise** (autres backends tentés).
+- **Timeout HTTP explicite 5.0s** (CLAUDE.md « tout appel réseau timeout »).
+- **10 questions AL-Q1..10** + **8 cas extrêmes AL1-AL8** mappés sur tests.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** — smtplib + urllib.request +
+  email.message stdlib.
+- **Backends Slack/Telegram via `urllib.request` POST webhooks** (PAS
+  de SDK externe slack-sdk/python-telegram-bot).
+- **Tests sans envoi réel** : SMTP/HTTP mocked via injection mock
+  backends (PH5-Q9 reco).
+- **configs/alerts.yaml** routing severity-channels seulement (PAS de
+  credentials versionnés).
+
+### Dépendances (toutes existantes)
+
+- `safety/kill_switches.py` (DEC-022) — `KillSwitchTrigger` consumed
+- `state/persistence.py` (DEC-017) — `KillSwitchTrigger` type
+- `utils/logging.py` (DEC-006) — `logger.bind()`
+- stdlib : `smtplib`, `email.message`, `urllib.request`, `os`, `dataclasses`
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `KillSwitchTrigger` 7 fields DEC-017 (`state/persistence.py:190-199`)
+  — cohérent acquittement §6.1 DEC-022.
+- `smtplib.SMTP.__init__` + `.starttls()` + `.login()` +
+  `.send_message()` signatures stdlib.
+- `urllib.request.Request` + `urlopen()` signatures + `timeout` kwarg.
+- `os.environ.get` API.
+- `email.message.EmailMessage` API.
+
+### Engagements
+
+#1 symbolique (factories MockEmail/Slack/Telegram backends),
+#2 anti-monotonicité (3 AlertChannel + 3 severity + success/failure
+paths), #3 types exhaustifs (Literal 3 + Protocol AlertBackend + frozen
+dataclasses), #4 / #4-bis cohérence, **#6 coverage report par fichier**.
+**GF-2 délégué** (caller décide backends + mode). **GF-7 + GF-8**.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*` /
+  `utils/*` / `broker/*` / `state/*` / `scheduler/*` / `pipeline/*` /
+  `safety/kill_switches.py` (TOUS verrouillés DEC-001 → DEC-022).
+- Pas de modif `configs/strategy_*.yaml` / `configs/kill_switches.yaml`.
+- Pas de credentials dans code ou configs versionnés (ENV vars
+  uniquement).
+- Pas de dépendance externe (stdlib exclusivement).
+- Pas d'envoi SMTP / HTTP réel dans tests.
+- Pas de catch Exception non-loggé.
+- Aucune nouvelle dep Python.
+- Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **95 %** combined `safety/*` (pattern Phase 5 confirmé DEC-022 100 %).
+Plateau Bucket D acceptable sur defensive `smtplib`/`urllib` exceptions
+mockées OK.
+
+### Effort estimé
+
+**M (6-10h)** — cohérent module 21 ~3h. Possible convergence S-M
+(4-7h) pattern Phase 5 rodé.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis 5 items + AL-Q1..10 + verdict
+Lock v1.1 (Strategist) → si écart structurel détecté
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-023 (Strategist) → acceptance module 22
+```
+
+### Note méta — Phase 5 progression
+
+Module 22 = **2ème livrable Phase 5**. Path critique :
+1. ✅ Module 21 safety/kill_switches.py (DEC-022)
+2. ⏳ Module 22 safety/alerts.py (**ce brief**)
+3. Module 23 dashboard/app.py
+4. Module 24 dashboard/endpoints/audit.py
+5. Module 25 dashboard/endpoints/web.py + templates (le plus gros L)
+6. Module 26 dashboard/main.py CLI
+7. (Optionnel) Module 20 reporting/daily_summary.py
+8. Mini-handoff Phase 5 close + tag `v1.2.0-phase-5-safety-dashboard`
+9. GO paper trading effectif 6-8 sem (août-septembre 2026)
+
+GO Round 2 (pre-code review brief_alerts_v1_0.md). 🚀
+
