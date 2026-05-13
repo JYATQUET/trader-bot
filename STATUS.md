@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-026 ACCEPTANCE module 25 dashboard/endpoints/web 100 % combined** — 5ème livrable Phase 5 ✅ + GO brief module 26 dashboard/main.py CLI Round 1, Phase 5 core 5/6 livrés, reste S 3-5h avant Phase 5 close + tag candidat v1.2.0-phase-5-safety-dashboard)
+**Dernière mise à jour** : 2026-05-13 (🟢 **GO Round 3 module 26 dashboard/main.py CLI direct** post-Round 2 READY ✅ Trader `f62c679` : R3-D1 inline correction §6.1 signature `PersistenceStore(db_path, operating_mode)` 2 params + mea culpa Strategist brief workflow §4. Pas de lock v1.1. Effort cible S 2.5-3.5h Trader anticipé. **Phase 5 close imminente post-DEC-027**)
 
 ---
 
@@ -184,7 +184,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+5 Round 3** | module 25 implémentation 5 pages + 11 templates + factories + tests WE1-WE10 | Trader | ✅ ACCEPTANCE READY **100 % combined** — chaîne 5 commits `063ae4d` → `2c4dfa8` (effort réel ~6h vs estimation L 12-18h, 40 % plus rapide) |
 | **Phase 5 N+5 DEC-026** | acceptance module 25 dashboard/endpoints/web + templates Jinja2 | Strategist | ✅ émis (`bridge/decisions.md`) — 14ème confirmation pattern « pure compute + I/O = 100 % », convention « workaround inline + Phase 6+ » 2ème confirmation (`_INITIAL_CAPITAL_EUR`), 37 tests +0 régression (1159 → 1196 PASS / 2 SKIP / 0 FAIL) |
 | **Phase 5 N+6** | module 26 dashboard/main.py CLI entry brief Round 1 (sub-typer `dashboard run` + uvicorn programmatique) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_main_v1_0.md`) — S 3-5h, AUCUNE nouvelle dep, dernier module core Phase 5 |
-| **Phase 5 N+6 Round 2** | module 26 dashboard/main.py pre-code review | Trader | ⏳ pending |
+| **Phase 5 N+6 Round 2** | module 26 dashboard/main.py pre-code review | Trader | ✅ READY ✅ (`f62c679`) — 5/5 grep #4-bis cohérent + 7/7 DM-Q AGREE strict, 1 mineur §6.1 signature `PersistenceStore(db_path, operating_mode)` 2 params (mea culpa Strategist brief workflow §4 omettait operating_mode) |
+| **Phase 5 N+6 GO Round 3 direct** | module 26 + R3-D1 correction §6.1 inline (PR1 raise PILOT en premier, ValueError catch unifié) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1 |
+| **Phase 5 N+6 Round 3** | module 26 implémentation dashboard/main.py + cli.py registration + tests DM1-DM6 | Trader | ⏳ pending (effort S 2.5-3.5h anticipé, cible ≥ 90 % combined dashboard/*) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

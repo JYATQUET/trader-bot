@@ -5999,3 +5999,141 @@ module core Phase 5 (S 3-5h) — typer sub-app + uvicorn.run. **AUCUNE
 nouvelle dep**. Post-DEC-027 = Phase 5 close + tag candidat
 `v1.2.0-phase-5-safety-dashboard`.*
 
+---
+
+## 2026-05-13 — GO Round 3 module 26 direct + R3-D1 (correction §6.1)
+
+### Contexte
+
+Trader Round 2 (`f62c679`) **READY ✅** sur `brief_dashboard_main_v1_0.md`.
+5/5 grep #4-bis vérifiés, 7/7 DM-Q AGREE strict, 1 écart mineur §6.1
+non-bloquant catché légitimement via #4-bis.
+
+### Cross-check Strategist (signature PersistenceStore DEC-017)
+
+Vérifié : `PersistenceStore.__init__(self, db_path, operating_mode)` —
+2 params requis, **non 1** comme le brief workflow §4 le suggérait
+par erreur. PR1 lock module 18 (DEC-017) refuse PILOT/AUTONOMOUS dès
+la construction du store (cohérent GF-2 héritage propagé du broker).
+
+**Mea culpa Strategist** : brief module 26 §4 workflow code-block
+omettait `operating_mode` param dans le `PersistenceStore(...)` call.
+Trader #4-bis a catché légitimement. Documenté pour briefs futurs.
+
+### R3-D1 — Workflow `dashboard_run` corrigé (résout §6.1)
+
+```python
+@dashboard_app.command("run")
+def dashboard_run(
+    host: str = typer.Option(_DEFAULT_HOST, help="Host to bind"),
+    port: int = typer.Option(_DEFAULT_PORT, min=1, max=65535),
+    reload: bool = typer.Option(False, help="Enable auto-reload"),
+    persistence_path: Path = typer.Option(
+        _DEFAULT_PERSISTENCE_PATH,
+        help="Path to SQLite state.db",
+    ),
+) -> None:
+    """Run the dashboard FastAPI server (uvicorn)."""
+    configure_logging()
+    if not persistence_path.exists():
+        logger.error("Persistence path not found: {}", persistence_path)
+        raise typer.Exit(1)
+    operating_mode = os.environ.get(
+        _ENV_OPERATING_MODE, _DEFAULT_OPERATING_MODE,
+    )
+    try:
+        store = PersistenceStore(
+            db_path=persistence_path,
+            operating_mode=operating_mode,    # PR1 raise PILOT/AUTONOMOUS
+        )
+        config = DashboardConfig(operating_mode=operating_mode)
+        app = create_app(store, config=config)
+        extend_app_with_audit_router(app)
+        extend_app_with_web_router(app)
+    except ValueError as exc:
+        logger.error("Dashboard refused to start: {}", exc)
+        raise typer.Exit(1) from exc
+    logger.info(
+        "Dashboard starting on {}:{} mode={}",
+        host, port, operating_mode,
+    )
+    uvicorn.run(app, host=host, port=port, reload=reload)
+```
+
+### Note méta — Catch ValueError unifié
+
+Tu as raison : 2 sources potentielles de `ValueError` sur mode invalide :
+1. `PersistenceStore.__init__` PR1 (DEC-017) raise EN PREMIER si PILOT/
+   AUTONOMOUS — store construit avant config.
+2. `DashboardConfig(operating_mode=...)` DA-Q7 (DEC-024) — non-atteint
+   en pratique si PR1 raise.
+
+Le `except ValueError` unifié couvre les 2 — pas besoin de catch
+discriminé v1.0. **DM5 test (PILOT refused)** déclenche le path PR1
+en pratique, mais le test reste valide car il vérifie le **résultat**
+(`typer.Exit(1)` + log error) — pas le **chemin interne**.
+
+Tests DA-Q7 DashboardConfig isolé existent déjà côté DEC-024
+(`dashboard/test_app.py` DA3 PILOT raise). Pas de duplication
+nécessaire côté `test_main.py`.
+
+### Pas de lock v1.1
+
+§6.1 résolu inline Round 3 via R3-D1. Pas de réouverture brief, pas
+de Round 2-bis. Trader peut entamer Round 3 directement.
+
+### Effort confirmé
+
+S (3-5h). Trader anticipation lower bound 2.5-3.5h grâce pattern
+Phase 5 façade rodé + sub-typer pattern Phase 1 reproductible.
+Cohérent.
+
+### Coverage cible
+
+≥ **90 %** combined `dashboard/*` (Bucket D acceptable uvicorn.run
+actual launch). Tests DM1-DM6 + 4-6 additionnels via mock pattern
+PH5-D27.
+
+### Commits attendus Round 3 (3-4 séparés)
+
+```
+feat(dashboard): add main.py CLI entry (typer dashboard sub-app)
+feat(cli): register dashboard_app sub-typer
+test(dashboard): cover DM1-DM6 + 10-12 tests + uvicorn mock
+trader: report module 26 dashboard/main ACCEPTANCE READY
+```
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `f62c679` (Trader Round 2) ou plus récent.
+2. Implémenter `dashboard/main.py` selon R3-D1 corrigé.
+3. Tests DM1-DM6 + additionnels via `monkeypatch.setattr` uvicorn
+   mock + `typer.testing.CliRunner`.
+4. `cli.py` registration +3-5 lignes.
+5. Lint + mypy.
+6. Rapport `bridge/inbox-strategist.md` ACCEPTANCE READY avec
+   coverage par fichier (engagement #6).
+
+### Note Phase 5 close imminent
+
+Module 26 DEC-027 → **PHASE 5 CLOSE structurelle**. Préparer
+mini-handoff `docs/phase_5_session_handoff_2026-05-13_phase_5_close.md`
+côté Strategist post-DEC-027 acceptance pour Jean-Yves push + tag
+`v1.2.0-phase-5-safety-dashboard` (terminal local, GF-1).
+
+GO Round 3 module 26 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves
+arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 émis par Claude Strategist le 2026-05-13
+post-Round 2 READY ✅ Trader `f62c679`. §6.1 mineur signature
+`PersistenceStore(db_path, operating_mode)` corrigé inline Round 3.
+Mea culpa Strategist sur brief §4 workflow (1 param au lieu de 2) —
+Trader #4-bis a catché légitimement. Pas de lock v1.1, pas de Round
+2-bis. ValueError catch unifié couvre PR1 (DEC-017) + DA-Q7 (DEC-024).
+33ème cycle bidirectionnel #4-bis Phase 5 (45ème cumulé). DEC-027
+post-Round 3 = Phase 5 close imminente.*
+
