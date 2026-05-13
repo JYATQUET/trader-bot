@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🎉 **DEC-027 ACCEPTANCE module 26 dashboard/main.py CLI 100 % combined + PHASE 5 CLOSE STRUCTURELLE** — 6/6 modules core livrés à 100 % coverage, 1211 PASS / 2 SKIP / 0 FAIL, effort total Phase 5 ~22h vs estimation 42-65h (3x plus rapide), mini-handoff Phase 5 close rédigé, tag candidat `v1.2.0-phase-5-safety-dashboard` attend Jean-Yves push + tag terminal local GF-1)
+**Dernière mise à jour** : 2026-05-13 (🚀 **OUVERTURE PHASE 6+ pré-PILOT** post-tag `v1.2.0-phase-5-safety-dashboard` pushé → `4aea1c7` sur GitHub. Plan Phase 6+ posé (2 modules core 27 thread-safety + 28 OperatingMode alignment, module 29 univers reporté). Brief module 27 `state/persistence.py` thread-safety v1.0 Round 1 posé — **IDEA-028 promue P2 → P0 BLOCKER** avant paper trading effectif multi-thread)
 
 ---
 
@@ -191,7 +191,11 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 close mini-handoff** | `docs/phase_5_session_handoff_2026-05-13_phase_5_close.md` | Strategist | ✅ rédigé — conventions PH5-D1..D28 + 5 patterns durables + IDEA-027/028 Phase 6+ + actions Jean-Yves push + tag |
 | **Phase 5 close tag** | tag `v1.2.0-phase-5-safety-dashboard` | Jean-Yves | ⏳ terminal local (GF-1) — `git push origin main` + `git tag -a v1.2.0-phase-5-safety-dashboard` |
 | **(Optionnel) Module 20** | reporting/daily_summary.py post-tag si désir observabilité quotidienne | Strategist/Trader | ⏳ optionnel non bloquant paper trading (S 4-6h estimé) |
-| **GO paper trading effectif** | 6-8 semaines IBKR paper trading août-septembre 2026 | Jean-Yves | ⏳ post-tag |
+| **Phase 5 close tag** | tag `v1.2.0-phase-5-safety-dashboard` → `4aea1c7` | Jean-Yves | ✅ pushé sur GitHub 2026-05-13 |
+| **Phase 6+ plan** | `docs/phase_6_plan.md` (2 modules 27 thread-safety + 28 OperatingMode alignment, module 29 univers reporté post-paper-trading) | Strategist | ✅ posé |
+| **Phase 6+ N+1** | module 27 `state/persistence.py` thread-safety brief Round 1 (IDEA-028 P0 BLOCKER, lock v2.0 acceptée pour `dashboard/app.py` DEC-024 retrait workaround) | Strategist | ✅ posé (`docs/briefs/brief_persistence_thread_safety_v1_0.md`) — M-L 10-15h |
+| **Phase 6+ N+1 Round 2** | module 27 pre-code review | Trader | ⏳ pending |
+| **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

@@ -654,9 +654,9 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Workaround actuel** : type local module 21 (Round 3 acceptable pour Phase 5 paper trading où seul PAPER_TRADING est instancié).
 - **Décision** : `pending` Phase 6+. Test Round 3 module 21 `test_caller_with_existing_operating_mode_literal_2_assignable` ancre la subset compatibility pour éviter régression silencieuse.
 
-### IDEA-028 — Thread-safety SQLite `PersistenceStore` Phase 6+ (multi-thread production)
-- **Statut** : Open (P2 — préalable Phase 6 PILOT production)
-- **Priorité** : **P2** (workaround Phase 5 v1.0 acceptable, refactor nécessaire pour Phase 6 PILOT production multi-thread concurrent)
+### IDEA-028 — Thread-safety SQLite `PersistenceStore` Phase 6+ (multi-thread production) — 🚀 IN PROGRESS Phase 6+ module 27
+- **Statut** : **IN PROGRESS Phase 6+** — brief Round 1 `docs/briefs/brief_persistence_thread_safety_v1_0.md` posé 2026-05-13 (Jean-Yves Option β post-Phase 5 close).
+- **Priorité** : **P0 BLOCKER** (promue P2 → P0 2026-05-13) — résolution obligatoire avant paper trading effectif multi-thread (dashboard + pipeline live + scheduler simultanés).
 - **Origine** : Round 3 module 23 `dashboard/app.py` (commit `351714c`) finding architectural Trader. **Problème** : `PersistenceStore` (DEC-017) ouvre sqlite3 stdlib avec `check_same_thread=True` (défaut Python). FastAPI TestClient/uvicorn servent depuis un thread différent du caller qui a créé le store → handler raise `sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread`.
 - **Solution Phase 5 v1.0 (workaround Trader Round 3)** : `_build_lifespan` startup appelle `persistence.close()` AVANT yield. La fixture/caller crée le store, puis lifespan close la conn, puis lazy reopen dans le thread serveur sur premier `get_schema_version()` call. **Respecte DEC-017 close idempotent** (PR7). **Pas de modif `state/persistence.py` verrouillé**.
 - **Pourquoi insuffisant Phase 6 PILOT** :

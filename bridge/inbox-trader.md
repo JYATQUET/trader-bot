@@ -6251,3 +6251,167 @@ complet rédigé. Bot prêt pour paper trading effectif. Tag candidat
 `v1.2.0-phase-5-safety-dashboard` attend Jean-Yves push + tag terminal
 local (GF-1). 45 cycles bidirectionnels #4-bis cumulés.*
 
+---
+
+## 2026-05-13 — 🚀 OUVERTURE PHASE 6+ pré-PILOT + brief module 27 thread-safety Round 1
+
+### Contexte
+
+Phase 5 close **pushée sur GitHub** par Jean-Yves le 2026-05-13.
+Tag `v1.2.0-phase-5-safety-dashboard` → `4aea1c7` publié. Main repo
+HEAD synchronisé.
+
+Jean-Yves a choisi **Option β** post-Phase 5 close : **Phase 6+
+pré-PILOT immédiate** AVANT paper trading effectif. Objectif :
+résoudre les 2 dettes techniques bloquantes (IDEA-028 thread-safety
+P0 + IDEA-027 OperatingMode alignment P2) avant 6-8 sem d'observation
+paper trading.
+
+### Plan Phase 6+ posé
+
+Long plan → **[`docs/phase_6_plan.md`](../docs/phase_6_plan.md)** (~280 lignes).
+
+**2 modules core Phase 6+** :
+1. **Module 27** — refactor `state/persistence.py` thread-safety
+   (IDEA-028 P0 BLOCKER) — M-L 10-15h.
+2. **Module 28** — type alias `OperatingMode` central + propagation
+   cross-modules (IDEA-027 P2 propre) — S 3-5h.
+
+Module 29 univers mid-cap growth (IDEA-025) : **reporté
+post-paper-trading observations**. Hors scope Phase 6+ immédiate.
+
+Tag candidat post-Phase 6+ close : **`v1.3.0-phase-6-thread-safe-aligned`**
+(semver minor — refactor structurant + alignment).
+
+---
+
+### GO Round 2 — brief module 27 `state/persistence.py` thread-safety
+
+**Premier module Phase 6+ pré-PILOT. P0 BLOCKER PILOT + risque paper
+trading multi-thread.**
+
+Long brief → **[`docs/briefs/brief_persistence_thread_safety_v1_0.md`](../docs/briefs/brief_persistence_thread_safety_v1_0.md)** (~370 lignes).
+
+### Synthèse module 27
+
+**Problème** :
+- DEC-017 `PersistenceStore.check_same_thread=True` (sqlite3 default).
+- DEC-024 workaround `_build_lifespan` close + lazy reopen côté serveur
+  thread → fonctionne uniquement single-threaded. Dashboard + pipeline
+  + scheduler N threads simultanés = race conditions.
+- Paper trading effectif **comme** PILOT requièrent N threads concurrents.
+
+**Solution proposée** :
+- **Connection-per-thread via `threading.local`** (PH6-D1 reco).
+- SQLite WAL mode (déjà DEC-017 PR2) supporte N readers + 1 writer
+  naturellement.
+- API publique DEC-017 + lock v1.1 Path A DEC-025 préservée **signature
+  à signature** (PR1-PR8 + L1-L4 inchangés — tests existants passent
+  sans modification).
+- **Retrait workaround DEC-024 lifespan** dans `dashboard/app.py`
+  (modif DEC-024 verrouillé acceptée explicitement lock v2.0 Phase 6+).
+- **Tests dédiés multi-thread** : 15-25 tests via
+  `concurrent.futures.ThreadPoolExecutor`.
+- **Audit follow-up obligatoire** (pattern Trilogy Bucket A) — sweep
+  4 axes post-Round 3.
+
+### Spécificités
+
+- **0 modif API publique** PersistenceStore + **0 modif schema SQL**
+  + **0 modif dataclasses**.
+- **AUCUNE nouvelle dépendance Python** (stdlib `threading.local` +
+  `threading.Lock` + `concurrent.futures` tests).
+- **Modif `dashboard/app.py` DEC-024 acceptée lock v2.0** : retrait
+  workaround close+lazy reopen.
+- **Modif `tests/dashboard/test_app.py` DA6** : mise à jour assertion
+  lifespan post-refactor.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `state/persistence.py` `__init__` : `check_same_thread` param actuel
+  + WAL mode pragma + foreign_keys.
+- `_ensure_open` pattern privé existant.
+- `dashboard/app.py` `_build_lifespan` : localiser `persistence.close()`
+  pre-yield à retirer.
+- `tests/dashboard/test_app.py` DA6 : assertions sur workaround.
+- `threading.local` + `threading.Lock` API Python 3.11+.
+- `concurrent.futures.ThreadPoolExecutor` API.
+
+### Reco Strategist sur PT-Q1..10
+
+- PT-Q1 approche : **connection-per-thread via `threading.local`**.
+- PT-Q2 tests : **`ThreadPoolExecutor`** + `Barrier` / `Event` /
+  `Future.result()`.
+- PT-Q3 `close()` : ferme TOUTES connections + clear local dict.
+  Idempotent maintenu.
+- PT-Q4 retrait workaround DEC-024 lifespan : OUI (lock v2.0 acceptée).
+- PT-Q5 WAL confirmé : à vérifier Round 2 grep.
+- PT-Q6 lock contention writes : SQLite serialize 1 writer max,
+  acceptable v1.0 (`synchronous=FULL` maintenu).
+- PT-Q7 migration call-sites tests : NON (API préservée).
+- PT-Q8 tests dédiés : 15-25 tests multi-thread.
+- PT-Q9 audit follow-up sweep 4 axes : OBLIGATOIRE.
+- PT-Q10 tag : `v1.3.0-phase-6-thread-safe-aligned` semver minor.
+
+### Engagements / Interdits
+
+#1 (factories `tmp_path` SQLite + `ThreadPoolExecutor`), #2
+anti-monotonicité, #3 types exhaustifs, #4 / #4-bis, **#6 coverage
+par fichier**. **GF-2 héritage** + **GF-7 + GF-8**.
+
+❌ Modif signature API publique PersistenceStore.
+❌ Modif schema SQL / dataclasses.
+❌ Modif `dashboard/endpoints/*` (DEC-025/026) + `dashboard/main.py` (DEC-027).
+❌ Modif `safety/*` (DEC-022/023).
+❌ Modif `cli.py` (DEC-027 registration intacte).
+❌ Modif autres modules verrouillés DEC-001..027.
+❌ Tests artisanaux `threading.Thread` (utiliser ThreadPoolExecutor).
+❌ Tests sleep arbitraire (utiliser Barrier/Event/Future).
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- **`state/persistence.py`** : **100 %** maintenu (16ème confirmation
+  pattern « pure compute + I/O = 100 % » attendue).
+- **`dashboard/app.py`** : 100 % maintenu post-retrait workaround.
+- **Régression suite globale** : 1211 → 1230+ PASS attendu (+15-25
+  thread tests).
+
+Effort **M-L (10-15h)**.
+
+### Audit follow-up post-Round 3 (mandate)
+
+Pattern Trilogy Bucket A obligatoire. Document `docs/audits/audit_persistence_thread_safety.md`
+sweep 4 axes :
+- Axe 1 transaction scope per-thread isolé
+- Axe 2 `close()` semantics edge cases
+- Axe 3 multi-reader + writer no `database is locked`
+- Axe 4 FastAPI lifespan + DI interaction post-retrait
+
+DEC-028 acceptance **uniquement post-audit clean Bucket A=0**.
+
+### Commits attendus Round 3 (4-6 séparés)
+
+```
+refactor(state): thread-safety connection-per-thread via threading.local
+refactor(dashboard): remove DEC-024 lifespan close+lazy reopen workaround
+test(state): cover PT1-PT9 + 15-25 multi-thread tests
+test(dashboard): update DA6 lifespan post-refactor
+trader: report module 27 persistence thread-safety ACCEPTANCE READY CANDIDATE
+```
+
+GO Round 2 (pre-code review `brief_persistence_thread_safety_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*Phase 6+ pré-PILOT ouverte par Claude Strategist le 2026-05-13
+post-tag `v1.2.0-phase-5-safety-dashboard` pushé. Plan Phase 6+
+posé + brief module 27 thread-safety Round 1 émis. **IDEA-028 promue
+P2 → P0 BLOCKER** (résolution requise avant paper trading effectif
+multi-thread). Pattern « refactor structurant lock v2.0 acceptée +
+audit follow-up obligatoire » Phase 6+ ouvre la voie. 45 cycles
+bidirectionnels #4-bis cumulés à préserver.*
+
