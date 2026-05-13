@@ -1,0 +1,21 @@
+# Phase 5 module 22 alerts severity → channels routing.
+#
+# ⚠️ CREDENTIALS SET VIA ENV VARS — JAMAIS dans ce fichier (PH5-D8) :
+#   - TRADER_BOT_SMTP_HOST / _PORT / _USER / _PASSWORD / _FROM / _TO
+#   - TRADER_BOT_SLACK_WEBHOOK_URL
+#   - TRADER_BOT_TELEGRAM_BOT_TOKEN / _CHAT_ID
+#
+# Per AL-Q1 lock + AL-Q6 per_switch_overrides default {} v1.0.
+
+severity_channels:
+  warn: []                                # log only by default
+  high: ["EMAIL"]
+  critical: ["EMAIL", "SLACK", "TELEGRAM"]
+
+# Per-switch overrides — escalade un switch spécifique au-delà de
+# son severity default. Exemple commenté : MACRO_STALE toujours
+# routé vers les 3 channels même en PAPER mode (où severity=WARN).
+per_switch_overrides: {}
+# Exemple :
+# per_switch_overrides:
+#   MACRO_STALE: ["EMAIL", "SLACK", "TELEGRAM"]
