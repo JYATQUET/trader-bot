@@ -5802,3 +5802,155 @@ direct.
 AGREE strict, 1 écart §6.1 mineur (fastapi NEW dep, brief assumait
 déjà installé — incorrect), effort S-M (5-8h brief, Trader S 3-5h).
 28ème cycle bidirectionnel #4-bis stable. Pas de commit ni push.*
+
+---
+
+## 2026-05-13 — Round 3 ACCEPTANCE module 23 `dashboard/app.py` (Phase 5)
+
+=== Round 3 — ACCEPTANCE READY module 23 dashboard/app.py ===
+
+§1 HEAD livré : `a63f3a3`. Branche `main`, +19 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` untracked
+pré-existant).
+
+§2 Chaîne de commits Round 3 (4 commits) :
+
+- `562df70` — **build(dashboard): add fastapi + uvicorn + httpx deps**
+  (+3 deps pyproject.toml, ACK §6.1 brief erreur corrigée).
+- `e762597` — **feat(dashboard): add create_app factory +
+  DashboardConfig + HealthResponse** (~280 lignes app.py + ~30 lignes
+  __init__.py).
+- `a63f3a3` — **test(dashboard): cover DA1-DA7 + 28 tests + lifespan
+  conn reset** (510 insertions, 4 fichiers tests).
+
+§3 Tests : **28/28 PASS**, full suite **1095 passed / 2 skipped**
+(weasyprint host-skip pré-existant). Aucune régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+```
+Name                                   Stmts   Miss Branch BrPart   Cover
+-------------------------------------------------------------------------
+src\trader_bot\dashboard\__init__.py       2      0      0      0  100.0%
+src\trader_bot\dashboard\app.py           70      0      4      0  100.0%
+-------------------------------------------------------------------------
+TOTAL                                     72      0      4      0  100.0%
+```
+
+**100 % combined statement + branch** sur les 2 fichiers livrés.
+Dépasse cible brief ≥ 95 %. Cohérent pattern Phase 5 façade :
+- DEC-022 module 21 kill_switches → 100 %.
+- DEC-023 module 22 alerts → 99.7 %.
+- DEC-024 module 23 dashboard → **100 %**.
+
+§5 Mapping cas extrêmes DA1-DA7 (brief §6) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **DA1** | `test_da1_create_app_paper_mode_success` | ✅ |
+| **DA2** | `test_da2_create_app_backtest_mode_success` | ✅ |
+| **DA3** | `test_da3_create_app_pilot_mode_raises` | ✅ |
+| **DA4** | `test_da4_health_endpoint_returns_ok` | ✅ |
+| **DA5** | `test_da5_health_endpoint_degraded_on_schema_error` | ✅ |
+| **DA6** | `test_da6_lifespan_logs_startup_and_shutdown` | ✅ |
+| **DA7** | `test_da7_cors_allows_cross_origin_request` | ✅ |
+
++ 21 tests additionnels (anti-monotonicité, Pydantic validation,
+custom config propagation, env override, idempotent close, etc.).
+
+§6 Surface publique livrée :
+
+- `src/trader_bot/dashboard/__init__.py` — re-exports
+  `DashboardConfig`, `DashboardOperatingMode`, `HealthResponse`,
+  `create_app`, `get_persistence`.
+- `src/trader_bot/dashboard/app.py` — implémentation conforme
+  brief §3 :
+  - `DashboardConfig` (frozen+slots) : 5 fields, `from_env()`
+    avec override `TRADER_BOT_DASHBOARD_CORS_ORIGINS`.
+  - `HealthResponse` (Pydantic 2.x) : status Literal["ok","degraded"],
+    schema_version int, operating_mode Literal["PAPER_TRADING",
+    "BACKTEST"].
+  - `create_app(persistence, config?) -> FastAPI` factory pattern
+    PH5-D12 + refus dur PILOT/AUTONOMOUS (DA-Q7 + GF-2 héritage).
+  - `get_persistence(request) -> PersistenceStore` DI dependency
+    via `app.state.persistence` (DA-Q9).
+  - 3 helpers privés : `_build_lifespan`, `_register_cors_middleware`,
+    `_register_health_endpoint`.
+
+§7 Finding architectural (lifespan reset connexion SQLite) :
+
+`PersistenceStore` (DEC-017) ouvre sa connexion sqlite3 stdlib avec
+`check_same_thread=True` par défaut. Or FastAPI TestClient sert les
+requêtes depuis un *portal thread* différent du thread fixture, et
+uvicorn sert depuis le loop thread / thread pool. **Une conn ouverte
+côté caller raise au premier `execute()` côté handler**.
+
+**Solution livrée** (ligne 178-185 app.py) : `_build_lifespan` startup
+appelle `persistence.close()` *avant* `yield` → drop la conn préalable
+→ `get_schema_version()` premier appel re-ouvre lazily dans le thread
+de service. **Respecte DEC-017** (close idempotent via `suppress(
+sqlite3.Error)`). **Pas de modification module 18 verrouillé**.
+
+§8 Engagements Phase 5 respectés :
+
+- **#1 symbolique** : `tests/dashboard/_factories.py` 2 builders
+  (`make_persistence`, `make_dashboard_config`).
+- **#2 anti-monotonicité** : 2 modes (PAPER/BACKTEST) × health
+  (ok/degraded) × CORS (default `*` / custom restricted / env-driven).
+- **#3 types exhaustifs** : Literal + Pydantic 2.x + frozen+slots.
+- **#4-bis bidirectionnel** : Round 2 grep impératif catché écart
+  §6.1 (fastapi non installé) → Round 3 commit dédié `562df70`
+  corrige (+3 deps au lieu de 2).
+- **#6 coverage par fichier** : 100/100 (rapport ci-dessus).
+- **GF-2 héritage** : tests DA3 + AUTONOMOUS raise ValueError.
+- **GF-7 + GF-8** : architecture cohérente, working tree clean.
+
+§9 Effort réel : **~3h** (anticipation S confirmée, brief estimé
+S-M 5-8h). Pattern Phase 5 façade rodé (modules 21+22) +
+simplicité FastAPI vs business logic.
+
+§10 Lint + types :
+
+- `ruff check src/trader_bot/dashboard tests/dashboard` → All checks
+  passed.
+- `mypy src/trader_bot/dashboard` → Success: no issues found in 2
+  source files.
+
+§11 Conformité interdits :
+
+- ❌ Endpoint métier : **AUCUN** (réservé modules 24+25).
+- ❌ Endpoint écriture : **AUCUN** (read-only confirmé).
+- ❌ Auth : **AUCUNE** (PH5-Q6 lock).
+- ❌ Uvicorn réel dans pytest : **CONFIRMÉ** (TestClient only).
+- ❌ Modif modules verrouillés DEC-001..023 : **AUCUNE**.
+- ❌ Nouvelle config YAML : **AUCUNE** (DashboardConfig direct).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+### Verdict Trader Round 3
+
+**READY ✅ ACCEPTANCE** — 28/28 tests pass, **100 % coverage**, lint
++ mypy clean, 1095 tests full suite OK, conforme brief v1.0 + 10
+DA-Q AGREE strict + 7 cas extrêmes DA1-DA7, écart §6.1 corrigé.
+
+### Demande Strategist
+
+**DEC-024 émission** : ACCEPTANCE module 23 → GO module 24
+`dashboard/endpoints/audit.py` brief Round 1.
+
+HEAD attendu reférence DEC-024 : `a63f3a3`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict).
+
+⏸️ **Stand-by Strategist** : DEC-024 acceptance + brief module 24.
+
+---
+
+*Round 3 module 23 dashboard/app.py livré le 2026-05-13 par Claude
+Trader. **READY ✅ ACCEPTANCE**, **100 % coverage** combined (28 tests,
+70 stmts, 4 branches, 0 miss). Pattern Phase 5 façade confirmé
+(DEC-022 100 %, DEC-023 99.7 %, DEC-024 attendu 100 %). 29ème cycle
+bidirectionnel #4-bis Phase 5 (41ème cumulé). Effort réel ~3h
+(anticipation S, brief S-M 5-8h). Pas de commit Strategist côté
+inbox ni push. Stand-by DEC-024.*
