@@ -5954,3 +5954,252 @@ Trader. **READY ✅ ACCEPTANCE**, **100 % coverage** combined (28 tests,
 bidirectionnel #4-bis Phase 5 (41ème cumulé). Effort réel ~3h
 (anticipation S, brief S-M 5-8h). Pas de commit Strategist côté
 inbox ni push. Stand-by DEC-024.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_dashboard_audit_v1_0.md` (Phase 5 module 24)
+
+=== Round 2 — Pre-code review brief_dashboard_audit_v1_0.md ===
+
+§1 HEAD pré-code : `6860d49` (strategist DEC-024 ACCEPTANCE +
+brief module 24 audit + IDEA-028 thread-safety).
+
+§2 Pre-flight grep #4-bis (4 items) :
+
+**§2.1 — `PersistenceStore` méthodes publiques DEC-017** (`src/
+trader_bot/state/persistence.py:367-770`) :
+
+| Méthode | Signature | Statut vs brief |
+|---|---|---|
+| `get_schema_version()` | → `int` | ✅ déjà utilisé module 23 |
+| `start_run` / `complete_run` / `fail_run` | writers | N/A (read-only) |
+| `get_run(run_id)` | → `RunRecord \| None` | ✅ MATCH `/api/runs/{run_id}` |
+| `upsert_trade_state` | writer | N/A |
+| `get_active_trades()` | → `tuple[TradeStateSnapshot, ...]` (phase!='CLOSED') | ⚠️ **PARTIEL** (active-only) |
+| `get_trade(trade_id)` | → `TradeStateSnapshot \| None` | ✅ MATCH `/api/trades/{trade_id}` |
+| `upsert_order` / `get_pending_orders` / `get_orders_for_trade` | misc | N/A |
+| `append_event` | writer | N/A |
+| `query_events(*, run_id, trade_id, event_type, since, limit)` | → `tuple[EventRecord, ...]` | ⚠️ **MANQUE `until` + `offset` + total count** |
+| `record_kill_trigger` / `resolve_kill_trigger` | writers | N/A |
+| `list_kill_triggers(*, unresolved_only)` | → `tuple[KillSwitchTrigger, ...]` | ⚠️ **MANQUE `switch_name` + `severity` + `since` + `until` + `limit` + `offset` + total** |
+| **list_runs()** | **❌ N'EXISTE PAS** | ❌ **BLOQUE `/api/runs` list endpoint** |
+
+**§2.2 — FastAPI APIs** (fastapi 0.116.1 venv) :
+- `fastapi.APIRouter` ✅ (`APIRouter(prefix="/api", tags=["audit"])` standard).
+- `fastapi.Depends` ✅.
+- `fastapi.HTTPException` ✅ (raise `HTTPException(status_code=404, detail=...)`).
+- `fastapi.Query` ✅ (`Query(default=50, ge=1, le=500)` pour validation limit).
+
+**§2.3 — Pydantic v2** (pydantic 2.11.7 venv) :
+- `pydantic.BaseModel` ✅.
+- `pydantic.ConfigDict` ✅ (`model_config = ConfigDict(frozen=True)`).
+- `pydantic.Field` ✅.
+- Note : `model_validate(dataclass_instance)` fonctionne avec Pydantic
+  v2 (lit attributs comme dict).
+
+**§2.4 — DEC-017 dataclasses fields cohérence brief response models** :
+
+| Dataclass | Field type DEC-017 | Brief response model | Cohérence |
+|---|---|---|---|
+| `RunRecord` | tous matchent | `RunResponse` | ✅ |
+| `TradeStateSnapshot.signal_date` | **`str`** (ISO stored for SQLite) | `signal_date: date` (brief §3.2) | ⚠️ Pydantic coercion auto str→date OK, mais sémantique à confirmer |
+| `TradeStateSnapshot.breakout_date / entry_date / exit_date` | `str \| None` | `date \| None` | ⚠️ même nuance |
+| `TradeStateSnapshot` autres | matchent | `TradeStateResponse` | ✅ |
+| `EventRecord` | tous matchent | `EventResponse` | ✅ |
+| `KillSwitchTrigger` | tous matchent | `KillSwitchTriggerResponse` | ✅ |
+
+§3 Réponses AU-Q1..10 :
+
+- **AU-Q1** (`/api/` no version) : **AGREE strict**. v1.0 simple.
+- **AU-Q2** (limit max 500) : **AGREE strict**. `Query(ge=0, le=500)`.
+- **AU-Q3** (datetime ISO 8601 / date trades) : **AGREE strict**.
+  FastAPI valide auto via type hints `datetime | None` / `date | None`.
+- **AU-Q4** (total via COUNT(*)) : **AGREE strict** mais **DEC-017
+  ne fournit pas COUNT actuellement** — voir §6.1 Écart B1.
+- **AU-Q5** (separate `/api/trades/{trade_id}`) : **AGREE strict**.
+  `get_trade(trade_id)` DEC-017 disponible.
+- **AU-Q6** (`only_active` filter) : **AGREE strict**. `get_active_
+  trades()` DEC-017 disponible + filtrage Python-side autres flags.
+- **AU-Q7** (`only_unresolved` kill switches) : **AGREE strict**.
+  `list_kill_triggers(unresolved_only=True)` DEC-017 disponible.
+- **AU-Q8** (catch PersistenceError → 500) : **AGREE strict**. Wrap
+  generic detail "persistence error" (pas leak SQL).
+- **AU-Q9** (Pydantic v2 `ConfigDict(frozen=True)`) : **AGREE strict**.
+  Pattern uniforme avec `HealthResponse` DEC-024.
+- **AU-Q10** (helpers `_to_response`) : **AGREE strict** avec nuance
+  Pydantic peut utiliser `model_validate(dataclass)` directement.
+  `signal_date: str → date` Pydantic coerce auto (ISO format match).
+
+§4 API à étendre :
+
+- `src/trader_bot/dashboard/endpoints/__init__.py` (NEW ~15 lignes).
+- `src/trader_bot/dashboard/endpoints/audit.py` (NEW ~450-550 lignes
+  selon résolution §6.1).
+- `tests/dashboard/_factories.py` (EXT +50-80 lignes : `make_seeded_
+  persistence` + builders RunRecord/TradeStateSnapshot/EventRecord/
+  KillSwitchTrigger).
+- `tests/dashboard/test_endpoints_audit.py` (NEW ~450-550 lignes,
+  ~30-35 tests).
+- **Potentiellement** `src/trader_bot/state/persistence.py` (EXT lock
+  v1.1 module 18 — voir §6.1 Path A).
+
+§5 Effort estimé : **M (8-12h brief)**.
+- Si Path A retenu : **+1-2h lock v1.1 module 18** → total **9-14h**.
+- Si Path B retenu (scale-back) : reste **8-10h** mais brief modifié.
+- Trader anticipe **lower bound M (8-10h Path A)** grâce pattern
+  Phase 5 façade rodé + simplicité FastAPI routing.
+
+§6 Écarts design↔réalité : **1 BLOQUANT/MOYEN (décision Strategist requise)**.
+
+**§6.1 — `PersistenceStore` méthodes publiques insuffisantes pour brief filters complet** :
+
+Brief spécifie 5 endpoints avec filters riches :
+- `/api/events` : `run_id, trade_id, event_type, since, until, limit, offset` + total.
+- `/api/trades` : `ticker, phase, only_active, since, until, limit, offset` + total.
+- `/api/runs` : `cycle_type, status, since, until, limit, offset` + total.
+- `/api/kill_switches` : `switch_name, severity, only_unresolved, since, until, limit, offset` + total.
+
+**Réalité DEC-017 méthodes publiques** :
+- `query_events` accepte `run_id`, `trade_id`, `event_type`, `since`,
+  `limit`. **Manque** : `until`, `offset`, total COUNT.
+- `get_active_trades()` retourne phase!='CLOSED' sans filter ni
+  pagination. `get_trade(trade_id)` pour single. **Pas de `list_
+  trades(...)`** pour query générique (ticker, phase=spécifique,
+  since/until, pagination, total).
+- `get_run(run_id)` pour single. **Pas de `list_runs(...)` du tout** —
+  impossible d'implémenter `/api/runs` list endpoint avec méthodes
+  publiques actuelles.
+- `list_kill_triggers(unresolved_only=)` accepte uniquement ce flag.
+  **Manque** : switch_name, severity, since, until, limit, offset,
+  total.
+
+Brief §4.3 anticipe partiellement : "Trader Round 2 confronte le brief
+à la réalité DEC-017 et propose solution Round 3 (filtre côté Python
+OK pour v1.0)". Mais **filtrer Python-side requiert FETCH all rows
+first** — pas scalable + total COUNT impossible. Et `/api/runs` list
+n'a **aucune** méthode publique (bloqueur dur).
+
+Brief §9 interdits stricts :
+- ❌ "Accès `persistence._conn` ou `_private`" → SQL ad-hoc dans
+  module 24 INTERDIT.
+- ❌ "Modif `state/persistence.py` (DEC-017 verrouillé — si besoin
+  méthode supplémentaire, **lock v1.1 module 18 séparé**)".
+
+**Trois chemins possibles** :
+
+**Path A — Lock v1.1 module 18 minimal (recommandé Trader)** :
+
+Ajouter 4 nouvelles méthodes publiques `PersistenceStore` (~80-120
+lignes module 18) :
+
+```python
+def list_runs(
+    self, *, cycle_type=None, status=None,
+    since=None, until=None, limit=50, offset=0,
+) -> tuple[tuple[RunRecord, ...], int]: ...   # (rows, total)
+
+def list_trades(
+    self, *, ticker=None, phase=None, only_active=False,
+    since=None, until=None, limit=50, offset=0,
+) -> tuple[tuple[TradeStateSnapshot, ...], int]: ...
+
+# Étendre query_events :
+def query_events(
+    self, *, run_id=None, trade_id=None, event_type=None,
+    since=None, until=None,                       # NEW until
+    limit=50, offset=0,                           # NEW offset
+) -> tuple[tuple[EventRecord, ...], int]: ...     # NEW total return
+
+# Étendre list_kill_triggers :
+def list_kill_triggers(
+    self, *, switch_name=None, severity=None,     # NEW
+    unresolved_only=False,
+    since=None, until=None,                       # NEW
+    limit=50, offset=0,                           # NEW
+) -> tuple[tuple[KillSwitchTrigger, ...], int]: ...
+```
+
+Effort : +1-2h module 18 + ~15 tests dédiés. Cohérent **pattern lock
+v1.1 module 18 déjà fait Phase 4** (L1-L4 §6.1). Module 18 reste
+"persistence pure" sans business logic (read-only query helpers).
+
+Tests existants module 18 inchangés (méthodes additionnelles, pas
+modifications). Tests dashboard audit consomment les nouvelles APIs
+publiques.
+
+**Path B — Scale-back endpoints v1.0** :
+
+- `/api/events` : keep filters partiels (via query_events existant)
+  sans `until` ni `offset` ni total. Pagination effective via
+  `limit + since` cursor pattern.
+- `/api/trades` : **only_active=True forced v1.0**. Filter ticker/since
+  Python-side après `get_active_trades()`. `/api/trades?only_active=
+  false` retourne 501 ou erreur.
+- `/api/trades/{trade_id}` : OK via `get_trade`.
+- `/api/runs` list : **DROP v1.0** ou retourner `[]`/501.
+- `/api/runs/{run_id}` : OK via `get_run`.
+- `/api/kill_switches` : keep unresolved_only seulement.
+
+Brief partiellement non-livré. Phase 6+ ajouterait les méthodes
+manquantes + endpoints filtres.
+
+**Path C — Raw SQL via `_conn`** : **REJETÉ** par brief §9 interdit
++ R3-D1 DEC-014 encapsulation.
+
+**Recommandation Trader** : **Path A**. Effort marginal (~1-2h
+supplémentaires module 18), respect brief §4.3 hint "lock v1.1 module
+18 séparé". Cohérent discipline #4-bis pattern Phase 4 (L1-L4 lock
+déjà fait). Tests + coverage 100 % accessibles. Pas de scope-creep —
+4 méthodes read-only minimal.
+
+**§6.2 — `signal_date / breakout_date / entry_date / exit_date` type
+mismatch dataclass↔response model** (mineur):
+
+DEC-017 `TradeStateSnapshot.signal_date` field type est `str` (ISO
+stocké). Brief §3.2 `TradeStateResponse.signal_date` typé `date`.
+Pydantic v2 `model_validate(snapshot)` coerce auto str→date (format
+ISO "YYYY-MM-DD" reconnu). **Non-bloquant** mais à documenter Round 3.
+
+§7 Verdict : **RFC ⚠️ — décision Strategist requise §6.1 (Path A vs
+B)**.
+
+- 10/10 AU-Q AGREE strict.
+- Grep #4-bis 4/4 items vérifiés (FastAPI APIs disponibles fastapi
+  0.116.1, Pydantic 2.11.7 ConfigDict, DEC-017 dataclasses cohérents
+  modulo §6.2 mineur).
+- **§6.1 BLOQUANT** : DEC-017 méthodes publiques insuffisantes pour
+  3 endpoints (`/api/trades` non-active, `/api/runs` list,
+  `/api/kill_switches` filtres complets). Décision Strategist requise
+  Path A (lock v1.1 module 18) OU Path B (scale-back v1.0).
+- **§6.2 MINEUR** : signal_date str→date Pydantic coerce auto.
+- Effort M (8-12h brief), Trader anticipe lower bound 8-10h Path A
+  (+1-2h module 18).
+
+### Demande Strategist (Path A vs Path B)
+
+**Recommandation Trader** : **Path A — Lock v1.1 module 18 minimal**
+(ajouter `list_runs`, `list_trades`, étendre `query_events` avec
+`until`+`offset`+total, étendre `list_kill_triggers` avec filters
+complets + total). Effort +1-2h, cohérent pattern Phase 4 L1-L4.
+
+Si Strategist préfère Path B (scale-back), brief module 24 à v1.1
+avec endpoints réduits. Phase 6+ ajout des méthodes manquantes.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `6860d49`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision Path A (lock v1.1 module 18)
+OU Path B (scale-back endpoints) OU lock v1.1 brief module 24.
+
+---
+
+*Round 2 pre-code review brief_dashboard_audit_v1_0.md livré le
+2026-05-13 par Claude Trader. Verdict : **RFC ⚠️**. 10/10 AU-Q AGREE
+strict, écart §6.1 BLOQUANT (DEC-017 méthodes publiques insuffisantes
+pour 3 endpoints), §6.2 mineur (signal_date type). Trader recommande
+**Path A lock v1.1 module 18 minimal** (+1-2h, pattern Phase 4 cohérent).
+29ème cycle bidirectionnel #4-bis Phase 5 (41ème cumulé) — Bucket B
+détecté grâce grep impératif #4-bis (méthodes manquantes vs brief
+filters). Pas de commit ni push.*
