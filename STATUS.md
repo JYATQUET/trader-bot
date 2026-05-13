@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🟢 **GO Round 3 module 26 dashboard/main.py CLI direct** post-Round 2 READY ✅ Trader `f62c679` : R3-D1 inline correction §6.1 signature `PersistenceStore(db_path, operating_mode)` 2 params + mea culpa Strategist brief workflow §4. Pas de lock v1.1. Effort cible S 2.5-3.5h Trader anticipé. **Phase 5 close imminente post-DEC-027**)
+**Dernière mise à jour** : 2026-05-13 (🎉 **DEC-027 ACCEPTANCE module 26 dashboard/main.py CLI 100 % combined + PHASE 5 CLOSE STRUCTURELLE** — 6/6 modules core livrés à 100 % coverage, 1211 PASS / 2 SKIP / 0 FAIL, effort total Phase 5 ~22h vs estimation 42-65h (3x plus rapide), mini-handoff Phase 5 close rédigé, tag candidat `v1.2.0-phase-5-safety-dashboard` attend Jean-Yves push + tag terminal local GF-1)
 
 ---
 
@@ -186,7 +186,12 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+6** | module 26 dashboard/main.py CLI entry brief Round 1 (sub-typer `dashboard run` + uvicorn programmatique) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_main_v1_0.md`) — S 3-5h, AUCUNE nouvelle dep, dernier module core Phase 5 |
 | **Phase 5 N+6 Round 2** | module 26 dashboard/main.py pre-code review | Trader | ✅ READY ✅ (`f62c679`) — 5/5 grep #4-bis cohérent + 7/7 DM-Q AGREE strict, 1 mineur §6.1 signature `PersistenceStore(db_path, operating_mode)` 2 params (mea culpa Strategist brief workflow §4 omettait operating_mode) |
 | **Phase 5 N+6 GO Round 3 direct** | module 26 + R3-D1 correction §6.1 inline (PR1 raise PILOT en premier, ValueError catch unifié) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1 |
-| **Phase 5 N+6 Round 3** | module 26 implémentation dashboard/main.py + cli.py registration + tests DM1-DM6 | Trader | ⏳ pending (effort S 2.5-3.5h anticipé, cible ≥ 90 % combined dashboard/*) |
+| **Phase 5 N+6 Round 3** | module 26 implémentation dashboard/main.py + cli.py registration + tests DM1-DM6 | Trader | ✅ ACCEPTANCE READY **100 % combined** — chaîne 4 commits `96593c5` → `6694d82` (effort réel ~2.5h match exact anticipation S, **DERNIER core Phase 5**) |
+| **Phase 5 N+6 DEC-027** | acceptance module 26 dashboard/main.py CLI + **PHASE 5 CLOSE STRUCTURELLE** | Strategist | ✅ émis (`bridge/decisions.md`) — 15ème confirmation pattern « pure compute + I/O = 100 % », 1211 PASS / 2 SKIP / 0 FAIL, 6/6 modules core Phase 5 à 100 % coverage |
+| **Phase 5 close mini-handoff** | `docs/phase_5_session_handoff_2026-05-13_phase_5_close.md` | Strategist | ✅ rédigé — conventions PH5-D1..D28 + 5 patterns durables + IDEA-027/028 Phase 6+ + actions Jean-Yves push + tag |
+| **Phase 5 close tag** | tag `v1.2.0-phase-5-safety-dashboard` | Jean-Yves | ⏳ terminal local (GF-1) — `git push origin main` + `git tag -a v1.2.0-phase-5-safety-dashboard` |
+| **(Optionnel) Module 20** | reporting/daily_summary.py post-tag si désir observabilité quotidienne | Strategist/Trader | ⏳ optionnel non bloquant paper trading (S 4-6h estimé) |
+| **GO paper trading effectif** | 6-8 semaines IBKR paper trading août-septembre 2026 | Jean-Yves | ⏳ post-tag |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
