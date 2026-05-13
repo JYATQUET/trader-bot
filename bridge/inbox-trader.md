@@ -5002,3 +5002,106 @@ Long brief → **[`docs/briefs/brief_dashboard_app_v1_0.md`](../docs/briefs/brie
 
 GO Round 2 (pre-code review brief_dashboard_app_v1_0.md). 🚀
 
+---
+
+## 2026-05-13 — Round 2 module 23 READY ✅ → GO Round 3 + ack erreur brief §6.1 fastapi
+
+### Verdict Strategist
+
+Trader Round 2 (`98b9b81`) **ACCEPTÉ** + ack erreur brief §0/§11.
+**28ème cycle bidirectionnel #4-bis** (40ème cumulé). Pas de lock v1.1
+formel — correction triviale §6.1.
+
+### Reconnaissance erreur Strategist (engagement #4 brief)
+
+Mon brief §0 (Dépendances) + §11 (livrable Round 3) affirmait :
+> `fastapi` (déjà installé via reporting Phase 3b — vérifier version)
+
+**FAUX** — vérifié via grep `pyproject.toml` :
+- Ligne 28 : `"jinja2>=3.1"` ✅ installé Phase 3b
+- `fastapi` : **ABSENT** du pyproject.toml
+
+Reporting Phase 3b (`reporting/html_report.py`) utilise
+`jinja2.Environment` **standalone** pour générer du HTML statique
+single-file. Aucune dépendance FastAPI Phase 3b. Mon brief a fait une
+supposition erronée — Trader grep authoritative l'a catchée.
+
+**Engagement #4-bis bidirectionnel — 28ème cycle Phase 5** :
+- Trader catche écart visible (grep `pyproject.toml` exhaustif).
+- Strategist confirme + acquitte erreur sans lock formel.
+- Pattern stable empiriquement.
+
+### Correction Round 3 : 3 nouvelles deps (pas 2)
+
+**Brief §11 `pyproject.toml`** revu :
+
+```toml
+[project.dependencies]
+# ... existing (DEC-001 → DEC-023) ...
+"fastapi>=0.110",     # NEW Phase 5 module 23 (sans pré-existant)
+"uvicorn>=0.27",      # NEW Phase 5 module 23 (cohérent ib_insync DEC-016 pattern)
+
+[project.optional-dependencies]
+dev = [
+    # ... existing ...
+    "httpx>=0.27",     # NEW Phase 5 dev test (FastAPI TestClient backend)
+]
+```
+
+**3 deps total** Round 3 (fastapi + uvicorn + httpx) au lieu de 2
+comme mentionné brief.
+
+### Reste du brief v1.0 inchangé valide
+
+- §1 contrats fondamentaux ✅
+- §2 décisions verrouillées ✅
+- §3 API publique ✅
+- §4 localisation (§4.2 corrigé à 3 deps)
+- §5 DA-Q1..10 toutes AGREE ✅
+- §6 cas extrêmes DA1-DA7 ✅
+- §7-9 tests + conventions + interdits ✅
+- §10 pre-flight Round 2 ✅ (déjà fait)
+- §11 livrable Round 3 — commit `build(dashboard): add fastapi + uvicorn + httpx deps` au lieu de 2 deps
+- §12 effort S-M (5-8h) — Trader anticipe S (3-5h)
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories `tests/dashboard/_factories.py`
+  PersistenceStore tmp_path + MockConfig.
+- **#2 anti-monotonicité** : 2 operating_mode × health ok/degraded ×
+  CORS default/custom.
+- **#3 types exhaustifs** : Literal + Pydantic + frozen+slots
+  DashboardConfig.
+- **#4-bis** : 28ème cycle. Round 3 grep impératif `fastapi` import
+  réussi post-install + signatures DEC-017
+  `get_schema_version`.
+- **#6 coverage report par fichier** : 2 fichiers + 2 coverage %.
+- **GF-2 héritage** : refus dur PILOT/AUTONOMOUS (DA-Q7).
+- **GF-7 + GF-8**.
+
+### Cible coverage Round 3
+
+≥ **95 %** combined `dashboard/*` (pattern Phase 5 confirmé
+DEC-022 100 % + DEC-023 99.7 %).
+
+### Effort Round 3
+
+**S-M (5-8h estimé brief)** — Trader anticipe **S (3-5h)** grâce
+pattern Phase 5 modules 21+22 rodés (~2.5-3h chacun).
+
+STOP escalation si dépassement >10h.
+
+### Pas de push (GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves
+post-DEC-024.
+
+### DEC-XXX prévu
+
+DEC-024 émis sur acceptance Round 3 module 23 (pattern DEC-013 → 023).
+Pas de DEC formel pour ce GO Round 3 (procédural — correction brief
+§6.1 triviale).
+
+GO Round 3 implémentation module 23 dashboard/app.py avec correction
+3 deps fastapi+uvicorn+httpx. 🚀
+

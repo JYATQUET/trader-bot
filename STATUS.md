@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-023 ACCEPTANCE module 22 safety/alerts.py 99.7 % combined** — 2ème livrable Phase 5 ✅ + GO module 23 dashboard/app.py brief Round 1 posé)
+**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 23 dashboard/app.py READY ✅ — GO Round 3 direct + ack erreur brief §6.1 fastapi (3 deps au lieu de 2) ; 28ème cycle bidirectionnel #4-bis Phase 5 stable)
 
 ---
 
@@ -167,7 +167,8 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+2 GO Round 3** | module 22 safety/alerts.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **99.7 % combined** — commit `f634709` (effort réel ~2.5h) |
 | **Phase 5 N+2 DEC-023** | acceptance module 22 safety/alerts.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 5 N+3** | module 23 dashboard/app.py brief Round 1 (FastAPI factory + lifespan + DI + CORS + /healthz) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_app_v1_0.md`) |
-| **Phase 5 N+3 Round 2** | module 23 dashboard/app.py pre-code review | Trader | ⏳ pending (effort S-M 5-8h ; 2 new deps uvicorn + httpx) |
+| **Phase 5 N+3 Round 2** | module 23 dashboard/app.py pre-code review | Trader | ✅ READY (`98b9b81`) — 6/6 grep cohérent + 10/10 DA-Q AGREE strict, 1 écart §6.1 catché (fastapi non installé Phase 3b — brief faux) |
+| **Phase 5 N+3 GO Round 3** | module 23 dashboard/app.py implémentation + tests | Trader | ⏳ pending (effort S-M 5-8h, anticipation S 3-5h ; **3 deps** fastapi + uvicorn + httpx au lieu de 2) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
