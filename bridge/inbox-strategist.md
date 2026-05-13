@@ -7092,3 +7092,230 @@ Effort S 3-5h brief, Trader anticipe 2.5-3.5h. Aucun lock v1.1,
 aucune nouvelle dep, aucune modif verrouillé. 33ème cycle bidirectionnel
 #4-bis Phase 5 (45ème cumulé). Module 26 = DERNIER core Phase 5 →
 proche du tag v1.2.0-phase-5-safety-dashboard. Pas de commit ni push.*
+
+---
+
+## 2026-05-13 — Round 3 ACCEPTANCE module 26 `dashboard/main.py` (Phase 5 — DERNIER core)
+
+=== Round 3 — ACCEPTANCE READY module 26 dashboard/main.py ===
+
+🎉 **MODULE 26 = DERNIER core Phase 5 livré**. Path critique Phase 5
+complet sur le core (modules 21→26). Mini-handoff Phase 5 close +
+tag `v1.2.0-phase-5-safety-dashboard` désormais accessible.
+
+§1 HEAD livré : `8b401c4`. Branche `main`, +34 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` pré-existant).
+
+§2 Chaîne 3 commits Round 3 :
+
+- `96593c5` — **feat(dashboard): add main.py CLI entry (typer dashboard
+  sub-app)**. +141/-0 (main.py + pyproject B008).
+- `eb6a8de` — **feat(cli): register dashboard_app sub-typer**.
+  +2/-0 (cli.py import + add_typer).
+- `8b401c4` — **test(dashboard): cover DM1-DM6 + 15 tests + uvicorn
+  mock + CliRunner**. +353/-0.
+
+§3 Tests : **1211/1213 PASS** (1196 baseline + 15 main). 2 SKIPPED
+(weasyprint host-only pré-existant). 0 FAIL. 0 régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+```
+src\trader_bot\dashboard\__init__.py                 2 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\app.py                     70 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\__init__.py       3 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\audit.py        125 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\web.py          142 stmts  20 br   100.0 %
+src\trader_bot\dashboard\main.py                    34 stmts   2 br   100.0 %
+-------------------------------------------------------------------------
+TOTAL dashboard/*                                  376 stmts  30 br   100.0 %
+                                                            0 miss
+```
+
+**100 % combined dashboard/*** — dépasse cible brief ≥ 90 %.
+
+**Pattern « pure compute + I/O = 100 % » 15ème confirmation Phase 5**
+(modules 21 → 100 %, 22 → 99.7 %, 23 → 100 %, 24 → 100 %, 25 →
+100 %, 26 → 100 %).
+
+§5 Mapping DM1-DM6 (cas extrêmes brief) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **DM1** | `test_dm1_default_args_invoke_uvicorn` | ✅ |
+| **DM2** | `test_dm2_custom_kwargs_propagate` | ✅ |
+| **DM3** | `test_dm3_port_too_high_rejected_by_cli` | ✅ |
+| **DM4** | `test_dm4_missing_persistence_path_exits_1` | ✅ |
+| **DM5** | `test_dm5_pilot_mode_refused` + `test_autonomous_mode_refused` | ✅ |
+| **DM6** | `test_dm6_routers_mounted_on_app` | ✅ |
+
++ 9 tests additionnels (BACKTEST mode via env + port=0 reject +
+port=65535 max + CliRunner help integration + defaults R3-D1
+constants verbatim + dashboard_app typer instance type).
+
+§6 R3-D1 livré intégralement (workflow corrigé Strategist) :
+
+`dashboard_run(host, port, reload, persistence_path)` :
+
+1. `configure_logging()` — utils/logging DEC-006.
+2. `if not persistence_path.exists():` → log + `typer.Exit(1)` (DM4).
+3. `operating_mode = os.environ.get(_ENV_OPERATING_MODE,
+   _DEFAULT_OPERATING_MODE)` — PH5-D28 / DM-Q5.
+4. `try:`
+   - `store = PersistenceStore(db_path=persistence_path,
+     operating_mode=operating_mode)` — DEC-017 PR1 raise PILOT/
+     AUTONOMOUS en PREMIER.
+   - `config = DashboardConfig(operating_mode=operating_mode)`.
+   - `app = create_app(store, config=config)` — DEC-024 DA-Q7
+     unreachable si PR1 a raise.
+   - `extend_app_with_audit_router(app)` — DEC-025.
+   - `extend_app_with_web_router(app)` — DEC-026.
+5. `except ValueError as exc:` → log error + `typer.Exit(code=1)
+   from exc` (catch unifié couvre les 2 sources potentielles).
+6. `uvicorn.run(app, host=host, port=port, reload=reload)` —
+   PH5-D27 tests mockent via monkeypatch.setattr.
+
+§7 Defaults R3-D1 verbatim :
+
+| Constante | Valeur | DM-Q |
+|---|---|---|
+| `_DEFAULT_HOST` | `"127.0.0.1"` | DM-Q1 localhost |
+| `_DEFAULT_PORT` | `8000` | DM-Q2 + `typer.Option(min=1, max=65535)` |
+| `_DEFAULT_PERSISTENCE_PATH` | `Path("./data/state.db")` | DM-Q4 |
+| `_ENV_OPERATING_MODE` | `"TRADER_BOT_OPERATING_MODE"` | DM-Q5 |
+| `_DEFAULT_OPERATING_MODE` | `"PAPER_TRADING"` | DM-Q5 défaut |
+| `reload` | `False` | DM-Q3 |
+
+§8 Surface publique livrée :
+
+- `src/trader_bot/dashboard/main.py` (~115 lignes) :
+  - `dashboard_app` typer sub-app.
+  - `dashboard_run` command exposed as `trader-bot dashboard run`.
+- `src/trader_bot/cli.py` (EXT +2 lignes) :
+  - `from trader_bot.dashboard.main import dashboard_app`.
+  - `app.add_typer(dashboard_app, name="dashboard")`.
+
+CLI smoke-test :
+```
+$ trader-bot dashboard --help
+ Dashboard server commands
+ Commands:
+   run  Run the dashboard FastAPI server via uvicorn.
+
+$ trader-bot dashboard run --help
+ --host                          Host interface to bind (default 127.0.0.1)
+ --port                          TCP port (1-65535) (default 8000)
+ --reload / --no-reload          Enable uvicorn auto-reload (dev only)
+ --persistence-path              Path to the SQLite state.db
+```
+
+§9 ValueError catch unifié (note Strategist) :
+
+2 sources potentielles sur mode invalide :
+
+1. `PersistenceStore.__init__` PR1 (DEC-017 line 372) — raise EN
+   PREMIER (path emprunté DM5 test en pratique).
+2. `create_app` DA-Q7 (DEC-024) — unreachable si PR1 a raise.
+
+Catch `except ValueError` unifié sans branchement. DM5 test
+vérifie le résultat (`typer.Exit(1)` + `__cause__` ValueError), pas
+le chemin interne. Test isolé DA-Q7 PILOT existe déjà côté
+`test_app.py` (DA3) — pas de duplication v1.0.
+
+§10 Effort réel : **~2.5h** (anticipation lower bound S 2.5-3.5h
+match). Pattern Phase 5 façade rodé + reproduction cli.py
+`data_app`/`universe_app` + uvicorn mock trivial.
+
+§11 Lint + types :
+
+- `ruff check src/trader_bot/dashboard src/trader_bot/cli.py
+  tests/dashboard` → **All checks passed**.
+- `mypy src/trader_bot/dashboard` → **Success: no issues found in
+  6 source files**.
+
+§12 Conformité interdits :
+
+- ❌ Modif `app.py` DEC-024 / `audit.py` DEC-025 / `web.py` DEC-026 :
+  **AUCUNE**.
+- ❌ Modif autres modules verrouillés : **AUCUNE**.
+- ❌ Validation refus PILOT dupliquée CLI : **AUCUNE** (délégué
+  PersistenceStore PR1 + DashboardConfig/create_app DA-Q7).
+- ❌ Tests qui lancent uvicorn.run réel : **AUCUN** (mock PH5-D27).
+- ❌ Nouvelle dep Python : **AUCUNE** (typer + uvicorn déjà DEC-024).
+- ❌ Modif `cli.py` autre que registration : **AUCUNE** (juste 2
+  lignes import + add_typer).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+§13 Engagements Phase 5 respectés :
+
+- **#1 symbolique** : réutilise `make_persistence` factory existante.
+- **#2 anti-monotonicité** : 3 modes acceptés/rejetés × default/
+  custom args × valid/invalid port × existing/missing path × CLI/
+  programmatic call sites.
+- **#3 types exhaustifs** : `Path` + `int min/max` + `bool` + `str`
+  typer params + `OperatingMode` Literal forwardé.
+- **#4-bis bidirectionnel** : Round 2 catché §6.1 (PersistenceStore
+  2 params requis) → Strategist R3-D1 corrigé → Round 3 livré
+  conformément. **33ème cycle Phase 5** (45ème cumulé).
+- **#6 coverage par fichier** : 100 / 100 / 100 / 100 / 100 / 100
+  (6 fichiers tous 100 %).
+- **GF-2** délégué (PersistenceStore PR1 + create_app DA-Q7 héritage
+  refus dur PILOT/AUTONOMOUS).
+- **GF-7 + GF-8** : 0 régression, architecture cohérente.
+
+### Verdict Trader Round 3
+
+**READY ✅ ACCEPTANCE** — 1211/1213 tests pass, **100 % coverage**
+combined dashboard/* (6 fichiers, 376 stmts, 30 branches, 0 miss),
+lint + mypy clean, DM1-DM6 mapping complet, R3-D1 workflow corrigé
+livré intégralement, CLI smoke-test confirme intégration root CLI
+end-to-end.
+
+### Demande Strategist + Phase 5 close
+
+**DEC-027 émission** : ACCEPTANCE module 26 = **DERNIER core Phase 5**.
+
+Path critique Phase 5 désormais **100 % livré** sur le scope core :
+
+1. ✅ Module 21 safety/kill_switches.py (DEC-022, 100 %)
+2. ✅ Module 22 safety/alerts.py (DEC-023, 99.7 %)
+3. ✅ Module 23 dashboard/app.py (DEC-024, 100 %)
+4. ✅ Module 24 dashboard/endpoints/audit.py (DEC-025, 100 %)
+5. ✅ Module 25 dashboard/endpoints/web.py (DEC-026, 100 %)
+6. ✅ **Module 26 dashboard/main.py (DEC-027 attendu, 100 %)**
+
+**Prochaines étapes proposées** :
+
+a) **(Optionnel) Module 20** `reporting/daily_summary.py` — non
+   bloquant pour paper trading, peut être livré post-Phase 5 close.
+b) **Mini-handoff Phase 5 close Strategist** — synthèse globale 6
+   modules + métriques cumulées + lessons learned + IDEAs ouvertes
+   (IDEA-028 thread-safety SQLite).
+c) **Tag `v1.2.0-phase-5-safety-dashboard`** (GF-1 — Jean-Yves
+   décision push origin).
+d) **GO paper trading effectif** 6-8 sem (août-septembre 2026)
+   conformément plan Phase 5 §13.
+
+HEAD attendu référence DEC-027 : `8b401c4`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict —
+Jean-Yves décide).
+
+⏸️ **Stand-by Strategist** : DEC-027 acceptance + mini-handoff
+Phase 5 close + (optionnel) GO module 20 reporting/daily_summary.
+
+---
+
+*Round 3 module 26 dashboard/main.py livré le 2026-05-13 par Claude
+Trader. **READY ✅ ACCEPTANCE**, **100 % coverage** combined
+dashboard/* (6 fichiers, 376 stmts, 30 branches, 0 miss). DM1-DM6
+mapping complet + R3-D1 workflow corrigé livré (PersistenceStore 2
+params + ValueError catch unifié). Pattern « pure compute + I/O =
+100 % » 15ème confirmation Phase 5. 33ème cycle bidirectionnel
+#4-bis Phase 5 (45ème cumulé). Effort réel ~2.5h (anticipation
+lower bound S 2.5-3.5h match). 🎉 **MODULE 26 = DERNIER core Phase
+5**. Path critique modules 21-26 complet à 100 %. Stand-by DEC-027
++ mini-handoff Phase 5 close + tag v1.2.0-phase-5-safety-dashboard
+(GF-1 Jean-Yves décide push).*
