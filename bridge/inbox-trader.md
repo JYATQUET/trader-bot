@@ -4409,3 +4409,179 @@ Lock v1.1 précis acquitté intégralement. Pattern wire production + plateau
 Bucket D justifié = nouvelle convention durable (DEC-021). 23ème cycle
 bidirectionnel #4-bis stable.
 
+---
+
+## 2026-05-13 — 🚀 GO PHASE 5 — Safety + Dashboard FastAPI (option E retenue Jean-Yves)
+
+### Contexte Phase 5 ouverte
+
+Tag `v1.1.1-phase-4bis-paper-trading-ready` confirmé sur GitHub.
+Jean-Yves a choisi **Option E** (dashboard d'abord avant paper trading
+effectif) — reco Strategist suivie. Paper trading effectif décalé
+post-Phase 5 close (août-septembre 2026 cible).
+
+### Plan Phase 5 posé
+
+Long plan → **[`docs/phase_5_plan.md`](../docs/phase_5_plan.md)** (~250
+lignes).
+
+Synthèse :
+- **5 modules core** + 1 optionnel (module 20 daily_summary deferred
+  Phase 4).
+- Ordre : **21 (kill_switches)** → 22 (alerts) → 23 (dashboard app) →
+  24 (audit endpoints) → 25 (web endpoints + templates) → 26 (CLI
+  dashboard run) → 20 optionnel.
+- Effort total **~42-65h Phase 5 core** sur 5-8 semaines (~1h/j
+  cohérent Jean-Yves disponibilité).
+- **Aucun module orchestrateur core** Phase 5 — pas de Trilogy Bucket
+  A pattern obligatoire (mais sweep #4-bis bidirectionnel maintenu).
+- Mode-aware behavior obligatoire (PAPER WARN / PILOT HIGH/CRITICAL +
+  stop / BACKTEST disabled) — cohérent CLAUDE.md macro calendar table.
+
+### Brief module 21 Round 1 v1.0 actif
+
+Long brief → **[`docs/briefs/brief_kill_switches_v1_0.md`](../docs/briefs/brief_kill_switches_v1_0.md)**
+(~700 lignes).
+
+### Synthèse module 21
+
+- **`safety/kill_switches.py`** = couche kill switches automated qui
+  évalue 6 conditions et produit `KillSwitchTrigger` (DEC-017 type
+  existant).
+- **6 switches** :
+  1. `MACRO_STALE` (consume `MacroFreshnessReport.must_block_in_pilot`)
+  2. `MACRO_EXPIRING_SOON` (consume `expires_at_imminent`)
+  3. `DAILY_LOSS_LIMIT` (cumul pnl_eur jour vs threshold)
+  4. `MAX_CONSECUTIVE_LOSSES` (count vs threshold, default 5)
+  5. `IB_DISCONNECTED` (durée disconnect vs threshold, default 300s)
+  6. `EARNINGS_FAIL_CLOSED` (count tickers actifs sans earnings vs
+     threshold, default 3)
+- **API publique** :
+  - `evaluate_kill_switches(evaluator, *, macro_report, active_trades,
+    daily_pnl_eur, consecutive_losses, ib_client_connected,
+    ib_disconnected_since, earnings_missing_count, now, run_id) ->
+    tuple[KillSwitchTrigger, ...]`
+  - `KillSwitchEvaluator` dataclass (config + mode).
+  - `KillSwitchConfig` dataclass (thresholds par switch, YAML loadable).
+  - `SwitchName` Literal 6 valeurs.
+- **3 dataclasses publiques** + Literal types.
+- **6 helpers privés** : 1 par switch (`_eval_macro_stale`, etc.).
+- **Mode-aware severity mapping** :
+  - PAPER_TRADING → WARN log only (pas de stop).
+  - PILOT/AUTONOMOUS → HIGH/CRITICAL alert + flag stop pipeline.
+  - BACKTEST → bypass complet (return `()`).
+- **Stateless** (cohérent pattern modules 16/18/Phase 4-bis).
+- **Single source of truth `MacroFreshnessReport`** consumed (PAS
+  recalculé) — CLAUDE.md invariant architectural.
+- **Pas de side effects** côté kill_switches v1.0 : caller persiste
+  + route vers alerts module 22.
+- **10 questions KS-Q1..10** ouvertes (thresholds defaults, severity
+  mapping, trigger_id génération, ordre éval, désactivation
+  individuelle, tests mocking).
+- **8 cas extrêmes KS1-KS8** mappés sur tests.
+
+### Spécificités
+
+- **Aucune nouvelle dépendance Python** (sqlite/yaml/dataclasses
+  stdlib + DEC-017 types existants).
+- **Pas de modif `pipeline/live.py`** (verrouillé DEC-020). Le
+  pipeline va consommer `KillSwitchTrigger` produits par module 21 +
+  router vers alerts module 22 dans un cycle séparé d'intégration
+  (probablement Phase 5 sub-module ou Phase 6).
+- **GF-2 délégué** : `KillSwitchEvaluator` accepte mode mais ne refuse
+  pas l'instantiation — c'est le caller qui décide d'instancier en
+  PAPER/PILOT/etc. Cohérent contrat « stateless function pure ».
+
+### Dépendances (toutes existantes)
+
+- `state/persistence.py` (DEC-017) — `KillSwitchTrigger`,
+  `TradeStateSnapshot`, `EventRecord`.
+- `data/calendars.py` (Phase 1) — `MacroFreshnessReport`.
+- `broker/ib_paper.py` (DEC-016) — pour disconnect detection (caller
+  passe `ib_client_connected: bool` + `ib_disconnected_since: datetime`).
+- `utils/logging.py` (DEC-006) — `logger`.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `KillSwitchTrigger` 6 fields DEC-017 (`state/persistence.py:328+`) :
+  `trigger_id, triggered_at, switch_name, severity, reason,
+  resolved_at, resolution_note`.
+- `MacroFreshnessReport` fields + `must_block_in_pilot` property +
+  `expires_at_imminent` (`data/calendars.py:100-117`).
+- `TradeStateSnapshot.pnl_r` field (pour MAX_CONSECUTIVE_LOSSES calc
+  côté caller).
+- `OperatingMode` Literal valeurs cohérent modules 15/17/18/19/20
+  (PAPER_TRADING / BACKTEST + PILOT / AUTONOMOUS futurs).
+
+### Engagements
+
+#1 symbolique (factories `tests/safety/_factories.py`), #2 anti-
+monotonicité (6 SwitchName + 3 severity + 4 operating_mode), #3 types
+exhaustifs (Literals strict), #4 / #4-bis cohérence brief↔code,
+**#6 coverage report par fichier**. **GF-2 délégué** (consommé par
+caller). **GF-7 + GF-8** obligatoires.
+
+### Interdits transversaux (rappels)
+
+- Pas de modif `strategy/*` / `backtest/*` / `reporting/*` / `data/*`
+  / `utils/*` / `broker/*` / `state/*` / `scheduler/*` / `pipeline/*`
+  (TOUS verrouillés DEC-001 → DEC-021).
+- Pas de modif `configs/strategy_*.yaml` / `configs/macro_calendar.yaml`
+  / autres configs verrouillés.
+- Pas de recalcul `MacroFreshnessReport` (single source of truth).
+- Pas de side effects (caller persiste + route).
+- Pas de bypass mode safety (BACKTEST must return `()`).
+- Pas de credentials.
+- Aucune nouvelle dep Python.
+- Pas de push (GF-1).
+
+### Cible coverage Round 3
+
+≥ **95 %** combined `safety/*` (pattern Phase 4 façade I/O confirmé
+DEC-016 97.2 % + DEC-017 100 % + DEC-018 100 % + DEC-019 100 %).
+Plateau Bucket D acceptable sur `_severity_for_mode` AUTONOMOUS
+branches + `from_yaml` IO error handling.
+
+### Effort estimé
+
+**M (medium, 8-12h)**. Cohérent module 17 scheduler (~3h) + module 18
+state (~3.5h). Pattern Phase 4 rodé peut accélérer.
+
+### Workflow attendu
+
+```
+Round 2 (Trader) → pre-code review : grep #4-bis 4 items + KS-Q1..10 + verdict
+Lock v1.1 (Strategist) → si écart structurel détecté
+Round 3 (Trader) → implémentation + tests + handoff coverage
+DEC-022 (Strategist) → acceptance module 21
+```
+
+### Note méta — Module 21 = premier module Phase 5
+
+Module 21 livraison + DEC-022 acceptance → GO module 22 (`safety/
+alerts.py`) brief Round 1.
+
+Path critique Phase 5 :
+1. ⏳ Module 21 safety/kill_switches.py (**ce brief**)
+2. Module 22 safety/alerts.py (routage Email/Slack/Telegram)
+3. Module 23 dashboard/app.py (FastAPI setup)
+4. Module 24 dashboard/endpoints/audit.py (read-only API)
+5. Module 25 dashboard/endpoints/web.py + templates (UI live)
+6. Module 26 dashboard/main.py (CLI entry)
+7. (Optionnel) Module 20 reporting/daily_summary.py
+8. Mini-handoff Phase 5 close + tag `v1.2.0-phase-5-safety-dashboard`
+9. **GO paper trading effectif 6-8 semaines** (août-septembre 2026)
+
+### Vigilance Bucket A héritée
+
+Module 21 = stateless fonction pure compute + lookup. Faible risque
+Bucket A direct. Mais sweep pre-code review Round 2 sur :
+- Mode-aware severity mapping cohérent CLAUDE.md macro calendar table.
+- Ordre évaluation switches déterministe (cohérent KS-Q8 reco).
+- Désactivation individuelle effective (cohérent KS-Q9 reco).
+
+Modules orchestrateurs Phase 5 absents → pas de pattern Trilogy
+Bucket A obligatoire.
+
+GO Round 2 (pre-code review brief_kill_switches_v1_0.md). 🚀
+
