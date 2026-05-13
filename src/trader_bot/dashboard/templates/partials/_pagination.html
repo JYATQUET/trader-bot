@@ -1,0 +1,45 @@
+{# Pagination links partial — prev / next + total indicator.
+
+   Context expected :
+     - total        : int total filtered rows
+     - limit        : int page size
+     - offset       : int current offset
+     - base_path    : str e.g. "/history/30d"
+     - extra_qs     : str pre-built query string suffix
+                       (e.g. "&only_unresolved=true") — may be empty
+#}
+{%- set prev_offset = offset - limit if offset - limit >= 0 else None -%}
+{%- set next_offset = offset + limit if offset + limit < total else None -%}
+<nav aria-label="Pagination">
+  <ul class="pagination pagination-sm justify-content-end mb-0">
+    {% if prev_offset is not none %}
+      <li class="page-item">
+        <a class="page-link"
+           href="{{ base_path }}?limit={{ limit }}&offset={{ prev_offset }}{{ extra_qs }}">
+          Prev
+        </a>
+      </li>
+    {% else %}
+      <li class="page-item disabled">
+        <span class="page-link">Prev</span>
+      </li>
+    {% endif %}
+    <li class="page-item disabled">
+      <span class="page-link">
+        {{ offset + 1 }}–{{ offset + items_count }} of {{ total }}
+      </span>
+    </li>
+    {% if next_offset is not none %}
+      <li class="page-item">
+        <a class="page-link"
+           href="{{ base_path }}?limit={{ limit }}&offset={{ next_offset }}{{ extra_qs }}">
+          Next
+        </a>
+      </li>
+    {% else %}
+      <li class="page-item disabled">
+        <span class="page-link">Next</span>
+      </li>
+    {% endif %}
+  </ul>
+</nav>

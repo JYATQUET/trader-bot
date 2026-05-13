@@ -1,0 +1,21 @@
+{# Single KPI tile partial.
+
+   Macro usage::
+
+       {% from "partials/_kpi_card.html" import kpi_card %}
+       {{ kpi_card(label="Active positions", value="3", tone="default",
+                   hint="phase != CLOSED") }}
+
+   Tones :
+     - default  → blue value
+     - positive → green value
+     - negative → red value
+     - warning  → red value (same color, semantic distinction)
+#}
+{% macro kpi_card(label, value, tone="default", hint=None) -%}
+<div class="kpi-card">
+  <div class="label">{{ label }}</div>
+  <div class="value {{ tone }}">{{ value }}</div>
+  {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+</div>
+{%- endmacro %}

@@ -1,0 +1,61 @@
+{# Base layout for all dashboard web pages (Phase 5 module 25).
+
+   CDN-only assets (PH5-D24 — no static/ dir) :
+     - Bootstrap 5 CSS (layout + utility classes).
+     - DataTables (loaded conditionally via {% block datatables %}).
+     - Plotly  (loaded conditionally via {% block plotly %}).
+#}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Trader-Bot Dashboard{% endblock %}</title>
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet">
+  {% block datatables_css %}{% endblock %}
+  <style>
+    body { background: #f6f8fb; color: #1a1a1a; }
+    .navbar-brand { font-weight: 600; color: #1a3a5c !important; }
+    .kpi-grid { display: grid; gap: 0.8rem; }
+    @media (min-width: 992px) {
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .kpi-card {
+      background: #ffffff; border: 1px solid #e3e8ef; border-radius: 8px;
+      padding: 0.9rem 1rem;
+    }
+    .kpi-card .label { font-size: 0.78rem; color: #5b6b7c;
+                       text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-card .value { font-size: 1.3rem; font-weight: 600;
+                       color: #1a3a5c; margin-top: 0.2rem; }
+    .kpi-card .value.positive { color: #1e7a45; }
+    .kpi-card .value.negative { color: #b04545; }
+    .kpi-card .value.warning  { color: #b04545; }
+    .kpi-card .hint  { font-size: 0.78rem; color: #5b6b7c;
+                       margin-top: 0.2rem; }
+    .page-section { background: #ffffff; border: 1px solid #e3e8ef;
+                    border-radius: 8px; padding: 1rem 1.2rem;
+                    margin-bottom: 1.2rem; }
+    .page-section h2 { color: #1a3a5c; font-size: 1.15rem;
+                       margin-bottom: 0.8rem; }
+    table.audit { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    table.audit th, table.audit td { padding: 0.45rem 0.7rem;
+                                     border: 1px solid #e3e8ef; }
+    table.audit thead th { background: #1a3a5c; color: white;
+                           font-weight: 500; }
+    .badge-mode { background: #1a3a5c; }
+    .badge-mode.backtest { background: #5b6b7c; }
+    .empty-msg { color: #5b6b7c; font-style: italic; }
+  </style>
+</head>
+<body>
+  {% include "partials/_header.html" %}
+  <main class="container my-3">
+    {% block content %}{% endblock %}
+  </main>
+  {% include "partials/_footer.html" %}
+  {% block plotly %}{% endblock %}
+  {% block datatables_js %}{% endblock %}
+</body>
+</html>
