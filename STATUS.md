@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🟢 **GO Round 3 module 25 dashboard/endpoints/web direct** post-Round 2 READY ✅ Trader `76587ae` : 3 mini-directives R3-D1..D3 inline — 7 KPIs overview explicites + helper `_today_us_market()` inline + convention WE6 history 30d sur `last_update_at`. Pas de lock v1.1, pas de Round 2-bis. Effort cible L 12-18h)
+**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-026 ACCEPTANCE module 25 dashboard/endpoints/web 100 % combined** — 5ème livrable Phase 5 ✅ + GO brief module 26 dashboard/main.py CLI Round 1, Phase 5 core 5/6 livrés, reste S 3-5h avant Phase 5 close + tag candidat v1.2.0-phase-5-safety-dashboard)
 
 ---
 
@@ -181,7 +181,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+5** | module 25 dashboard/endpoints/web.py + templates Jinja2 brief Round 1 (5 pages overview/signals/positions/history/kill_switches + 4 partials + Plotly CDN) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_web_v1_0.md`) — L (12-18h estimé), 0 nouvelle dep, 0 lock v1.1 module 18 supplémentaire attendu |
 | **Phase 5 N+5 Round 2** | module 25 dashboard/endpoints/web.py pre-code review | Trader | ✅ READY ✅ (`76587ae`) — 6/6 grep #4-bis cohérent + 10/10 WE-Q AGREE strict, 2 mineurs non-bloquants (§6.1 helper today_us_market inexistant + §6.2 KPIs list défensif faute accès brief détaillé) |
 | **Phase 5 N+5 GO Round 3 direct** | module 25 + 3 mini-directives R3-D1..D3 (7 KPIs explicites + `_today_us_market()` inline + window history 30d sur `last_update_at`) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, §6.1+§6.2 résolus inline |
-| **Phase 5 N+5 Round 3** | module 25 implémentation 5 pages + 11 templates + factories + tests WE1-WE10 | Trader | ⏳ pending (effort L 12-18h, cible ≥ 90 % combined dashboard/*) |
+| **Phase 5 N+5 Round 3** | module 25 implémentation 5 pages + 11 templates + factories + tests WE1-WE10 | Trader | ✅ ACCEPTANCE READY **100 % combined** — chaîne 5 commits `063ae4d` → `2c4dfa8` (effort réel ~6h vs estimation L 12-18h, 40 % plus rapide) |
+| **Phase 5 N+5 DEC-026** | acceptance module 25 dashboard/endpoints/web + templates Jinja2 | Strategist | ✅ émis (`bridge/decisions.md`) — 14ème confirmation pattern « pure compute + I/O = 100 % », convention « workaround inline + Phase 6+ » 2ème confirmation (`_INITIAL_CAPITAL_EUR`), 37 tests +0 régression (1159 → 1196 PASS / 2 SKIP / 0 FAIL) |
+| **Phase 5 N+6** | module 26 dashboard/main.py CLI entry brief Round 1 (sub-typer `dashboard run` + uvicorn programmatique) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_main_v1_0.md`) — S 3-5h, AUCUNE nouvelle dep, dernier module core Phase 5 |
+| **Phase 5 N+6 Round 2** | module 26 dashboard/main.py pre-code review | Trader | ⏳ pending |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

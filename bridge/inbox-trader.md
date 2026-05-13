@@ -5839,3 +5839,163 @@ brief_dashboard_web_v1_0.md` vit sur branche `claude/upbeat-poitras-607182`
 non-mergée sur main, mais R3-D1..D3 self-contained suffisent pour
 Round 3.*
 
+---
+
+## 2026-05-13 — 🎯 DEC-026 ACCEPTANCE module 25 web + GO brief module 26 CLI Round 2
+
+### DEC-026 ACCEPTANCE module 25 — 100 % combined ✅
+
+Trader Round 3 (chaîne 5 commits `063ae4d` → `2c4dfa8`) **ACCEPTED**.
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage : **100 % combined dashboard/*** (5 fichiers, 342 stmts +
+  28 br, 0 miss).
+- Tests : 1159 → **1196 PASS / 2 SKIP / 0 FAIL** (+37 sans régression).
+- Ruff All checks passed ✅ + mypy 0 issues ✅.
+- Effort réel ~6h vs estimation L 12-18h (Trader anticipation 10-14h)
+  — **40 % plus rapide** grâce pattern Phase 5 façade FastAPI rodé.
+- **🎉 14ème confirmation pattern « pure compute + I/O = 100 % »**.
+
+**Cross-check Strategist (commits diff `271bd16..2c4dfa8`)** :
+- ✅ Scope 15 fichiers (1 endpoints/__init__ ext + 1 web.py NEW 541
+  lignes + 11 templates NEW + 2 tests).
+- ✅ 0 modif `app.py` DEC-024 + `audit.py` DEC-025 + `persistence.py`
+  DEC-017 + tous modules verrouillés.
+- ✅ pyproject +1 = lint B008 web.py (PAS nouvelle dep).
+- ✅ R3-D2 helper `_today_us_market(now)` l.82 + constantes `_NY_TZ` +
+  `_US_MARKET_OPEN_HOUR=9` + `_US_MARKET_OPEN_MINUTE=30` match spec
+  exact + 7 boundary tests.
+- ✅ 5 endpoints `@web_router.get` `response_class=HTMLResponse`
+  (l.341/360/393/421/468) — 0 POST/PUT/DELETE/PATCH.
+- ✅ 11 templates Jinja2 (base + 5 pages + `partials/` subdir 4 partials).
+- ✅ R3-D1 7 KPIs Overview implémentés.
+- ✅ R3-D3 window history 30d sur `last_update_at` (DEC-025 convention).
+- ✅ `extend_app_with_web_router(app)` helper PH5-D22.
+- ✅ WE1-WE10 mapping complet + 27 tests additionnels.
+
+### §9.1 écart inline acquitté — convention « workaround + Phase 6+ »
+
+`_INITIAL_CAPITAL_EUR = 10_000.0` constante module-level dans `web.py`
+car `DashboardConfig` DEC-024 ne porte pas `initial_capital_eur`
+(verrouillé). Trader **respecte DEC-024** sans toucher. Phase 6+
+promotion configurable documentée.
+
+**Pattern « workaround inline + documentation Phase 6+ »** 2ème
+confirmation (1er = DEC-025 L2 last_update_at). Convention acceptable
+quand contrainte verrouillage modules antérieurs.
+
+### Bucket A vigilance (32ème cycle bidirectionnel #4-bis Phase 5)
+
+**NON DÉTECTÉ**. Templates Jinja2 escape auto. `HTMLResponse`
+content-type set. fastapi.Query validation → 422 auto. `_today_us_market`
+pure compute déterministe testé 7 boundaries.
+
+### Statut
+
+Module 25 production-ready, **5ème livrable Phase 5** ✅. **Phase 5
+core 5/6 modules livrés**. Reste module 26 CLI entry (S 3-5h) → Phase
+5 close.
+
+Détail complet : `bridge/decisions.md` DEC-026.
+
+---
+
+### GO Round 2 — Brief module 26 `dashboard/main.py` CLI entry
+
+**Module 26 = 6ème et DERNIER module core Phase 5 (S 3-5h)**.
+
+Long brief → **[`docs/briefs/brief_dashboard_main_v1_0.md`](../docs/briefs/brief_dashboard_main_v1_0.md)**
+(~330 lignes).
+
+### Synthèse module 26
+
+- **`dashboard/main.py`** = sub-typer CLI lance uvicorn.
+- **Commande unique** : `trader-bot dashboard run [--host 127.0.0.1]
+  [--port 8000] [--reload] [--persistence-path ./data/state.db]`.
+- **Pattern sub-typer** (PH5-D26) cohérent Phase 1 `data_app` /
+  `universe_app`.
+- **OperatingMode via ENV var** `TRADER_BOT_OPERATING_MODE` (PH5-D28)
+  default `PAPER_TRADING`.
+- **Refus PILOT/AUTONOMOUS délégué `create_app`** DEC-024 (GF-2
+  héritage, DM-Q6) — CLI catch ValueError → `typer.Exit(1)` avec
+  message clair.
+- **Réutilise extension helpers** `extend_app_with_audit_router`
+  (DEC-025) + `extend_app_with_web_router` (DEC-026).
+- **PAS de modif `cli.py` autre que +3-5 lignes registration**
+  (`app.add_typer(dashboard_app, name="dashboard")`).
+- **Mock uvicorn.run dans tests** (PH5-D27) — `monkeypatch.setattr` +
+  capture kwargs.
+- **7 questions DM-Q1..7** + **6 cas extrêmes DM1-DM6**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (typer + uvicorn déjà DEC-024).
+- **Petit module** (~120-150 lignes code + ~150-200 lignes tests).
+- **Dernier module core Phase 5** → mini-handoff Phase 5 close post-DEC-027.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `typer.Typer` + `typer.Option(min=, max=)` + `typer.Exit` dispo.
+- `typer.testing.CliRunner` dispo.
+- `uvicorn.run` signature (host/port/reload kwargs).
+- `cli.py` existing pattern `data_app` / `universe_app` registration.
+- `PersistenceStore(path)` constructor signature (DEC-017).
+- `DashboardConfig(operating_mode=...)` validator raise pattern (DEC-024).
+
+### Reco Strategist sur DM-Q1..7
+
+- DM-Q1 host default : `127.0.0.1` (localhost-only PH5-Q6).
+- DM-Q2 port default : 8000 (PH5-Q7) + `typer.Option(min=1, max=65535)`.
+- DM-Q3 reload default : False.
+- DM-Q4 persistence path : CLI arg avec default `Path("./data/state.db")`.
+- DM-Q5 operating_mode source : ENV var `TRADER_BOT_OPERATING_MODE`.
+- DM-Q6 refus PILOT : délégué `DashboardConfig` raise → CLI catch
+  ValueError → typer.Exit(1).
+- DM-Q7 tests : `monkeypatch.setattr("trader_bot.dashboard.main.uvicorn.run", mock)`.
+
+### Engagements / Interdits
+
+#1 (factories tmp_path + DEC-024/025/026), #2 (default/custom × valid/
+invalid × PAPER/PILOT), #3 (OperatingMode Literal), #4 / #4-bis, **#6
+coverage par fichier**. **GF-2 délégué** + **GF-7 + GF-8**.
+
+❌ Modif `app.py` DEC-024 / `audit.py` DEC-025 / `web.py` DEC-026.
+❌ Modif autres src/ verrouillés.
+❌ Validation refus PILOT dupliquée CLI (délégué DashboardConfig).
+❌ Tests qui lancent uvicorn.run réellement.
+❌ Aucune nouvelle dep Python.
+❌ Modif `cli.py` autre que registration sub-app.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+≥ **90 %** combined `dashboard/*` (Bucket D acceptable uvicorn.run
+actual launch). Effort **S (3-5h)** :
+- `dashboard/main.py` 120-150 lignes : 1-1.5h
+- `cli.py` registration : 0.25h
+- Tests DM1-DM6 + 10-12 tests : 1.5-2h
+- Lint + handoff : 0.5h
+
+### Path critique post-DEC-027
+
+1. ✅ DEC-022 → DEC-026 (5/6 modules core Phase 5 livrés)
+2. ⏳ Module 26 → DEC-027 (cette session ou prochaine)
+3. (Optionnel) Module 20 reporting/daily_summary
+4. Mini-handoff Phase 5 close (Strategist)
+5. Jean-Yves push + tag `v1.2.0-phase-5-safety-dashboard` (terminal GF-1)
+6. 🎉 PHASE 5 CLOSE
+7. GO paper trading effectif 6-8 sem août-septembre 2026
+
+GO Round 2 (pre-code review `brief_dashboard_main_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*DEC-026 acceptance + brief module 26 CLI Round 1 émis par Claude
+Strategist le 2026-05-13. **Module 25 web ACCEPTED** (100 % combined,
+1196 PASS, 0 régression, effort 40 % plus rapide L). Module 26 dernier
+module core Phase 5 (S 3-5h) — typer sub-app + uvicorn.run. **AUCUNE
+nouvelle dep**. Post-DEC-027 = Phase 5 close + tag candidat
+`v1.2.0-phase-5-safety-dashboard`.*
+

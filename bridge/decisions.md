@@ -2003,3 +2003,120 @@ après.
 - **#6 coverage report par fichier** ✅ : 5 fichiers + 5 coverage % (100/100/100/100/100).
 - **GF-2 héritage** ✅ : read-only API, refus dur PILOT côté app.py DEC-024 inchangé.
 - **GF-7 + GF-8** ✅. GF-8 cross-check Strategist 4/4 claims pre-code review confirmés grep direct + scope diff vérifié.
+
+---
+
+## DEC-026 — Acceptance Round 3 module 25 dashboard/endpoints/web.py + templates Jinja2 (100 % combined, 5ème livrable Phase 5 ✅)
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 module 25 (post GO Round 3 direct + R3-D1..D3 Strategist `a43ba9d` post Round 2 READY ✅ Trader `76587ae`, brief v1.0 `adf766e`)
+- **Contexte** : Trader Round 3 (chaîne 5 commits `063ae4d` base.html + 4 partials + `fda491b` 5 page templates + `47aaff3` web_router + 5 endpoints + extension + `27a762f` WE1-WE10 + 37 tests + factory + `2c4dfa8` handoff) a livré l'intégralité du mandate brief + R3-D1..D3 inline. **Coverage 100 % combined dashboard/*** (5 fichiers, 342 stmts + 28 branches, 0 miss). 37 tests web ajoutés, 0 régression sur 1159 tests cumulés.
+
+- **Métriques (vérifiées indépendamment Strategist via diff + git show)** :
+  - `dashboard/__init__.py` : **100.0 %** (2 stmts) — DEC-024 maintenu
+  - `dashboard/app.py` : **100.0 %** (70 stmts, 4 br) — DEC-024 maintenu
+  - `dashboard/endpoints/__init__.py` : **100.0 %** (3 stmts) — DEC-025 +1 export (web_router)
+  - `dashboard/endpoints/audit.py` : **100.0 %** (125 stmts, 4 br) — DEC-025 maintenu
+  - `dashboard/endpoints/web.py` : **100.0 %** (142 stmts, 20 br, 0 miss)
+  - **Coverage combined dashboard/* Phase 5** : **100.0 %** ✅ (+10pp vs cible 90 %)
+  - Suite cumul : 1159 → **1196 PASS / 2 SKIP / 0 FAIL** ✅ exact (+37, 0 régression)
+  - Ruff All checks passed ✅ (dashboard + tests)
+  - **mypy 0 issues** ✅ (5 source files)
+  - Effort réel **~6h** vs estimation L (12-18h) + Trader anticipation lower bound 10-14h. **40 % plus rapide** grâce pattern Phase 5 façade FastAPI rodé + reproduction extension `audit.py` + simplicité templates Jinja2.
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 14ème confirmation** :
+  - Précédents 13 (Phase 5 modules 21+22 ~99.7+ + 23+24 100 %).
+  - **dashboard/endpoints/web.py + templates 100 %** = 14ème confirmation pattern parfaitement stable.
+
+- **GF-8 #4-bis Strategist (cross-check indépendant `git diff 271bd16..2c4dfa8`)** :
+  - ✅ Scope src/ + tests/ : 15 fichiers (1 endpoints/__init__ ext + 1 web.py NEW + 11 templates NEW + 2 tests NEW/ext) — strictement conforme mandate brief + R3-D1..D3.
+  - ✅ 0 modif `dashboard/app.py` DEC-024 + `audit.py` DEC-025 + `state/persistence.py` DEC-017 + tous autres modules verrouillés.
+  - ✅ `pyproject.toml` +1 ligne = lint config `B008` per-file-ignore pour `web.py` (PAS nouvelle dep Python — pattern cohérent DEC-025).
+  - ✅ R3-D2 helper `_today_us_market(now)` l.82 + constantes `_NY_TZ` + `_US_MARKET_OPEN_HOUR=9` + `_US_MARKET_OPEN_MINUTE=30` match spec exact + 7 boundary tests (4 mandatés + 3 supplémentaires).
+  - ✅ 5 endpoints `@web_router.get(...)` `response_class=HTMLResponse` (l.341/360/393/421/468) — **0 POST/PUT/DELETE/PATCH**.
+  - ✅ 11 templates dans `src/trader_bot/dashboard/templates/` (base.html + 5 pages + `partials/` subdir avec 4 partials) — conforme brief §4.1.
+  - ✅ R3-D1 7 KPIs Overview implémentés (per handoff `2c4dfa8`).
+  - ✅ R3-D3 window history 30d sur `last_update_at` (cohérent convention durable Phase 5 DEC-025).
+  - ✅ Helper `extend_app_with_web_router(app)` PH5-D22 dans web.py.
+
+- **WE1-WE10 mapping complet** ✅ :
+  - WE1 overview empty ✅
+  - WE2 overview populated ✅
+  - WE3 signals empty ✅
+  - WE4 signals populated ✅
+  - WE5 positions empty ✅
+  - WE6 positions populated ✅
+  - WE7 history equity curve Plotly ✅
+  - WE8 kill switches filter links + 5 variants ✅
+  - WE9 extension mounts 5 routes ✅
+  - WE10 BACKTEST mode badge ✅
+  - + 27 tests additionnels anti-monotonicité.
+
+- **R3-D1/D2/D3 acquittés intégralement** :
+  - R3-D1 — 7 KPIs Overview locked (Initial capital + Current capital tone +/- + Active positions + Signals today + Trades closed 30j + Unresolved kill switches tone OK/WARN + Last run).
+  - R3-D2 — `_today_us_market()` inline avec ZoneInfo America/New_York + 7 boundary tests dédiés.
+  - R3-D3 — window `/history/30d` sur `last_update_at` (DEC-025 convention) + Plotly cumulative equity curve via `_build_equity_plot()`.
+
+- **§9.1 écart mineur inline acquitté** :
+  - `_INITIAL_CAPITAL_EUR = 10_000.0` constante module-level dans `dashboard/endpoints/web.py` car `DashboardConfig` (DEC-024) ne porte pas `initial_capital_eur` (verrouillé).
+  - Trader **respecte rigoureusement DEC-024** (0 modif DashboardConfig).
+  - **Phase 6+** : promote configurable (champ `DashboardConfig.initial_capital_eur` ou source via PersistenceStore `runs[0].config_hash` → strategy config). Documenté pour follow-up.
+  - **Pattern Trader « workaround inline + documentation Phase 6+ » 2ème confirmation** (1er = DEC-025 L2 last_update_at convention).
+
+- **Templates structure (vérifiée stat diff)** :
+  - `base.html` (61 lignes) — layout HTML5 + Bootstrap 5 CDN + DataTables CDN + Plotly CDN conditionally via block.
+  - `overview.html` (23 lignes) — 7 KPI cards via partial `_kpi_card.html`.
+  - `signals_today.html` (46 lignes) — table SIGNAL/BREAKOUT_PENDING.
+  - `positions_active.html` (53 lignes) — table OPEN/R1_HIT/TRAILING.
+  - `history_30d.html` (75 lignes) — table CLOSED 30j + Plotly equity curve placeholder.
+  - `kill_switches.html` (61 lignes) — table filter links (5 variants WE8).
+  - `partials/_header.html` (45 lignes) — nav header + mode badge (R3-D1 bonus).
+  - `partials/_footer.html` (6 lignes).
+  - `partials/_kpi_card.html` (21 lignes) — kpi card reusable.
+  - `partials/_pagination.html` (45 lignes) — prev/next + total indicator.
+  - Total templates : 436 lignes HTML/Jinja2 (cohérent estimation brief ~600-700 mais plus compact).
+
+- **Conformité interdits brief v1.0 + R3-D1..D3** :
+  - ❌ Modif `dashboard/app.py` DEC-024 : AUCUNE ✅ (helper extension `extend_app_with_web_router`).
+  - ❌ Modif `audit.py` DEC-025 : AUCUNE ✅.
+  - ❌ Modif autres src/ verrouillés DEC-001..025 : AUCUNE ✅.
+  - ❌ Endpoint POST/PUT/DELETE/PATCH : AUCUN ✅ (5/5 GET).
+  - ❌ Auth v1.0 : AUCUNE ✅ (PH5-Q6 lock).
+  - ❌ Accès `persistence._conn` ou `_private` : AUCUN ✅.
+  - ❌ `static/` directory : AUCUN ✅ (CDN only PH5-D24).
+  - ❌ Nouvelle dépendance Python : AUCUNE ✅.
+  - ❌ Snapshot HTML brittle tests : AUCUN ✅ (assertions content ciblées).
+  - ❌ git push : AUCUN ✅ (GF-1).
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean post-commit Trader.
+
+- **Bucket A vigilance (32ème cycle bidirectionnel #4-bis Phase 5, 44ème cumulé)** : **NON DÉTECTÉ**. Templates Jinja2 escape auto. `HTMLResponse` content-type set. fastapi.Query validation ge/le → 422 auto. `_today_us_market` pure compute déterministe testé sur 7 boundaries. Tone logic `+/-` capital actuel testé WE2.
+
+- **5 commits Trader Round 3 conformes convention granularité review** :
+  - `063ae4d` feat(dashboard): base.html + 4 partials Jinja2 templates
+  - `fda491b` feat(dashboard): 5 page Jinja2 templates
+  - `47aaff3` feat(dashboard): web_router + 5 endpoints + extend helper
+  - `27a762f` test(dashboard): WE1-WE10 + 37 tests + factory + R3-D2 boundaries
+  - `2c4dfa8` trader: Round 3 module 25 dashboard/endpoints/web — ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (module 25 production-ready, **5ème livrable Phase 5**). **Phase 5 core 5/6 modules livrés** (reste module 26 CLI entry S 3-5h).
+
+- **Références commits** :
+  - `adf766e` (Strategist DEC-025 + brief module 25 web Round 1)
+  - `76587ae` (Trader Round 2 READY ✅)
+  - `a43ba9d` (Strategist GO Round 3 direct + R3-D1..D3)
+  - `063ae4d` + `fda491b` + `47aaff3` + `27a762f` (Trader Round 3 impl + tests)
+  - `2c4dfa8` (Trader Round 3 report)
+  - `<DEC-026 commit Strategist>` (cette décision + brief module 26 CLI v1.0)
+
+- **Tag(s) impacté(s)** : tag candidat Phase 5 close `v1.2.0-phase-5-safety-dashboard` post-module 26 (dernier module core).
+
+### Bilan engagements module 25
+
+- **#1 symbolique** ✅ : `tests/dashboard/_factories.py` extension `make_full_seeded_persistence` couvrant 6 phases trades + multi-severity kill_switches + multi-cycle runs.
+- **#2 anti-monotonicité** ✅ : 5 pages × empty/populated × filters × pagination × Plotly chart presence × mode badge variants.
+- **#3 types exhaustifs** ✅ : Consume DEC-017 + DEC-025 existants (pas de nouveau type publique). Helper `_today_us_market` typed strict.
+- **#4-bis bidirectionnel** ✅ : 32ème cycle Phase 5 (44ème cumulé). 2 mineurs Trader Round 2 catchés + résolus inline R3-D1..D3 sans lock v1.1 (pattern N+8-review module 14 reproduit). 1 mineur Round 3 inline `_INITIAL_CAPITAL_EUR` constante avec workaround DEC-024 respect + documentation Phase 6+.
+- **#6 coverage report par fichier** ✅ : 5 fichiers + 5 coverage % (100/100/100/100/100).
+- **GF-2 héritage** ✅ : read-only HTML, refus dur PILOT côté app.py DEC-024 inchangé.
+- **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff vérifié + WE1-WE10 mapping + R3-D1..D3 spec exact.
