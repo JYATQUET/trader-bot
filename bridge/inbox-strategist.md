@@ -6391,3 +6391,262 @@ DEC-024 100 %, DEC-025 attendu 100 %). 30ème cycle bidirectionnel
 #4-bis Phase 5 (42ème cumulé). Effort réel ~5h (anticipation lower
 bound Path A 8-10h, plus rapide grâce GF-8 #4-bis Strategist 0
 call-site src/). Stand-by DEC-025.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_dashboard_web_v1_0.md` (Phase 5 module 25)
+
+=== Round 2 — Pre-code review brief_dashboard_web_v1_0.md ===
+
+§1 HEAD pré-code : `271bd16` (Trader Round 3 Path A module 24
+ACCEPTANCE). HEAD attendu `adf766e` (Strategist DEC-025 + brief
+module 25) **non encore visible** dans worktree local — strategist
+n'a pas pushé. Synthèse user-message exploitée comme brief de
+référence (pattern Round 2 module 24 déjà accepté).
+
+§2 Pre-flight grep #4-bis (6 items) :
+
+**§2.1 — `fastapi.templating.Jinja2Templates`** :
+```python
+Jinja2Templates(
+    directory: 'str | PathLike | Sequence[...] | None' = None,
+    *, context_processors: 'list[Callable[[Request], dict]] | None' = None,
+    env: 'jinja2.Environment | None' = None,
+    **env_options: Any,
+) -> None
+```
+Re-export `starlette.templating.Jinja2Templates`. Method
+`TemplateResponse(request, name, context, ...)` retourne
+`_TemplateResponse` HTML. ✅
+
+**§2.2 — `fastapi.responses.HTMLResponse` + `fastapi.Request`** :
+- `HTMLResponse` re-exporté de `starlette.responses` — sous-classe
+  `Response` avec `media_type="text/html"`. ✅
+- `Request` re-exporté de `starlette.requests.Request`. ✅
+
+**§2.3 — `PersistenceStore` méthodes publiques (DEC-017 + lock v1.1
+Path A)** — TOUTES déjà disponibles depuis Round 3 module 24 :
+
+| Méthode | Statut module 25 |
+|---|---|
+| `list_runs(*, cycle_type, status, since, until, limit, offset) → (rows, total)` | ✅ |
+| `list_trades(*, ticker, phase, only_active, since, until, limit, offset) → (rows, total)` | ✅ — WE-Q5 only_active |
+| `get_trade(trade_id)` / `get_run(run_id)` | ✅ singletons |
+| `query_events(*, run_id, trade_id, event_type, since, until, limit, offset) → (rows, total)` | ✅ |
+| `list_kill_triggers(*, switch_name, severity, unresolved_only, since, until, limit, offset) → (rows, total)` | ✅ — WE-Q7 filters |
+| `get_schema_version()` | ✅ |
+
+**Aucun lock v1.1 module 18 supplémentaire requis** — claim
+Strategist confirmé.
+
+**§2.4 — `audit.py extend_app_with_audit_router` pattern à
+reproduire** (`src/trader_bot/dashboard/endpoints/audit.py:450-471`) :
+
+```python
+def extend_app_with_audit_router(app: FastAPI) -> None:
+    app.include_router(audit_router)
+    logger.bind(...).info(...)
+```
+
+Pattern à reproduire pour `extend_app_with_web_router(app)` —
+`web_router = APIRouter(tags=["web"])` (PAS de prefix car routes
+servies à la racine `/`, `/signals/today`, etc.). ✅
+
+**§2.5 — `reporting/html_report.py` conventions DEC-015 (LIRE
+seulement)** :
+
+- Plotly via `go.Figure` + `to_html(include_plotlyjs=False,
+  full_html=False)` — partial HTML inséré dans template via
+  `{{ plotly_html_fragment | safe }}`.
+- Plotly CDN référencé dans `<head>` du template :
+  `<script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>`.
+- jinja2 `Environment(loader=FileSystemLoader, autoescape=
+  select_autoescape(["html", "xml"]))` — pattern réutilisable mais
+  module 25 utilisera `fastapi.templating.Jinja2Templates(directory=
+  ...)` qui wrappe la même config.
+- Bootstrap / DataTables CDN déjà utilisés dans `report.html.j2`.
+- KPI grid CSS pattern (`.kpi { ... }`) déjà standardisé.
+
+**Réutilisation conceptuelle uniquement** — module 25 templates
+écrits from scratch (pas d'import / copy direct). ✅
+
+**§2.6 — Versions jinja2 + plotly venv** :
+- jinja2 : **3.1.6** (brief implicite >=3.1, satisfait).
+- plotly : **6.7.0** (brief implicite >=5.20 via pyproject.toml,
+  satisfait).
+- Aucune nouvelle dep Python (claim Strategist confirmé). ✅
+
+§3 Réponses WE-Q1..10 :
+
+- **WE-Q1** (localization EN v1.0) : **AGREE strict**. Jean-Yves
+  EN-fluent + cohérent codebase commentaire bilingue mais UI EN.
+- **WE-Q2** (pas d'auto-refresh) : **AGREE strict**. Simplicité v1.0
+  + paper trading volumétrie faible. F5 manuel suffit.
+- **WE-Q3** (7 KPIs overview) : **AGREE strict**. Pattern KPI grid
+  cohérent `report.html.j2` DEC-015. Suggestion KPIs probables :
+  schema_version, mode, n_active_trades, n_runs_total, n_unresolved_
+  kills, last_run_status, dashboard_uptime ou similaires (à finaliser
+  Round 3 selon brief §X.X).
+- **WE-Q4** (`today_us_market()` NY 09:30 + fallback) : **AGREE avec
+  note §6.1**. Helper n'existe PAS dans codebase actuel (grep
+  exhaustif `today_us_market|today_ny|us_market` = 0 match).
+  À définir Round 3 dans `dashboard/endpoints/web.py` ou helper
+  privé `_today_us_market()`.
+- **WE-Q5** (`list_trades(only_active=True)`) : **AGREE strict**.
+  Méthode dispo lock v1.1 §L2. Pagination native.
+- **WE-Q6** (Plotly line equity curve cumulative) : **AGREE strict**.
+  Pattern `to_html(include_plotlyjs=False)` cohérent DEC-015. Données
+  agrégées via list_trades + cumsum pnl_eur ou alternatif via
+  query_events filter ORDER_FILLED.
+- **WE-Q7** (filters pre-configured links, pas form) : **AGREE
+  strict**. Plus simple v1.0. Liens à `<a href="/kill-switches/log?
+  severity=CRITICAL&only_unresolved=true">CRITICAL unresolved</a>`.
+- **WE-Q8** (pagination links prev/next + total) : **AGREE strict**.
+  Pattern uniforme cohérent dashboard audit (`PaginatedResponse.
+  total` réutilisable).
+- **WE-Q9** (partials header + footer + kpi_card + pagination) :
+  **AGREE strict**. Standard jinja2 `{% include 'partials/...' %}`.
+  4 partials seraient :
+  ```
+  templates/partials/header.html
+  templates/partials/footer.html
+  templates/partials/kpi_card.html
+  templates/partials/pagination.html
+  ```
+- **WE-Q10** (TestClient + assertions content, PAS snapshot) :
+  **AGREE strict**. Pattern Phase 5 modules 23+24 `TestClient(app)`
+  rodé. `assert "Active trades" in r.text` style — pas de
+  comparaison HTML brittle.
+
+§4 API à étendre :
+
+- `src/trader_bot/dashboard/endpoints/web.py` (NEW ~400-500 lignes) :
+  - `web_router = APIRouter(tags=["web"])`.
+  - 5 endpoints `GET` retournant `HTMLResponse` via
+    `Jinja2Templates.TemplateResponse(...)`.
+  - Helper privé `_today_us_market()` (cf. §6.1).
+  - Helpers privés `_compute_overview_kpis`, `_build_equity_fragment`.
+  - `extend_app_with_web_router(app)` public PH5-D22.
+- `src/trader_bot/dashboard/templates/` (NEW dir) :
+  - `base.html` — squelette HTML + nav + Bootstrap/Plotly/DataTables CDN.
+  - `overview.html`, `signals_today.html`, `positions_active.html`,
+    `history_30d.html`, `kill_switches_log.html`.
+  - `partials/header.html`, `partials/footer.html`,
+    `partials/kpi_card.html`, `partials/pagination.html`.
+- `src/trader_bot/dashboard/endpoints/__init__.py` (EXT +3 lignes
+  re-exports `web_router`, `extend_app_with_web_router`).
+- `tests/dashboard/_factories.py` (EXT ~30-50 lignes —
+  `make_full_seeded_persistence` avec données réalistes pour KPIs/
+  equity curve).
+- `tests/dashboard/test_endpoints_web.py` (NEW ~400-500 lignes,
+  ~30-40 tests).
+
+§5 Effort estimé : **L (12-18h brief)**.
+- Trader anticipe **lower bound L 10-14h** grâce :
+  - Pattern Phase 5 façade rodé (modules 21/22/23/24 → ~3h chacun
+    moyen).
+  - Reproduction conceptuelle audit.py extension + pattern reporting
+    html_report.py existants.
+  - Test pattern TestClient cohérent module 24 (39 tests / 4h
+    benchmark).
+- STOP escalation > 20h.
+
+§6 Écarts design↔réalité : **2 mineurs (non bloquants)**.
+
+**§6.1 — `today_us_market()` helper inexistant dans codebase**
+(mineur) :
+
+WE-Q4 reco brief : "`today_us_market()` (NY 09:30 + fallback)".
+Grep exhaustif (`today_us_market|today_ny|us_market`) confirme
+**0 match** dans `src/trader_bot/`. Helper à créer Round 3.
+
+Proposition Trader Round 3 — helper privé `_today_us_market()` dans
+`dashboard/endpoints/web.py` :
+
+```python
+from zoneinfo import ZoneInfo
+
+_NY_TZ = ZoneInfo("America/New_York")
+
+def _today_us_market() -> date:
+    """Return the current US market date.
+
+    Returns ``date.today()`` (NY timezone) — if invoked before US
+    market open (09:30 NY), returns the previous trading day's
+    date for "today's signals" semantics (intent : show what was
+    detected at end of last completed session).
+
+    Phase 6+ may swap for pandas_market_calendars NYSE calendar
+    when holidays/half-days warrant strict alignment.
+    """
+    now_ny = datetime.now(_NY_TZ)
+    # Naive fallback v1.0 : pre-open returns previous calendar day.
+    # Saturday/Sunday automatically rolled by previous Monday cron.
+    if now_ny.hour < 9 or (now_ny.hour == 9 and now_ny.minute < 30):
+        return (now_ny - timedelta(days=1)).date()
+    return now_ny.date()
+```
+
+**Pas bloquant** — helper privé v1.0 dans module 25, refactor
+optionnel Phase 6+ vers `data/calendars.py` si Jean-Yves le
+demande.
+
+**§6.2 — KPIs overview list précise non spécifiée dans synthèse
+user-message** (mineur) :
+
+WE-Q3 reco dit "7 indicateurs" sans liste exhaustive. Trader propose
+Round 3 (à valider via brief §X.X si HEAD `adf766e` pull réussit) :
+
+1. `schema_version` (DEC-017 health probe).
+2. `operating_mode` (PAPER_TRADING / BACKTEST).
+3. `n_active_trades` (trades phase != CLOSED).
+4. `n_runs_total` (runs cumulés).
+5. `n_unresolved_kill_switches` (active risk).
+6. `last_run_status` (IN_PROGRESS / COMPLETED / FAILED / KILLED).
+7. `last_run_started_at` (timestamp dernière exécution).
+
+**Pas bloquant** — finalisation Round 3 selon brief §X.X.
+
+§7 Verdict : **READY ✅** (avec 2 nuances mineures §6.1 + §6.2).
+
+- 10/10 WE-Q AGREE strict (WE-Q4 avec note helper à définir Round 3).
+- Grep #4-bis 6/6 items vérifiés (Jinja2Templates + HTMLResponse +
+  Request + PersistenceStore L1-L4 complet + audit.py pattern +
+  reporting conventions + venv versions).
+- **2 écarts mineurs §6.1 + §6.2** corrigibles Round 3 inline
+  (helper privé + finalisation KPI list).
+- Effort L (12-18h brief), Trader anticipe 10-14h.
+- **Aucun lock v1.1 module 18 requis** — claim Strategist confirmé.
+- **Aucune nouvelle dep Python** — claim Strategist confirmé.
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct**, pas de lock v1.1
+nécessaire. §6.1 + §6.2 résolus inline Round 3 (helper privé + KPI
+list défensif). Brief synthèse user-message couvre les contraintes
+essentielles.
+
+Si Strategist pull `adf766e` accessible Trader, validation brief
+détaillé §X.X (KPIs list + cas extrêmes WE1-WE10 + format Round 3
+livrable) bienvenue avant Round 3.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `271bd16`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct OU lock v1.1 sur
+§6.1/§6.2 OU partage HEAD `adf766e` pour brief détaillé.
+
+---
+
+*Round 2 pre-code review brief_dashboard_web_v1_0.md livré le
+2026-05-13 par Claude Trader. Verdict : **READY ✅**. 10/10 WE-Q
+AGREE strict, grep #4-bis 6/6 items vérifiés (Jinja2Templates +
+HTMLResponse + PersistenceStore lock v1.1 Path A complet + audit.py
+pattern + reporting/html_report.py DEC-015 conventions + jinja2
+3.1.6 + plotly 6.7.0). 2 écarts mineurs §6.1 (today_us_market
+helper inexistant, à définir Round 3) + §6.2 (KPI list à finaliser).
+Effort L 12-18h brief, Trader anticipe 10-14h. Aucun lock v1.1
+module 18 supplémentaire requis. 31ème cycle bidirectionnel
+#4-bis Phase 5 (43ème cumulé). Pas de commit ni push.*
