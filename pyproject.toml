@@ -106,6 +106,7 @@ ignore = ["PLR0913", "PLR2004", "PLR0911"]
 "tests/**" = ["PLR2004", "S101", "ARG", "PLC0415", "N806"]    # uppercase math constants OK in tests
 "src/trader_bot/cli.py" = ["B008"]              # typer requires Option() in defaults
 "src/trader_bot/dashboard/endpoints/audit.py" = ["B008"]  # FastAPI requires Depends/Query in defaults
+"src/trader_bot/dashboard/endpoints/web.py" = ["B008"]    # FastAPI requires Depends/Query in defaults
 "src/trader_bot/utils/logging.py" = ["PLW0603"] # idempotent singleton
 "scripts/**" = ["PLC0415", "RUF001"]            # script-only sys.path; en/em dash are intentional in regex
 
