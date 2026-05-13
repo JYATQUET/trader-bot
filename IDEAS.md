@@ -629,3 +629,27 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Phase de validation** : Phase 4-bis (effort 8-12h Strategist brief + Trader Round 1/2/3). Brief à rédiger quand Jean-Yves donne GO post-Phase 4 close.
 - **Workaround actuel** : aucun — Phase 4-bis est la voie. Alternative : caller production fournit son propre `signal_eval_callable` ad-hoc (mais cela contournerait la rigueur audit Phase 4-bis).
 - **Décision** : `pending` — Jean-Yves arbitre démarrage Phase 4-bis post-tag `v1.1.0-phase-4-paper-trader`. **Préalable à Phase 5 paper trading effective.**
+
+### IDEA-027 — Alignement `OperatingMode` Literal cross-modules (Phase 6+ pré-PILOT)
+- **Statut** : Open (P3 — préalable Phase 6 bascule PILOT)
+- **Priorité** : **P3** (refactor type centralisé, pas bloquant Phase 5 paper trading observation)
+- **Origine** : Round 2 module 21 `safety/kill_switches.py` (commit `9564720`) écart §6.2 catché par Trader grep #4-bis. `OperatingMode` Literal actuel = **2 valeurs** (`"PAPER_TRADING", "BACKTEST"`) dans broker/ib_paper.py + scheduler/jobs.py + state/persistence.py + pipeline/live.py. Module 21 a besoin de **4 valeurs** (+ PILOT + AUTONOMOUS pour severity mode-aware).
+- **Solution Phase 5 v1.0** : Module 21 définit type **local** `OperatingMode = Literal[4 valeurs]` (superset). Python type-check accepte caller passing `Literal[2]` value via subset compatibility. Pas de modif modules verrouillés DEC-016/017/019/020.
+- **Mais dette technique** : à long terme (Phase 6 bascule PILOT octobre-novembre 2026 tentatif), il faudra aligner tous les modules pour éviter divergence silencieuse au runtime.
+- **Description Phase 6+ refactor** :
+  1. Promouvoir `OperatingMode = Literal["PAPER_TRADING", "BACKTEST", "PILOT", "AUTONOMOUS"]` au niveau module-partagé (probable `utils/types.py` ou `core/types.py` nouveau module).
+  2. Remplacer les 5 définitions locales actuelles par import du type partagé :
+     - `broker/ib_paper.py:56`
+     - `state/persistence.py` (probable)
+     - `scheduler/jobs.py` (probable)
+     - `pipeline/live.py` (probable)
+     - `safety/kill_switches.py` (local Phase 5 type — à supprimer post-refactor)
+  3. Verifier tests anti-régression (mode validation refus dur PILOT/AUTONOMOUS sans config explicite — GF-2 héritage strict).
+  4. Effort estimé : **S (2-4h refactor + tests verifier)**.
+- **Risque** :
+  - **Faible côté implémentation** : 5 import remplacés + 1 type partagé créé.
+  - **Préalable critique avant bascule PILOT** : sans cet alignement, risque de type divergence silencieuse + bypass mode safety (BACKTEST devrait refuser broker, PILOT devrait activer kill switches actually-stop, etc.).
+  - **Tests anti-régression nécessaires** : verifier GF-2 refus dur strict aux 5 modules consommateurs.
+- **Phase de validation** : Phase 6 (bascule PILOT). Idéalement octobre 2026 pré-Go/No-Go (cf. CLAUDE.md calendrier).
+- **Workaround actuel** : type local module 21 (Round 3 acceptable pour Phase 5 paper trading où seul PAPER_TRADING est instancié).
+- **Décision** : `pending` Phase 6+. Test Round 3 module 21 `test_caller_with_existing_operating_mode_literal_2_assignable` ancre la subset compatibility pour éviter régression silencieuse.

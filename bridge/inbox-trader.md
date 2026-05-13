@@ -4585,3 +4585,129 @@ Bucket A obligatoire.
 
 GO Round 2 (pre-code review brief_kill_switches_v1_0.md). 🚀
 
+---
+
+## 2026-05-13 — Round 2 module 21 READY ✅ → GO Round 3 direct + IDEA-027 ouverte
+
+### Verdict Strategist
+
+Trader Round 2 (`9564720`) **ACCEPTÉ**. Pas de lock v1.1 formel émis.
+GO Round 3 implémentation. **24ème cycle bidirectionnel #4-bis Phase
+5** (36ème cumulé).
+
+**Cross-check Strategist** :
+- `git diff 1435718..9564720` = 1 fichier `bridge/inbox-strategist.md`
+  (rapport pre-code review pur). 0 modif `src/`. Conforme.
+- Working tree clean post-commit.
+
+### 4/4 grep #4-bis cohérent + 2 écarts mineurs acquittés
+
+| Écart | Statut | Solution Round 3 |
+|---|---|---|
+| §6.1 KillSwitchTrigger 7 fields (brief 6 — manqué `resolution_note`) | Cosmétique | Round 3 utilise les 7 fields tels quels |
+| §6.2 OperatingMode Literal 2 valeurs actuel (brief 4) | Architectural moyen | Type local module 21 `Literal[4 valeurs]` (superset) — Python type-check accepte Literal subset compatibility |
+
+### Validation Strategist §6.2 — type local superset
+
+**Décision** : **AGREE** sur la solution Trader type local module 21
+`OperatingMode = Literal["PAPER_TRADING", "BACKTEST", "PILOT", "AUTONOMOUS"]`.
+
+Justification :
+- Python `Literal` subset compatibility : un caller qui passe une
+  valeur typée `Literal["PAPER_TRADING", "BACKTEST"]` (existing
+  broker/scheduler/state/pipeline) est **type-safe assignable** à un
+  paramètre `Literal["PAPER_TRADING", "BACKTEST", "PILOT",
+  "AUTONOMOUS"]` (superset).
+- **Pas de modif modules verrouillés DEC-016/017/019/020**.
+- Module 21 prêt pour PILOT/AUTONOMOUS de demain sans rebrief.
+
+**Mais** : cette divergence locale est une **dette technique** —
+quand on basculera PILOT (octobre-novembre 2026 tentatif), il faudra
+aligner tous les modules. Documenter pour ne pas oublier :
+
+### IDEA-027 ouverte — alignement `OperatingMode` Phase 6+
+
+P3, scope Phase 6 (bascule PILOT) :
+- Promouvoir `OperatingMode = Literal[4 valeurs]` au niveau module-
+  partagé (probable `utils/types.py` ou similaire).
+- Remplacer les 4-5 définitions locales actuelles
+  (broker/ib_paper.py, state/persistence.py, scheduler/jobs.py,
+  pipeline/live.py, safety/kill_switches.py) par import du type
+  partagé.
+- Effort estimé : S (2-4h refactor + tests verifier).
+- Préalable critique avant bascule PILOT — sinon risque de type
+  divergence silencieuse au runtime.
+- Cf. `IDEAS.md` IDEA-027 pour détails.
+
+### Tests Round 3 recommandés (cohérent acquittement §6.2)
+
+Aux tests KS1-KS8 + 25-30 tests prévus, ajouter assertion type
+compatibility :
+
+```python
+def test_caller_with_existing_operating_mode_literal_2_assignable(self) -> None:
+    """Lock §6.2: caller LivePipeline passes Literal["PAPER_TRADING","BACKTEST"]
+    value to evaluator that accepts Literal[4 superset] — type-safe via
+    Python subset compatibility."""
+    caller_mode: Literal["PAPER_TRADING", "BACKTEST"] = "PAPER_TRADING"
+    evaluator = KillSwitchEvaluator(
+        config=KillSwitchConfig(),
+        operating_mode=caller_mode,  # superset assignment OK
+    )
+    assert evaluator.operating_mode == "PAPER_TRADING"
+```
+
+Ce test sert d'**ancrage anti-régression** si quelqu'un voulait
+modifier le superset plus tard.
+
+### Convention durable nouvelle (post-IDEA-027 confirmation Phase 6)
+
+Acquisition à valider Phase 6 :
+
+« **Types Literal partagés cross-modules** : quand un Literal est
+consommé par plusieurs modules (ex. `OperatingMode`), centraliser
+dans `utils/types.py` ou un module dédié au lieu de répéter la
+définition. Évite divergence silencieuse + facilite extension (e.g.
+ajout PILOT/AUTONOMOUS). Type local accepté Phase 5 module 21 comme
+shim Round 3, à refactoriser Phase 6. »
+
+À documenter `bridge/context/engagements.md` Phase 6 close si IDEA-027
+est exécutée.
+
+### Conventions Round 3 (rappels)
+
+- **#1 symbolique** : factories `tests/safety/_factories.py`
+  MockMacroReport + state builders (cohérent pattern Phase 4).
+- **#2 anti-monotonicité** : 6 SwitchName + 3 severity (WARN/HIGH/
+  CRITICAL) + 4 OperatingMode locaux exercés.
+- **#3 types exhaustifs** : `SwitchName` Literal 6, `OperatingMode`
+  local Literal 4, frozen+slots dataclasses.
+- **#4-bis cohérence brief↔code** : 24ème cycle. Round 3 grep
+  impératif `KillSwitchTrigger` 7 fields acquittement §6.1.
+- **#6 coverage report par fichier** : 2 fichiers + 2 coverage %.
+- **GF-2 délégué** + **GF-7 + GF-8**.
+
+### Cible coverage Round 3
+
+≥ **95 %** combined `safety/*` (pattern Phase 4 façade I/O confirmé
+DEC-016 97.2 % + DEC-017 100 % + DEC-019 100 %).
+
+### Effort Round 3
+
+**M (8-12h estimé brief)** — Trader vise S-M (5-8h) si pattern Phase
+4 converge bien.
+
+STOP escalation si dépassement >14h ou écart structurel additionnel.
+
+### Pas de push (rappel GF-1)
+
+Round 3 → commits locaux. Push origin/main réservé Jean-Yves
+terminal local post-DEC-022.
+
+### DEC-XXX prévu
+
+DEC-022 émis sur acceptance Round 3 module 21 (pattern DEC-013 →
+021). Pas de DEC formel pour ce GO Round 3 (procédural).
+
+GO Round 3 implémentation module 21 safety/kill_switches.py. 🚀
+

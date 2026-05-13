@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (🚀 **Phase 5 ouverte** — option E retenue Jean-Yves : Safety + Dashboard FastAPI avant paper trading effectif ; plan Phase 5 posé + brief module 21 `safety/kill_switches.py` Round 1 v1.0)
+**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 21 READY ✅ — GO Round 3 direct, IDEA-027 ouverte (`OperatingMode` Literal alignment Phase 6+ pré-PILOT), 24ème cycle bidirectionnel #4-bis Phase 5)
 
 ---
 
@@ -152,7 +152,8 @@ Détail complet : `bridge/decisions.md`.
 | **Post-Phase 4-bis décision** | Option D paper trading effective OU Option E Phase 5 dashboard OU Option F smoke validation | Jean-Yves | ✅ Option E retenue 2026-05-13 — Phase 5 dashboard d'abord |
 | **Phase 5 plan** | docs/phase_5_plan.md (décomposition modules 21-26 + 20 optionnel) | Strategist | ✅ posé |
 | **Phase 5 N+1** | module 21 safety/kill_switches.py brief Round 1 | Strategist | ✅ posé (`docs/briefs/brief_kill_switches_v1_0.md`) |
-| **Phase 5 N+1 Round 2** | module 21 safety/kill_switches.py pre-code review | Trader | ⏳ pending (effort M 8-12h ; aucune nouvelle dep, sqlite/yaml/dataclasses stdlib) |
+| **Phase 5 N+1 Round 2** | module 21 safety/kill_switches.py pre-code review | Trader | ✅ READY (`9564720`) — 4/4 grep cohérent, 10/10 KS-Q AGREE strict, 2 écarts mineurs (KillSwitchTrigger 7 fields cosmétique + OperatingMode local superset architectural) |
+| **Phase 5 N+1 GO Round 3** | module 21 safety/kill_switches.py implémentation + tests | Trader | ⏳ pending (effort M 8-12h, anticipation S-M 5-8h pattern Phase 4 rodé) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 
