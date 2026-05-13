@@ -830,7 +830,7 @@ class TestListTradesPathA:
         store = _open_store(tmp_path)
         # Build snapshots with explicit last_update_at via direct fields.
         snap1 = make_trade_state(trade_id="ta", ticker="AAA")
-        snap2 = TradeStateSnapshot(  # noqa: F841 — re-typed below
+        snap2 = TradeStateSnapshot(
             trade_id="tb", ticker="BBB", signal_date="2026-05-09",
             breakout_date="2026-05-09", entry_date="2026-05-09",
             exit_date=None, phase="OPEN_RISK", current_regime=None,
