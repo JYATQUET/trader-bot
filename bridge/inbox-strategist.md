@@ -4903,3 +4903,206 @@ combined / 2 commits / 0 Bucket A / 0 régression / ruff clean /
 lock v1.1 L1+L2+L3 acquittés. Suite cumul 974 → 993. Effort réel
 ~3.5h. Préalable critique paper trading effective. Pas de push.
 23ème cycle bidirectionnel #4-bis Phase 4-bis stable.*
+
+---
+
+## 2026-05-13 — Round 2 pre-code review `brief_kill_switches_v1_0.md` (Phase 5 module 21)
+
+=== Round 2 — Pre-code review brief_kill_switches_v1_0.md ===
+
+§1 HEAD pré-code : `1435718` (strategist GO Phase 5 + brief module 21
+v1.0).
+
+§2 Pre-flight grep #4-bis (4 items) :
+
+- **`KillSwitchTrigger`** (`state/persistence.py:190-199`, DEC-017,
+  ``@dataclass(frozen=True, slots=True)``) :
+  ```python
+  trigger_id: str               # 1
+  triggered_at: datetime        # 2
+  switch_name: str              # 3
+  severity: KillSeverity        # 4 — Literal["WARN","HIGH","CRITICAL"]
+  reason: str                   # 5
+  resolved_at: datetime | None  # 6
+  resolution_note: str | None   # 7
+  ```
+  ⚠️ **§6.1 MINEUR** : brief §2 + §10 disent "KillSwitchTrigger 6
+  fields" mais réalité **7 fields**. Pas d'impact contrat — la
+  dataclass est verrouillée DEC-017 + réutilisée tel quel. Cosmétique
+  brief.
+
+- **`MacroFreshnessReport`** (`data/calendars.py:100-117`) — déjà
+  vérifié module 19 :
+  - 6 fields : `status`, `days_until_empty`, `latest_event`,
+    `expires_at_imminent`, `expires_at`, `message`.
+  - 2 properties : `needs_attention`, `must_block_in_pilot`.
+  - `expires_at_imminent: bool` ✅ pour `MACRO_EXPIRING_SOON` switch.
+  - `must_block_in_pilot` property = `status ∈ {STALE, MISSING}` ✅
+    pour `MACRO_STALE` switch (PILOT context).
+
+- **`TradeStateSnapshot.pnl_r`** (`state/persistence.py:148`,
+  ``pnl_r: float``) :
+  ```python
+  pnl_r: float  # NOT NULL DEFAULT 0.0 in SQLite CHECK
+  ```
+  ✅ MATCH. Caller compute `consecutive_losses` via tri par
+  `last_update_at` puis count consécutifs avec `pnl_r < 0` (caller
+  responsibility — module 21 reçoit `consecutive_losses: int` déjà
+  calculé).
+
+- **`OperatingMode` Literal cohérence modules existants** :
+  - `broker/ib_paper.py:56` : `Literal["PAPER_TRADING", "BACKTEST"]`
+  - `scheduler/jobs.py:80` : `Literal["PAPER_TRADING", "BACKTEST"]`
+  - `state/persistence.py:54` : `Literal["PAPER_TRADING", "BACKTEST"]`
+  - `pipeline/live.py:82` : `Literal["PAPER_TRADING", "BACKTEST"]`
+
+  ⚠️ **§6.2 MOYEN architectural — extension Literal 2 → 4 valeurs** :
+  Tous les modules existants définissent `OperatingMode` **2 valeurs
+  uniquement** (PAPER_TRADING + BACKTEST — CLAUDE.md immuable pour
+  l'état courant du bot). Brief module 21 §3.2 demande **4 valeurs**
+  (PAPER_TRADING + BACKTEST + PILOT + AUTONOMOUS) pour le mapping
+  severity mode-aware (PILOT CRITICAL / AUTONOMOUS).
+
+  **Solution architecturale** : module 21 définit son **propre type
+  local** `OperatingMode = Literal[4 valeurs]` (superset). Le caller
+  (LivePipeline DEC-020 verrouillé) instancie `KillSwitchEvaluator`
+  avec `mode="PAPER_TRADING"` ou `"BACKTEST"` — type compatibilité
+  via Literal subset (Python type-check accepte). Si Jean-Yves
+  bascule mode PILOT futur (post Phase 5 paper trading 6-8 semaines),
+  les modules existants seront étendus séparément. Module 21
+  anticipe le mapping severity sans casser les locks existants.
+
+§3 Réponses KS-Q1..10 :
+
+- **KS-Q1** (`daily_loss_limit_eur=500` 5%) : **AGREE strict** —
+  override YAML cohérent per environment.
+
+- **KS-Q2** (`max_consecutive_losses=5`) : **AGREE strict** —
+  réajustable post-paper observation.
+
+- **KS-Q3** (`ib_disconnected_threshold_s=300`) : **AGREE strict** —
+  5 min protège des courts blips réseaux IB / TWS restart.
+
+- **KS-Q4** (`earnings_missing_tickers_threshold=3`) : **AGREE
+  strict** — quelques manquants OK, >3 = problème data layer.
+
+- **KS-Q5** (severity mapping mode-aware) : **AGREE strict**.
+  Mapping confirmé cohérent CLAUDE.md macro_calendar table :
+  - MACRO_STALE : PAPER=WARN, PILOT=CRITICAL (kill switch démarrage)
+  - MACRO_EXPIRING_SOON : PAPER=WARN, PILOT=HIGH
+  - DAILY_LOSS_LIMIT : PAPER=WARN, PILOT=CRITICAL (hard cap)
+  - MAX_CONSECUTIVE_LOSSES : PAPER=WARN, PILOT=HIGH
+  - IB_DISCONNECTED : PAPER=WARN, PILOT=HIGH (auto-reconnect)
+  - EARNINGS_FAIL_CLOSED : PAPER=WARN, PILOT=HIGH
+
+- **KS-Q6** (`trigger_id_factory` kwarg injection) : **AGREE strict**.
+  Cohérent ST-Q7 module 18. Default `lambda: str(uuid.uuid4())`.
+  Tests injectent factory déterministe.
+
+- **KS-Q7** (`resolved_at=None` initial) : **AGREE strict**.
+  Resolution via `PersistenceStore.resolve_kill_trigger` (DEC-017
+  API existante).
+
+- **KS-Q8** (ordre déterministe hardcoded, pas short-circuit) :
+  **AGREE strict**. Tous triggers retournés ensemble, caller route
+  priorité.
+
+- **KS-Q9** (flags `enabled_*` per switch) : **AGREE strict**. Default
+  `true` v1.0. Tests vérifient désactivation.
+
+- **KS-Q10** (MockMacroReport + factories) : **AGREE strict**.
+  Pattern Phase 3b/4 factories. 1-2 tests integration YAML réel.
+
+§4 API à étendre :
+
+- `src/trader_bot/safety/__init__.py` (NEW, ~30 lignes) : re-exports
+  `KillSwitchEvaluator`, `KillSwitchConfig`, `SwitchName`,
+  `evaluate_kill_switches`, `OperatingMode` (Literal 4 valeurs
+  spécifique safety).
+- `src/trader_bot/safety/kill_switches.py` (NEW, ~300-400 lignes) :
+  6 helpers `_eval_*` + `_severity_for_mode` + `evaluate_kill_switches`
+  orchestrateur + 2 dataclasses (`KillSwitchConfig`,
+  `KillSwitchEvaluator`).
+- `configs/kill_switches.yaml` (NEW, ~25 lignes).
+- `tests/safety/__init__.py` (NEW, vide).
+- `tests/safety/_factories.py` (NEW, ~60-100 lignes).
+- `tests/safety/test_kill_switches.py` (NEW, ~350-450 lignes, 25-30
+  tests).
+- **Aucune nouvelle dep** (sqlite3 / yaml / dataclasses stdlib +
+  types DEC-017 réutilisés).
+
+§5 Effort estimé : **M (8-12h estimé brief) — Trader anticipe S-M
+(5-8h)** grâce au pattern Phase 4 rodé (modules 17 ~3h + 18 ~3.5h).
+
+- Dataclasses + Config + SwitchName + KillSwitchEvaluator : 0.5-1h
+- 6 helpers privés `_eval_*` : 2-3h (mode-aware severity mapping +
+  threshold checks)
+- `evaluate_kill_switches` orchestration + `_severity_for_mode` : 1h
+- Factories `tests/safety/_factories.py` : 0.5-1h
+- Tests KS1-KS8 + 25-30 tests : 1.5-2.5h
+- YAML config + ruff + handoff : 0.5h
+
+Pas de dépassement attendu >14h. Pattern Phase 5 premier module
+peut révéler des ajustements micro mais pas structurels.
+
+§6 Écarts design↔réalité : **2 mineurs (non bloquants Round 3)**.
+
+**§6.1 — Cosmétique** : Brief dit "KillSwitchTrigger 6 fields DEC-017"
+mais réalité **7 fields** (resolution_note ajouté à la liste).
+Implementation Round 3 utilisera les 7 fields. Pas de modif requise.
+
+**§6.2 — Architectural moyen** : Tous les modules existants définissent
+`OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` (2 valeurs).
+Brief module 21 demande 4 valeurs (PAPER_TRADING + BACKTEST + PILOT
++ AUTONOMOUS) pour le mapping severity mode-aware.
+
+**Solution** : module 21 définit son propre type local `OperatingMode
+= Literal[4 valeurs]` (superset). Caller LivePipeline DEC-020
+instancie `KillSwitchEvaluator(mode="PAPER_TRADING")` — Python type-
+check accepte subset compatibility. Si bascule PILOT futur (post-paper
+6-8 semaines), modules existants étendus séparément Phase 6+.
+
+Pas d'impact contrat module 21 — le type local est self-contained
+et anticipe correctement les futurs modes sans casser les locks
+existants (DEC-016/017/019/020). Pas de modif modules verrouillés.
+
+§7 Verdict : **READY ✅**
+
+- 10/10 KS-Q AGREE strict.
+- Grep #4-bis 4/4 items vérifiés (avec 2 écarts mineurs §6).
+- 0 écart **bloquant** brief↔réalité.
+- Effort M (8-12h brief) — Trader anticipe S-M (5-8h) grâce pattern
+  rodé.
+
+### Demande Strategist (lock v1.1 OU GO Round 3 direct)
+
+**Recommandation Trader** : **GO Round 3 directement, pas de lock v1.1
+nécessaire**. Les 2 écarts §6 sont des arbitrages Trader-side
+cohérents avec les contrats existants :
+- §6.1 cosmétique — implementation utilise les 7 fields tels quels.
+- §6.2 architectural — solution self-contained dans module 21 (type
+  local Literal 4 valeurs, superset compatible).
+
+Si Strategist préfère écrire un lock v1.1 pour ancrer :
+- §6.2 type `OperatingMode` local Literal 4 valeurs dans
+  `safety/kill_switches.py`,
+- §6.1 mention KillSwitchTrigger 7 fields dans brief,
+
+c'est trivial — mais pas indispensable.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `1435718`. Working tree clean (1 untracked toléré
+pré-existant N+2). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision lock v1.1 OU GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_kill_switches_v1_0.md livré le
+2026-05-13 par Claude Trader. Verdict : **READY ✅**. 10/10 KS-Q
+AGREE strict, 2 écarts mineurs anticipés (KillSwitchTrigger 7 fields
+cosmétique, OperatingMode local 4 valeurs superset architectural),
+effort M (8-12h brief, Trader anticipe S-M 5-8h). Pas de commit ni
+push. 24ème cycle bidirectionnel #4-bis Phase 5 (36ème cumulé) — 4
+grep items cohérents avec lectures précédentes (modules 18/19).*
