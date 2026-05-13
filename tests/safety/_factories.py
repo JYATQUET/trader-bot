@@ -88,11 +88,93 @@ def fixed_now() -> datetime:
 
 
 __all__ = [
+    "MockEmailBackend",
+    "MockSlackBackend",
+    "MockTelegramBackend",
     "deterministic_trigger_id_factory",
     "fixed_now",
+    "make_alerts_config",
     "make_evaluator",
     "make_expiring_soon_macro",
     "make_fresh_macro",
+    "make_kill_switch_trigger",
     "make_missing_macro",
     "make_stale_macro",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Module 22 alerts factories.
+# ---------------------------------------------------------------------------
+from dataclasses import dataclass, field  # noqa: E402
+
+from trader_bot.safety.alerts import AlertChannel, AlertsConfig  # noqa: E402
+from trader_bot.state.persistence import KillSeverity, KillSwitchTrigger  # noqa: E402
+
+
+def make_alerts_config(
+    *,
+    warn: tuple[AlertChannel, ...] = (),
+    high: tuple[AlertChannel, ...] = ("EMAIL",),
+    critical: tuple[AlertChannel, ...] = ("EMAIL", "SLACK", "TELEGRAM"),
+    overrides: dict[str, tuple[AlertChannel, ...]] | None = None,
+) -> AlertsConfig:
+    return AlertsConfig(
+        warn_channels=warn,
+        high_channels=high,
+        critical_channels=critical,
+        per_switch_overrides=overrides or {},
+    )
+
+
+def make_kill_switch_trigger(
+    *,
+    trigger_id: str = "trigger-1",
+    switch_name: str = "MACRO_STALE",
+    severity: KillSeverity = "CRITICAL",
+    reason: str = "Macro calendar STALE 5 days past expiry",
+) -> KillSwitchTrigger:
+    return KillSwitchTrigger(
+        trigger_id=trigger_id,
+        triggered_at=fixed_now(),
+        switch_name=switch_name,
+        severity=severity,
+        reason=reason,
+        resolved_at=None,
+        resolution_note=None,
+    )
+
+
+@dataclass(slots=True)
+class _MockBackendBase:
+    """Base mock backend recording send() calls and optionally raising."""
+
+    channel: AlertChannel = "EMAIL"  # overridden in subclasses
+    raise_on_send: Exception | None = None
+    sends: list[tuple[str, str, KillSwitchTrigger]] = field(default_factory=list)
+
+    def send(
+        self,
+        *,
+        title: str,
+        body: str,
+        trigger: KillSwitchTrigger,
+    ) -> None:
+        if self.raise_on_send is not None:
+            raise self.raise_on_send
+        self.sends.append((title, body, trigger))
+
+
+@dataclass(slots=True)
+class MockEmailBackend(_MockBackendBase):
+    channel: AlertChannel = "EMAIL"
+
+
+@dataclass(slots=True)
+class MockSlackBackend(_MockBackendBase):
+    channel: AlertChannel = "SLACK"
+
+
+@dataclass(slots=True)
+class MockTelegramBackend(_MockBackendBase):
+    channel: AlertChannel = "TELEGRAM"
