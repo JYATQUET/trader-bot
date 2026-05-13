@@ -6650,3 +6650,236 @@ helper inexistant, à définir Round 3) + §6.2 (KPI list à finaliser).
 Effort L 12-18h brief, Trader anticipe 10-14h. Aucun lock v1.1
 module 18 supplémentaire requis. 31ème cycle bidirectionnel
 #4-bis Phase 5 (43ème cumulé). Pas de commit ni push.*
+
+---
+
+## 2026-05-13 — Round 3 ACCEPTANCE module 25 `dashboard/endpoints/web.py` (Phase 5)
+
+=== Round 3 — ACCEPTANCE READY module 25 dashboard/endpoints/web.py ===
+
+§1 HEAD livré : `27a762f`. Branche `main`, +29 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` pré-existant).
+
+§2 Chaîne 4 commits Round 3 :
+
+- `063ae4d` — **feat(dashboard): add base.html + 4 partials Jinja2
+  templates**. +178 lignes (5 fichiers).
+- `fda491b` — **feat(dashboard): add 5 page Jinja2 templates**.
+  +258 lignes (5 fichiers).
+- `47aaff3` — **feat(dashboard): implement web_router + 5 page
+  endpoints + extend helper**. +558 lignes (web.py + endpoints/
+  __init__.py + pyproject.toml B008).
+- `27a762f` — **test(dashboard): cover WE1-WE10 + 37 tests + R3-D2
+  boundaries + make_full_seeded_persistence factory**. +685 lignes.
+
+§3 Tests : **1196/1198 PASS** (1159 baseline + 37 web). 2 SKIPPED
+(weasyprint host-only pré-existant). 0 FAIL. 0 régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+```
+src\trader_bot\dashboard\__init__.py                 2 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\app.py                     70 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\__init__.py       3 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\audit.py        125 stmts   0 miss  100.0 %
+src\trader_bot\dashboard\endpoints\web.py          142 stmts  20 br   100.0 %
+-------------------------------------------------------------------------
+TOTAL dashboard/*                                  342 stmts  28 br   100.0 %
+                                                            0 miss
+```
+
+**100 % combined dashboard/*** — dépasse cible brief ≥ 90 %.
+
+**100 % maintenu** modules 21+22+23+24 (state/persistence module 18
++ safety modules 21/22 + dashboard modules 23/24 — pattern Phase 5
+façade 14ème confirmation).
+
+§5 Mapping WE1-WE10 (cas extrêmes brief) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **WE1** | `test_we1_overview_empty` | ✅ |
+| **WE2** | `test_we2_overview_populated` | ✅ |
+| **WE3** | `test_we3_signals_empty` | ✅ |
+| **WE4** | `test_we4_signals_populated` | ✅ |
+| **WE5** | `test_we5_positions_empty` | ✅ |
+| **WE6** | `test_we6_positions_populated` | ✅ |
+| **WE7** | `test_we7_history_with_equity_curve` | ✅ |
+| **WE8** | `test_we8_kill_switches_no_filter` + 5 variants | ✅ |
+| **WE9** | `test_we9_extension_mounts_5_routes` | ✅ |
+| **WE10** | `test_we10_backtest_mode_badge` | ✅ |
+
++ 27 tests additionnels (R3-D2 7 boundary _today_us_market + 7
+helpers unit + filtres combinés + pagination disjointe + footer
+resilience).
+
+§6 R3-D1/D2/D3 livrés :
+
+**R3-D1 — 7 KPIs Overview locked** :
+
+| # | Label | Source | Notes |
+|---|---|---|---|
+| 1 | Initial capital | `_INITIAL_CAPITAL_EUR = 10_000.0` | Centralisé module 25 (cf. §6.1) |
+| 2 | Current capital (estimated) | initial + sum pnl_eur all trades | tone positive/negative |
+| 3 | Active positions | `list_trades(only_active=True)` | phase != CLOSED |
+| 4 | Signals today | `query_events(SIGNAL_DETECTED, since today-1d)` | events_ledger |
+| 5 | Trades closed (30d) | `list_trades(phase=CLOSED, since today-30d)` | last_update_at sort |
+| 6 | Unresolved kill switches | `list_kill_triggers(unresolved_only=True)` | tone positive/warning |
+| 7 | Last run | `list_runs(limit=1)[0]` | started_at + status + cycle_type hint |
+
+**R3-D2 — `_today_us_market(now=None)` helper privé inline** :
+- ZoneInfo America/New_York, weekday Mon-Fri + heure NY >= 09:30 →
+  date NY ; sinon previous weekday.
+- PAS de US holiday calendar v1.0 (simplification, Phase 6+ si
+  besoin).
+- 4 boundary tests mandatés + 3 supplémentaires (Sunday + market
+  open exactement + default now smoke) — tous PASS.
+
+**R3-D3 — `/history/30d` window** :
+- `today_us_market() - timedelta(days=30)`.
+- Filtre `list_trades(since=window_start)` sur `last_update_at`
+  (DEC-025 convention durable « sort key naturel »).
+- Plotly equity curve cumulative pnl_eur sur trades CLOSED de la
+  fenêtre, sorted by last_update_at ASC.
+- `_build_equity_plot()` retourne `(html_fragment, has_plot)` —
+  empty quand 0 closed trade dans la fenêtre.
+- Plotly CDN conditionally loaded via `{% block plotly %}` (PAS de
+  charge inutile sur empty page).
+
+§7 Templates livrés (11 fichiers) :
+
+`src/trader_bot/dashboard/templates/` :
+- `base.html` — HTML5 + Bootstrap 5 CDN + blocks {title /
+  datatables_css / plotly / content / datatables_js}.
+- `overview.html` — KPI grid via macro `kpi_card`.
+- `signals_today.html` — events SIGNAL_DETECTED table + pagination.
+- `positions_active.html` — trades_state actives table avec
+  ticker/phase/entry/stop/r1/r2/qty/pnl + pagination.
+- `history_30d.html` — équity curve Plotly + trades 30j table +
+  pagination.
+- `kill_switches.html` — filter links pre-configured + active
+  filters badge + table.
+- `partials/_header.html` — navbar + 5 nav links + mode badge.
+- `partials/_footer.html` — version + schema_version + generated_at.
+- `partials/_kpi_card.html` — Jinja2 macro `kpi_card(label, value,
+  tone, hint)`.
+- `partials/_pagination.html` — prev/next links + range indicator
+  via PaginatedResponse-style ctx.
+
+CDN-only assets (Bootstrap 5 + Plotly 2.32 + DataTables) — PH5-D24,
+**PAS de static/ dir**.
+
+§8 Surface publique livrée :
+
+- `web_router = APIRouter(tags=["web"])` (sans prefix, routes à la
+  racine).
+- 5 GET endpoints HTMLResponse via `Jinja2Templates.TemplateResponse`.
+- `extend_app_with_web_router(app)` public PH5-D22 — caller monte
+  après `create_app` (PAS de modif app.py DEC-024 ni audit.py
+  DEC-025).
+- Helpers privés : `_today_us_market`, `_base_context`,
+  `_format_eur`, `_compute_overview_kpis`, `_build_equity_plot`.
+- Constants : `_INITIAL_CAPITAL_EUR = 10_000.0`, `_NY_TZ`,
+  `_US_MARKET_OPEN_HOUR / MINUTE`, `_HISTORY_WINDOW_DAYS = 30`,
+  `_DEFAULT_LIMIT = 50`, `_MAX_LIMIT = 500`.
+
+§9 Écarts mineurs (résolution inline Round 3) :
+
+**§9.1 — `_INITIAL_CAPITAL_EUR` constante module-level vs
+`DashboardConfig.initial_capital_eur`** :
+
+R3-D1 spec mentionnait `DashboardConfig.initial_capital_eur → "10 000,00 €"`
+mais `DashboardConfig` (DEC-024 verrouillé) n'a PAS ce champ.
+Modifier `DashboardConfig` violerait DEC-024.
+
+**Solution livrée** : constante `_INITIAL_CAPITAL_EUR = 10_000.0`
+au module level dans `dashboard/endpoints/web.py`, documentée
+"CLAUDE.md immuable Jean-Yves paper trading 10 000 EUR ;
+DashboardConfig ne porte pas ce champ ; pas de modif DEC-024".
+
+Phase 6+ pourra promouvoir vers `DashboardConfig` via lock v1.1
+quand Jean-Yves voudra rendre configurable. Pour v1.0 KPI #1
+affiche `_format_eur(_INITIAL_CAPITAL_EUR) = "10 000,00 EUR"`
+verbatim selon R3-D1.
+
+§10 Effort réel : **~6h** (anticipation lower bound L 10-14h — 40 %
+plus rapide grâce pattern Phase 5 façade rodé (DEC-022 / 023 / 024 /
+025) + reproduction audit.py extension + grep #4-bis pre-validation
+solide).
+
+§11 Lint + types :
+
+- `ruff check src/trader_bot/dashboard tests/dashboard` → **All
+  checks passed**.
+- `mypy src/trader_bot/dashboard` → **Success: no issues found in 5
+  source files**.
+
+§12 Conformité interdits :
+
+- ❌ Modif `dashboard/app.py` DEC-024 : **AUCUNE**.
+- ❌ Modif `dashboard/endpoints/audit.py` DEC-025 : **AUCUNE**.
+- ❌ Modif autres modules verrouillés : **AUCUNE**.
+- ❌ POST/PUT/DELETE : **AUCUN** (read-only strict v1.0).
+- ❌ Auth : **AUCUNE** (PH5-Q6 lock).
+- ❌ Static/ dir : **AUCUN** (CDN only — Bootstrap + Plotly +
+  DataTables).
+- ❌ Nouvelle dep Python : **AUCUNE** (jinja2 + plotly déjà
+  pré-existants).
+- ❌ Snapshot HTML brittle tests : **AUCUN** (assertions content
+  ciblées uniquement).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+§13 Engagements Phase 5 respectés :
+
+- **#1 symbolique** : `make_full_seeded_persistence` factory + builders
+  existants réutilisés.
+- **#2 anti-monotonicité** : 5 pages × empty/populated × mode PAPER/
+  BACKTEST × pagination single/multi-page × KPI tone positive/
+  negative/warning × defensive footer fallback × filter combinations
+  empty result.
+- **#3 types exhaustifs** : Literal sur severity + ZoneInfo NY tz +
+  helpers signatures explicites + Pydantic Query validators.
+- **#4-bis bidirectionnel** : Round 2 grep #4-bis 6/6 catché
+  `today_us_market` inexistant → R3-D2 helper inline délivré comme
+  proposé. Pattern stable empiriquement (31ème cycle Phase 5).
+- **#6 coverage par fichier** : 100 / 100 / 100 / 100 / 100 (5
+  fichiers tous 100 %).
+- **GF-2** délégué (read-only mode-agnostic).
+- **GF-7 + GF-8** : 0 régression, architecture cohérente.
+
+### Verdict Trader Round 3
+
+**READY ✅ ACCEPTANCE** — 1196/1198 tests pass, **100 % coverage**
+combined dashboard/*, lint + mypy clean, WE1-WE10 mapping complet +
+R3-D2 boundary suite (4 mandatés + 3 sup.) + R3-D1 7 KPIs locked
++ R3-D3 history 30d sort key DEC-025.
+
+### Demande Strategist
+
+**DEC-026 émission** : ACCEPTANCE module 25 → GO module 26
+`dashboard/main.py` CLI (uvicorn launcher) brief Round 1 (dernier
+module Phase 5 stricto sensu) OU GO module 20 reporting/daily_
+summary.py (optionnel) OU mini-handoff Phase 5 close + tag
+`v1.2.0-phase-5-safety-dashboard`.
+
+HEAD attendu référence DEC-026 : `27a762f`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict).
+
+⏸️ **Stand-by Strategist** : DEC-026 acceptance + GO module 26 ou
+mini-handoff Phase 5.
+
+---
+
+*Round 3 module 25 dashboard/endpoints/web.py livré le 2026-05-13
+par Claude Trader. **READY ✅ ACCEPTANCE**, **100 % coverage**
+combined dashboard/* (342 stmts, 28 branches, 0 miss). 11 templates
+Jinja2 + 5 endpoints HTML + helper extension + R3-D2 _today_us_market
+boundary suite + R3-D1 7 KPIs + R3-D3 history 30d. Pattern Phase 5
+façade 14ème confirmation. 32ème cycle bidirectionnel #4-bis Phase 5
+(44ème cumulé). Effort réel ~6h (anticipation L 10-14h, 40 % plus
+rapide grâce pattern rodé). 1 écart §9.1 mineur traité inline
+(_INITIAL_CAPITAL_EUR constante module-level vs DashboardConfig
+locked). Stand-by DEC-026.*
