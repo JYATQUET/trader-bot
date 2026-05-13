@@ -568,3 +568,49 @@ rédigé par Claude Strategist le 13 mai 2026. **4ème brief implémentation
 Phase 5.** Discipline non-overlap : Trader Round 2 pre-code review puis
 Strategist lock v1.1 si besoin puis Round 3 implémentation. Pattern
 Phase 3b/4/4bis/5 reproduit (41 cycles bidirectionnels cumulés).*
+
+---
+
+## ADDENDUM v1.1 — 2026-05-13 (post-Round 2 RFC ⚠️) — Lock Path A
+
+Le Round 2 Trader (`4390591`) a remonté un écart §6.1 BLOQUANT
+légitime : DEC-017 `PersistenceStore` méthodes publiques insuffisantes
+pour `/api/runs` list (absent), `/api/trades` query filtré (pas de
+`list_trades` générique), et filtres limités pour `/api/events` /
+`/api/kill_switches`. Strategist GF-8 #4-bis confirme 4/4 claims par
+grep direct + 0 call-site src/ pour breaking signature.
+
+**Décision retenue : Path A** — extension module 18 minimale, 4
+méthodes read-only paginated. Spec complète et signatures détaillées
+dans `bridge/inbox-trader.md` section "Lock v1.1 module 24 (post-Round
+2 RFC ⚠️) — GO Path A direct" (2026-05-13).
+
+Synthèse :
+- **L1 (NEW)** `list_runs(*, cycle_type, status, since, until, limit=50, offset=0) -> (rows, total)`.
+- **L2 (NEW)** `list_trades(*, ticker, phase, only_active=False, since, until, limit=50, offset=0) -> (rows, total)` — phase explicite gagne sur only_active.
+- **L3 (EXTEND BREAKING)** `query_events(*, ..., until, offset, limit=100) -> (rows, total)` — return type tuple → (tuple, int).
+- **L4 (EXTEND BREAKING)** `list_kill_triggers(*, switch_name, severity, unresolved_only, since, until, limit=100, offset=0) -> (rows, total)`.
+
+Levée partielle DEC-017 : modif `src/trader_bot/state/persistence.py`
+autorisée pour **ces 4 méthodes uniquement**. Schema SQL inchangé,
+dataclasses inchangées, writes inchangés. Migration 24 call-sites
+tests existants (`tests/state/test_persistence.py` + `tests/pipeline/
+test_live.py`) sous mandate Round 3.
+
+§6.2 mineur acquitté : `signal_date / breakout_date / entry_date /
+exit_date` stockés str ISO côté DEC-017, Pydantic v2 `model_validate`
+coerce auto → `date`. 1 test dédié `TestPydanticConversion`.
+
+10/10 AU-Q1..10 confirmés Strategist (AGREE strict).
+
+Effort Round 3 révisé : **11-15.5h cumulé** (~2-3h extension module
+18 + ~1-1.5h tests pagination + ~0.5-1h migration tests existants +
+~4-5h module 24 endpoints + ~3-4h tests AU1-AU10 + ~0.5-1h lint/
+handoff).
+
+Coverage cibles : module 18 ≥ **100 %** maintenu, module 24 ≥ **95 %**.
+
+Pas de Round 2-bis. **GO Round 3 Path A direct.**
+
+*Addendum v1.1 brief module 24 émis par Claude Strategist le
+2026-05-13 post-Round 2 RFC ⚠️ Trader.*

@@ -5236,3 +5236,269 @@ par fichier**. **GF-2 délégué** + **GF-7 + GF-8**.
 
 GO Round 2 (pre-code review brief_dashboard_audit_v1_0.md). 🚀
 
+---
+
+## 2026-05-13 — Lock v1.1 module 24 (post-Round 2 RFC ⚠️) — GO Path A direct
+
+### Contexte
+
+Trader Round 2 (`4390591`) RFC ⚠️ a légitimement remonté un **écart
+§6.1 BLOQUANT** : DEC-017 méthodes publiques `PersistenceStore`
+insuffisantes pour 3 endpoints sur 5 du brief v1.0.
+
+- 4/4 grep #4-bis vérifiés Trader (fastapi 0.116.1 / pydantic 2.11.7 /
+  DEC-017 dataclasses).
+- 10/10 AU-Q1..10 AGREE strict Trader.
+- §6.2 mineur (signal_date str→date Pydantic coerce auto, documenté).
+
+### Cross-check Strategist (GF-8 #4-bis bidirectionnel)
+
+Vérification directe `src/trader_bot/state/persistence.py` confirme
+**4/4 claims Trader exacts** :
+
+| Méthode | Statut actuel DEC-017 | Manque vs brief module 24 |
+|---|---|---|
+| `query_events` (l.672) | `*, run_id, trade_id, event_type, since, limit=100` | `until`, `offset`, total |
+| `list_kill_triggers` (l.749) | `*, unresolved_only=False` UNIQUEMENT | `switch_name`, `severity`, `since`, `until`, `limit`, `offset`, total |
+| `list_runs` | ❌ ABSENT | TOUT (bloqueur dur `/api/runs` list) |
+| `list_trades` générique | ❌ ABSENT (seul `get_active_trades` + `get_trade`) | TOUT pour query filtré |
+
+Grep call-sites `query_events|list_kill_triggers` hors module 18 :
+- **0 call-site src/** (aucun module production ne consomme ces
+  méthodes — uniquement écriture via `append_event` / `record_kill_trigger`).
+- 24 call-sites tests : `tests/state/test_persistence.py` (11 +
+  3) + `tests/pipeline/test_live.py` (9 + 1).
+
+**Conséquence** : breaking signature `tuple[T,...] → tuple[tuple[T,...], int]`
+n'impacte **AUCUN module production**. Migration tests sous mandate
+Round 3 (~30-60 min).
+
+### Décision Strategist — **Path A retenu** (extension module 18 minimale)
+
+Justification Path A vs Path B :
+- **Path A** : 4 nouvelles méthodes read-only paginated, +1-2h
+  module 18, dashboard Phase 5 complet selon brief original. Pattern
+  Phase 4 N+10 / N+13 / 4-bis reproduit (lock v1.1 module verrouillé
+  étendu via Strategist arbitrage).
+- **Path B (scale-back)** : dashboard *crippled* avant paper trading
+  (pas de `/api/runs` list ⇒ impossibilité observer historique runs
+  paper trading — raison d'être Phase 5). Dette technique 3 endpoints
+  immédiate.
+
+→ **Path A pour 1-2h supplémentaires marginales. Path B rejeté.**
+
+Brief module 24 v1.0 §4.3 anticipait déjà cette éventualité
+("Trader Round 2 confronte la réalité DEC-017 [...] OU lock v1.1
+module 18 séparé"). Lock v1.1 est dans la trajectoire prévue.
+
+### Spécifications précises — 4 méthodes module 18
+
+#### L1 (NEW) `list_runs`
+
+```python
+def list_runs(
+    self,
+    *,
+    cycle_type: str | None = None,        # filter exact
+    status: str | None = None,             # exact (RUNNING/COMPLETED/FAILED)
+    since: datetime | None = None,         # started_at >= since
+    until: datetime | None = None,         # started_at <= until
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[tuple[RunRecord, ...], int]:
+    """List runs with optional filters and pagination.
+
+    Returns (rows, total) where total is the count matching filters
+    (ignoring limit/offset). Sorted by started_at DESC (most recent first).
+    """
+```
+
+#### L2 (NEW) `list_trades`
+
+```python
+def list_trades(
+    self,
+    *,
+    ticker: str | None = None,             # exact uppercase
+    phase: str | None = None,              # exact si fourni (gagne sur only_active)
+    only_active: bool = False,             # phase != 'CLOSED' (ignoré si phase fourni)
+    since: date | None = None,             # signal_date >= since (ISO lexical compare)
+    until: date | None = None,             # signal_date <= until
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[tuple[TradeStateSnapshot, ...], int]:
+    """List trades_state rows with optional filters and pagination.
+
+    Returns (rows, total). Sorted by last_update_at DESC.
+    Semantics: explicit `phase` wins over `only_active` (only_active
+    ignored silently if `phase` provided). Documenter docstring.
+    """
+```
+
+#### L3 (EXTEND **BREAKING**) `query_events`
+
+```python
+def query_events(
+    self,
+    *,
+    run_id: str | None = None,
+    trade_id: str | None = None,
+    event_type: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,         # NEW : timestamp <= until
+    limit: int = 100,                       # default inchangé
+    offset: int = 0,                        # NEW
+) -> tuple[tuple[EventRecord, ...], int]:   # BREAKING (rows, total)
+    """[...] Returns (rows, total) where total matches filters
+    ignoring limit/offset. Sort inchangé (timestamp ASC, event_id ASC)."""
+```
+
+#### L4 (EXTEND **BREAKING**) `list_kill_triggers`
+
+```python
+def list_kill_triggers(
+    self,
+    *,
+    switch_name: str | None = None,        # NEW exact
+    severity: str | None = None,           # NEW exact (INFO/WARN/HIGH/CRITICAL)
+    unresolved_only: bool = False,
+    since: datetime | None = None,         # NEW : triggered_at >= since
+    until: datetime | None = None,         # NEW
+    limit: int = 100,                       # NEW default explicite
+    offset: int = 0,                        # NEW
+) -> tuple[tuple[KillSwitchTrigger, ...], int]:   # BREAKING (rows, total)
+    """[...] Returns (rows, total). Sort inchangé (triggered_at ASC)."""
+```
+
+### Migration call-sites tests existants (mandate Round 3)
+
+- `tests/state/test_persistence.py` :
+  - 11 call-sites `query_events` (l.89, 399, 409, 417, 431, 469, 481, 484, 585, 604) → destructure `events, total = store.query_events(...)`.
+  - 3 call-sites `list_kill_triggers` (l.496, 505, 507) → idem.
+- `tests/pipeline/test_live.py` :
+  - 9 call-sites `query_events` (l.245, 383, 440, 464, 484, 503, 524, 803) → destructure.
+  - 1 call-site `list_kill_triggers` (l.227) → idem.
+
+**Effort migration** : ~30-60 min total (mécanique).
+
+### Tests dédiés Round 3 extension module 18
+
+Ajouter ~15-20 tests dédiés dans `tests/state/test_persistence.py`
+(ou nouveau fichier `test_persistence_pagination.py` au choix Trader) :
+
+- L1 `list_runs` : empty / filtres exacts / since+until / pagination
+  limit+offset / total invariant filtres / sort DESC.
+- L2 `list_trades` : empty / filter ticker / filter phase exact /
+  only_active=True / only_active+phase=CLOSED (phase gagne) /
+  since+until date / pagination / total / sort DESC.
+- L3 `query_events` étendu : `until` filter / `offset` skip /
+  total invariant / compat anciens appels (avec destructuring).
+- L4 `list_kill_triggers` étendu : `switch_name` / `severity` /
+  `unresolved_only + severity` combiné / since+until / pagination / total.
+
+### 10 AU-Q1..10 — Strategist confirme 10/10 AGREE (verrouillé)
+
+Reco brief v1.0 maintenues. Précisions :
+
+- **AU-Q4 (total COUNT)** : implémenté via 2 SQL queries (SELECT
+  COUNT + SELECT rows LIMIT/OFFSET) dans chaque méthode L1-L4.
+  Acceptable volumétrie SQLite paper trading.
+- **AU-Q10 (helpers `_to_response`)** : Pydantic v2
+  `model_validate(dataclass_instance)` coerce auto str ISO → `date`
+  (signal_date/breakout_date/entry_date/exit_date) et str ISO →
+  `datetime`. 1 test unitaire dédié `TestPydanticConversion`
+  vérifiant la coercion.
+
+### Effort révisé Round 3 cumulé
+
+| Item | Heures |
+|---|---|
+| Extension module 18 (4 méthodes) | ~2-3h |
+| Tests dédiés module 18 (15-20 tests) | ~1-1.5h |
+| Migration call-sites tests existants | ~0.5-1h |
+| Module 24 5 endpoints + 5 Pydantic models + helpers | ~4-5h |
+| Module 24 tests AU1-AU10 + 30-35 tests + factory | ~3-4h |
+| Lint + handoff + commits séparés | ~0.5-1h |
+| **TOTAL** | **~11-15.5h** |
+
+Cohérent estimation Trader Path A (9-14h).
+
+### Coverage cible
+
+- **Module 18 (`state/persistence.py`) étendu** : maintenir **100 %**
+  combined (DEC-017 pattern). Toute branche défensive justifiée
+  pattern Phase 4.
+- **Module 24 (`dashboard/endpoints/audit.py`)** : ≥ **95 %** combined.
+- **Régression suite globale** : 0 fail post-migration call-sites
+  tests existants (1095 PASS → 1110+ PASS attendu post-Round 3).
+
+### Engagements / Interdits
+
+Maintenus : #1 #2 #3 #4 #4-bis #6. GF-2 délégué + GF-7 + GF-8.
+
+**Levée partielle DEC-017** : modif `src/trader_bot/state/persistence.py`
+autorisée pour **ces 4 méthodes uniquement** (signatures spec L1-L4
+ci-dessus). Aucune autre touche module 18 (dataclasses figées,
+schema SQL inchangé, writes inchangés, transactions inchangées).
+
+Interdits brief v1.0 maintenus :
+- ❌ Endpoint POST/PUT/DELETE (read-only strict v1.0).
+- ❌ Auth v1.0 (PH5-Q6 lock).
+- ❌ Accès `persistence._conn` ou `_private` côté module 24.
+- ❌ Modif `dashboard/app.py` DEC-024 (mount via helper extension
+  `extend_app_with_audit_router(app)`).
+- ❌ Aucune nouvelle dépendance Python.
+- ❌ `git push` (GF-1).
+
+### Commits séparés attendus Round 3 (8-10 commits)
+
+```
+feat(state): add list_runs paginated query
+feat(state): add list_trades paginated query
+feat(state): extend query_events with until/offset + return total
+feat(state): extend list_kill_triggers with switch_name/severity/since/until/limit/offset + return total
+test(state): migrate query_events + list_kill_triggers call-sites + add pagination tests
+feat(dashboard): add audit Pydantic response models
+feat(dashboard): implement audit router + 5 endpoints
+feat(dashboard): add extend_app_with_audit_router helper
+test(dashboard): cover AU1-AU10 + 30-35 tests + seeded persistence factory
+trader: report module 24 dashboard/endpoints/audit ACCEPTANCE READY
+```
+
+### Pas de Round 2-bis
+
+Lock v1.1 directif. Trader peut entamer Round 3 implémentation
+directement.
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `<commit ce lock v1.1>` (sera émis dans le même
+   commit Strategist que cet ajout inbox + addendum brief +
+   STATUS.md).
+2. Vérifier coverage cumulé baseline 100 % module 18 + 100 % module
+   23 `dashboard/app.py` (DEC-024).
+3. Implémenter L1-L4 en respectant signatures spec.
+4. Migrer 24 call-sites tests `query_events|list_kill_triggers`.
+5. Implémenter module 24 selon brief v1.0 + addendum lock v1.1.
+6. Tests AU1-AU10 + pagination dédiée module 18.
+7. Coverage ≥ 95 % module 24, ≥ 100 % module 18.
+8. Rapport `bridge/inbox-strategist.md` ACCEPTANCE READY avec
+   coverage par fichier (engagement #6).
+
+GO Round 3 Path A 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves
+arbitre).
+
+---
+
+*Lock v1.1 module 24 émis par Claude Strategist le 2026-05-13
+post-Round 2 RFC ⚠️ Trader. **Path A retenu** (extension module 18
+minimale, 4 méthodes read-only paginated). §6.1 BLOQUANT résolu via
+réouverture DEC-017 ciblée. §6.2 mineur signal_date Pydantic coerce
+documenté. GF-8 #4-bis Strategist : 4/4 claims Trader confirmés par
+grep direct + 0 call-site src/ vérifié (breaking signature safe sur
+production). 30ème cycle bidirectionnel #4-bis Phase 5 (42ème
+cumulé) — Bucket B remonté légitimement par Trader, arbitré en Path
+A par Strategist. Effort cumulé estimé 11-15.5h.*
+
