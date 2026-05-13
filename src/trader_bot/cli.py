@@ -14,6 +14,7 @@ from pathlib import Path
 
 import typer
 
+from trader_bot.dashboard.main import dashboard_app
 from trader_bot.data.cache import OHLCVCache
 from trader_bot.data.providers import YFinanceProvider
 from trader_bot.data.universe import (
@@ -27,6 +28,7 @@ data_app = typer.Typer(help="Data layer commands")
 universe_app = typer.Typer(help="Universe commands")
 app.add_typer(data_app, name="data")
 app.add_typer(universe_app, name="universe")
+app.add_typer(dashboard_app, name="dashboard")
 
 DEFAULT_CACHE_DIR = Path("./cache")
 DEFAULT_UNIVERSE_YAML = Path("configs/universe_sp500_nasdaq100.yaml")
