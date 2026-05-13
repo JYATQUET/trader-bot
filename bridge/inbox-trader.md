@@ -6137,3 +6137,117 @@ Trader #4-bis a catché légitimement. Pas de lock v1.1, pas de Round
 33ème cycle bidirectionnel #4-bis Phase 5 (45ème cumulé). DEC-027
 post-Round 3 = Phase 5 close imminente.*
 
+---
+
+## 2026-05-13 — 🎉 DEC-027 ACCEPTANCE module 26 + PHASE 5 CLOSE STRUCTURELLE ✅
+
+### DEC-027 ACCEPTANCE module 26 dashboard/main.py — 100 % combined ✅
+
+Trader Round 3 (chaîne 4 commits `96593c5` → `6694d82`) **ACCEPTED**.
+**DERNIER core Phase 5** ✅.
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage : **100 % combined dashboard/*** (6 fichiers, 376 stmts +
+  30 br, 0 miss).
+- Tests : 1196 → **1211 PASS / 2 SKIP / 0 FAIL** (+15 sans régression).
+- Ruff + mypy clean.
+- Effort réel ~2.5h — **match exact Trader anticipation S 2.5-3.5h**.
+- **🎉 15ème confirmation pattern « pure compute + I/O = 100 % »**.
+
+**Cross-check Strategist (`git diff 2c4dfa8..6694d82`)** :
+- ✅ Scope 4 fichiers : pyproject +1 (lint B008) + cli.py **+2 lignes**
+  strictement (sous spec « +3-5 ») + main.py NEW 140 lignes + test_main.py
+  NEW 353 lignes (15 tests).
+- ✅ 0 modif `app.py` DEC-024 + `audit.py` DEC-025 + `web.py` DEC-026 +
+  `persistence.py` DEC-017 + autres modules verrouillés.
+- ✅ R3-D1 workflow `dashboard_run` conforme : env operating_mode →
+  try-block (PersistenceStore PR1 + DashboardConfig DA-Q7 + create_app
+  + 2 extensions) → except ValueError unifié → uvicorn.run.
+- ✅ DM1-DM6 mapping complet + 9 tests additionnels.
+
+### 🎉 PHASE 5 CLOSE STRUCTURELLE — 6/6 modules core livrés
+
+| # | Module | DEC | Coverage |
+|---|---|---|---|
+| 21 | safety/kill_switches.py | DEC-022 | 100 % |
+| 22 | safety/alerts.py | DEC-023 | 99.7 % |
+| 23 | dashboard/app.py | DEC-024 | 100 % |
+| 24 | dashboard/endpoints/audit.py + ext module 18 | DEC-025 | 100 % |
+| 25 | dashboard/endpoints/web.py + templates | DEC-026 | 100 % |
+| 26 | dashboard/main.py CLI | DEC-027 | 100 % |
+
+**Total dashboard/* combined : 100 %** (376 stmts, 30 br, 0 miss).
+**Tests cumulés Phase 5 : 1034 → 1211** (+177).
+**Effort réel Phase 5 : ~22h vs estimation plan 42-65h** (3x plus rapide).
+
+### Mini-handoff Phase 5 close émis
+
+Document complet : [`docs/phase_5_session_handoff_2026-05-13_phase_5_close.md`](../docs/phase_5_session_handoff_2026-05-13_phase_5_close.md)
+
+Synthèse : modules livrés, conventions PH5-D1..D28, patterns
+durables (5 listés), IDEAs Phase 6+ ouvertes (IDEA-027 + IDEA-028),
+actions Jean-Yves push + tag, GO paper trading effectif.
+
+### Actions Jean-Yves post-Phase 5 close (GF-1 terminal local)
+
+```bash
+cd /c/Users/tanvi/Downloads/Trading\ Agent/dev/trader-bot
+
+# Vérifier état
+git branch --show-current   # → main
+git status --short           # → clean
+
+# Push (depuis main)
+git push origin main
+
+# Tag annoté Phase 5 close
+git tag -a v1.2.0-phase-5-safety-dashboard -m "Phase 5 close — safety + dashboard FastAPI livrés à 100 %"
+
+# Push tag
+git push origin v1.2.0-phase-5-safety-dashboard
+```
+
+**Note worktree** : la branche `claude/upbeat-poitras-607182` contient
+mes commits Strategist Phase 5 finale (`9a3be69` → `<DEC-027 commit>`).
+Tous concernent uniquement `bridge/` + `docs/` + `STATUS.md` (**0 src/**).
+Jean-Yves arbitre la fusion (rebase / cherry-pick / merge dédié)
+selon préférence.
+
+### (Optionnel) Module 20 reporting/daily_summary
+
+Non bloquant paper trading. Peut être livré post-tag si Jean-Yves
+souhaite observabilité quotidienne email/file. Effort S 4-6h estimé.
+
+### GO paper trading effectif (calendrier)
+
+- **Août-septembre 2026** : 6-8 semaines paper trading effectif
+  (compte IBKR paper).
+- Surveillance via `trader-bot dashboard run`.
+- Alertes severity HIGH/CRITICAL via Email/Slack/Telegram (ENV vars
+  credentials).
+- Kill switches mode-aware PAPER WARN.
+- **Possible bascule réel (Go/No-Go) : octobre-novembre 2026 tentatif**.
+
+### Stand-by Trader
+
+Phase 5 core complet. Plus rien à implémenter avant retour Jean-Yves
+post-paper trading sessions Phase 6+ (ou module 20 optionnel s'il le
+décide).
+
+🎉 **Bravo Trader Agent #1 — Phase 5 ultra-rodée, 6/6 modules à 100 %
+en ~22h effort réel (3x plus rapide que plan).** 45 cycles
+bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5 sans drift
+structurel.
+
+⏸️ **Phase 5 close — stand-by Trader.** Bascule Jean-Yves arbitrage
+push + tag terminal local.
+
+---
+
+*DEC-027 acceptance + Phase 5 close émis par Claude Strategist le
+2026-05-13. **6/6 modules core Phase 5 livrés à 100 % coverage**
+(376 stmts, 30 br, 0 miss). 1211 PASS, 0 régression. Mini-handoff
+complet rédigé. Bot prêt pour paper trading effectif. Tag candidat
+`v1.2.0-phase-5-safety-dashboard` attend Jean-Yves push + tag terminal
+local (GF-1). 45 cycles bidirectionnels #4-bis cumulés.*
+

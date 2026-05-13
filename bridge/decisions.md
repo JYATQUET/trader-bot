@@ -2120,3 +2120,155 @@ après.
 - **#6 coverage report par fichier** ✅ : 5 fichiers + 5 coverage % (100/100/100/100/100).
 - **GF-2 héritage** ✅ : read-only HTML, refus dur PILOT côté app.py DEC-024 inchangé.
 - **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff vérifié + WE1-WE10 mapping + R3-D1..D3 spec exact.
+
+---
+
+## DEC-027 — Acceptance Round 3 module 26 dashboard/main.py CLI entry (100 % combined, 6ème et DERNIER livrable core Phase 5 ✅) — 🎉 PHASE 5 CLOSE STRUCTURELLE
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 module 26 (post GO Round 3 direct + R3-D1 Strategist `e0f17de` post Round 2 READY ✅ Trader `f62c679`, brief v1.0 `28774b9`)
+- **Contexte** : Trader Round 3 (chaîne 4 commits `96593c5` main.py CLI + `eb6a8de` cli.py registration + `8b401c4` DM1-DM6 + 15 tests + uvicorn mock + `6694d82` handoff) a livré le dernier module core Phase 5. **Coverage 100 % combined dashboard/*** (6 fichiers, 376 stmts + 30 branches, 0 miss). 15 tests CLI ajoutés, 0 régression sur 1196 tests cumulés. **🎉 Phase 5 core 6/6 modules livrés à 100 % coverage**.
+
+- **Métriques (vérifiées indépendamment Strategist via diff + git show)** :
+  - `dashboard/__init__.py` : **100.0 %** (2 stmts) — DEC-024 maintenu
+  - `dashboard/app.py` : **100.0 %** (70 stmts, 4 br) — DEC-024 maintenu
+  - `dashboard/endpoints/__init__.py` : **100.0 %** (3 stmts) — DEC-025/026 maintenu
+  - `dashboard/endpoints/audit.py` : **100.0 %** (125 stmts, 4 br) — DEC-025 maintenu
+  - `dashboard/endpoints/web.py` : **100.0 %** (142 stmts, 20 br) — DEC-026 maintenu
+  - `dashboard/main.py` : **100.0 %** (34 stmts, 2 br, 0 miss)
+  - **Coverage combined dashboard/* Phase 5** : **100.0 %** ✅ (376 stmts, 30 br, 0 miss) — **6/6 livrables à 100 %**
+  - Suite cumul : 1196 → **1211 PASS / 2 SKIP / 0 FAIL** ✅ exact (+15, 0 régression)
+  - Ruff All checks passed ✅ (dashboard + cli + tests)
+  - **mypy 0 issues** ✅ (6 source files)
+  - Effort réel **~2.5h** — match exact Trader anticipation lower bound S (2.5-3.5h). Pattern Phase 5 façade rodé + sub-typer pattern Phase 1 reproductible.
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 15ème confirmation** :
+  - dashboard/main.py CLI = 15ème confirmation pattern. **Phase 5 entière à 100 %** sauf safety/alerts.py 99.7 % (1 ligne Protocol ellipsis non-coverable structurellement).
+
+- **GF-8 #4-bis Strategist (cross-check indépendant `git diff 2c4dfa8..6694d82`)** :
+  - ✅ Scope 4 fichiers : pyproject.toml +1 (lint B008 main.py per-file-ignore) + cli.py +2 lignes + main.py NEW 140 lignes + test_main.py NEW 353 lignes.
+  - ✅ 0 modif `app.py` / `audit.py` / `web.py` / `persistence.py` / autres modules verrouillés DEC-017/024/025/026.
+  - ✅ `cli.py` extension **strictement +2 lignes** : import `from trader_bot.dashboard.main import dashboard_app` (l.17) + `app.add_typer(dashboard_app, name="dashboard")` (l.31). Sous spec « +3-5 lignes ».
+  - ✅ `main.py` structure conforme R3-D1 :
+    - `dashboard_app = typer.Typer(help="Dashboard server commands")` l.64
+    - `@dashboard_app.command("run")` l.70
+    - `operating_mode = os.environ.get(...)` l.103 — PH5-D28 ENV var pattern
+    - PersistenceStore + DashboardConfig dans try-block l.108-114 (PR1 raise PILOT en premier)
+    - `except ValueError as exc:` l.117 + `raise typer.Exit(1) from exc` — catch unifié couvre PR1 (DEC-017) + DA-Q7 (DEC-024)
+    - `uvicorn.run(app, host=host, port=port, reload=reload)` l.134
+  - ✅ pyproject +1 = lint B008 per-file-ignore `dashboard/main.py` (PAS nouvelle dep, pattern cohérent DEC-025/026).
+
+- **DM1-DM6 mapping complet** ✅ :
+  - DM1 default args → uvicorn called PAPER mode ✅
+  - DM2 custom host/port/reload propagés ✅
+  - DM3 port=70000 → CLI exit ≠ 0 (typer Option min/max) ✅
+  - DM4 persistence-path inexistant → Exit(1) ✅
+  - DM5 PILOT/AUTONOMOUS → ValueError → Exit(1) ✅
+  - DM6 audit + web routers mounted post assembly ✅
+  - + 9 tests additionnels anti-monotonicité.
+
+- **R3-D1 livré conforme** :
+  - Defaults verbatim : 127.0.0.1 / 8000 / Path("./data/state.db") / `TRADER_BOT_OPERATING_MODE` / PAPER_TRADING / reload=False.
+  - Workflow : configure_logging → path.exists check → env operating_mode → try block (PersistenceStore + DashboardConfig + create_app + 2 extensions) → except ValueError → uvicorn.run.
+  - DA-Q7 unreachable en pratique (PR1 raise PILOT en premier) — testé déjà isolé côté DEC-024 DA3, pas de duplication test_main.py.
+
+- **Conformité interdits brief v1.0** :
+  - ❌ Modif `dashboard/{app,endpoints/audit,endpoints/web}.py` : AUCUNE ✅.
+  - ❌ Modif autres src/ verrouillés : AUCUNE ✅.
+  - ❌ Validation refus PILOT dupliquée CLI : AUCUNE ✅ (délégué PR1 + DA-Q7).
+  - ❌ Tests qui lancent uvicorn.run réellement : AUCUN ✅ (PH5-D27 mock pattern).
+  - ❌ Nouvelle dépendance Python : AUCUNE ✅.
+  - ❌ Modif `cli.py` autre que registration : AUCUNE ✅ (strictement +2 lignes).
+  - ❌ git push : AUCUN ✅ (GF-1).
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean post-commit Trader.
+
+- **Bucket A vigilance (33ème cycle bidirectionnel #4-bis Phase 5, 45ème cumulé)** : **NON DÉTECTÉ**. typer Option ge/le auto-validation. ValueError catch unifié déterministe. Path.exists() check avant store open. ENV var fallback default PAPER_TRADING. uvicorn.run signature stable.
+
+- **4 commits Trader Round 3 conformes convention granularité review** :
+  - `96593c5` feat(dashboard): add main.py CLI entry (typer dashboard sub-app)
+  - `eb6a8de` feat(cli): register dashboard_app sub-typer
+  - `8b401c4` test(dashboard): cover DM1-DM6 + 15 tests + uvicorn mock + CliRunner
+  - `6694d82` trader: Round 3 module 26 dashboard/main — ACCEPTANCE READY (DERNIER core)
+
+- **Statut** : `active` ✅ (module 26 production-ready, **6ème et DERNIER livrable core Phase 5**). **🎉 PHASE 5 CORE 6/6 LIVRÉS 100 % COVERAGE**.
+
+- **Références commits** :
+  - `28774b9` (Strategist DEC-026 + brief module 26 CLI Round 1)
+  - `f62c679` (Trader Round 2 READY ✅)
+  - `e0f17de` (Strategist GO Round 3 direct + R3-D1 correction §6.1)
+  - `96593c5` + `eb6a8de` + `8b401c4` (Trader Round 3 impl + tests)
+  - `6694d82` (Trader Round 3 report)
+  - `<DEC-027 commit Strategist>` (cette décision + mini-handoff Phase 5 close)
+
+- **Tag(s) impacté(s)** : tag candidat **`v1.2.0-phase-5-safety-dashboard`** post-DEC-027 (Jean-Yves push + tag, terminal local GF-1). Mini-handoff Strategist préparé.
+
+### Bilan engagements module 26
+
+- **#1 symbolique** ✅ : `tests/dashboard/_factories.py` (DEC-024/025/026) + `tmp_path` SQLite via PersistenceStore.
+- **#2 anti-monotonicité** ✅ : default/custom args × valid/invalid port × PAPER/PILOT mode × file missing/present × routers mounted/assembled.
+- **#3 types exhaustifs** ✅ : Path / int / bool / str typed, OperatingMode Literal (DEC-024).
+- **#4-bis bidirectionnel** ✅ : 33ème cycle Phase 5 (45ème cumulé). 1 mineur §6.1 (signature PersistenceStore 2 params) catché légitimement par Trader Round 2 + résolu inline R3-D1 sans lock v1.1 (pattern N+8-review / 25 reproduit). Mea culpa Strategist sur brief workflow §4 documenté.
+- **#6 coverage report par fichier** ✅ : 6 fichiers dashboard/* + 6 coverage % (100/100/100/100/100/100).
+- **GF-2 héritage** ✅ : refus PILOT/AUTONOMOUS délégué PR1 (DEC-017) + DA-Q7 (DEC-024), pas de duplication côté CLI.
+- **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff exhaustif + R3-D1 spec match.
+
+### 🎉 Bilan Phase 5 CLOSE
+
+**6/6 modules core livrés** + 7 DEC verrouillées (DEC-022 → DEC-027 + DEC-021 héritage Phase 4-bis).
+
+**Coverage agrégée Phase 5** :
+- `safety/__init__.py` : 100 %
+- `safety/kill_switches.py` : 100 %
+- `safety/alerts.py` : 99.4 % isolated / 99.7 % combined (1 Protocol ellipsis)
+- `dashboard/*` : **100 % combined** (376 stmts, 30 br, 0 miss)
+- **Module 18 étendu (lock v1.1 DEC-025 Path A)** : 100 % maintenu
+
+**Tests cumulés Phase 5** : 1034 (entrée Phase 5) → **1211 PASS / 2 SKIP / 0 FAIL** (+177 tests Phase 5).
+
+**Patterns durables émergents Phase 5 (à préserver Phase 6+)** :
+1. **« pure compute + I/O = 100 % »** 15 confirmations cumulées (de 12 entrée Phase 5).
+2. **« workaround inline + documentation Phase 6+ »** 2 confirmations (`_INITIAL_CAPITAL_EUR` module-level + L2 `last_update_at` divergence) — convention quand contrainte verrouillage modules antérieurs.
+3. **« audit endpoints filtres temporels sur sort key naturel »** convention DEC-025/026 (last_update_at trades, started_at runs, timestamp events, triggered_at kill_switches).
+4. **« Mini-directives GO Round 3 inline vs lock v1.1 »** pattern N+8-review module 14 reproduit 3x Phase 5 (modules 23/25/26) — alternative légère au lock v1.1 quand écarts mineurs catchés Trader Round 2.
+5. **« Helper extension `extend_app_with_*_router(app)` »** PH5-D22 — pattern découplage sans modif `app.py` verrouillé.
+
+**Conventions durables documentées** :
+- PH5-D8 credentials ENV vars only (PAS YAML versionnés)
+- PH5-D11 tolérance failure backends (log + continue, pas raise)
+- PH5-D18 read-only API/HTML strict v1.0
+- PH5-D22 helper extension router (PAS modif app.py verrouillé)
+- PH5-D23 templates Jinja2 dans `dashboard/templates/` package
+- PH5-D24 static via CDN uniquement (PAS `static/` dir)
+- PH5-D25 réutiliser PersistenceStore query helpers (PAS round-trip Pydantic)
+- PH5-D26 sub-typer pattern cohérent Phase 1
+- PH5-D27 uvicorn.run mocké dans tests
+- PH5-D28 OperatingMode via ENV var
+
+**IDEAs nouvelles Phase 5 ouvertes (Phase 6+)** :
+- IDEA-027 P3 OperatingMode alignment cross-modules (Phase 6+ pré-PILOT)
+- IDEA-028 P2 thread-safety sqlite3 (Phase 6+ pré-PILOT — dette technique paper trading multi-thread)
+
+**Réponse PH5-Q1..10 finales** (toutes arbitrées au fil des briefs) :
+- PH5-Q1 daily_loss_limit EUR + valeur configurable (DEC-022)
+- PH5-Q2 max_consecutive_losses configurable (DEC-022)
+- PH5-Q3 ib_disconnected_seconds 300s (DEC-022)
+- PH5-Q4 3 backends Email/Slack/Telegram stdlib (DEC-023)
+- PH5-Q5 ENV vars only credentials (DEC-023)
+- PH5-Q6 Auth aucune v1.0 (DEC-024)
+- PH5-Q7 Port 8000 standard (DEC-024/027)
+- PH5-Q8 Pagination limit/offset (DEC-025)
+- PH5-Q9 Pas auto-refresh JS v1.0 (DEC-026)
+- PH5-Q10 Localization EN v1.0 (DEC-026)
+
+**Garde-fous Phase 5 acquis (à préserver Phase 6+)** :
+- GF-2 héritage : refus dur PILOT/AUTONOMOUS propagé Persistence + Dashboard
+- GF-7 + GF-8 actifs (35 cycles bidirectionnels cumulés Phase 3b+4+4bis+5)
+
+**Path post-DEC-027 — Phase 5 close → paper trading effectif** :
+1. Mini-handoff Strategist `docs/phase_5_session_handoff_2026-05-13_phase_5_close.md` ← émis avec cette DEC-027
+2. Jean-Yves : `git push origin main` (GF-1 terminal local)
+3. Jean-Yves : tag annoté `v1.2.0-phase-5-safety-dashboard` (GF-1 terminal local)
+4. (Optionnel) module 20 reporting/daily_summary.py post-tag — non bloquant paper trading
+5. **GO paper trading effectif 6-8 sem (août-septembre 2026)**
+6. **Possible bascule réel (Go/No-Go)** → oct-novembre 2026 tentatif
