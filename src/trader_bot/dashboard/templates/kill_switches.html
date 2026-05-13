@@ -1,0 +1,61 @@
+{# Kill switches log page — list_kill_triggers + pre-configured filter links.
+
+   Context expected :
+     - triggers : list of KillSwitchTrigger.
+     - only_unresolved : bool (current filter).
+     - severity : str | None (current filter).
+     - total, limit, offset, items_count.
+#}
+{% extends "base.html" %}
+{% block title %}Kill switches log — Trader-Bot Dashboard{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <h2>Kill switches log</h2>
+  <p class="text-muted small">
+    Filters (WE-Q7 pre-configured links) :
+    <a href="/kill-switches/log">All</a> ·
+    <a href="/kill-switches/log?only_unresolved=true">Unresolved only</a> ·
+    <a href="/kill-switches/log?severity=CRITICAL">CRITICAL</a> ·
+    <a href="/kill-switches/log?severity=HIGH">HIGH</a> ·
+    <a href="/kill-switches/log?severity=WARN">WARN</a> ·
+    <a href="/kill-switches/log?severity=CRITICAL&only_unresolved=true">
+      CRITICAL unresolved
+    </a>
+  </p>
+  <p class="text-muted small">
+    Active filters :
+    only_unresolved = <code>{{ only_unresolved }}</code>,
+    severity = <code>{{ severity or 'any' }}</code>.
+    {{ total }} trigger{{ '' if total == 1 else 's' }} found.
+  </p>
+  {% if triggers %}
+    <table class="audit">
+      <thead>
+        <tr>
+          <th>Trigger</th><th>Triggered at</th>
+          <th>Switch</th><th>Severity</th>
+          <th>Reason</th>
+          <th>Resolved at</th><th>Resolution</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in triggers %}
+          <tr>
+            <td>{{ t.trigger_id }}</td>
+            <td>{{ t.triggered_at }}</td>
+            <td>{{ t.switch_name }}</td>
+            <td>{{ t.severity }}</td>
+            <td>{{ t.reason }}</td>
+            <td>{{ t.resolved_at or '—' }}</td>
+            <td>{{ t.resolution_note or '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include "partials/_pagination.html" %}
+  {% else %}
+    <p class="empty-msg">No kill switch matches the current filters.</p>
+  {% endif %}
+</section>
+{% endblock %}

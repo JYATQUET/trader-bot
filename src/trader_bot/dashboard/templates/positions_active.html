@@ -1,0 +1,53 @@
+{# Active positions page — list_trades(only_active=True).
+
+   Context expected :
+     - trades : list of TradeStateSnapshot.
+     - total, limit, offset, items_count.
+#}
+{% extends "base.html" %}
+{% block title %}Active positions — Trader-Bot Dashboard{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <h2>Active positions</h2>
+  <p class="text-muted small">
+    {{ total }} active position{{ '' if total == 1 else 's' }}
+    (phase != <code>CLOSED</code>).
+  </p>
+  {% if trades %}
+    <table class="audit">
+      <thead>
+        <tr>
+          <th>Trade</th><th>Ticker</th>
+          <th>Phase</th><th>Regime</th>
+          <th>Entry</th><th>Stop</th><th>R1</th><th>R2</th>
+          <th>Qty rem.</th>
+          <th>P&L (R)</th><th>P&L (EUR)</th>
+          <th>Last update</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in trades %}
+          <tr>
+            <td>{{ t.trade_id }}</td>
+            <td><strong>{{ t.ticker }}</strong></td>
+            <td>{{ t.phase }}</td>
+            <td>{{ t.current_regime or '—' }}</td>
+            <td>{{ t.entry_price or '—' }}</td>
+            <td>{{ t.stop_current or '—' }}</td>
+            <td>{{ t.target_r1 or '—' }}</td>
+            <td>{{ t.target_r2 or '—' }}</td>
+            <td>{{ t.qty_remaining or 0 }}</td>
+            <td>{{ '%.2f' % t.pnl_r }}</td>
+            <td>{{ '%.2f' % t.pnl_eur }}</td>
+            <td>{{ t.last_update_at }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include "partials/_pagination.html" %}
+  {% else %}
+    <p class="empty-msg">No active positions.</p>
+  {% endif %}
+</section>
+{% endblock %}

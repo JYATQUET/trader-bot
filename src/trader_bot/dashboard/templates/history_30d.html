@@ -1,0 +1,75 @@
+{# History (30d) page — trades since today-30d + Plotly equity curve.
+
+   Context expected :
+     - trades : list of TradeStateSnapshot (last_update_at since
+                today-30d).
+     - equity_plot_html : pre-rendered Plotly HTML fragment.
+     - has_plot : bool — False when window has no closed trades.
+     - window_start : date.
+     - today : date.
+     - total, limit, offset, items_count.
+#}
+{% extends "base.html" %}
+{% block title %}History 30d — Trader-Bot Dashboard{% endblock %}
+
+{% block plotly %}
+  {% if has_plot %}
+    <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <h2>History — last 30 days</h2>
+  <p class="text-muted small">
+    Trades updated between <strong>{{ window_start }}</strong> and
+    <strong>{{ today }}</strong>.
+    {{ total }} row{{ '' if total == 1 else 's' }} found.
+  </p>
+</section>
+
+<section class="page-section">
+  <h2>Equity curve (cumulative P&amp;L EUR)</h2>
+  {% if has_plot %}
+    {{ equity_plot_html | safe }}
+  {% else %}
+    <p class="empty-msg">
+      No closed trade in the last 30 days — no equity curve to plot.
+    </p>
+  {% endif %}
+</section>
+
+<section class="page-section">
+  <h2>Trades (last 30 days)</h2>
+  {% if trades %}
+    <table class="audit">
+      <thead>
+        <tr>
+          <th>Trade</th><th>Ticker</th>
+          <th>Phase</th><th>Entry</th><th>Exit</th>
+          <th>P&L (R)</th><th>P&L (EUR)</th><th>Exit reason</th>
+          <th>Last update</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in trades %}
+          <tr>
+            <td>{{ t.trade_id }}</td>
+            <td><strong>{{ t.ticker }}</strong></td>
+            <td>{{ t.phase }}</td>
+            <td>{{ t.entry_date or '—' }}</td>
+            <td>{{ t.exit_date or '—' }}</td>
+            <td>{{ '%.2f' % t.pnl_r }}</td>
+            <td>{{ '%.2f' % t.pnl_eur }}</td>
+            <td>{{ t.exit_reason or '—' }}</td>
+            <td>{{ t.last_update_at }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% include "partials/_pagination.html" %}
+  {% else %}
+    <p class="empty-msg">No trades in the last 30 days.</p>
+  {% endif %}
+</section>
+{% endblock %}

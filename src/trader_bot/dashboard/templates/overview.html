@@ -1,0 +1,23 @@
+{# Overview page — 7 KPIs (R3-D1 lock).
+
+   Context expected from web.py overview() endpoint :
+     - operating_mode, schema_version, generated_at (header/footer).
+     - kpis : list of dicts {label, value, tone, hint}.
+#}
+{% extends "base.html" %}
+{% from "partials/_kpi_card.html" import kpi_card %}
+{% block title %}Overview — Trader-Bot Dashboard{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <h2>Overview</h2>
+  <div class="kpi-grid">
+    {% for kpi in kpis %}
+      {{ kpi_card(
+          label=kpi.label, value=kpi.value,
+          tone=kpi.tone, hint=kpi.hint,
+      ) }}
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
