@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-13 (Trader Round 2 module 22 safety/alerts.py READY ✅ — GO Round 3 direct sans lock v1.1 ; 26ème cycle bidirectionnel #4-bis Phase 5 stable ; 5/5 grep cohérent + 10/10 AL-Q AGREE strict)
+**Dernière mise à jour** : 2026-05-13 (🎯 **DEC-023 ACCEPTANCE module 22 safety/alerts.py 99.7 % combined** — 2ème livrable Phase 5 ✅ + GO module 23 dashboard/app.py brief Round 1 posé)
 
 ---
 
@@ -61,6 +61,7 @@
 - **Modules Phase 5 livrés** :
   - `safety/__init__.py` : **100 %** ✅ DEC-022 (re-exports)
   - `safety/kill_switches.py` : **100 %** ✅ DEC-022 (6 SwitchName + mode-aware severity + 6 helpers + 40 tests, **premier livrable Phase 5 ✅**)
+  - `safety/alerts.py` : **99.4 %** isolated / **99.7 %** combined ✅ DEC-023 (3 backends Email/Slack/Telegram stdlib + AlertBackend Protocol + 33 tests AL1-AL8, **2ème livrable Phase 5 ✅**)
 
 - **Module 14 (ACCEPTED, N+8 — DEC-015)** :
   - Round 1 brief : posé v1.0 (`docs/briefs/brief_reporting_reports_v1_0.md`)
@@ -73,7 +74,7 @@
 
 ---
 
-## Décisions actives (DEC-001 → DEC-022)
+## Décisions actives (DEC-001 → DEC-023)
 
 Détail complet : `bridge/decisions.md`.
 
@@ -101,6 +102,7 @@ Détail complet : `bridge/decisions.md`.
 | **DEC-020** | 🎉 **Acceptance finale module 19 pipeline/live.py 95.1 % combined + PHASE 4 CLOSE STRUCTURELLE** (Round 3 candidate `92d3b74` 94.9 % + audit follow-up 4 axes clean — 2 lacunes mineures fixées (`lot_size` mapping + SQLite-pending reconcile) + 0 Bucket A nouveau, sweep manuel Bucket A 4 questions discriminantes clean, 56 tests = 44 candidate + 12 audit, effort réel ~5.5h candidate + ~2.5h audit, pattern Trilogy Bucket A runner Phase 3b reproduit avec succès, Phase 4-bis ouverte pour wire `_friday_signal_eval` faithful IDEA-026 P1) | `pipeline/{live,__init__}.py` + `configs/pipeline_live.yaml` + `docs/audits/audit_pipeline_live.md` |
 | **DEC-021** | 🎯 **Acceptance finale Phase 4-bis `pipeline/signal_eval_production.py` 89.0 % combined + PAPER TRADING UNBLOCKED** (lock v1.1 §6.1+§6.2+§6.3 acquittés intégralement — `compute_trade_levels` rename + `evaluate_pending_order` Friday-banned anti-régression empirique test + portfolio_engine 3-step pipeline post-loop, 20 tests, effort réel ~3.5h, plateau Bucket D justifié pattern « wire production = logique strategy déjà testée Phase 3a », convention durable wire production acquise) | `pipeline/signal_eval_production.py` + `pipeline/__init__.py` extension |
 | **DEC-022** | 🚀 **Acceptance module 21 safety/kill_switches.py 100 % combined — premier livrable Phase 5** (6 SwitchName Literal + mode-aware severity PAPER WARN/PILOT HIGH+CRITICAL/BACKTEST bypass + 40 tests KS1-KS8, effort réel ~3h, pattern « pure compute + I/O = 100 % » 10ème confirmation, IDEA-027 P3 Phase 6+ OperatingMode alignement documenté) | `safety/{kill_switches,__init__}.py` + `configs/kill_switches.yaml` |
+| **DEC-023** | 🚀 **Acceptance module 22 safety/alerts.py 99.7 % combined — 2ème livrable Phase 5** (3 backends Email/Slack/Telegram stdlib + AlertChannel Literal 3 + Protocol AlertBackend + 33 tests AL1-AL8, effort réel ~2.5h, pattern « pure compute + I/O = ≥99 % » 11ème confirmation, PH5-D8 ENV vars credentials only respecté, PH5-D11 tolérance failure validée empiriquement) | `safety/alerts.py` + `safety/__init__.py` extension + `configs/alerts.yaml` |
 
 ---
 
@@ -162,7 +164,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 5 N+1 DEC-022** | acceptance module 21 safety/kill_switches.py | Strategist | ✅ émis (`bridge/decisions.md`) |
 | **Phase 5 N+2** | module 22 safety/alerts.py brief Round 1 (3 backends Email/Slack/Telegram) | Strategist | ✅ posé (`docs/briefs/brief_alerts_v1_0.md`) |
 | **Phase 5 N+2 Round 2** | module 22 safety/alerts.py pre-code review | Trader | ✅ READY (`e68b34b`) — 5/5 grep cohérent + 10/10 AL-Q AGREE strict, 1 cosmétique §6.1 anticipé brief |
-| **Phase 5 N+2 GO Round 3** | module 22 safety/alerts.py implémentation + tests | Trader | ⏳ pending (effort M 6-10h, anticipation Trader S-M 4-7h) |
+| **Phase 5 N+2 GO Round 3** | module 22 safety/alerts.py implémentation + tests | Trader | ✅ ACCEPTANCE READY **99.7 % combined** — commit `f634709` (effort réel ~2.5h) |
+| **Phase 5 N+2 DEC-023** | acceptance module 22 safety/alerts.py | Strategist | ✅ émis (`bridge/decisions.md`) |
+| **Phase 5 N+3** | module 23 dashboard/app.py brief Round 1 (FastAPI factory + lifespan + DI + CORS + /healthz) | Strategist | ✅ posé (`docs/briefs/brief_dashboard_app_v1_0.md`) |
+| **Phase 5 N+3 Round 2** | module 23 dashboard/app.py pre-code review | Trader | ⏳ pending (effort S-M 5-8h ; 2 new deps uvicorn + httpx) |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
 

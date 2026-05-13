@@ -4921,3 +4921,84 @@ Pas de DEC formel pour ce GO Round 3 (procédural).
 
 GO Round 3 implémentation module 22 safety/alerts.py. 🚀
 
+---
+
+## 2026-05-13 — DEC-023 ACCEPTANCE module 22 ✅ + GO module 23 dashboard/app.py brief Round 1
+
+### DEC-023 émis — module 22 safety/alerts.py ACCEPTÉ
+
+Trader Round 3 (`f634709`) ACCEPTÉ. **2ème livrable Phase 5** production-
+ready. **27ème cycle bidirectionnel #4-bis** (39ème cumulé).
+
+**Cross-check Strategist** :
+- `safety/__init__.py` : **100.0 %** ✅
+- `safety/alerts.py` : **99.4 %** (143 stmts, 1 miss = ligne 130 Protocol ellipsis non-coverable)
+- `safety/kill_switches.py` : 100.0 % (unchanged DEC-022)
+- Combined `safety/*` : **99.7 %** ✅ (+4.7pp vs cible 95 %)
+- Suite cumul : 1034 → **1067 PASS / 2 SKIP / 0 FAIL** ✅
+- Ruff All checks passed ✅
+
+**Pattern « pure compute + I/O = ≥99 % » 11ème confirmation**.
+
+**Effort réel Trader ~2.5h** vs estimation 6-10h.
+
+---
+
+### 🚀 GO module 23 — `dashboard/app.py` brief Round 1 v1.0
+
+**Module 23 = 3ème livrable Phase 5** (FastAPI app setup + lifespan +
+DI).
+
+Long brief → **[`docs/briefs/brief_dashboard_app_v1_0.md`](../docs/briefs/brief_dashboard_app_v1_0.md)**
+(~650 lignes).
+
+### Synthèse module 23
+
+- **`dashboard/app.py`** = squelette FastAPI Phase 5 (PAS d'endpoints
+  métier — réservés modules 24 + 25).
+- **API publique** :
+  - `create_app(persistence, config=None) -> FastAPI` factory.
+  - `get_persistence(request) -> PersistenceStore` dependency.
+  - `DashboardConfig` dataclass.
+  - `HealthResponse` Pydantic model.
+- **Lifespan async** : startup/shutdown logs.
+- **DI via `fastapi.Depends`** : PersistenceStore read-only injecté
+  via `app.state.persistence`.
+- **CORS middleware** : default `["*"]` (PH5-D15, localhost only v1.0).
+- **Health check `/healthz`** : `{status, schema_version, operating_mode}`.
+- **Mode-aware safety** : `create_app` accepte PAPER_TRADING/BACKTEST,
+  refuse PILOT/AUTONOMOUS (GF-2 héritage prudent v1.0).
+- **2 nouvelles deps** : `uvicorn>=0.27` (production) + `httpx>=0.27`
+  (test dev).
+- **10 questions DA-Q1..10** + **7 cas extrêmes DA1-DA7**.
+
+### Dépendances
+
+- `state/persistence.py` (DEC-017) — read-only injecté DI
+- `utils/logging.py` (DEC-006)
+- `fastapi` (déjà installé Phase 3b reporting, vérifier >=0.110)
+- NEW : `uvicorn>=0.27` (prod) + `httpx>=0.27` (dev test)
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- fastapi version PyPI (>=0.110 attendu)
+- FastAPI constructor + lifespan kwarg
+- Depends / Request / BaseModel API
+- PersistenceStore.get_schema_version DEC-017 signature
+- uvicorn version PyPI
+
+### Engagements / Interdits
+
+#1-#6 héritage + GF-2/GF-7/GF-8.
+
+❌ Endpoint métier v1.0 (réservés modules 24+25).
+❌ Endpoint d'écriture (read-only dashboard).
+❌ Auth v1.0.
+❌ Modif modules verrouillés DEC-001 → DEC-023.
+
+### Cible coverage / Effort
+
+≥ **95 %** combined dashboard/*. Effort **S-M (5-8h)**.
+
+GO Round 2 (pre-code review brief_dashboard_app_v1_0.md). 🚀
+

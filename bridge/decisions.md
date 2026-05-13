@@ -1722,3 +1722,91 @@ après.
 - **#4-bis bidirectionnel** ✅ : 25ème cycle (37ème cumulé Phase 3b+4+4bis+5).
 - **#6 coverage report par fichier** ✅ : 2 fichiers + 2 coverage % (100 % + 100 %).
 - **GF-2 délégué** + **GF-7 + GF-8** ✅.
+
+---
+
+## DEC-023 — Acceptance Round 3 module 22 safety/alerts.py (99.7 % combined, 2ème livrable Phase 5 ✅)
+
+- **Date** : 2026-05-13
+- **Session** : Round 3 module 22 (post GO Round 3 direct `208a8b1` post Round 2 READY `e68b34b`, brief v1.0 `9e7e93f`)
+- **Contexte** : Trader Round 3 (commits `2d63576` yaml + `4cf34b2` source 494 lignes + `7488e17` tests 672 lignes + `f634709` report) a livré l'implémentation conformément brief v1.0 + 10/10 AL-Q AGREE strict. **Coverage 99.7 % combined safety/*** (cible 95 % dépassée +4.7pp). 33 tests safety/* ajoutés, 0 régression sur 1067 tests cumulés.
+
+- **Métriques (vérifiées indépendamment Strategist pytest local)** :
+  - `safety/__init__.py` : **100.0 %** (4 stmt extended re-exports)
+  - `safety/alerts.py` : **99.4 %** (143 stmt, 22 branches, 1 miss = ligne 130 Protocol ellipsis non-coverable, 0 BrPart)
+  - `safety/kill_switches.py` : 100.0 % (unchanged DEC-022)
+  - **Coverage combined safety/* Phase 5** : **99.7 %** ✅ (+4.7pp vs cible 95 %)
+  - Suite cumul : 1034 → **1067 PASS / 2 SKIP / 0 FAIL** ✅ exact (+33, 0 régression)
+  - Ruff All checks passed ✅
+  - Effort réel **~2.5h** vs estimation brief M (6-10h) + Trader anticipation S-M (4-7h). Pattern Phase 5 module 21 rodé (~3h) + structure modulaire 3 backends indépendants + Protocol unique converge encore plus vite.
+
+- **10/10 AL-Q AGREE acquittés (cross-check indépendant)** :
+  - AL-Q1 severity routing defaults (WARN log only / HIGH email / CRITICAL 3 backends)
+  - AL-Q2 SMTP starttls port 587
+  - AL-Q3 Slack simple text webhook
+  - AL-Q4 Telegram bot API @BotFather setup
+  - AL-Q5 timeout 5.0s explicite (cohérent CLAUDE.md « tout appel réseau timeout »)
+  - AL-Q6 per_switch_overrides précédence (test dédié)
+  - AL-Q7 build_default_backends omits missing ENV (3 tests : all/none/partial)
+  - AL-Q8 body template 7 fields cohérent KillSwitchTrigger DEC-017
+  - AL-Q9 mock backends injection + 3 integration mock tests
+  - AL-Q10 logger.bind() INFO/WARN/ERROR
+
+- **PH5-D11 tolérance failure validée empiriquement** : tests AL4 (EMAIL fail → continue Slack/Telegram) + AL8 (multiple failures cumulées dans `AlertOutcome.failures`) confirment robustesse.
+
+- **PH5-D8 sec-by-design respecté** : credentials ENV vars UNIQUEMENT, `configs/alerts.yaml` routing severity-channels SEUL (PAS credentials versionnés).
+
+- **Architecture livrée** :
+  - `AlertChannel` Literal[3] (EMAIL / SLACK / TELEGRAM).
+  - **3 dataclasses publiques** : `AlertsConfig` + `AlertOutcome` (+ Mock backends mutable côté tests).
+  - `AlertBackend` Protocol.
+  - **3 backends concrets** :
+    - `EmailBackend` (smtplib + EmailMessage stdlib)
+    - `SlackBackend` (urllib POST stdlib)
+    - `TelegramBackend` (urllib POST bot API stdlib)
+  - `route_alert(...)` stateless tolérant PH5-D11.
+  - `build_default_backends()` ENV-driven AL-Q7 omits missing.
+  - **6 helpers privés** : `_build_title`, `_build_body`, `_get_env`, `_require_env`, `_http_post_json`, `_resolve_channels`.
+
+- **Modifications scope strict (vérifié `git diff 208a8b1..f634709 --stat`)** :
+  - `configs/alerts.yaml` +24 lignes (NEW routing severity-channels SEUL).
+  - `src/trader_bot/safety/__init__.py` +12 lignes (extension re-exports 9 symboles).
+  - `src/trader_bot/safety/alerts.py` +494 lignes (NEW core).
+  - `tests/safety/_factories.py` +90 lignes (extension MockEmail/Slack/Telegram backends avec `raise_on_send` option).
+  - `tests/safety/test_alerts.py` +582 lignes (33 tests dont AL1-AL8).
+  - 0 modif fichiers interdits.
+  - 0 nouvelle dépendance externe.
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean.
+
+- **Bucket A vigilance (27ème cycle bidirectionnel #4-bis)** : **NON DÉTECTÉ**. Patterns défensifs explicites (`_require_env` raise ValueError clair, `_http_post_json` timeout 5.0s + status check, `route_alert` try/except per backend + log ERROR + continue).
+
+- **Pattern « pure compute + I/O = ≥99 % » 11ème confirmation** :
+  - 1 ligne Protocol ellipsis non-coverable est attendue (Protocol stubs Python). Coverage effective 99.4% sur `alerts.py` = équivalent pure compute + I/O frontière 100%.
+
+- **4 commits Trader Round 3 conformes convention granularité review** :
+  - `2d63576` config: alerts.yaml severity routing template (sans credentials)
+  - `4cf34b2` feat(safety): alerts.py 494 lignes
+  - `7488e17` test(safety): 33 tests AL1-AL8 + mock backends factories
+  - `f634709` trader: report Round 3 module 22 ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (module 22 production-ready, **2ème livrable Phase 5**).
+
+- **Références commits** :
+  - `9e7e93f` (Strategist DEC-022 + brief module 22 Round 1)
+  - `e68b34b` (Trader Round 2 READY ✅)
+  - `208a8b1` (Strategist GO Round 3 direct)
+  - `2d63576` + `4cf34b2` + `7488e17` (Trader Round 3 impl + tests)
+  - `f634709` (Trader Round 3 report)
+  - `<DEC-023 commit Strategist>` (cette décision + brief module 23)
+
+- **Tag(s) impacté(s)** : aucun module-specific tag. Tag candidat Phase 5 close `v1.2.0-phase-5-safety-dashboard` post-modules 23+24+25+26.
+
+### Bilan engagements module 22
+
+- **#1 symbolique** ✅ : `MockEmailBackend` + `MockSlackBackend` + `MockTelegramBackend` avec `raise_on_send` option.
+- **#2 anti-monotonicité** ✅ : 3 AlertChannel × 3 severity × 3 backends × success/failure paths.
+- **#3 types exhaustifs** ✅ : Literal 3 + Protocol AlertBackend + 4 frozen+slots dataclasses.
+- **#4-bis** ✅ : 27ème cycle (39ème cumulé Phase 3b+4+4bis+5).
+- **#6 coverage report par fichier** ✅ : 3 fichiers + 3 coverage % (100/99.4/100).
+- **GF-2 délégué** + **GF-7 + GF-8** ✅.
