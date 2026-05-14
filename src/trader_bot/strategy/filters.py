@@ -431,22 +431,34 @@ def _evaluate_b1(
 def _evaluate_b2(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, ind: Any
 ) -> tuple[bool, bool]:
+    # DEC-038 / module 35 (Jean-Yves « go B » 2026-05-14) — tightness
+    # check excludes the breakout candle (current bar). The base is
+    # measured *before* the breakout, not on it (the breakout bar
+    # itself has expanded BB width + a higher high by construction).
     bb = bollinger_bands(weekly["close"], window=ind.bb_period, num_std=ind.bb_num_std)
     sub_idx = weekly.loc[weekly.index <= ref_date].index
-    if len(sub_idx) < ind.bb_width_lookback_weeks + 1:
+    # Need lookback + 2 bars : the percentile window uses the last
+    # ``lookback`` widths and we read the PRE-breakout bar at index
+    # ``-2`` (one bar before the breakout candle at ``-1``).
+    if len(sub_idx) < ind.bb_width_lookback_weeks + 2:
         return (False, False)
     bb_widths = bb.width.loc[sub_idx].dropna()
-    if len(bb_widths) < ind.bb_width_lookback_weeks:
+    if len(bb_widths) < ind.bb_width_lookback_weeks + 1:
         return (False, False)
 
     window_widths = bb_widths.iloc[-ind.bb_width_lookback_weeks :]
-    last_width = bb_widths.iloc[-1]
+    # b2a — pre-breakout BB width (index -2) compared to percentile.
+    last_width = bb_widths.iloc[-2]
     threshold = window_widths.quantile(ind.bb_width_percentile)
     b2a = bool(last_width <= threshold)
 
     sub = weekly.loc[sub_idx]
-    last_5_high = sub["high"].iloc[-5:].max()
-    prev_5_high = sub["high"].iloc[-10:-5].max()
+    if len(sub) < 11:
+        return (b2a, False)
+    # b2b — 5 weekly highs *before* the breakout candle, compared to
+    # the 5 weekly highs immediately preceding that pre-breakout window.
+    last_5_high = sub["high"].iloc[-6:-1].max()
+    prev_5_high = sub["high"].iloc[-11:-6].max()
     b2b = bool(last_5_high <= prev_5_high * 1.02)
 
     return (b2a, b2b)
@@ -455,9 +467,13 @@ def _evaluate_b2(
 def _evaluate_b4(
     daily: pd.DataFrame, ref_date: pd.Timestamp, pivot_value: float
 ) -> tuple[bool, bool]:
-    sub = daily.loc[daily.index <= ref_date].tail(5)
-    if len(sub) < 5 or pivot_value <= 0:
+    # DEC-038 / module 35 — daily micro-base check excludes the
+    # breakout candle (current daily bar). The micro-base is
+    # measured *before* the breakout, not on it.
+    full = daily.loc[daily.index <= ref_date]
+    if len(full) < 6 or pivot_value <= 0:
         return (False, False)
+    sub = full.iloc[-6:-1]  # 5 pre-breakout daily bars
 
     range_5d = float(sub["high"].max() - sub["low"].min())
     mean_price_5d = float(sub["close"].mean())
