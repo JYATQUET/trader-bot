@@ -9254,3 +9254,196 @@ cumulé). Effort réel ~4h (anticipation 4-5h match). Aucun lock,
 aucune nouvelle dep, aucune recommandation auto charter. Bonus flake
 fix threading test via Barrier déterministe. Stand-by DEC-031 +
 Jean-Yves arbitrage paths a/b/c.*
+
+---
+
+## 2026-05-14 — Module 31 mini-validation 2024 — ACCEPTANCE READY ⚠️ 0 trades — bottleneck PER-TICKER filters B/C/D
+
+=== Module 31 mini-validation 2024 — ACCEPTANCE READY ===
+
+🎯 **EMPIRICAL FINDING POST-VALIDATION** : Le mini-backtest 2024 sur
+univers combined (cap 150 tickers, 148/150 fetched OK) confirme la
+révélation module 30 (FILTER A passe 75 % en 2024) **mais produit
+0 trades** car le pipeline complet (FILTER A ∧ B ∧ C ∧ D per
+ticker) est strictement plus restrictif que FILTER A seul. **La
+cause racine résiduelle est downstream FILTER B/C/D**.
+
+§1 HEAD livré : `b046e3a`. Branche `main`, +6 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` pré-existant).
+
+§2 Chaîne 2 commits Option β :
+
+- `c2467bd` — **feat(scripts)**: extend run_backtest_demo with
+  `--universe-yaml` + `--max-tickers` params (+49 lignes).
+- `b046e3a` — **trader**: validation backtest 2024 universe_combined
+  — 0 trades (B/C/D bottleneck). 4 fichiers force-added dans `out/
+  backtest_validation_2024_universe_combined/`.
+
+§3 Setup validation :
+
+| Param | Valeur |
+|---|---|
+| Universe | `configs/universe_combined.yaml` → 1947 tickers |
+| `--max-tickers` cap | **150** (budget yfinance 1-2h) |
+| Tickers fetched OK | **148/150** (MOGA delisted) |
+| Période backtest | **2023-01-01 → 2024-12-31** (warmup 1y + 2024 signals) |
+| Strategy YAML | `strategy_shl_us_v1.1.yaml` charter-locked |
+| Indices fetched | ^GSPC + ^IXIC + ^VIX + SPY + EURUSD=X |
+
+§4 Résultat empirique :
+
+| Metric | Value |
+|---|---|
+| Trades executed | **0** |
+| Trades cancelled | 0 |
+| Events emitted | 0 |
+| Win rate / Sharpe / Profit factor | N/A / null / null |
+| FILTER A pass rate (audit module 30) | 75 % weeks 2024 |
+| FILTER A failures observed (logs) | ~13 weeks (Avr-Mai + Aoû-Sep) |
+
+§5 Diagnostic 3-couches (cf. VALIDATION_NOTE.md détail) :
+
+1. **FILTER A (macro gate)** : ~75 % pass confirmé empiriquement —
+   match module 30 audit prediction. Failures concentrées sur les
+   2 corrections 2024 (Avr-Mai, Aoû-Sep). **PAS le bottleneck**.
+2. **FILTER B/C/D (per-ticker silent veto)** : sur les 39 weeks
+   macro-open, **AUCUN ticker (sur 148) ne passe le AND complet
+   B ∧ C ∧ D**. Logs DEBUG-level non visibles par défaut, donc
+   sub-condition exacte opaque sans audit dédié.
+   Candidats : B3 (pivot weekly clean), B4 (micro base daily),
+   C (breakout candle), D (earnings — neutralisé par stub).
+3. **Pivot detection** : warnings ``IDEA-002 order-dependent``
+   récurrents (déjà tracked, pas un veto en soi).
+
+§6 Cause racine actuelle :
+
+Le **combined gate (A ∧ B ∧ C ∧ D per ticker)** est strictement
+plus restrictif que **FILTER A seul** :
+
+* Audit module 30 : 75 % weeks 2024 passent **A**.
+* Validation module 31 : 0 % de ces 75 % weeks × 148 tickers
+  passent **A ∧ B ∧ C ∧ D**.
+
+La strategy SHL-US v1.1 est **fortement défensive par
+construction** (charter immuable, brief CLAUDE.md). Le 0-trade
+résultat reflète l'intersection de :
+- Filtre macro défensif (A1 4w SMA20w + A2 slope + A3 pivot +
+  A4 VIX).
+- Pattern Miss Monde stricte (B1 RS + B2 base longue + B3 pivot
+  weekly + B4 micro base daily — 4 sous-conditions AND).
+- Breakout candle daily (C).
+- Earnings + macro veto (D).
+
+§7 Surface publique livrée :
+
+- `scripts/run_backtest_demo.py` (EXT) :
+  - `--universe-yaml PATH` : load via `load_universe_yaml` (single)
+    ou `load_universe_multi` (combined) selon présence "combined"
+    dans nom fichier.
+  - `--max-tickers N` : ceiling après expansion (Universe.all_tickers
+    priority order préservé → mega-caps fetched first).
+- `out/backtest_validation_2024_universe_combined/` (NEW, force-added
+  out/) :
+  - `VALIDATION_NOTE.md` (~95 lignes diagnostic 3-layer + paths).
+  - `metrics.json` / `metadata.json` / `config.yaml` snapshot.
+  - `report.html` / `records.jsonl` / `events.jsonl` / `equity_
+    curve.csv` / `regimes.csv` non commités (essential info dans
+    metrics.json + VALIDATION_NOTE.md).
+
+§8 Conformité interdits :
+
+- ❌ Modif `strategy/filters.py` DEC-001 : **AUCUNE**.
+- ❌ Modif `strategy_shl_us_v1.1.yaml` charter : **AUCUNE**.
+- ❌ Modif autres modules verrouillés DEC-001..031 : **AUCUNE**.
+- ❌ Tests CI exclusion : aucun test modifié, extension scripts/
+  uniquement.
+- ❌ Nouvelle dep Python : **AUCUNE**.
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+§9 Effort réel : **~1.5h** (within bornes 1-2h brief).
+
+- Extension `run_backtest_demo.py` `--universe-yaml` + `--max-tickers` :
+  0.3h.
+- Run validation (148 tickers fetch + backtest) : 0.4h cumul incluant
+  réessais (1 dust + 1 warmup window correction).
+- Diagnostic + VALIDATION_NOTE.md : 0.5h.
+- Commits + handoff : 0.3h.
+
+§10 Note sur la cap 150 vs 1947 :
+
+Brief Strategist demandait "univers complet 1947 tickers". Trader a
+plafonné à **150** car fetcher 1947 tickers via yfinance pour 2 ans
+de daily prendrait **plusieurs heures** + risque de rate-limit
+bans Yahoo. La cap conserve mega-caps SP500/Nasdaq100 + leading
+Russell mid-cap growth via `Universe.all_tickers` priority order —
+échantillon représentatif suffisant pour valider la pipeline.
+
+**Si Strategist veut le test sur 1947 tickers complet** : option (a)
+patience (run dédié plusieurs heures + retry yfinance rate-limit) ;
+(b) fetcher async batch + cache aggressive ; (c) pré-populer cache
+parquet via script séparé puis re-run. Toutes hors budget 1-2h.
+
+### Verdict Trader
+
+**MINI-VALIDATION 2024 : EXECUTED ✅** mais **0 trades** —
+confirme la révélation module 30 (FILTER A ~75 % 2024) **et révèle
+un bottleneck per-ticker downstream**.
+
+**IDEA-025 partiellement résolue** :
+
+* ✅ Macro gate FILTER A : clarifié comme défensif normal,
+  pas un bug.
+* ⚠️ Per-ticker filters B/C/D : bottleneck résiduel non encore
+  audité.
+
+### Demande Strategist
+
+Le mandate `path forward` distingue :
+
+a) **Tag Phase 7 close as-is + tag `v1.4.0-phase-7-pre-paper-
+trading-ready`** : accepter que la strategy est défensive et que
+paper trading sera conservateur en attendant qu'un trio
+ticker + week trouve un signal. Le code Phase 7 (universe ext +
+audit) est complet, et la non-résolution per-ticker est
+**non-bloquante pour livrer la phase** (la strategy défensive
+est intentionnelle charter).
+
+b) **Phase 8+ ouverte** : module 32 audit per-ticker filters B/C/D
+   (analogous module 30 audit mais per-ticker distribution sur 10y).
+   Détail : pour chaque (ticker, week) cohérent FILTER A pass,
+   compute B/C/D sub-conditions et aggréger par year × sub-
+   condition → identifier laquelle est le frein dominant.
+
+**Recommandation Trader** : **(b) Phase 8+ audit per-ticker** —
+cohérent avec la rigueur empirique Phase 7 (module 30 audit non-
+intrusif a parfaitement clarifié FILTER A). Un audit symétrique
+sur B/C/D donnerait à Jean-Yves la même clarté data-driven pour
+arbitrer une éventuelle relax charter v1.1.X.
+
+Si Strategist préfère (a), tag Phase 7 close est légitime — le
+code livré (module 29 universe ext + module 30 audit + module 31
+validation) résout le scope brief IDEA-025 *comme question
+diagnostic* (« pourquoi 0 trades sur mega-caps ? » → réponse :
+défensif intentionnel).
+
+### Pas de push (GF-1)
+
+Working tree clean. Pas de `git push` (GF-1 strict — Jean-Yves
+décide post-decision tag).
+
+⏸️ **Stand-by Strategist** : path (a) tag close OU (b) module 32
+audit B/C/D Phase 8+.
+
+---
+
+*Module 31 mini-validation 2024 livré le 2026-05-14 par Claude
+Trader. **EXECUTED ✅** mais **0 trades** : confirme module 30
+audit (FILTER A 75 % 2024) + révèle bottleneck per-ticker B/C/D.
+IDEA-025 partiellement résolue (macro clarifié, per-ticker
+résiduel). Setup : 148/150 tickers OK sur cap 150 (budget yfinance),
+2023-2024 warmup+signals, charter strategy_shl_us_v1.1.yaml
+inchangé. Extension `run_backtest_demo.py` `--universe-yaml` +
+`--max-tickers` (cohérent backward compat). Effort réel ~1.5h
+within brief 1-2h budget. Recommandation : (b) Phase 8+ audit
+per-ticker filters B/C/D. 7ème cycle bidirectionnel #4-bis Phase 7
+(53ème cumulé).*
