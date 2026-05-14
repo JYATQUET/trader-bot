@@ -468,7 +468,7 @@ def fetch_russell2000_from_ishares(
                 f"sanity bounds [{_RUSSELL_MIN_COUNT}, {_RUSSELL_MAX_COUNT}]"
             )
             raise ValueError(msg)
-    except Exception as exc:  # noqa: BLE001 — fallback path covers all
+    except Exception as exc:
         if not use_fallback_on_failure:
             raise
         logger.bind(
