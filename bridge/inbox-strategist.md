@@ -8273,3 +8273,259 @@ cycle bidirectionnel #4-bis Phase 6+ (48ème cumulé). Effort réel
 DERNIER core Phase 6+ pré-PILOT**. Path critique modules 27-28
 complet à 100 %. Stand-by DEC-029 + mini-handoff Phase 6+ close +
 tag v1.3.0-phase-6-thread-safe-aligned (GF-1 Jean-Yves).*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review `brief_universe_extension_v1_0.md` (Phase 7 module 29 — premier brief Phase 7)
+
+=== Round 2 — Pre-code review brief_universe_extension_v1_0.md ===
+
+§1 HEAD pré-code : `dee9a28` (Strategist ouverture Phase 7 + brief
+module 29). Phase 5 + 6+ closes pushées (tag `4aea1c7` + `7323477`).
+
+§2 Pre-flight grep #4-bis (5 items) :
+
+**§2.1 — `data/universe.py` API actuelle** (~225 lignes) :
+
+```python
+@dataclass(frozen=True, slots=True)
+class Universe:                                      # ← NOM EXACT (cf. §6.1)
+    sp500: tuple[str, ...]
+    nasdaq100: tuple[str, ...]
+    snapshot: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def all_tickers(self) -> tuple[str, ...]:
+        return tuple(sorted({*self.sp500, *self.nasdaq100}))
+
+def load_universe_yaml(path: str | Path) -> Universe: ...
+def save_universe_yaml(path, sp500, nasdaq100, snapshot=None) -> None: ...
+def fetch_sp500_constituents() -> list[str]: ...
+def fetch_nasdaq100_constituents() -> list[str]: ...
+def refresh_universe_yaml(target) -> dict[str, Any]: ...
+def _normalise_ticker_list(values: list[Any]) -> tuple[str, ...]: ...
+```
+
+Brief §5.1 mentionne `UniverseSnapshot` — **nom inexact, le type
+s'appelle `Universe`**. Cf. §6.1 mineur.
+
+`Universe.all_tickers` union ordered seulement `sp500 ∪ nasdaq100` —
+extension Russell 2000 + IBD 50 nécessite refactor du dataclass +
+property (ajout 2 champs + extension union).
+
+`_USER_AGENT = "trader-bot/0.1.0 (...; contact: tanvide@gmail.com)"`
++ `_HTTP_TIMEOUT_S = 30.0` patterns réutilisables pour Russell 2000
+fetch.
+
+**§2.2 — `scripts/refresh_universe.py` structure actuelle** (40
+lignes — minimal) :
+
+```python
+def main() -> int:
+    configure_logging()
+    target = ROOT / "configs" / "universe_sp500_nasdaq100.yaml"
+    summary = refresh_universe_yaml(target)
+    print(f"Wrote {target}\n  S&P 500: {summary['sp500_count']}\n  ...")
+    return 0
+```
+
+**Pas d'`argparse` actuellement** — extension Round 3 ajoute
+`--source {sp500, nasdaq100, russell2000, all}` per brief §5.2.
+
+**§2.3 — Callers de `load_universe_yaml`** (production) :
+
+| Fichier | Ligne | Usage | DEC associé |
+|---|---|---|---|
+| `src/trader_bot/cli.py` | 74 | `universe = load_universe_yaml(path)` (CLI `universe show`) | Phase 1 |
+| `src/trader_bot/backtest/runner.py` | 163 | `universe = load_universe_yaml(config.universe_source)` | DEC-013 |
+
+Plus imports type-only (NON callers) :
+- `scripts/run_backtest_demo.py`, `tests/pipeline/test_signal_eval_
+  production.py`, `src/trader_bot/pipeline/signal_eval_production.py`.
+
+🎯 **CRITIQUE — `pipeline/live.py` n'est PAS un caller `load_
+universe_yaml`** (grep authoritative confirmé). DEC-020 reçoit
+`Universe` via DI, ne load pas. **Aucune lock v1.1 module 19
+requise** — confirme reco brief §4.3.
+
+**§2.4 — iShares IWM CSV URL test manuel (PT-Q1 résolu)** :
+
+URL : `https://www.ishares.com/us/products/239710/ishares-russell-
+2000-etf/1467271812596.ajax?fileType=csv&fileName=IWM_holdings&
+dataType=fund`
+
+Fetch `GET` avec `User-Agent: trader-bot/0.1.0` + `timeout=15s` :
+- **Status 200** ✅, 317 KB, content-type `text/csv; charset=UTF-8`.
+- **1946 lignes** au total (~1936 equity tickers — dans bornes
+  brief §3 UE-Q5 [1500, 2200]).
+- **BOM `﻿`** en début → decoding `utf-8-sig` requis.
+- **9 lignes header** métadonnées (Fund Holdings as of, Inception
+  Date, etc.) + 1 ligne blanche.
+- **Ligne 9 (0-indexed)** = en-tête colonnes : `Ticker, Name, Sector,
+  Asset Class, Market Value, Weight (%), Notional Value, Quantity,
+  Price, Location, Exchange, Currency, FX Rate, Market Currency,
+  Accrual Date`.
+- **Lignes 10+** = data rows, ticker en col 0, quoting `"..."` —
+  Python `csv.reader` stdlib avec `quoting=csv.QUOTE_MINIMAL` gère.
+- **Filtrage Round 3 suggéré** : garder rows où `Asset Class ==
+  "Equity"` + `Ticker` non vide + non-placeholder (`-` ou
+  whitespace). Cohérent IDEA-025 résolu (ne pas inclure cash/
+  derivatives).
+
+URL stable confirmé 2026-05-14. ✅
+
+**§2.5 — `requests` stdlib import path venv** :
+
+```python
+import requests
+requests.__version__  →  "2.34.0"   # transitive via yfinance / ib_insync
+```
+Pas de nouvelle dep brief §9 cohérent. ✅
+
+§3 Réponses UE-Q1..8 :
+
+- **UE-Q1** (URL iShares stable) : **AGREE strict — VÉRIFIÉ §2.4**.
+  URL accessible 200 OK, 1946 lignes (~1936 tickers, dans bornes),
+  format CSV stable parseable Python `csv` stdlib + utf-8-sig.
+- **UE-Q2** (fallback hardcoded Russell 2000 ~50-100 tickers) :
+  **AGREE strict**. Pattern macro_calendar fallback cohérent.
+  Trader Round 3 fournira liste curated mid-cap growth (e.g.
+  `ANET, DKNG, RH, OLLI, SMAR, AXON, FIVE, FN, CRDO, BE, CDE, STRL,
+  ELF, IDXX, ZIM, ...`).
+- **UE-Q3** (dedup ticker uppercase, première source gagnante) :
+  **AGREE strict**. Cohérent `_normalise_ticker_list` existant.
+- **UE-Q4** (refresh mensuel v1.0) : **AGREE strict**. Russell 2000
+  rebalance annuel juin, churn faible.
+- **UE-Q5** (sanity bounds 1500-2200) : **AGREE strict**.
+  Confirmation §2.4 fetch live = 1946 → milieu de plage.
+- **UE-Q6** (universe_combined.yaml schema sources + priority +
+  optional) : **AGREE strict**. Pattern lisible.
+- **UE-Q7** (strategy.yaml NON modifié) : **AGREE strict —
+  VÉRIFIÉ §2.3**. Callers (cli + backtest/runner) reçoivent path
+  via param/config, pas de modif strategy.yaml. **PAS de lock
+  v1.1 DEC-020 pipeline/live nécessaire**.
+- **UE-Q8** (effort M-L 8-15h) : **AGREE avec note** — Trader
+  anticipe **lower-middle bound 9-12h** grâce :
+  - URL iShares confirmée fonctionnelle §2.4.
+  - 0 lock v1.1 (callers cli + backtest backward compat).
+  - Pattern factories tests + requests mocked existants.
+
+§4 API à modifier :
+
+**Fichiers créés** :
+- `configs/universe_russell2000.yaml` (NEW — généré par refresh ;
+  ~2000 tickers + snapshot).
+- `configs/universe_combined.yaml` (NEW ~25 lignes — schema UE-Q6).
+- `configs/universe_ibd50.yaml` (NEW stub vide ou ~50 placeholder
+  tickers).
+- `tests/data/test_universe_russell2000.py` (NEW ~200 lignes,
+  10-15 tests UE1-UE8 + backward compat).
+- `out/backtest_validation_russell2000_5y/` (généré post-implémen-
+  tation, validation UE10).
+
+**Fichiers modifiés** :
+- `src/trader_bot/data/universe.py` (REFACTOR + extension, ~120
+  lignes ajout — dataclass `Universe` étendu avec `russell2000:
+  tuple[str, ...]` + `ibd50: tuple[str, ...]` + adaptation `all_
+  tickers`, nouvelle fonction `load_universe_multi(combined_path)
+  -> Universe`, helper `_merge_sources`, fonction `fetch_russell
+  2000_from_ishares()` réutilisable).
+- `scripts/refresh_universe.py` (EXTENSION ~80 lignes —
+  argparse `--source {sp500, nasdaq100, russell2000, all}` +
+  `_RUSSELL_2000_FALLBACK_TICKERS` constant + `parse_ishares_iwm_
+  csv()` helper + sanity check bounds).
+- `tests/data/test_universe.py` (EXT ~50 lignes — tests multi-
+  source merge, backward compat single-source).
+
+§5 Effort estimé : **M-L (8-15h brief)**, Trader anticipe
+**lower-middle 9-12h** :
+- Refactor `data/universe.py` multi-source + helper `_merge_sources` :
+  2-3h.
+- Extension `scripts/refresh_universe.py` + argparse + fallback +
+  parser CSV iShares : 2-3h.
+- Configs YAML (russell2000 + combined + ibd50 stub) : 0.5-1h.
+- Tests `test_universe_russell2000.py` NEW + extension `test_
+  universe.py` : 2-3h (network mocked).
+- Backtest 5y validation UE10 + analyse rapport : 1-2h.
+- Lint + mypy + commits + handoff : 0.5h.
+
+STOP escalation si > 18h.
+
+§6 Écarts design↔réalité : **2 mineurs (non bloquants)**.
+
+**§6.1 — Nom du dataclass : `Universe` vs `UniverseSnapshot`**
+(mineur, design clarification) :
+
+Brief §5.1 documente `load_universe_multi(...) -> UniverseSnapshot`,
+mais le dataclass existant s'appelle **`Universe`** (cf. §2.1
+`@dataclass(frozen=True, slots=True) class Universe`).
+
+**Options Round 3** :
+- **(a) Préserver le nom `Universe`** + étendre avec champs
+  `russell2000` + `ibd50` + adapter `all_tickers` property.
+  Backward compat 100 % (`Universe.sp500` + `Universe.nasdaq100`
+  inchangés). **Recommandé Trader**.
+- **(b) Introduire un nouveau type `UniverseSnapshot`** (multi-
+  source) distinct de `Universe` (legacy 2 sources). Refactor
+  callers backtest/runner + cli + signal_eval_production.
+  **Effort +1-2h**, plus de surface API à maintenir, pas de
+  bénéfice clair.
+
+**Recommandation Trader (a)** — préserver `Universe`, étendre
+fields. Cohérent backward compat brief §4 + minimal callers
+migration (0 migration).
+
+**§6.2 — `pipeline/live.py` DEC-020 NON caller** (confirmation,
+non écart en pratique) :
+
+Grep authoritative §2.3 confirme `pipeline/live.py` ne fait PAS
+appel à `load_universe_yaml`. Il reçoit `Universe` via DI (param
+constructor / méthode). **Aucune lock v1.1 DEC-020 nécessaire**.
+Brief §10 «pipeline/live.py probablement caller» était une
+supposition — grep authoritative la lève.
+
+§7 Verdict : **READY ✅** avec 2 nuances mineures inline Round 3 :
+
+- 8/8 UE-Q AGREE strict (UE-Q1 URL **VÉRIFIÉ live 2026-05-14**).
+- Grep #4-bis 5/5 items vérifiés (+ découverte iShares format
+  détaillé : 9 headers, ligne 9 colonnes, utf-8-sig BOM).
+- **§6.1 mineur design** : préserver nom dataclass `Universe`
+  + extension fields (au lieu de nouveau `UniverseSnapshot`).
+- **§6.2 confirmation** : 0 lock v1.1 DEC-020 (pipeline/live.py
+  non caller — grep authoritative).
+- Effort M-L 8-15h brief, Trader anticipe 9-12h lower-middle.
+- 0 nouvelle dep Python (`requests` 2.34.0 dispo transitive).
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct** avec :
+- §6.1 inline : extension dataclass `Universe` (préserver nom) +
+  nouveaux champs `russell2000 / ibd50` + adapter `all_tickers`
+  property union 4-source.
+- §6.2 confirmation : 0 modif `pipeline/live.py` requise.
+- Validation UE10 backtest 5y post-implémentation comme smoke
+  test IDEA-025 résolu.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `dee9a28`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct + R3-D1 préserver
+nom `Universe` + R3-D2 confirmation 0 lock v1.1 DEC-020.
+
+---
+
+*Round 2 pre-code review brief_universe_extension_v1_0.md livré
+le 2026-05-14 par Claude Trader. Verdict : **READY ✅**. 8/8 UE-Q
+AGREE strict (UE-Q1 URL iShares IWM CSV **VÉRIFIÉ live 200 OK +
+1946 lignes ~1936 tickers** dans bornes 1500-2200 + format détaillé
+9 headers + utf-8-sig BOM). Grep #4-bis 5/5 items vérifiés
+(+ confirmation critique `pipeline/live.py` NON caller — 0 lock
+v1.1 DEC-020 requise). 2 nuances mineures inline Round 3 : §6.1
+préserver nom `Universe` (vs `UniverseSnapshot` brief) + extension
+fields, §6.2 confirmation 0 modif DEC-020. Effort M-L 8-15h brief,
+Trader anticipe lower-middle 9-12h. Aucun lock v1.1, aucune
+nouvelle dep Python. Validation UE10 backtest 5y mandate post-
+implémentation smoke test IDEA-025 résolu. 1er cycle bidirectionnel
+#4-bis Phase 7 (49ème cumulé). Pas de commit ni push.*
