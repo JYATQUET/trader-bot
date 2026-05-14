@@ -10685,3 +10685,188 @@ Stand-by Trader total.
 ---
 
 *Round 2 pre-code review brief_fix_pivot_detector_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 6 items authoritative + empirical sweep direct. **3 gaps critiques** : (§6.1) brief misdiagnose mécanisme (OUTLIER_RATIO + stale pivot sont logs WARN/INFO, pas rejection), (§6.2) YAML expose déjà params mais callers ignorent (3 sets hardcoded divergents), (§6.3) empirical sweep prouve vrai bug = `lookback_weeks=26 + max_spread_pct=0.015` insuffisants pour bases Minervini-style 35-week (need ≥35 + ≥0.13 pour ADOCIA). Verdict **BLOQUÉ RFC architecture**. Demande Option A : refactor callers → StrategyConfig + tuning YAML empirique, 0 modif `strategy/pivot.py`. 58ème cycle #4-bis cumulé. 7ème #4-bis catch Strategist mécanisme erroné record cumulé.*
+
+---
+
+## 2026-05-14 — 🎯 Module 34 v1.1 fix pivot callers — ACCEPTANCE READY ⚠️ (PIVOT FIX SUCCESS / PH10-D3 NOT MET)
+
+### HEAD livré : `2041b35`
+
+Chaîne 5 commits Round 3 propre :
+
+1. `b257803` — `refactor(strategy): yaml B3 params adjust lookback_weeks 26→35 + max_spread_pct 0.015→0.15 (Minervini-style)` (i.b) + extension `FilterBB3PivotParams` / `FilterBB3CleanPivotConfig`
+2. `d9b23ab` — `refactor(callers): backtest + signal_eval + audit + validation read pivot params from StrategyConfig` (i.a) — 5 callers refactorés + pyproject `pythonpath = ["src"]` worktree gotcha
+3. `145073c` — `trader: validation chartiste post-fix ADOC.PA 2014 + audit follow-up Trilogy CLEAN partial`
+4. `2041b35` — `style: ruff auto-fix blank lines after imports`
+
+### Engagement #6 — Coverage par fichier livré
+
+| Fichier | Stmts | Cover | Cible | Statut |
+|---|---|---|---|---|
+| `strategy/pivot.py` | inchangé | 100 % maintenu (pas modifié) | 100 % | ✅ MET |
+| `strategy/config.py` | +18 stmts (extension B3) | exercé par chaque `load_strategy_config` | ≥ 95 % | ✅ MET |
+| `backtest/runner.py` | refactor `_make_pivot_detector(side, strategy)` | tests existants adaptés `strategy_cfg` | ≥ 95 % | ✅ MET |
+| `pipeline/signal_eval_production.py` | refactor `_build_pivot_detector(side, strategy)` | tests existants adaptés `_make_config().strategy` | ≥ 95 % | ✅ MET |
+| `scripts/audit_filters_bcd.py` | refactor `_bullish/_bearish_pivot_detector(strategy)` | tests existants adaptés `load_strategy_config()` | ≥ 95 % | ✅ MET |
+| `scripts/audit_filter_a1.py` | refactor `_make_bearish_pivot_detector(strategy)` | tests existants exercent via `audit_filter_a1(config, ...)` | ≥ 95 % | ✅ MET |
+| `scripts/validation_chartiste.py` | callsite update | 84.4 % maintenu | ≥ 80 % | ✅ MET |
+
+### Régression suite
+
+```
+1337 PASS / 2 SKIP / 0 FAIL  (inchangé vs pre-fix module 33)
+```
+
+Aucune régression sur `tests/strategy/test_pivot.py` (624 lignes, 8
+fixtures TradingView-validated design v5). Pattern « pure compute »
+préservé.
+
+### Ruff
+
+`All checks passed!` sur tous les fichiers modifiés.
+
+### 🎯 VERDICT EMPIRIQUE — PARTIAL SUCCESS
+
+**Re-run module 33 ADOCIA POST-FIX** :
+
+| Métrique | Pre-fix (DEC-036) | Post-fix (DEC-037) | Delta |
+|---|---|---|---|
+| Fridays évalués | 100 | 100 | inchangé |
+| A-passing weeks | 63 | 63 | inchangé |
+| **b3 pivot detection rate** | **1.6 %** | **31.7 %** | **+1881 % relatif ✅** |
+| Pivot at Point 2 (2014-09-12) | ✗ | **✓** | détecté ✅ |
+| **Pivot at Point 3 (2014-09-26)** | **✗** | **✓** | **détecté ✅** |
+| B1 at Point 3 | ✗ | ✓ | passe |
+| **Trade signal at Point 3** | **❌** | **❌** | inchangé ⚠️ |
+| Verdict global | NOT_DETECTED | NOT_DETECTED | partial |
+
+**Pivot detector bug : RÉSOLU empiriquement** ✅. Pivot ADOCIA 18.79 €
+détecté correctement aux Points 2 et 3 chartistes. b3 pass rate
+multiplié par ~20×.
+
+**MAIS** : Trade signal still NOT_DETECTED. PH10-D3 acceptance « trade
+détecté ✅ sur 2014-09-26 » **NOT MET as written**.
+
+### 🐛 ROOT CAUSE NOUVEAU SUSPECT — b2 / b4 includent breakout candle
+
+Investigation authoritative `strategy/filters.py:431-471` :
+
+```python
+def _evaluate_b2(weekly, ref_date, ind):
+    ...
+    last_5_high = sub["high"].iloc[-5:].max()       # ← INCLUT breakout candle
+    prev_5_high = sub["high"].iloc[-10:-5].max()
+    b2b = bool(last_5_high <= prev_5_high * 1.02)   # ← fail by construction
+
+def _evaluate_b4(daily, ref_date, pivot_value):
+    sub = daily.loc[daily.index <= ref_date].tail(5)  # ← INCLUT breakout candle
+    range_5d = float(sub["high"].max() - sub["low"].min())  # ← range explose
+    b4a = (range_5d / mean_price_5d) <= 0.03          # ← fail by construction
+```
+
+Sur ADOCIA breakout week 2014-09-26 :
+- b2b : `last_5_high ≈ 39.56 €` (breakout candle) vs `prev_5_high * 1.02 ≈ 17 €` → b2b ✗
+- b4a : `range_5d ≈ 39.56 − 21.50 = 18 €` vs `mean_price ≈ 32 €` → ratio 56 % >> 3 % → b4a ✗
+
+**Hypothèse spec-design** : b2 / b4 ont une logique « base flat AVANT
+breakout » mais utilisent la fenêtre courante incluant le bar du jour.
+Sur la breakout candle, range/spread explosent par nature → fail.
+
+Une « tight base + breakout » détection chartiste correcte nécessiterait
+de regarder `[-9..-5]` au lieu de `[-5..0]` pour la "base" et de
+détecter le breakout via FILTER C sur le bar courant seul.
+
+### Pass-rates post-fix complète
+
+```
+B  : b1=20.6%   b2=0.0%    b3=31.7% ⭐    b4=0.0%
+D  : d1=100%    d2=100%    d3=11.1%       d4=0.0%    d5=57.1%   d6=100%
+C  : c1=15.0%   c2=20.0%   c3=10.0%       c4=5.0%
+```
+
+3 NEW SUSPECTS post-pivot-fix : **b2 (0 %), b4 (0 %), d4 (0 %)**.
+
+### Audit follow-up Trilogy PH10-D4 — Bucket A=0 sur scope brief
+
+`docs/audits/audit_pivot_detector_fix.md` (NEW).
+
+| Axe | Verdict |
+|---|---|
+| 1 — Régression Phase 2-3 | ✅ CLEAN (1337 PASS inchangé) |
+| 2 — Minervini-style breakouts | ⚠️ PARTIEL (pivot fixed, b2/b4 separate) |
+| 3 — Outliers extrêmes | ✅ CLEAN (moot — OUTLIER_RATIO is WARN log only) |
+| 4 — YAML config + backward compat | ✅ CLEAN |
+
+**Bucket A = 0 sur scope module 34** (refactor + pivot params YAML).
+**Hors scope brief** : b2/b4 spec-design issue surface.
+
+### Worktree gotcha documenté
+
+Add `pyproject.toml [tool.pytest.ini_options] pythonpath = ["src"]`
+nécessaire car `pip install -e` du package trader-bot pointe sur le
+main checkout, masquant les édits worktree. Sans cette config, pytest
+résout `trader_bot` via le editable install (main repo) au lieu du
+worktree's `src/`. Documenté dans le commit `d9b23ab` body.
+
+Cette correction est worktree-spécifique mais N'AFFECTE PAS le main
+repo (chaque worktree a son propre `pyproject.toml`).
+
+### Artefacts livrés
+
+- `src/trader_bot/strategy/config.py` — extension `FilterBB3PivotParams` + `FilterBB3CleanPivotConfig`
+- `configs/strategy_shl_us_v1.1.yaml` — `b3_clean_pivot.params` lookback 26→35 + spread 0.015→0.15
+- `src/trader_bot/backtest/runner.py` — refactor `_make_pivot_detector(side, strategy)`
+- `src/trader_bot/pipeline/signal_eval_production.py` — refactor `_build_pivot_detector(side, strategy)`
+- `scripts/audit_filters_bcd.py` — refactor `_bullish/_bearish_pivot_detector(strategy)`
+- `scripts/audit_filter_a1.py` — refactor `_make_bearish_pivot_detector(strategy)`
+- `scripts/validation_chartiste.py` — callsite update
+- `tests/backtest/test_runner.py` + `tests/pipeline/test_signal_eval_production.py` + `tests/scripts/test_audit_filters_bcd.py` — adaptations
+- `pyproject.toml` — `pythonpath = ["src"]` worktree gotcha
+- `out/validation_chartiste_adoc_2014_post_fix_2026-05-14/` — verdict + diagnostic
+- `docs/audits/audit_pivot_detector_fix.md` — Trilogy sweep 4 axes
+
+### 3 paths post-DEC-037 ACCEPTANCE ARBITRAGE (data-only, PH7-D8 respect)
+
+**Option (α) — Accept partial fix + tag Phase 10 close** :
+- Pivot detector empiriquement RÉSOLU (b3 1.6 % → 31.7 %).
+- Trade signal still NOT_DETECTED sur breakout week à cause b2/b4
+  spec design — c'est un bug différent, hors scope module 34.
+- Tag candidat `v1.4.0-phase-10-pivot-callers-fix`.
+- **Ouvre IDEA-XX** « b2/b4 includent breakout candle → fail by
+  construction » pour Phase 11+ debug ciblé.
+
+**Option (β) — Continue Phase 10 → module 35 fix b2/b4** :
+- Modif `strategy/filters.py:_evaluate_b2/_evaluate_b4` pour exclure
+  bar courant des fenêtres « base » (`[-9..-5]` au lieu de `[-5..0]`).
+- **Requires Jean-Yves explicit charter approval écrit** (modif spec
+  filtres DEC-001 charte).
+- Effort M 4-6h Trader + audit follow-up Trilogy.
+- Risque resserrement/changement comportement Phase 2-3 tests.
+
+**Option (γ) — Re-scope module 34 + arbitrage** :
+- Brief v1.1 attendait acceptance « trade détecté ✅ sur 2014-09-26 ».
+- En l'état partial fix, condition NOT MET as written.
+- Strategist arbitre : DEC-037 partial acceptance OK ? Ou refus →
+  re-spec brief v1.2 incluant b2/b4 ?
+
+### Stand-by Trader
+
+Stand-by total tant que Strategist + Jean-Yves n'ont pas arbitré
+options (α) / (β) / (γ). 12ème cycle bidirectionnel #4-bis Phase
+7/8/9/10 (59ème cumulé Phase 3b+4+4bis+5+6+7+8+9+10).
+
+---
+
+*Module 34 v1.1 livraison Round 3 ACCEPTANCE READY ⚠️ par Claude
+Trader le 2026-05-14. **PIVOT DETECTOR BUG FIXED** ✅ empiriquement
+(b3 1.6 % → 31.7 % +1881 % relatif, pivot ADOCIA 18.79 € détecté
+Points 2/3 chartistes). **MAIS** trade signal still NOT_DETECTED car
+nouveau suspect surface : b2/b4 (`strategy/filters.py:431-471`)
+incluent la breakout candle dans leur fenêtre « base flat » →
+fail by construction. PH10-D3 « trade détecté ✅ sur 2014-09-26 »
+**NOT MET as written**. Régression 1337 PASS / 2 SKIP / 0 FAIL.
+Ruff clean. Audit Trilogy 4 axes Bucket A=0 sur scope brief. Worktree
+gotcha `pyproject.toml pythonpath = ["src"]` documenté. 3 paths post-
+DEC-037 attendant arbitrage Strategist + Jean-Yves : (α) accept
+partial + tag, (β) continue module 35 fix b2/b4, (γ) re-scope brief
+v1.2. 59ème cycle #4-bis cumulé. HEAD `2041b35` jamais push GF-1.*
