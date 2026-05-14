@@ -10323,3 +10323,199 @@ Commits prévus (4 séparés) :
 ---
 
 *Round 2 pre-code review brief_validation_chartiste_adocia_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 6 items authoritative. **3 gaps signalés** : architecture extension/new script (counter-prop §6.1), indices cache extension fetch 2013-04 obligatoire (§6.2), ADOC.PA fetch full range (§6.3). Verdict **READY ⚠️ RFC VC-Q1**. 11ème cycle bidirectionnel #4-bis Phase 7/8/9 (57ème cumulé Phase 3b+4+4bis+5+6+7+8+9). Pattern new script vs extension proposé pour préserver DEC-033 verrouillage audit_filters_bcd + clean separation concerns audit statistique agrégée vs diagnostic chartiste empirique per-week.*
+
+---
+
+## 2026-05-14 — 🎯 Module 33 validation chartiste ADOCIA — ACCEPTANCE READY ✅ + VERDICT DÉCISIF ❌ NOT_DETECTED (BUG CONFIRMÉ pivot detector)
+
+### HEAD livré : `a36e074`
+
+Chaîne 3 commits propre :
+- `d81547b` — `feat(scripts): add validation_chartiste.py single-ticker mode (NEW)` (R3-D1)
+- `9894c54` — `trader: validation chartiste run ADOC.PA 2014` (artefacts archivés)
+- `a36e074` — `test(scripts): cover VC1-VC5 + 19 tests validation_chartiste (84.4% coverage)`
+
+### Engagement #6 — Coverage par fichier livré
+
+| Fichier | Stmts | Miss | Branch | BrPart | Cover | Cible | Statut |
+|---|---|---|---|---|---|---|---|
+| `scripts/validation_chartiste.py` | 343 | 55 | 94 | 11 | **84.4 %** | ≥ 80 % | ✅ MET |
+| `tests/scripts/test_validation_chartiste.py` | NEW | — | — | — | — | — | 19 tests PASS |
+
+Branches non couvertes (défensives, pattern accepté Phase 7/8/9) :
+
+- Lines 163-170 : `_ensure_cached_range` chemin fetch yfinance (mock interdit per `Tests network réel` GF-2 héritage — fetch validé empiriquement par le run réel).
+- Lines 214-216 / 232-234 / 251-258 / 272-274 / 290-292 / 299-303 : try/except sur chaque filtre A/B/C/D (défensives — déclenchent uniquement sur exception filter interne, déjà testé indirectement via integration end-to-end module 32).
+- Lines 585-589, 743-744 : `_render_plotly` empty + output_dir default slug.
+- Lines 784-821 : `main()` CLI argparse entry — testé par run réel.
+
+### Régression suite
+
+```
+1337 PASS / 2 SKIP / 0 FAIL  (1318 → 1337, +19 tests)
+```
+
+2 skip = weasyprint pré-existant (GTK+ host-only).
+
+### Ruff
+
+```
+All checks passed!
+```
+
+(2× `# noqa: PLR0912, PLR0915` sur `_evaluate_week` + `_render_markdown` — complexity intrinsèque à la chaîne A+B/C/D+pivot+levels per Friday, héritage pattern audit_filters_bcd).
+
+### 🎯 VERDICT DÉCISIF EMPIRIQUE — ❌ NOT_DETECTED
+
+| Métrique | Valeur |
+|---|---|
+| Fenêtre auditée | 2013-01-01 → 2014-12-31 |
+| Fridays évalués | **100** |
+| FILTER A passing weeks | **63** (63 %) |
+| **Trade signals emitted** | **0** ❌ |
+| Suspect #1 sub-condition | **b3 — 1.6 %** (pivot detector) |
+| Suspect #2 ex-aequo | b2 / b4 / c1 / c3 / c4 / d3 / d4 (0.0 %) |
+
+#### Sub-condition pass-rates (A-passing weeks denominator)
+
+```
+B  : b1=20.6%  b2=0.0%   b3=1.6%   b4=0.0%
+D  : d1=100%   d2=100%   d3=0.0%   d4=0.0%   d5=57.1%  d6=100%
+C  : c1=0.0%   c2=100%   c3=0.0%   c4=0.0%   (n=1 eligible only)
+```
+
+#### Comparaison side-by-side chartist annotations vs bot detection
+
+| Annotation chartiste | Date | Friday bot | Pivot ? | B / C / D | Signal ? |
+|---|---|---|---|---|---|
+| Point 1 (spike volume pivot formation) | 2014-02-14 | 2014-02-14 | ✗ | B=False C=False D=False | ❌ |
+| Point 1bis (consolidation start) | 2014-04-11 | 2014-04-11 | ✗ | B=False C=False D=False | ❌ |
+| Point 2 (triangle ascendant base) | 2014-09-12 | 2014-09-12 | ✗ | B=False C=False D=False | ❌ |
+| **Point 3 (breakout candle volume 2000k+)** | **2014-09-26** | **2014-09-26** | **✗** | **B=False C=False D=False** | **❌** |
+
+**Une seule semaine** sur les 63 A-passing a vu un pivot détecté (2014-08-22) — mais ni Point 1, ni Point 2, ni Point 3 du chartist setup ne produit de pivot.
+
+### 🐛 ROOT CAUSE HYPOTHÈSES — pivot detector
+
+Logs `loguru` capturés pendant le run révèlent **2 mécaniques** qui se combinent :
+
+#### 1. Outlier swing filter rejette la breakout candle elle-même
+
+```
+WARNING | trader_bot.strategy.pivot:_detect_swings:238
+outlier swing at 2014-09-26 00:00:00: 39.5600
+(window median ~12.2000, ratio 3.2*)
+```
+
+La candle de breakout Sept 26 (close ~39.56€) est traitée comme une
+**anomalie de données** par `_detect_swings` (ratio prix/médiane
+fenêtre > 3.0 = outlier rejeté). Ironie : c'est la signature même
+du breakout textbook (volume + prix flying upward).
+
+Pattern : si le breakout est trop fort (3x+ baseline), il sort de la
+detection — auto-veto sur le succès chartiste.
+
+#### 2. « Stale pivot » sur consolidation longue (≥ 28 weeks)
+
+```
+INFO | trader_bot.strategy.pivot:_build_candidates:320
+stale pivot: last touch 35 weeks ago (2014-04-18)
+```
+
+La consolidation ADOCIA Feb-Sept 2014 dure ~28 semaines. Le pivot
+candidat (last touch 2014-04-18) est considéré « stale » à la fin
+septembre (35 semaines plus tard). Le détecteur abandonne le pivot
+même si la base est valide visuellement.
+
+`_PIVOT_LOOKBACK_WEEKS = 60` mais la freshness contrainte interne
+(dans `_build_candidates`) tronque plus court — manque d'alignement
+avec consolidations chartistes Minervini-style multi-mois.
+
+#### Combinaison fatale
+
+- Phase consolidation 35 semaines → pivot tagué stale.
+- Phase breakout 39.56 → tagué outlier swing.
+
+**Les DEUX mécaniques opèrent en even-fail** : tu ne peux pas
+détecter le setup chartiste textbook avec la logique actuelle, par
+construction.
+
+### 🎉 IDEA-025 réouverte sous angle code — bug logique implementation ≠ spec chartiste
+
+5 audits stats préalables (modules 29-32-bis) confirmaient hypothèse
+A « défense by-design ». Le module 33 chartiste **invalide cette
+conclusion** :
+
+| # | Investigation | Verdict |
+|---|---|---|
+| 1-5 | Modules 29-32-bis (stats biaisées) | Défense by-design (apparente) |
+| **6** | **Module 33 chartiste (single-ticker textbook)** | **❌ BUG CONFIRMED — pivot detector ≠ spec** |
+
+La défense par construction collective n'était pas le seul facteur :
+**le pivot detector lui-même rate les setups textbook** parce que :
+
+1. Outlier swing filter empêche la détection de prix breakouts ≥ 3x
+   baseline (paradoxe).
+2. Pivot freshness ne tolère pas les consolidations multi-mois (≥ 28
+   semaines) typiques de la spec Minervini.
+
+### Recommandation Strategist (data-only, PH7-D8 respect)
+
+Le verdict empirique est **clair et reproductible**. 2 options de
+remediation potentielles (à arbitrer Strategist + Jean-Yves) :
+
+**Option (i) — Fix bug code** :
+- Loosen outlier swing filter : permettre ratio > 3.0 si volume aussi spike
+  (cohérence breakout candle signature).
+- Loosen pivot freshness limit : tolérer consolidation jusqu'à 35+ semaines.
+- Effort estimé : module 34 brief Strategist + Round 2/3 Trader sur
+  `strategy/pivot.py`.
+- **Requires Jean-Yves approval** car `strategy/pivot.py` = DEC-003
+  charte (« design détaillé validé avant tout code »).
+
+**Option (ii) — Charter amendment lock v1.1.X** :
+- Modifier `strategy_shl_us_v1.1.yaml` paramètres pivot (lookback,
+  separation, max_spread_pct, outlier ratio threshold).
+- **Requires Jean-Yves explicit charter approval écrit** (CLAUDE.md
+  interdits stricts).
+- Effort M-L 8-12h cycle complet.
+
+**Option (iii) — Garder spec actuelle + accepter setups non-chartistes** :
+- La stratégie comme implémentée filtre strict tout sauf déclenchements
+  graduels. Documenter explicitement.
+- Tag Phase 9 close avec note méta « SHL-US v1.1 ≠ chartist textbook
+  spec à 100 % — divergence pivot detector documentée ».
+- Effort : 0 dev.
+
+### Artefacts livrés
+
+- `scripts/validation_chartiste.py` — NEW (343 stmts, 84.4 % coverage).
+- `tests/scripts/test_validation_chartiste.py` — NEW (19 tests).
+- `out/validation_chartiste_adoc_2014_2026-05-14/`
+  - `validation_report.md` — verdict + week-by-week + chartist mapping + diagnosis
+  - `validation_metrics.json` — structured (rows + signals + diagnosis)
+  - `validation_chart.html` — Plotly candle 2013-2014 + annotations overlay
+
+### Stand-by Trader
+
+Stand-by total tant que Jean-Yves + Strategist n'ont pas arbitré
+options (i) / (ii) / (iii). Aucun fix à initier sans approval
+explicite Jean-Yves (DEC-003 + GF-1 + interdits charter CLAUDE.md
+stricts).
+
+11ème cycle bidirectionnel #4-bis Phase 7/8/9 (57ème cumulé Phase
+3b+4+4bis+5+6+7+8+9).
+
+---
+
+*Module 33 validation chartiste ADOCIA livraison Round 3 ACCEPTANCE
+READY ✅ par Claude Trader le 2026-05-14. **VERDICT DÉCISIF
+EMPIRIQUE : ❌ NOT_DETECTED** — 100 weeks 2013-2014, 0 trade
+signals, suspect b3 pivot detector 1.6 %. **BUG CONFIRMÉ deux
+mécaniques** : outlier swing filter rejette breakout 3.2x median +
+pivot freshness rejette consolidation 35 semaines. **IDEA-025
+réouverte angle code** post-5 audits stats préalables biaisés.
+3 paths remediation (fix code DEC-003 / charter amendment v1.1.X /
+accept current spec) attendant arbitrage Strategist + Jean-Yves.
+Coverage 84.4 % cible MET. Régression 1318→1337 PASS. Ruff clean.
+HEAD `a36e074` jamais push GF-1 strict.*
