@@ -9739,3 +9739,92 @@ shift + smoke test empirique multi-itération jusqu'à convergence
 diagnostic ». 59 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11.*
 
+---
+
+## 2026-05-14 — 🚀 GO Round 3 module 35 — combo (a)+(c) + ANET 2024 ticker canonique Minervini (post Round 2 RFC pré-emptif)
+
+**HEAD strategist** : `81b1451` (brief module 35 + STATUS + Phase 11 ouverture)
+**HEAD Trader Round 2** : `21685dd` (worktree, never push GF-1)
+
+### Contexte arbitrage post-Round 2
+
+Trader Round 2 verdict : **READY ⚠️ RFC pré-emptif** avec :
+1. **8ème #4-bis catch Strategist** (mea culpa cumulée n°8) — brief omission §4 : il faut shifter **4 slices** pas 3 (`bb_widths.iloc[-1] → .iloc[-2]` b2a current bar OMIS brief v1.0). Acquitté.
+2. **Sweep empirique direct ADOCIA** : run-up parabolique débute 2 semaines AVANT breakout officielle (2014-09-12 high 24.76€ run-up +40 %, 2014-09-19 high 32.98€ run-up 2× pivot). Post-fix `iloc[-6:-1]` → `last_5_high.max() = 32.98€` toujours >> `prev_5_high * 1.02 = 17.23€` → **b2b STILL False**.
+3. **Conclusion** : fix sémantique EST correct (exclut breakout candle, aligne textbook), MAIS ADOCIA n'est pas un setup canonique Minervini « tight-base-then-pop » (parabolic atypique).
+
+### Jean-Yves arbitrage 2026-05-14 « ok pour ta recommandation »
+
+**Combo (a)+(c) retenu** :
+- Trader Round 3 livre fix v1.0 **+ 4ème slice** `bb_widths.iloc[-2]` (8ème #4-bis catch intégré)
+- Re-run validation chartiste sur **2 tickers** : ADOCIA (transparence DEC-037 origine) + **ANET 2024** (Arista Networks, ticker canonique Minervini default Strategist)
+- ADOCIA NOT_DETECTED post-fix → documenté **IDEA NEW** « setup parabolic atypique hors-périmètre SHL-US v1.1 »
+- ANET 2024 DETECTED post-fix → DEC-038 **FULL ACCEPTANCE** (fix prouvé empiriquement correct sur setup canonique)
+
+**Justification ANET 2024 default Strategist** :
+- Breakout connu post Q4 2023 earnings beat (mi-février 2024)
+- Tight-base consolidation décembre 2023 - janvier 2024 (textbook Minervini)
+- Setup chartiste classique tight-base-then-pop (vs ADOCIA parabolic atypique)
+- Si Trader grep révèle setup non-canonique sur ANET 2024 → libre de proposer **alternative** (NVDA 2023 hors parabolic, AVGO 2024, autre) en début Round 3 avant implémentation
+
+### Conditions acceptance DEC-038 (révisées post-arbitrage)
+
+1. **Tests regression Phase 2-3 verts** (0 régression strategy.*) — inchangé brief
+2. **Re-run module 33 ANET 2024** (ou alternative canonique Trader-proposé) → trade détecté ✅ — **REMPLACE PH11-D3 ADOCIA-only**
+3. **Re-run module 33 ADOCIA** → NOT_DETECTED documenté avec analyse parabolic run-up transparente
+4. **Audit follow-up Trilogy CLEAN** (Bucket A/B/C/D) — inchangé brief
+
+Si ANET 2024 DETECTED → DEC-038 FULL ACCEPTANCE
+Si ANET 2024 NOT_DETECTED → DEC-038 PARTIAL + escalation Jean-Yves (autre setup canonique OU charter re-spec)
+
+### Scope code Round 3 (4 changements ciblés, ~6 lignes nettes)
+
+```python
+# strategy/filters.py:431-471
+
+# (1) BB width current bar (b2a) — 8ème #4-bis catch intégré
+bb_widths.iloc[-1] → bb_widths.iloc[-2]
+
+# (2) (3) Weekly tightness (b2b)
+weekly_high.iloc[-5:]    → weekly_high.iloc[-6:-1]
+weekly_high.iloc[-10:-5] → weekly_high.iloc[-11:-6]
+
+# (4) Daily range (b4)
+daily.tail(5) → daily.iloc[-6:-1]
+
+# Guard étendu
+len < lookback+2 + len < 6
+```
+
+### Workflow Round 3 attendu
+
+1. Implémentation fix v1.0 + 4 slices alignées (`strategy/filters.py:431-471`)
+2. Tests regression Phase 2-3 (pytest strategy/ → 0 régression)
+3. Nouveaux tests Minervini canonique + edge case `len<6` (FB-Q4 acquittés)
+4. **Détermination ticker canonique** : grep ANET 2024 OHLCV pré-breakout, valider tight-base-then-pop. Si non-canonique → proposer alternative AVANT implémentation tests.
+5. Re-run `scripts/validation_chartiste.py` sur ADOCIA + ANET 2024
+6. Audit follow-up Trilogy (Bucket A/B/C/D)
+7. Commit handoff Round 3 worktree (jamais push GF-1)
+
+### Mea culpa Strategist cumulée n°8 acquittée
+
+Pattern « brief Strategist hypothèse → Trader grep authoritative + empirical sweep = ground truth » 8ème confirmation Phase 6+/7/8/9/10/11 (modules 27/28/29/30/32/33/34/35). Convention durable consolidée.
+
+### Effort estimé
+
+S 3-4h (estimation Trader §5, sous brief S-M 4-7h).
+
+GO Round 3 (combo (a)+(c) + ANET 2024 default). 🚀
+
+⏸️ Trader Agent #2 bascule Round 3 module 35.
+
+---
+
+*Arbitrage Jean-Yves Round 2 retenu 2026-05-14 : combo (a)+(c) +
+ANET 2024 ticker canonique default Strategist. 8ème #4-bis catch
+Strategist cumulé acquitté (brief v1.0 §4 omission `bb_widths.iloc[-1]`
+4ème slice). 60 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11. Convention durable « brief Strategist
+hypothèse → Trader grep authoritative + empirical sweep = ground
+truth » 8 confirmations consécutives.*
+

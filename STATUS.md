@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 11 + brief module 35 fix b2/b4 v1.0 posé** — Jean-Yves explicit charter approval écrit « go B » 2026-05-14 reçu post-DEC-037 (option β retenue). Mission module 35 : aligner `_evaluate_b2` + `_evaluate_b4` (`strategy/filters.py:431-471`) avec spec chartiste textbook — tightness check exclut breakout candle, fenêtre pré-breakout uniquement (slice `[-6:-1]` au lieu de `[-5:]`). Conditions DEC-038 : tests regression Phase 2-3 verts + re-run module 33 ADOCIA → trade détecté ✅ + audit Trilogy CLEAN. Attente Trader Agent #2 Round 2 pre-code review.)
+**Dernière mise à jour** : 2026-05-14 (🚀 **GO Round 3 module 35 émis post Round 2 RFC pré-emptif + arbitrage Jean-Yves combo (a)+(c) « ok pour ta recommandation »** — Trader Round 2 verdict READY ⚠️ RFC pré-emptif (`21685dd`) avec 8ème #4-bis catch Strategist (mea culpa cumulée brief §4 omission `bb_widths.iloc[-1]` 4ème slice b2a current bar) + sweep empirique direct ADOCIA prédit b2b STILL False post-fix (parabolic run-up 2 semaines pré-breakout = setup atypique hors-périmètre SHL-US v1.1). Combo (a)+(c) retenu : fix v1.0 + 4 slices alignées + re-run 2 tickers (ADOCIA transparence DEC-037 + **ANET 2024 ticker canonique Minervini default Strategist**). Conditions DEC-038 révisées : ANET 2024 DETECTED → FULL ACCEPTANCE. Attente Trader Agent #2 Round 3.)
 
 ---
 
@@ -246,7 +246,10 @@ Détail complet : `bridge/decisions.md`.
 | **Jean-Yves arbitrage CRITIQUE post-DEC-037** | 3 paths : (α) accept partial + tag + IDEA Phase 11+ b2/b4 / **(β) Phase 11/module 35 fix b2/b4 RECOMMANDÉ** (requires Jean-Yves explicit charter approval écrit DEC-001 strategy/filters.py) / (γ) re-scope v1.2 REJETÉ | Jean-Yves | ✅ option (β) retenue 2026-05-14 « go B » explicit charter approval écrit |
 | **Phase 11 ouverture** | Plan Phase 11 implicite (module 35 fix b2/b4 + re-run module 33 ADOCIA + audit Trilogy + DEC-038) | Strategist | ✅ ouverte 2026-05-14 post-« go B » |
 | **Phase 11 N+1** | module 35 fix `_evaluate_b2`+`_evaluate_b4` brief Round 1 v1.0 (slice `[-6:-1]` au lieu de `[-5:]` exclut breakout candle, aligne spec chartiste textbook) | Strategist | ✅ `docs/briefs/brief_fix_b2_b4_evaluate_v1_0.md` posé — S-M 4-7h, 6 FB-Q + 5 FB-CASES, conditions acceptance DEC-038 stricte |
-| **Phase 11 N+1 Round 2** | module 35 pre-code review | Trader Agent #2 | ⏳ attente Round 2 pre-code review |
+| **Phase 11 N+1 Round 2** | module 35 pre-code review | Trader Agent #2 | ✅ READY ⚠️ RFC pré-emptif (`21685dd` worktree) — 6/6 FB-Q AGREE + 8ème #4-bis catch Strategist (brief §4 omission `bb_widths.iloc[-1]` 4ème slice) + sweep empirique direct ADOCIA prédit b2b STILL False post-fix (parabolic run-up 2 semaines pré-breakout) |
+| **Phase 11 N+1 Jean-Yves arbitrage Round 2** | 3 paths : (a) accept partial ADOCIA / (b) re-spec window plus large DÉCONSEILLÉ / **(c) ou combo (a)+(c) re-test ticker canonique Minervini** | Jean-Yves | ✅ combo (a)+(c) retenu 2026-05-14 « ok pour ta recommandation » |
+| **Phase 11 N+1 GO Round 3 direct** | module 35 fix v1.0 + 4ème slice `bb_widths.iloc[-2]` (8ème #4-bis catch intégré) + re-run validation chartiste 2 tickers (ADOCIA + ANET 2024 canonique Minervini default Strategist) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — ANET 2024 default, Trader libre proposer alternative si setup non-canonique post-grep |
+| **Phase 11 N+1 Round 3** | module 35 v1.0 implémentation 4 slices + tests Minervini + re-run ANET 2024 + ADOCIA + audit Trilogy | Trader Agent #2 | ⏳ attente Round 3 |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
