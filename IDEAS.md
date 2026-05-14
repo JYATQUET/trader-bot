@@ -585,7 +585,23 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   1. UE10 (module 29) invalide hypothèse Strategist « élargir univers résout IDEA-025 »
   2. Audit 10y (module 30) invalide diagnostic UE10 « A1 systematic veto » comme biaisé fenêtre
   → « smoke test empirique obligatoire » Phase 7 + double itération possible et précieuse. Pattern à préserver Phase 8+.
-- **Décision** : `closed` ✅ — bot prêt pour paper trading effectif sur univers étendu 1947 tickers. Le bot tradera quand FILTER A passe (saisonnier ~50 % du temps) + restera défensivement inactif quand A veto (comportement attendu).
+- **Décision révisée 2026-05-14 post-DEC-032** : ✅ **FILTER A macro gate clarifié** (50 % pass 10y, défensif normal). ⚠️ **Bottleneck shift** : intersection collective A ∧ B ∧ C ∧ D ne passe jamais simultanément sur backtests testés (UE10 + module 31 validation 2024). **IDEA-032 NEW** Phase 8+ ouverte pour audit B/C/D non-intrusif symétrique module 30. Statut IDEA-025 : **partiellement RÉSOLU** (FILTER A clarifié), bottleneck résiduel B/C/D documenté IDEA-032.
+
+### IDEA-032 — Audit non-intrusif filtres B/C/D collective intersection Phase 8+ (préalable charter decision)
+- **Statut** : Open P1 Phase 8+
+- **Priorité** : **P1** — préalable à toute décision charter SHL-US v1.1 OU paper trading conservateur informed.
+- **Origine** : Module 31 mini-validation 2024 (DEC-032 2026-05-14) — bottleneck shift de FILTER A vers intersection A ∧ B ∧ C ∧ D collective. 2 backtests indépendants (UE10 + validation 2024) ont confirmé 0 trades malgré FILTER A passing 75 % weeks 2024.
+- **Pattern « bottleneck shift » Phase 7** : 3 itérations smoke test empirique ont successivement précisé le diagnostic (module 29 UE10 → module 30 audit A → module 31 validation 2024). À préserver Phase 8+.
+- **Plan proposé** : module 32 `scripts/audit_filters_bcd.py` pattern symétrique module 30 audit A :
+  - Sweep N candidat tickers × M weeks 2024 où FILTER A passe
+  - Eval FILTER B sub-conditions + FILTER C sub-conditions + FILTER D sub-conditions séparément
+  - Aggregate distribution per sub-condition (B1, B2, B3 weekly pivot, B4 daily micro base, C breakout candle, D earnings (FAIL-CLOSED stub bypass) + autres)
+  - Output `out/audit_filters_bcd_<date>/` : Markdown report + JSON metrics + Plotly distribution chart
+  - **0 modif `strategy/filters.py`** (DEC-001 verrouillé charte)
+  - **0 modif `strategy.yaml`** (charte)
+  - **Output data brute pour Jean-Yves charter decision** (PH7-D8 héritage)
+- **Effort estimé** : S-M (5-8h) — un peu plus complexe que module 30 audit A (3 filtres × multi sub-conditions × multi tickers vs 1 filtre A × indices fixes).
+- **Décision** : `pending` Jean-Yves arbitrage post-DEC-032 (path a / b recommandé / c).
 - **Origine** : Track A intercalation Phase 4 N+9-bis (`run_backtest_demo.py` commits `2cde795` + `e832354`). Backtest end-to-end yfinance sur 20 mega-caps SP500 (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, AVGO, ADBE, COST, LLY, V, JPM, XOM, WMT, MA, PG, JNJ, HD, NFLX) sur **5 ans (2020-01-01 → 2024-12-31)** a produit **0 trades exécutés / 0 cancelled**.
 - **Analyse Trader (validée Strategist)** :
   - 101 weeks sur ~200 effectives ont vu FILTER A (macro bullish gate) **fail** — typiquement A1 (`^GSPC`/`^IXIC` > SMA20w pendant 4 semaines consécutives) ou A4 (VIX < 25) bloquant en 2022 bear + Q4 2024 + creux 2021/2023.

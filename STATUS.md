@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-031 ACCEPTANCE module 30 audit FILTER A1 93.5 % + 🎉 IDEA-025 RÉSOLUE empiriquement** — audit 10y (2015-2024, 522 semaines) révèle FILTER A passe **49.6 %** des semaines avec forte saisonnalité régime marché (2017 100%, 2024 75%, 2022 0% bear pur). **N'est PAS un bug** — c'est le comportement défensif by-design SHL-US v1.1. UE10 BLOCKED empiriquement invalidé comme biaisé fenêtre 2020-2024 défensive. Convention « smoke test empirique obligatoire + double itération » Phase 7 confirmée. **Bot prêt paper trading effectif** sur univers étendu 1947 tickers. 3 options arbitrage Jean-Yves : α direct, β mini backtest 2024 validation (~1h), γ charter amendment NON recommandé)
+**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-032 ACCEPTANCE module 31 mini-validation 2024** + ⚠️ **BOTTLENECK SHIFT empirique** : 0 trades sur 148 univers étendu × 2024 (75 % A pass) → cause racine **intersection A ∧ B ∧ C ∧ D collective** (pas FILTER A seul). Pattern « bottleneck shift » Phase 7 = 3 itérations consécutives (UE10 → audit 10y → validation 2024). IDEA-025 statut révisé : FILTER A clarifié ✅, **IDEA-032 NEW P1** Phase 8+ audit B/C/D non-intrusif. 3 paths Jean-Yves arbitrage : a tag close + paper conservateur, **b audit B/C/D Phase 8+ RECOMMANDÉ**, c charter amendment NON recommandé)
 
 ---
 
@@ -217,7 +217,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 7 N+2 Round 3** | module 30 implémentation `scripts/audit_filter_a1.py` 3-indices + tests + run audit réel + commit output | Trader | ✅ ACCEPTANCE READY **93.5 % `scripts/audit_filter_a1.py`** — chaîne 4 commits `c31ab00` → `43bba81` (effort réel ~4h, match anticipation) + bonus flake fix `test_persistence_threading` |
 | **Phase 7 N+2 DEC-031** | acceptance module 30 + 🎯 RÉVÉLATION EMPIRIQUE FILTER A passe 49.6 % 10y + ✅ IDEA-025 RÉSOLUE non-problème stratégique | Strategist | ✅ émis (`bridge/decisions.md`) — 19ème confirmation pattern « pure compute ≥ 80 % », convention « smoke test empirique double itération » Phase 7 confirmée, UE10 BLOCKED empiriquement invalidé biaisé fenêtre 2020-2024, FILTER A by-design correct |
 | **Jean-Yves arbitrage path α/β/γ** | α paper trading direct (recommandé) / β mini backtest 2024 validation ~1h / γ charter amendment NON recommandé | Jean-Yves | ⏳ décision attendue |
-| **Phase 7 close tag** | tag candidat `v1.4.0-phase-7-pre-paper-trading-ready` post-décision α ou α+β | Jean-Yves | ⏳ post-décision arbitrage |
+| **Phase 7 module 31 mini-validation 2024 (option β retenue)** | extension `scripts/run_backtest_demo.py` `--universe-yaml` + `--max-tickers` + run 148 tickers × 2024 | Trader | ✅ EXECUTED `c2467bd` → `3c3dde4` — **0 trades** sur 148 × 2024 (75 % A pass) — diagnostic 3-layer révèle bottleneck **A ∧ B ∧ C ∧ D collective veto** |
+| **Phase 7 DEC-032** | acceptance module 31 mini-validation + 🎯 BOTTLENECK SHIFT empirique + ouverture IDEA-032 audit B/C/D Phase 8+ | Strategist | ✅ émis (`bridge/decisions.md`) — pattern « bottleneck shift » Phase 7 = 3 itérations empiriques consécutives, IDEA-025 partiellement RÉSOLUE (FILTER A clarifié), IDEA-032 NEW P1 |
+| **Jean-Yves arbitrage final post-DEC-032** | 3 paths : a tag close as-is + paper conservateur / **b audit B/C/D Phase 8+ RECOMMANDÉ Strategist** / c charter amendment NON recommandé | Jean-Yves | ⏳ décision attendue |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 

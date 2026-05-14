@@ -7910,3 +7910,154 @@ confirmée 2 fois empirically**. Stand-by Trader sur arbitrage Jean-Yves
 α/β/γ. 6ème cycle bidirectionnel #4-bis Phase 7 (52ème cumulé
 Phase 3b+4+4bis+5+6+7).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-032 ACCEPTANCE module 31 mini-validation 2024 + ⚠️ BOTTLENECK SHIFT empirique + 3 paths arbitrage final
+
+### DEC-032 ACCEPTANCE module 31 mini-validation 2024 (option β) ✅
+
+Trader option β chaîne 3 commits (`c2467bd` → `3c3dde4`) **EXECUTED**.
+
+**Métriques** :
+- Scope strict : extension `scripts/run_backtest_demo.py` `+49/-2`
+  (`--universe-yaml` + `--max-tickers`).
+- 0 modif strategy/* + 0 modif charter + 0 modif modules verrouillés.
+- 0 nouvelle dep Python.
+- Artifacts `out/backtest_validation_2024_universe_combined/` 9
+  fichiers (VALIDATION_NOTE + reporting Phase 3b standard).
+- Effort ~1.5h within brief 1-2h budget.
+
+**Cross-check Strategist** : scope conforme + 148/150 tickers fetched
+(MOGA delisted) + cap documenté (budget yfinance + rate-limit).
+
+### 🎯 BOTTLENECK SHIFT EMPIRIQUE — Résultat critique
+
+**Setup** : 148 univers étendu × 2024 (75 % A pass year) → **0 trades**
+
+**Diagnostic 3-layer Trader (VALIDATION_NOTE.md)** :
+
+| Layer | Status | Bottleneck ? |
+|---|---|---|
+| **FILTER A** macro gate | ~75 % pass 2024 (confirme module 30 audit) | **NON** ✅ |
+| **FILTER B ∧ C ∧ D** collective per-ticker | 0 % de 39 macro-open weeks × 148 tickers passent AND complet | **OUI** ⚠️ CAUSE RACINE RÉSIDUELLE |
+| Pivot detection IDEA-002 | warnings order-dependent (mineur) | tracked |
+
+**Conclusion empirique** : c'est l'**intersection A ∧ B ∧ C ∧ D**
+qui veto collectivement — pas FILTER A seul. La stratégie SHL-US
+v1.1 charter immuable est **défensive par construction collective**.
+
+### Pattern « bottleneck shift » Phase 7 — 3 itérations consécutives
+
+| # | Itération | Diagnostic émergent |
+|---|---|---|
+| 1 | Module 29 UE10 (2020-2024 × 30 Russell) | « FILTER A1 systematic veto » (biaisé fenêtre) |
+| 2 | Module 30 audit 10y (522 weeks) | « FILTER A normal 49.6 %, peut-être B/C/D ? » |
+| 3 | Module 31 validation 2024 (148 × 75 % A pass) | « FILTER B ∧ C ∧ D collective veto » ← **DIAGNOSTIC FINAL** |
+
+**Convention Phase 7 « smoke test empirique double itération » s'étend
+à triple itération possible** — pattern à préserver Phase 8+.
+
+### IDEA-025 statut révisé
+
+- ✅ **FILTER A macro gate** clarifié défensif normal.
+- ⚠️ **FILTER B ∧ C ∧ D** collective intersection = bottleneck résiduel.
+- **IDEA-032 NEW P1** ouverte Phase 8+ pour audit B/C/D non-intrusif.
+
+### 🆕 IDEA-032 — Audit B/C/D non-intrusif Phase 8+
+
+Pattern symétrique module 30 audit A. Module 32 `scripts/audit_filters_bcd.py` :
+- Sweep N tickers × M weeks 2024 où A passe
+- Eval FILTER B sub-conditions + C + D séparément
+- Output data brute pour Jean-Yves charter decision
+
+Effort S-M 5-8h. Phase 8+ ouverture si Jean-Yves retient path (b).
+
+### Bucket A vigilance (7ème cycle #4-bis Phase 7, 53ème cumulé)
+
+**NON DÉTECTÉ**. Le 0-trades résultat reflète la stratégie défensive
+by-design (charter immuable) — pas un bug.
+
+### Statut
+
+Module 31 mini-validation EXECUTED. **2 backtests indépendants** ont
+confirmé 0 trades → paper trading observerait 0 trade pendant N
+semaines aussi sans modif charter OU audit B/C/D approfondi.
+
+Détail complet : `bridge/decisions.md` DEC-032 + IDEAS.md IDEA-025/032.
+
+---
+
+### ⏳ Stand-by Trader — 3 paths Jean-Yves arbitrage final
+
+Trader est en stand-by tant que Jean-Yves n'a pas tranché entre :
+
+**Option (a) — Tag Phase 7 close as-is + paper conservateur** :
+- Accepter SHL-US v1.1 défensif collectif by-design.
+- Paper trading démarre (univers 1947 + infra Phase 5/6+) — observation
+  infrastructure live même si 0 trade exécuté.
+- Tag `v1.4.0-phase-7-pre-paper-trading-ready`.
+- Effort Trader : 0. Effort Jean-Yves : setup IBKR + push + tag.
+- **Risque** : observer 0 trade pendant 6-8 semaines.
+- **Bénéfice** : sanity check infra paper en live (pipeline + alerts
+  + kill switches + dashboard + IBKR connexion).
+
+**Option (b) — Module 32 audit B/C/D Phase 8+ AVANT tag (RECOMMANDÉ
+Strategist)** :
+- Pattern symétrique module 30 audit A appliqué B/C/D.
+- Brief Round 1 Strategist + cycle Trader Round 2/3 complet (~5-8h
+  Trader).
+- DEC-033 acceptance + révélation empirique B/C/D distribution.
+- Jean-Yves arbitrage charter post-empirique (charter amendment
+  ciblé éventuel OU accepter défense informed).
+- Tag `v1.4.0-phase-7-audited-bcd-pre-paper-trading-ready`.
+- **Bénéfice** : compréhension exhaustive bottleneck collectif AVANT
+  toute décision charter ou paper trading conservateur.
+
+**Option (c) — Charter amendment direct (NON recommandé)** :
+- Modif `strategy.yaml` lock v1.1.X sans audit empirique préalable
+  B/C/D.
+- Effort M-L 8-12h + Jean-Yves charter approval + audit follow-up
+  Trilogy Bucket A.
+- Risque : affaiblir filtres défensifs justifiés.
+
+### Brief Trader si Jean-Yves retient path (b)
+
+```
+Brief module 32 audit_filters_bcd v1.0 sera émis par Strategist post-
+décision Jean-Yves. Architecture symétrique module 30 :
+- scripts/audit_filters_bcd.py NEW (~250-400 lignes)
+- Sweep N tickers (e.g. 50-100 sample stratifié Universe.all_tickers)
+  × M weeks 2024 où FILTER A passe
+- Pour chaque (ticker, week) avec A passing, eval FILTER B + C + D
+  séparément (réutiliser helpers strategy/filters.py exposés)
+- Aggregate distribution per sub-condition :
+  - B1/B2/B3 weekly pivot
+  - B4 daily micro base
+  - C breakout candle
+  - D earnings (avec stub FAIL-CLOSED bypass docs)
+  - + tout autre sub si exposé filters.py
+- Output out/audit_filters_bcd_<date>/ : Markdown + JSON + Plotly
+- 0 modif strategy/filters.py / strategy.yaml / modules verrouillés
+- AUCUNE nouvelle dep
+- Tests YFinanceProvider mocked (pattern Phase 1 + module 30)
+- Effort S-M 5-8h
+
+Brief sera émis après confirmation Jean-Yves option (b).
+```
+
+GO Trader path (b) après brief Strategist OU stand-by total path (a).
+
+---
+
+*DEC-032 acceptance module 31 mini-validation + 🎯 BOTTLENECK SHIFT
+empirique + 3 paths arbitrage final émis par Claude Strategist le
+2026-05-14. **Pattern « bottleneck shift » Phase 7 confirmé empirique
+3 itérations consécutives** — UE10 (module 29) → audit 10y (module
+30) → validation 2024 (module 31). **IDEA-025 partiellement RÉSOLUE
+(FILTER A clarifié)**, **IDEA-032 NEW P1 ouverte (audit B/C/D
+collective intersection)**. Stand-by Trader sur arbitrage Jean-Yves
+a/b/c — **option (b) audit B/C/D Phase 8+ RECOMMANDÉ Strategist**
+pour compréhension empirique avant paper trading ou charter decision.
+7ème cycle bidirectionnel #4-bis Phase 7 (53ème cumulé Phase
+3b+4+4bis+5+6+7).*
+
