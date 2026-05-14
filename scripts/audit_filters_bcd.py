@@ -1,7 +1,7 @@
 """Non-intrusive audit of FILTERS B / C / D — Phase 8 module 32.
 
 Per DEC-032 + IDEA-032 — module 31 mini-validation 2024 produced
-**0 trades over 5772 (ticker, week) opportunities** (148 SP500 ×
+**0 trades over 5772 (ticker, week) opportunities** (148 SP500 x
 ~39 FILTER-A-passing weeks). The macro gate is cleared (module 30
 audit), so the residual veto lives in the per-ticker filters B / C
 / D. This audit discriminates between four hypotheses :
@@ -63,7 +63,7 @@ import argparse
 import json
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -142,7 +142,7 @@ def _bearish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
                 min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
                 side="bearish",  # type: ignore[arg-type]
             )
-        except Exception as err:  # noqa: BLE001 — audit defensive
+        except Exception as err:
             logger.warning("bearish pivot detector raised: {}", err)
             return None
 
@@ -162,7 +162,7 @@ def _bullish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
                 min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
                 side="bullish",  # type: ignore[arg-type]
             )
-        except Exception as err:  # noqa: BLE001 — audit defensive
+        except Exception as err:
             logger.warning("bullish pivot detector raised: {}", err)
             return None
 
@@ -276,7 +276,7 @@ def _identify_a_passing_weeks(
                 ref_date=friday,
                 a3_pivot_detector=a3_detector,
             )
-        except Exception as err:  # noqa: BLE001 — audit defensive
+        except Exception as err:
             logger.warning("filter A raised on {}: {}", friday.date(), err)
             continue
         if result.passed:
@@ -307,7 +307,7 @@ def _evaluate_bcd_per_tuple(
             config=config, ref_date=friday,
             pivot_detector=bullish_detector,
         )
-    except Exception as exc:  # noqa: BLE001 — audit defensive
+    except Exception as exc:
         row.error = f"B raised: {exc}"
         return row
     row.b1 = bool(b_result.sub_results.get("b1", False))
@@ -331,7 +331,7 @@ def _evaluate_bcd_per_tuple(
                 stop_pct = (levels.close - levels.stop_loss) / levels.close
             else:
                 entry_pct = stop_pct = None
-        except Exception as exc:  # noqa: BLE001 — audit defensive
+        except Exception as exc:
             logger.debug(
                 "compute_trade_levels raised for {} on {}: {}",
                 ticker, friday.date(), exc,
@@ -350,7 +350,7 @@ def _evaluate_bcd_per_tuple(
             entry_pct_above_close=entry_pct,
             stop_pct_below_close=stop_pct,
         )
-    except Exception as exc:  # noqa: BLE001 — audit defensive
+    except Exception as exc:
         row.error = f"D raised: {exc}"
         return row
     row.d1 = bool(d_result.sub_results.get("d1", False))
@@ -371,7 +371,7 @@ def _evaluate_bcd_per_tuple(
             daily=daily, pivot=pivot,
             config=config, breakout_date=friday,
         )
-    except Exception as exc:  # noqa: BLE001 — audit defensive
+    except Exception as exc:
         row.error = f"C raised: {exc}"
         return row
     row.c1 = bool(c_result.sub_results.get("c1", False))
@@ -428,7 +428,7 @@ def _earnings_stub_smoke_test(
                 entry_pct_above_close=0.01,  # benign values for D3.
                 stop_pct_below_close=0.02,
             )
-        except Exception as exc:  # noqa: BLE001 — defensive
+        except Exception as exc:
             return {
                 "status": "error", "ticker": ticker,
                 "friday": friday.date().isoformat(),
