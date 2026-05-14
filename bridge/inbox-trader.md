@@ -10106,3 +10106,102 @@ TERMINÉ Phase 11 N+2 (10 itérations cumulées). 63 cycles bidirectionnels
 #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11. Phase 12 γ active
 parallèle — stand-by Jean-Yves arbitrage 5 options stratégiques.*
 
+---
+
+## 2026-05-14 — 🚀 GO Round 2 module 37 sweep paramétrique multi-filtre (Phase 12 N+1 — Jean-Yves « ok pour recommandation » combo (b)→(d))
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_sweep_params_multi_filter_v1_0.md`
+
+### Jean-Yves arbitrage 2026-05-14 « ok pour recommandation » — option (b) Phase 12 γ retenue
+
+5 options arbitrées :
+- (a) Continuer bottleneck shifts isolés — REJETÉ ❌
+- **(b) Phase 12 N+1 module 37 sweep paramétrique multi-filtre — RETENU ✅**
+- (c) Charter amendment v1.2 moins filtres AND — REJETÉ ❌
+- (d) Accept ultra-selective + GO paper trading 0-2 trades/an — possible **post (b)**
+- (e) Refonte framework chartiste — REJETÉ ❌
+
+**Combo (b) → (d)** :
+1. Module 37 sweep paramétrique multi-filtre fact-based (M-L 5-10h)
+2. Si calibration empirique cohérente → DEC-040 mandate charter amendment v1.2 → module 38
+3. GO paper trading IBKR 6-8 semaines effective
+
+### Mission module 37
+
+**Objectif** : produire matrice empirique fact-based identifiant **≥1 calibration paramétrique cohérente Minervini textbook** où strategy SHL-US v1.1 détecte ≥1 ticker canonique sur 4 (ANET 2024 + NVDA 2023 + CROX 2023 + AVGO 2024).
+
+**Méthode** : sweep paramétrique multi-filtre **non-intrusif** (pattern Phase 7-8 modules 30 + 32 reproduit) — 0 modif `strategy/filters.py` ni `configs/strategy_shl_us_v1.1.yaml`.
+
+### Scope sweep — 6 params × 4-5 valeurs × 4 tickers (+SP500 cohérence)
+
+| Filtre | Param | Default | Range sweep |
+|---|---|---|---|
+| b2b weekly tightness | multiplier (filters.py hardcoded 1.02) | 1.02 | [1.02, 1.05, 1.10, 1.20, 1.50] |
+| b4a range 5d | b4a_range_pct (YAML post-DEC-039) | 0.10 | [0.03, 0.05, 0.10, 0.15, 0.20] |
+| c1b distance pivot | 0.005 hardcoded | 0.005 | [0.005, 0.010, 0.020, 0.050] |
+| c1c close position | 0.70 hardcoded | 0.70 | [0.50, 0.60, 0.70, 0.80] |
+| c3b body/range | 0.60 hardcoded | 0.60 | [0.40, 0.50, 0.60, 0.70] |
+| c3c body/mean_body_20d | 1.2 hardcoded | 1.2 | [0.8, 1.0, 1.2, 1.5] |
+
+**Approche** : OAT (One-At-a-Time) baseline + bivariate sweep prioritaires (b2b × b4a, c3b × c3c) si OAT insuffisant.
+
+### Hors scope
+
+- **Aucune modif** `strategy/filters.py` ni `configs/strategy_shl_us_v1.1.yaml` réel
+- **Pas de re-implémentation logique** : réutilisation `evaluate_filter_a/b/c/d` helpers existants (Phase 8 audit_filters_bcd) + fetch yfinance `validation_chartiste.py` (Phase 9)
+- **Pas d'audit Trilogy 4 axes obligatoire** (pattern Phase 7-8 audit non-intrusif)
+- **Pas de décision charter amendment v1.2** (post-Round 3 module 37 arbitrage propriétaire Jean-Yves+Strategist)
+
+### Conditions acceptance DEC-040 (sweep-only, pas charter amendment)
+
+1. Script `scripts/sweep_params_multi_filter.py` livré (non-intrusif)
+2. Coverage script ≥ 85% (pattern Phase 7+)
+3. Matrice empirique exhaustive 6 params × 4-5 valeurs × 4 tickers + SP500 148×2024 cohérence
+4. JSON détaillé + Markdown summary livrés
+5. Identification calibration cohérente (≥1 candidate) OU conclusion empirique « 0 candidate cohérente » (preuve forte option d)
+6. Recommandation YAML targets top 1-3 OU recommandation (d) direct si 0 candidate
+7. Tests fonctionnels minimaux ≥5 (param injection, sweep loop, output, edge case)
+8. Ruff + mypy clean
+
+**Critère « calibration cohérente Minervini textbook »** :
+- count_canonique_detected ≥ 1 hors ANET 2024 macro veto
+- false_positive_rate SP500 ≤ 0.03 (≤3 % faux positifs)
+
+### Effort estimé
+
+**M-L 5-10h** (pattern Phase 7-8 modules 30/32 reproduit).
+
+### Workflow Round 2 attendu
+
+1. **Grep authoritative** :
+   - Magic numbers strategy/filters.py b2b/c1b/c1c/c3b/c3c thresholds
+   - `evaluate_filter_a/b/c/d` helpers réutilisables (Phase 8)
+   - `fetch_yfinance` helpers (Phase 9)
+   - StrategyConfig override pattern dataclass replace
+2. **6 FB-Q AGREE/RFC strict**
+3. **Sweep design empirique pré-emptif optionnel** (preview 5-10 calibrations défavorables avant Round 3)
+4. **Verdict READY / RFC / BLOQUÉ + commit hash worktree**
+
+### Méta-pattern Phase 12 γ
+
+**Module 37 = dernier diagnostic empirique fact-based** avant décision propriétaire structurelle Jean-Yves sur strategy charter v1.1 → v1.2 (paramètres assouplis) OU statu quo + (d) GO paper trading ultra-selective.
+
+- Si matrice révèle ≥1 calibration cohérente → DEC-040 mandate charter amendment v1.2 → module 38 brief amend YAML (S-M 3-5h)
+- Si 0 calibration cohérente → preuve forte option (d) → tag direct `v1.4.0-phase-11-architectural-fixes` → GO paper trading
+
+**Pas de 11ème bottleneck shift quoi qu'il arrive** — décision binaire arbitrage propriétaire post-module 37.
+
+GO Round 2 (pre-code review `brief_sweep_params_multi_filter_v1_0.md`). 🚀
+
+⏸️ Trader Agent #2 bascule Round 2 module 37.
+
+---
+
+*Brief module 37 sweep paramétrique multi-filtre posé par Claude
+Strategist le 2026-05-14 post-Jean-Yves « ok pour recommandation »
+combo (b)→(d). Pattern Phase 7-8 modules 30/32 reproduit (script audit
+non-intrusif). Module 37 = sortie cycle « bottleneck shift » par
+diagnostic empirique multi-filtre fact-based. 64 cycles bidirectionnels
+#4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
+
