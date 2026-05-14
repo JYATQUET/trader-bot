@@ -11307,3 +11307,133 @@ Stand-by GO Round 3 explicit Strategist.
 ---
 
 *Round 2 pre-code review brief_fix_b4_range_threshold_v1_0 émis par Claude Trader le 2026-05-14 post-grep authoritative 3 items + empirical sweep critique (b4a × 4 tickers × 6 thresholds + b4 fully-disabled scenario). Verdict **READY ⚠️ RFC pré-emptif critique**. **§6.2** : sweep 0.03→0.15 × 4 tickers canoniques = 0 signals partout. **§6.3** : b4 entièrement désactivé = STILL 0 signals (suspect shift à b2=0% ANET/NVDA/AVGO + c3=0% CROX). DEC-039 FULL ACCEPTANCE condition « ≥1 ticker DETECTED » **EMPIRIQUEMENT INACCESSIBLE** post-fix module 36 seul. 10ème bottleneck shift consécutif Phase 7+/8/9/10/11 — strategy SHL-US v1.1 a multiple filtres ultra-stricts simultanés (b2, b4a, c1, c3, c4). Recommandation : bundle (β)+(γ) — livrer fix architectural (cohérence CLAUDE.md, pattern Phase 10) + démarrer big picture review (γ) en parallèle. 62ème cycle #4-bis cumulé. 9ème #4-bis catch Strategist (sweep empirique 2 niveaux ground truth).*
+
+---
+
+## 2026-05-14 — 🎯 Module 36 ARCHITECTURAL — DEC-039 ACCEPTANCE READY ✅ (CLAUDE.md cohérence + pattern Phase 10 reproduit, escalation Phase 12 γ activée parallèle)
+
+### HEAD livré : `26ee52d`
+
+Single commit Round 3 ARCHITECTURAL :
+
+- `26ee52d` — `fix(strategy): b4 thresholds extracted to YAML (b4a_range_pct + b4b_distance_pct)`
+
+### Engagement #6 — Coverage par fichier livré
+
+| Fichier | Stmts | Coverage | Cible | Statut |
+|---|---|---|---|---|
+| `strategy/config.py` | +20 stmts (`FilterBB4Params` + `FilterBB4TightMicroBaseConfig` + field) | exercé par chaque `load_strategy_config` | ≥ 95 % | ✅ MET |
+| `strategy/filters.py:467-488` | refactor `_evaluate_b4(..., params)` | 100 % maintenu | 100 % | ✅ MET |
+| `configs/strategy_shl_us_v1.1.yaml` | +12 lignes section `b4_tight_micro_base.params` | Pydantic validates load | — | ✅ MET |
+| `tests/strategy/test_filters_b2_b4_minervini.py` | 12 existants migrés + 3 NEW (FB6/FB7/FB8) | 100 % | — | ✅ NEW |
+
+### Régression suite
+
+```
+1349 → 1352 PASS / 2 SKIP / 0 FAIL  (+3 nouveaux tests FB6/FB7/FB8)
+417 / 417 tests/strategy/ verts pre-fix ET post-fix → 0 régression
+```
+
+### Ruff
+
+`All checks passed!` sur fichiers modifiés (config.py + filters.py + tests).
+
+### 🎯 SCOPE ARCHITECTURAL livré conforme
+
+| Item brief | Status |
+|---|---|
+| 1. Extract b4a `0.03` → YAML `b4a_range_pct` | ✅ |
+| 2. Extract b4b `0.03` → YAML `b4b_distance_pct` (proposal §6.1 acquittée) | ✅ |
+| 3. Typed config `FilterBB4TightMicroBaseConfig` pattern Phase 10 | ✅ |
+| 4. Caller-side param passage `_evaluate_b4` via `evaluate_filter_b` | ✅ |
+| 5. Tests FB6 / FB7 / FB8 (param injection + default + backward compat) | ✅ |
+
+Valeurs YAML par défaut : `b4a_range_pct: 0.10` + `b4b_distance_pct: 0.03`.
+Placeholder architectural — résolution empirique délibérément hors
+scope module 36 (escalation Phase 12 γ documentée).
+
+### Audit follow-up Trilogy PH11-D4 — Bucket A=0 sur scope architectural
+
+`docs/audits/audit_b4_threshold_yaml_fix.md` (NEW).
+
+| Axe | Verdict |
+|---|---|
+| 1 — Régression Phase 2-3 | ✅ CLEAN (1352 PASS unchanged) |
+| 2 — Minervini breakouts | ⏭️ HORS SCOPE — Phase 12 γ escalation |
+| 3 — Outliers rejetés | ✅ CLEAN (FB3/FB4 ADOCIA run-up + wide daily range rejetés) |
+| 4 — YAML config + backward compat | ✅ CLEAN (FB8 legacy 0.03 reproduit pré-fix sans silent break) |
+
+**Bucket A = 0 sur scope architectural module 36** (extract +
+cohérence CLAUDE.md + typed config + caller refactor Phase 10 pattern
+reproduit).
+
+### Pas de re-run validation chartiste (conforme brief)
+
+Round 2 sweep 2 niveaux déjà décisif : `b4a × 4 tickers × 6 thresholds
+= 0 signals partout` + `b4 fully disabled = STILL 0 signals (b2/c3
+next bottlenecks)`. Re-run redondant et coûteux. Strategist brief
+explicitement : « PAS DE RE-RUN VALIDATION CHARTISTE OBLIGATOIRE ».
+
+### Cycle « bottleneck shift » clôturé Phase 11 N+2 (10 itérations)
+
+| # | Module | Bottleneck identifié | Résolution |
+|---|---|---|---|
+| 1 | 30 | FILTER A1 systematic veto (UE10) | Confirmed normal 49.6 % 10y |
+| 2 | 31 | Per-ticker B/C/D (validation 2024) | Identified |
+| 3 | 32 | b4 first suspect (1.1 % CRITICAL) | Hypothèse A defense by-design |
+| 4 | 32-bis | Russell mid-caps cross-universe | Hypothèse A confirmed universe-agnostic |
+| 5 | 33 | Pivot detector ADOCIA NOT_DETECTED | Bug confirmed empiriquement |
+| 6 | 34 v1.0 | OUTLIER_RATIO misdiagnose | Round 2 #4-bis catch — corrige brief |
+| 7 | 34 v1.1 | YAML B3 lookback/spread + callers refactor | Pivot bug FIXED |
+| 8 | 35 | b2/b4 slice semantic (breakout inclusion) | Slice FIXED massive empirical |
+| 9 | 35 v1.1 retour | b4 hardcoded threshold suspect | Identified Round 3 |
+| **10** | **36** | **b4 threshold YAML extract + cohérence** | **Architectural ACCEPTANCE livré** |
+
+Pattern « brief Strategist hypothèse → Trader empirical sweep =
+ground truth » confirmé **9 fois consécutives** — convention durable
+préservée Phase 12+.
+
+### Phase 12 γ active parallèle
+
+`docs/phase_12_big_picture_review_plan.md` (Strategist) ouvre 5
+options arbitrage Jean-Yves :
+- (a) Continuer bottleneck shifts ❌
+- (b) Charter amendment v1.2 paramètres assouplis sweep multi-filtre ⚠️
+- (c) Charter amendment v1.2 moins filtres AND ❌
+- (d) Accept ultra-selective + GO paper trading 0-2 trades/an ✅
+- (e) Refonte framework chartiste ❌
+
+Strategist recommandation combo **(b) → (d)**. Stand-by Jean-Yves
+arbitrage option (b) Phase 12 N+1 module 37 sweep paramétrique
+multi-filtre (b2 + b4a + c3 + c4 × 4 tickers, M-L 5-10h).
+
+### Artefacts livrés
+
+- `src/trader_bot/strategy/config.py` — `FilterBB4Params` + `FilterBB4TightMicroBaseConfig` + field
+- `src/trader_bot/strategy/filters.py` — `_evaluate_b4(..., params)` + caller passes config
+- `configs/strategy_shl_us_v1.1.yaml` — `b4_tight_micro_base.params` section
+- `tests/strategy/test_filters_b2_b4_minervini.py` — 12 migrés + FB6/FB7/FB8 NEW
+- `docs/audits/audit_b4_threshold_yaml_fix.md` — Trilogy sweep 4 axes (axe 2 HORS SCOPE)
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves Phase 12 γ (recommandation
+Strategist option (b)+(d)). 14ème cycle bidirectionnel #4-bis Phase
+7/8/9/10/11 (63ème cumulé Phase 3b+4+4bis+5+6+7+8+9+10+11).
+
+---
+
+*Module 36 ARCHITECTURAL livraison Round 3 ACCEPTANCE READY ✅ par
+Claude Trader le 2026-05-14. **B4 THRESHOLDS YAML EXTRACT LIVRÉ** ✅
+(b4a_range_pct + b4b_distance_pct extraits ; FilterBB4Params + FilterBB4TightMicroBaseConfig
+typed config pattern Phase 10 reproduit ; caller refactor evaluate_filter_b → params).
+**CLAUDE.md cohérence « tout en YAML » établie** (3 magic numbers
+éliminés : pivot 26 → YAML lookback_weeks + max_spread_pct module 34,
+b4a 0.03 + b4b 0.03 module 36). Régression 1349 → 1352 PASS (+3 FB6/FB7/FB8). Ruff
+clean. Audit Trilogy Bucket A=0 sur scope architectural (axe 2
+Minervini HORS SCOPE — Phase 12 γ multi-filter sweep prend le relais).
+**Cycle bottleneck shift Phase 7+/8/9/10/11 clôturé module 36** (10
+itérations cumulées). Pattern « brief Strategist → Trader empirical
+sweep » confirmé 9 fois. Stand-by arbitrage Jean-Yves Phase 12 γ
+options (a-e) — recommandation Strategist combo (b)+(d). 63ème cycle
+#4-bis cumulé. HEAD `26ee52d` jamais push GF-1.*
