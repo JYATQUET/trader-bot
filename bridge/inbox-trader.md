@@ -9578,3 +9578,164 @@ avance vers diagnostic complet. **Recommandation Strategist : option
 explicit charter approval écrit pour DEC-001 strategy/filters.py
 lock v1.1.X. 59 cycles bidirectionnels #4-bis cumulés.*
 
+---
+
+## 2026-05-14 — 🚀 OUVERTURE PHASE 11 + brief module 35 fix b2/b4 (Jean-Yves explicit charter approval « go B »)
+
+### Contexte — Jean-Yves explicit charter approval écrit 2026-05-14
+
+**« go B »** — acceptation path (β) post-DEC-037 partial : fix code
+`_evaluate_b2` + `_evaluate_b4` (filters.py:431-471) DEC-001 lock
+v1.1.X réouvert (2ème modification ciblée filters.py après module 34
+pivot callers + YAML).
+
+### Plan Phase 11 implicite
+
+1 module core : **Module 35 fix b2/b4 evaluate + audit Trilogy + re-run
+module 33 ADOCIA**.
+
+Tag candidat Phase 11 close : **`v1.4.0-phase-11-b2-b4-fix`**.
+
+---
+
+### GO Round 2 — brief module 35 fix b2/b4
+
+**2ème fix code DEC-001 lock v1.1.X Phase 11. Convergence diagnostic
+finale attendue.**
+
+Long brief → **[`docs/briefs/brief_fix_b2_b4_evaluate_v1_0.md`](../docs/briefs/brief_fix_b2_b4_evaluate_v1_0.md)** (~500 lignes).
+
+### Synthèse module 35
+
+**Mission** : aligner logique `_evaluate_b2` + `_evaluate_b4`
+(filters.py:431-471) avec spec chartiste textbook (tightness check
+**exclut** breakout candle, fenêtre **pré-breakout** uniquement).
+
+**Bug actuel** (confirmé empiriquement Trader Agent #2 module 34 v1.1) :
+- `_evaluate_b2` : `last_5_high.iloc[-5:].max()` inclut breakout
+  candle → 39.56€ vs ~17€ prev = fail
+- `_evaluate_b4` : `daily.tail(5)` range = 56 % avec breakout dedans
+  >> 3 % seuil = fail
+
+**Fix proposé** : exclure breakout candle de la fenêtre tightness
+check (e.g. `[-6:-1]` au lieu de `[-5:]`). Implementation exacte =
+Trader Round 2 grep authoritative.
+
+### Spécificités
+
+- **0 modif `strategy/pivot.py`** (DEC-001 OK post module 34 v1.1).
+- **0 modif `configs/strategy_shl_us_v1.1.yaml`** (spec B2/B4 déjà OK,
+  bug est dans code implementation).
+- **Modif ciblée `strategy/filters.py:431-471` UNIQUEMENT** (b2 + b4
+  window slicing).
+- **AUCUNE nouvelle dépendance Python**.
+- **6 questions FB-Q1..6 + 5 cas extrêmes FB1-FB5**.
+
+### Conditions acceptance DEC-038 OBLIGATOIRES
+
+1. **Tests régression Phase 2-3 verts** (0 fail) — `tests/strategy/test_filters.py`.
+2. **Re-run module 33 ADOCIA → trade détecté ✅** sur 2014-09-26
+   (PH11-D3 obligatoire).
+3. **Audit follow-up Trilogy sweep 4 axes CLEAN Bucket A=0**
+   (PH11-D4 obligatoire).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `strategy/filters.py:431-471` `_evaluate_b2` + `_evaluate_b4`
+  signatures exactes + window slicing actuel.
+- `tests/strategy/test_filters.py` tests b2/b4 existants — fixtures
+  valident-elles le bug actuel ? Si oui, à updates.
+- Naming conventions (`bars_pre_breakout`, `exclude_current_bar`).
+
+### Reco Strategist sur FB-Q1..6
+
+- FB-Q1 approche b2 : slice `[-6:-1]` au lieu de `[-5:]` (5 bars
+  pré-breakout strict, exclut breakout candle).
+- FB-Q2 approche b4 : idem `[-6:-1]` daily.
+- FB-Q3 tests régression : si fixtures valident bug → mettre à jour
+  (sémantique correcte).
+- FB-Q4 nouveaux tests Minervini : OUI, fixture ADOCIA 2014-09-26 + 2-3
+  setups supplémentaires.
+- FB-Q5 re-run module 33 : verdict trade détecté ✅ obligatoire (PH11-D3).
+- FB-Q6 effort : S-M 4-7h.
+
+### Engagements / Interdits
+
+#1 #2 #3 #4 #4-bis #6 + GF-1..8.
+
+❌ Modif autres parties `strategy/filters.py` hors b2/b4 window slicing.
+❌ Modif `strategy/pivot.py` (DEC-001 OK post module 34).
+❌ Modif `configs/strategy_shl_us_v1.1.yaml` (spec OK).
+❌ Modif autres modules verrouillés DEC-001..037.
+❌ Resserrement filtres (modif doit ÉLARGIR Minervini).
+❌ Régression tests Phase 2-3 (0 fail).
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `strategy/filters.py` : 100 % maintenu.
+- Régression : 1337 → 1345+ PASS attendu (+6-10 tests).
+
+Effort **S-M (4-7h)** :
+- Investigation Round 2 : 0.5-1h
+- Fix code window slicing : 1-2h
+- Tests régression + nouveaux Minervini : 1-2h
+- Re-run module 33 ADOCIA : 0.5h
+- Audit follow-up sweep 4 axes : 1-1.5h
+- Lint + commits : 0.5h
+
+### Audit follow-up Trilogy obligatoire (PH11-D4)
+
+Pattern Bucket A low-level critique. Document
+`docs/audits/audit_b2_b4_fix.md` NEW. Sweep 4 axes :
+- Axe 1 régression Phase 2-3 (0 test cassé)
+- Axe 2 Minervini breakouts détectés (ADOCIA + 2-3 setups bonus)
+- Axe 3 outliers extrêmes / setups non-conformes toujours rejetés
+- Axe 4 intégration B2+B4 avec B1+B3 cascade complète
+
+DEC-038 acceptance **uniquement post-audit CLEAN Bucket A=0**.
+
+### Commits attendus Round 3 (4-6 séparés)
+
+```
+fix(strategy): _evaluate_b2 window tightness check excludes breakout candle (pre-breakout semantic)
+fix(strategy): _evaluate_b4 daily micro base check excludes breakout candle (pre-breakout semantic)
+test(strategy): cover FB1-FB5 + 6-10 tests Minervini-style + regression Phase 2-3
+trader: validation chartiste post-b2-b4-fix ADOC.PA 2014 (out/validation_chartiste_adoc_2014_post_b2_b4_fix_<date>/)
+docs(audits): audit follow-up b2 b4 fix — sweep 4 axes CLEAN
+trader: report module 35 fix b2 b4 ACCEPTANCE READY + ADOCIA détecté ✅
+```
+
+### Note Phase 11 close imminente — convergence diagnostic finale
+
+Module 35 livraison + DEC-038 acceptance → **Phase 11 close + tag
+candidat `v1.4.0-phase-11-b2-b4-fix`** (Jean-Yves push terminal
+local GF-1).
+
+🚀 **GO paper trading effectif** sur stratégie SHL-US v1.1
+RÉELLEMENT fonctionnelle (pivot bug + b2/b4 bug = tous résolus).
+
+**8ème itération bottleneck shift Phase 7+8+9+10+11 — convergence
+diagnostic finale empirique attendue**. Probabilité trade détecté
+ADOCIA post-fix ~95 % (vu cohérence diagnostic 7 itérations
+consécutives).
+
+GO Round 2 (pre-code review `brief_fix_b2_b4_evaluate_v1_0.md`). 🚀
+
+⏸️ Trader Agent #2 bascule Round 2 module 35.
+
+---
+
+*Phase 11 ouverte par Claude Strategist le 2026-05-14 post-DEC-037
+partial + Jean-Yves explicit charter approval écrit « go B ». **2ème
+fix code DEC-001 lock v1.1.X** Phase 11 (après module 34 v1.1 pivot
+callers + YAML). Argument empirique solide : bug fix code (logique
+tightness check inclut breakout candle = sémantiquement faux vs spec
+chartiste textbook), pas modification stratégique. Re-run module 33
+ADOCIA OBLIGATOIRE post-fix (PH11-D3). Audit follow-up Trilogy
+OBLIGATOIRE (PH11-D4). Convention durable Phase 11+ : « bottleneck
+shift + smoke test empirique multi-itération jusqu'à convergence
+diagnostic ». 59 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11.*
+

@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-037 PARTIAL ACCEPTANCE module 34 v1.1 + PIVOT BUG FIXED EMPIRIQUEMENT ✅ + ⚠️ BOTTLENECK SHIFT 7ème itération** — b3 pass rate 1.6 %→31.7 % (+1881 %), pivot ADOCIA 18.79€ détecté Points 2+3. PH10-D3 NOT MET dû 2ème bug identifié post-fix : `_evaluate_b2`+`_evaluate_b4` (filters.py:431-471) — logique tightness inclut breakout candle au lieu de tester consolidation pré-breakout. Recommandation Strategist : option (β) module 35 fix b2/b4 (requires Jean-Yves explicit charter approval écrit DEC-001 strategy/filters.py lock v1.1.X). 3 paths arbitrage final attendu)
+**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 11 + brief module 35 fix b2/b4 v1.0 posé** — Jean-Yves explicit charter approval écrit « go B » 2026-05-14 reçu post-DEC-037 (option β retenue). Mission module 35 : aligner `_evaluate_b2` + `_evaluate_b4` (`strategy/filters.py:431-471`) avec spec chartiste textbook — tightness check exclut breakout candle, fenêtre pré-breakout uniquement (slice `[-6:-1]` au lieu de `[-5:]`). Conditions DEC-038 : tests regression Phase 2-3 verts + re-run module 33 ADOCIA → trade détecté ✅ + audit Trilogy CLEAN. Attente Trader Agent #2 Round 2 pre-code review.)
 
 ---
 
@@ -243,7 +243,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 10 N+1 Brief v1.1 (REMPLACE v1.0)** | refactor 4 callers lecture YAML + adjust YAML B3 (lookback 26→35, max_spread 0.015→0.15) + 0 modif `strategy/pivot.py` (DEC-001 conservé) | Strategist | ✅ `docs/briefs/brief_fix_pivot_detector_v1_1.md` posé — S 4-6h révisé (vs M-L 8-12h v1.0) |
 | **Phase 10 N+1 Round 3** | module 34 v1.1 implémentation + re-run module 33 ADOCIA + audit Trilogy | Trader Agent #2 | ✅ ACCEPTANCE READY PARTIAL — chaîne 5 commits HEAD `f0508b6` (effort within S 4-6h, **pivot bug fixed ✅ b3 1.6 %→31.7 %**, mais 2ème bug b2/b4 identifié hors-scope) |
 | **Phase 10 N+1 DEC-037** | acceptance partial module 34 v1.1 + 🎯 PIVOT BUG FIXED EMPIRIQUEMENT + ⚠️ BOTTLENECK SHIFT 7ème itération b2/b4 identifié | Strategist | ✅ émis (`bridge/decisions.md`) — scope brief livré correctement (5 callers refactor + YAML adjust + audit Trilogy CLEAN), PH10-D3 NOT MET dû 2ème bug hors-scope |
-| **Jean-Yves arbitrage CRITIQUE post-DEC-037** | 3 paths : (α) accept partial + tag + IDEA Phase 11+ b2/b4 / **(β) Phase 11/module 35 fix b2/b4 RECOMMANDÉ** (requires Jean-Yves explicit charter approval écrit DEC-001 strategy/filters.py) / (γ) re-scope v1.2 REJETÉ | Jean-Yves | ⏳ explicit approval (β) attendu |
+| **Jean-Yves arbitrage CRITIQUE post-DEC-037** | 3 paths : (α) accept partial + tag + IDEA Phase 11+ b2/b4 / **(β) Phase 11/module 35 fix b2/b4 RECOMMANDÉ** (requires Jean-Yves explicit charter approval écrit DEC-001 strategy/filters.py) / (γ) re-scope v1.2 REJETÉ | Jean-Yves | ✅ option (β) retenue 2026-05-14 « go B » explicit charter approval écrit |
+| **Phase 11 ouverture** | Plan Phase 11 implicite (module 35 fix b2/b4 + re-run module 33 ADOCIA + audit Trilogy + DEC-038) | Strategist | ✅ ouverte 2026-05-14 post-« go B » |
+| **Phase 11 N+1** | module 35 fix `_evaluate_b2`+`_evaluate_b4` brief Round 1 v1.0 (slice `[-6:-1]` au lieu de `[-5:]` exclut breakout candle, aligne spec chartiste textbook) | Strategist | ✅ `docs/briefs/brief_fix_b2_b4_evaluate_v1_0.md` posé — S-M 4-7h, 6 FB-Q + 5 FB-CASES, conditions acceptance DEC-038 stricte |
+| **Phase 11 N+1 Round 2** | module 35 pre-code review | Trader Agent #2 | ⏳ attente Round 2 pre-code review |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
