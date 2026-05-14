@@ -73,13 +73,16 @@ from trader_bot.state.persistence import (
     PersistenceStore,
     TradeStateSnapshot,
 )
+from trader_bot.state.types import OperatingMode
 from trader_bot.strategy.types import PendingOrder
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
 # Public type aliases.
 # ---------------------------------------------------------------------------
-OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
+# ``OperatingMode`` is now imported from
+# :mod:`trader_bot.state.types` (Phase 6+ DEC-029 — single source of
+# truth, IDEA-027 P2 resolved). Local declaration removed.
 CycleType = Literal["WEEKLY_SIGNAL_EVAL", "DAILY_EXEC", "BOOTSTRAP"]
 ReconcileSeverity = Literal["NONE", "WARN", "CRITICAL"]
 CycleStatus = Literal["COMPLETED", "FAILED", "PARTIAL"]
