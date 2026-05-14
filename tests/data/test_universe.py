@@ -19,12 +19,35 @@ from trader_bot.data.universe import (
 
 
 class TestUniverseDataclass:
-    def test_all_tickers_dedups_and_sorts(self) -> None:
+    def test_all_tickers_priority_order_dedup(self) -> None:
+        # Phase 7 R3-D1 — iteration order = sp500 → nasdaq100 →
+        # russell2000 → ibd50. Each ticker upper-cased ; first source
+        # wins on duplicates.
         u = Universe(
             sp500=("AAPL", "MSFT", "GOOGL"),
             nasdaq100=("AAPL", "TSLA"),
         )
-        assert u.all_tickers == ("AAPL", "GOOGL", "MSFT", "TSLA")
+        assert u.all_tickers == ("AAPL", "MSFT", "GOOGL", "TSLA")
+
+    def test_all_tickers_with_4_sources(self) -> None:
+        u = Universe(
+            sp500=("AAPL",),
+            nasdaq100=("AAPL", "NVDA"),
+            russell2000=("ANET", "AAPL"),
+            ibd50=("DKNG", "ANET"),
+        )
+        # Order : AAPL (sp500), NVDA (nasdaq100), ANET (russell2000),
+        # DKNG (ibd50). AAPL deduped, ANET deduped.
+        assert u.all_tickers == ("AAPL", "NVDA", "ANET", "DKNG")
+
+    def test_russell2000_ibd50_default_empty_backward_compat(self) -> None:
+        # Legacy 2-source instantiation continues to work.
+        u = Universe(
+            sp500=("AAPL",),
+            nasdaq100=("NVDA",),
+        )
+        assert u.russell2000 == ()
+        assert u.ibd50 == ()
 
 
 class TestYAMLRoundtrip:
