@@ -33,8 +33,10 @@ Contracts (cf. brief §1) :
 
 from __future__ import annotations
 
+import collections
 import json
 import sqlite3
+import threading
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
@@ -369,6 +371,19 @@ class PersistenceStore:
         db_path: Path,
         operating_mode: OperatingMode,
     ) -> None:
+        """Initialize PersistenceStore.
+
+        Per Phase 6+ R3-D2 contract — the schema is created during
+        ``__init__`` on the calling thread. Subsequent threads accessing
+        the store will open their own :class:`sqlite3.Connection` via
+        :class:`threading.local` (lazily, in :meth:`_ensure_open`) but
+        **will NOT re-initialize the schema** — it is already present
+        in the DB file and seen via SQLite WAL snapshot.
+
+        PR1 héritage DEC-017 : raises :class:`ValueError` if
+        ``operating_mode`` is ``"PILOT"`` or ``"AUTONOMOUS"`` (GF-2
+        kill switch trigger).
+        """
         if operating_mode not in ("PAPER_TRADING", "BACKTEST"):
             msg = (
                 f"PersistenceStore refuses operating_mode={operating_mode!r} — "
@@ -378,30 +393,73 @@ class PersistenceStore:
             raise ValueError(msg)
         self._db_path = Path(db_path)
         self._operating_mode: OperatingMode = operating_mode
-        self._conn: sqlite3.Connection | None = None
-        self.ensure_schema()
+        # Phase 6+ R3-D1 — connection-per-thread via threading.local.
+        # collections.deque.append() is atomic under the CPython GIL,
+        # so _ensure_open() does not need a hot-path lock when
+        # registering a freshly-opened connection.
+        self._local: threading.local = threading.local()
+        self._all_connections: collections.deque[sqlite3.Connection] = (
+            collections.deque()
+        )
+        self.ensure_schema()  # R3-D2 — single call on the caller thread.
 
     # ------------------------------------------------------------------
-    # Connection lifecycle.
+    # Connection lifecycle (Phase 6+ thread-safe — IDEA-028 P0).
     # ------------------------------------------------------------------
     def _ensure_open(self) -> sqlite3.Connection:
-        if self._conn is None:
+        """Return the current thread's :class:`sqlite3.Connection`.
+
+        Lazily opens a fresh connection (with WAL + foreign_keys
+        pragmas matching DEC-017 PR2/PR8) the first time a given
+        thread touches the store. Stored on :attr:`_local` and
+        appended to :attr:`_all_connections` for :meth:`close` to
+        sweep at shutdown. Per Phase 6+ R3-D1, ``deque.append`` is
+        atomic in CPython so no lock is taken on the hot path.
+        """
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
             self._db_path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(
+            conn = sqlite3.connect(
                 str(self._db_path), isolation_level=None,
             )
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA foreign_keys=ON")
-        return self._conn
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            self._local.conn = conn
+            self._all_connections.append(conn)  # atomic in CPython.
+        return conn
 
     def close(self) -> None:
-        """Close the underlying connection. Idempotent."""
-        if self._conn is None:
-            return
-        with suppress(sqlite3.Error):
-            self._conn.close()
-        self._conn = None
-        logger.bind(event="persistence_close").debug("PersistenceStore closed.")
+        """Close all thread-local connections. Idempotent (PR7 héritage).
+
+        Snapshots :attr:`_all_connections` via ``list(...)`` then
+        iterates and closes each underlying SQLite connection, swallowing
+        :class:`sqlite3.Error` so a connection already closed by another
+        path doesn't break the sweep. Finally clears the deque and the
+        caller-thread ``_local.conn`` slot.
+
+        Per Phase 6+ R3-D1 — non-caller threads keep their dangling
+        :class:`threading.local` reference until their own exit ; a
+        subsequent ``_ensure_open()`` call from those threads re-opens
+        a fresh connection (which is the expected idempotent-reopen
+        behaviour of the v1.0 PR7 contract).
+        """
+        connections_snapshot = list(self._all_connections)
+        if not connections_snapshot and not hasattr(self._local, "conn"):
+            return  # already-closed idempotent path.
+        for conn in connections_snapshot:
+            with suppress(sqlite3.Error):
+                conn.close()
+        self._all_connections.clear()
+        if hasattr(self._local, "conn"):
+            del self._local.conn
+        logger.bind(
+            event="persistence_close",
+            n_connections=len(connections_snapshot),
+        ).debug(
+            "PersistenceStore closed ({} connection{}).",
+            len(connections_snapshot),
+            "" if len(connections_snapshot) == 1 else "s",
+        )
 
     def __enter__(self) -> PersistenceStore:
         self._ensure_open()
