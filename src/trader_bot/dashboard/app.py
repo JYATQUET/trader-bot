@@ -181,13 +181,12 @@ def _build_lifespan(
         logger.bind(event="dashboard_starting").info(
             "Dashboard FastAPI lifespan: starting",
         )
-        # Drop any pre-existing SQLite connection so subsequent reads
-        # lazily reopen in the active serving thread. SQLite stdlib
-        # connections default to ``check_same_thread=True`` — without
-        # this reset, a store opened externally (tests, CLI bootstrap)
-        # would raise when used by FastAPI request handlers. ``close()``
-        # is idempotent (DEC-017 contract, suppresses ``sqlite3.Error``).
-        persistence.close()
+        # Phase 6+ DEC-028 — :class:`PersistenceStore` is now
+        # thread-safe (connection-per-thread via ``threading.local``),
+        # so the DEC-024 workaround that closed the connection before
+        # ``yield`` to force a lazy reopen on the serving thread has
+        # been removed. The final ``close()`` on shutdown (below)
+        # still sweeps every thread-local connection.
         try:
             yield
         finally:
