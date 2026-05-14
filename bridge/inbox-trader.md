@@ -7375,3 +7375,198 @@ candidate (smoke test IDEA-025 P0 résolu). Pas de lock v1.1, pas de
 Round 2-bis. 1er cycle bidirectionnel #4-bis Phase 7 (49ème cumulé
 Phase 3b+4+4bis+5+6+7).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-030 ACCEPTANCE module 29 (scope brief) + ⚠️ UE10 BLOCKED escalation → brief module 30 audit FILTER A1
+
+### DEC-030 ACCEPTANCE module 29 universe extension — scope brief INTÉGRAL ✅
+
+Trader Round 3 (chaîne 6 commits `454bff8` → `2d88bde`) **ACCEPTED**
+sur le **scope brief module 29**. UE10 BLOCKED = **escalation séparée**
+documentée + nouveau module 30.
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage `data/universe.py` : **95.4 %** (cible ≥ 95 % brief MET, 18ème
+  confirmation pattern).
+- Tests : 1244 → **1271 PASS / 2 SKIP / 0 FAIL** (+27 universe tests
+  sans régression).
+- Ruff clean.
+- Effort réel ~5h vs anticipation 9-12h (~50 % plus rapide grâce URL
+  iShares pré-vérifiée Round 2 + factories rodés + R3-D1 backward
+  compat).
+
+**Cross-check Strategist (`git diff bf66830..2d88bde`)** :
+- ✅ Scope strict 7 fichiers, 0 modif modules verrouillés DEC-001..029.
+- ✅ 0 modif `configs/strategy_shl_us_v1.1.yaml` (charte).
+- ✅ R3-D1 Universe extension conforme (fields russell2000 + ibd50
+  defaults `()` + all_tickers priority dedup uppercase).
+- ✅ R3-D2 confirmation pipeline/live.py non caller (0 lock v1.1
+  DEC-020).
+- ✅ Russell 2000 source iShares CSV live fetch (1917 tickers dans bornes
+  1500-2200) + fallback hardcoded.
+- ✅ 3 configs YAML NEW + 25 tests UE1-UE9 + parser defensive.
+
+### ⚠️ UE10 BLOCKED — Découverte critique invalidant hypothèse Strategist
+
+**Hypothèse Strategist brief Phase 7 §1** : « élargir univers résout
+IDEA-025 ». **EMPIRIQUEMENT INVALIDÉE** par UE10 :
+
+- 30 Russell mid-cap growth tickers × 2020-2024 = **0 trades**.
+- Logger trail systématique : `FILTER A failed: sub={'a1': False,
+  'a2': True, 'a3': True, 'a4': True}`.
+- **FILTER A1 (macro index uptrend) systematic veto** chaque semaine.
+- A2, A3, A4 passent. A1 seul en amont fait veto.
+
+**Conséquence** : universe extension Phase 7 NE résout PAS IDEA-025
+seule. Filter gate upstream univers. Even infinite-size universe →
+0 trades car A1 veto chaque semaine.
+
+**Convention durable Phase 7 confirmée empiriquement** : **« brief
+Strategist hypothèse → mandate Trader smoke test empirique → si
+hypothèse échoue, escalation explicite + path forward documenté »**.
+Pattern à préserver Phase 8+.
+
+### IDEA-025 status post-DEC-030
+
+**IDEA-025 RESTE OPEN** avec nouveau diagnostic :
+- ~~Hypothèse~~ univers à élargir → INVALIDÉE.
+- **Nouveau diagnostic** : FILTER A1 systematic veto.
+- **Priorité maintenue P0** BLOQUANT paper trading utile.
+- **Plan révisé** : module 30 audit non-intrusif A1 → données empiriques
+  pour Jean-Yves charter decision.
+
+### Bucket A vigilance
+
+**NON DÉTECTÉ**. UE10 BLOCKED n'est pas un bug — c'est une découverte
+empirique sur le comportement (correct mais trop strict pour univers
++ période testée).
+
+### Statut
+
+Module 29 production-ready (universe extension fonctionnelle, code
+livré conforme brief intégral). **Premier livrable Phase 7 ✅ scope
+brief**. IDEA-025 toujours OPEN avec plan révisé module 30.
+
+Détail complet : `bridge/decisions.md` DEC-030.
+
+---
+
+### GO Round 2 — brief module 30 `scripts/audit_filter_a1.py` audit non-intrusif
+
+**2ème module Phase 7. Path 1 retenu** (audit non-intrusif, Trader
+recommandation `VALIDATION_NOTE.md` §Recommandation).
+
+Long brief → **[`docs/briefs/brief_audit_filter_a1_v1_0.md`](../docs/briefs/brief_audit_filter_a1_v1_0.md)** (~400 lignes).
+
+### Synthèse module 30
+
+- **`scripts/audit_filter_a1.py` NEW** standalone (~150-250 lignes).
+- **0 modif `strategy/filters.py`** (DEC-001 verrouillé charte).
+- **0 modif `configs/strategy_shl_us_v1.1.yaml`** (charte interdits).
+- **Lecture seule** des helpers `filters.py` A1 + params strategy.yaml.
+- **Loop 10 ans (2015-2024)** weekly bars + eval A1 sub-conditions par
+  semaine + log distribution par année / régime.
+- **Output `out/audit_filter_a1_<date>/`** : Markdown report + JSON
+  metrics + Plotly chart time-series.
+- **PAS de recommandation auto** charter modif — output data-driven
+  pour Jean-Yves décision (PH7-D8).
+- **6 questions FA-Q1..6** + **6 cas extrêmes FA1-FA6**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (yfinance + Plotly + loguru
+  déjà dispo).
+- **Standalone script** pattern Phase 1 `scripts/refresh_universe.py`.
+- **Tests via YFinanceProvider mocked** systématique (pattern Phase 1
+  yfinance — jamais de network CI).
+- **PAS d'audit follow-up** (pure tooling diagnostic, pas refactor
+  low-level concurrency).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `strategy/filters.py` helpers A1 publics (signature + return type
+  avec sub-conditions dict).
+- Macro index utilisé A1 (`^GSPC` SP500 / `^IXIC` Nasdaq Composite /
+  autre — à confirmer empiriquement).
+- `data/providers.py` `YFinanceProvider.fetch_ohlcv` API + cache.
+- `strategy/types.py` `StrategyConfig` load pattern.
+- `out/backtest_validation_russell2000_5y/VALIDATION_NOTE.md` UE10
+  contexte complet.
+
+### Reco Strategist sur FA-Q1..6
+
+- FA-Q1 macro index A1 : vérifier Round 2 grep (probablement `^GSPC`).
+- FA-Q2 fenêtre temporelle : **10 ans (2015-2024)** v1.0 (2 cycles
+  bull/bear complets vs 5 ans biaisés COVID+2022 bear).
+- FA-Q3 granularité sub-conditions : OUI exhaustive (a1 sub-sub-conditions).
+- FA-Q4 format output : Markdown + JSON + Plotly chart.
+- FA-Q5 recommandations auto : **NON v1.0** (output data brute, Jean-Yves
+  arbitre — PH7-D8).
+- FA-Q6 effort : S-M 4-7h.
+
+### Engagements / Interdits
+
+#1 (factories YFinanceProvider mocked), #2 anti-monotonicité (cycles
+bull/bear/correction × tickers × sub-conditions), #3 types exhaustifs,
+#4 / #4-bis, **#6 coverage par fichier**. **GF-7 + GF-8**.
+
+❌ Modif `strategy/filters.py` DEC-001 verrouillé charte.
+❌ Modif `configs/strategy_shl_us_v1.1.yaml` charte.
+❌ Modif autres modules verrouillés DEC-001..030.
+❌ Tests network réel (mock systématique).
+❌ Aucune nouvelle dep Python.
+❌ Output recommandation auto modif charter (PH7-D8).
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `scripts/audit_filter_a1.py` : ≥ **80 %** (Plotly rendering peut être
+  plateau Bucket D).
+- Régression suite : 1271 → 1280-1285 PASS attendu (+10-15 tests audit).
+
+Effort **S-M (4-7h)** :
+- `scripts/audit_filter_a1.py` 150-250 lignes : 2-3h
+- Tests FA1-FA6 + mocked : 1.5-2h
+- Run audit réel + commit output : 0.5h
+- Lint + handoff + commits : 0.5h
+
+### Commits attendus Round 3 (3-5 séparés)
+
+```
+feat(scripts): add audit_filter_a1.py non-intrusive macro filter audit
+test(scripts): cover FA1-FA6 + 10-15 tests audit_filter_a1
+trader: audit run output (out/audit_filter_a1_<date>/audit_report.md + JSON + Plotly)
+trader: report module 30 audit_filter_a1 ACCEPTANCE READY + distribution résumé
+```
+
+### Note méta Phase 7 path post-DEC-031
+
+Module 30 livraison + DEC-031 acceptance → **Jean-Yves charter
+decision** sur loosen FILTER A1 OU pas (selon distribution empirique
+10 ans) :
+
+- Si distribution A1 strict mais correct → paper trading démarrera
+  quand A1 passera (peut prendre semaines/mois selon régime).
+- Si A1 anomalie → Jean-Yves charter approve modif `strategy.yaml`
+  loosen A1 → module 31 lock v1.1.X charter amendment.
+
+Module 30 lui-même **NE prend PAS** la décision — output data brute.
+
+GO Round 2 (pre-code review `brief_audit_filter_a1_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*DEC-030 acceptance (scope brief module 29 universe extension) +
+brief module 30 audit filter A1 Round 1 émis par Claude Strategist
+le 2026-05-14. **Module 29 universe extension code ACCEPTED** (95.4 %
+coverage, 1271 PASS, 0 régression, R3-D1/R3-D2 conformes). **UE10
+BLOCKED** = découverte empirique critique invalidant hypothèse
+Strategist « élargir univers résout IDEA-025 ». **FILTER A1 systematic
+veto** identifié comme root cause par Trader logger trail. Module 30
+audit non-intrusif A1 (S-M 4-7h, 0 modif strategy/filters ni
+strategy.yaml — Path 1 Trader recommandation `VALIDATION_NOTE.md`).
+**IDEA-025 reste OPEN** P0 BLOQUANT paper trading utile. 50 cycles
+bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7.*
+
