@@ -95,6 +95,25 @@ def parse_args() -> argparse.Namespace:
         help="Comma-separated tickers (default: 20 mega-caps).",
     )
     parser.add_argument(
+        "--universe-yaml", default=None,
+        help=(
+            "Load tickers from a universe YAML file (Phase 7 module 31). "
+            "Accepts either a single-source YAML "
+            "(configs/universe_sp500_nasdaq100.yaml) or a combined YAML "
+            "(configs/universe_combined.yaml). Overrides --tickers when set."
+        ),
+    )
+    parser.add_argument(
+        "--max-tickers", type=int, default=None,
+        help=(
+            "Optional ceiling on the number of tickers actually backtested "
+            "(applied after --universe-yaml loading, deterministic by "
+            "all_tickers priority order). Useful when the cached corpus "
+            "is much smaller than the full universe (avoids long live "
+            "fetches)."
+        ),
+    )
+    parser.add_argument(
         "--strategy-config", default=str(DEFAULT_STRATEGY_YAML),
         help="Path to strategy YAML (default: configs/strategy_shl_us_v1.1.yaml).",
     )
@@ -183,9 +202,37 @@ def main() -> int:
         logger.error("start ({}) must be <= end ({})", start_d, end_d)
         return 1
 
-    tickers = tuple(t.strip().upper() for t in args.tickers.split(",") if t.strip())
+    if args.universe_yaml:
+        # Phase 7 module 31 — single-source OR combined multi-source YAML.
+        from trader_bot.data.universe import (  # noqa: PLC0415
+            load_universe_multi,
+            load_universe_yaml,
+        )
+        yaml_path = Path(args.universe_yaml)
+        loader = (
+            load_universe_multi
+            if "combined" in yaml_path.name
+            else load_universe_yaml
+        )
+        universe_loaded = loader(yaml_path)
+        tickers = universe_loaded.all_tickers
+        logger.info(
+            "Loaded {} tickers from {}", len(tickers), yaml_path,
+        )
+    else:
+        tickers = tuple(
+            t.strip().upper() for t in args.tickers.split(",") if t.strip()
+        )
+    if args.max_tickers is not None and args.max_tickers > 0:
+        original = len(tickers)
+        tickers = tickers[: args.max_tickers]
+        if len(tickers) < original:
+            logger.info(
+                "Capped tickers at --max-tickers={} (was {})",
+                args.max_tickers, original,
+            )
     if not tickers:
-        logger.error("no tickers provided after parsing --tickers")
+        logger.error("no tickers provided after parsing --tickers/--universe-yaml")
         return 1
 
     output_root = Path(args.output_root)
