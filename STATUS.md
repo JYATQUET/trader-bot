@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-032 ACCEPTANCE module 31 mini-validation 2024** + ⚠️ **BOTTLENECK SHIFT empirique** : 0 trades sur 148 univers étendu × 2024 (75 % A pass) → cause racine **intersection A ∧ B ∧ C ∧ D collective** (pas FILTER A seul). Pattern « bottleneck shift » Phase 7 = 3 itérations consécutives (UE10 → audit 10y → validation 2024). IDEA-025 statut révisé : FILTER A clarifié ✅, **IDEA-032 NEW P1** Phase 8+ audit B/C/D non-intrusif. 3 paths Jean-Yves arbitrage : a tag close + paper conservateur, **b audit B/C/D Phase 8+ RECOMMANDÉ**, c charter amendment NON recommandé)
+**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 8 — audit B/C/D non-intrusif (IDEA-032)** post confirmation Jean-Yves « GO brief module 32 ». Constat critique : 0 trade absolu sur 148 SP500 mega-caps × 2024 (5772 opportunités) = anormal même pour stratégie défensive. 4 hypothèses à discriminer empiriquement (A charter ultra-défensif / B bug filtre / C stub earnings / D pivot detection IDEA-002). Plan Phase 8 + brief module 32 v1.0 posés. Réutilisation cache OHLCV module 31 (PH8-D2 efficient). Effort S-M 4-5h. **5ème mea culpa Strategist cumulé** Phase 6+/7/8 documenté (cap 150 priority order = SP500 only, pas Russell réellement testé). Russell ciblé backtest 2024 reporté post-DEC-033)
 
 ---
 
@@ -219,7 +219,10 @@ Détail complet : `bridge/decisions.md`.
 | **Jean-Yves arbitrage path α/β/γ** | α paper trading direct (recommandé) / β mini backtest 2024 validation ~1h / γ charter amendment NON recommandé | Jean-Yves | ⏳ décision attendue |
 | **Phase 7 module 31 mini-validation 2024 (option β retenue)** | extension `scripts/run_backtest_demo.py` `--universe-yaml` + `--max-tickers` + run 148 tickers × 2024 | Trader | ✅ EXECUTED `c2467bd` → `3c3dde4` — **0 trades** sur 148 × 2024 (75 % A pass) — diagnostic 3-layer révèle bottleneck **A ∧ B ∧ C ∧ D collective veto** |
 | **Phase 7 DEC-032** | acceptance module 31 mini-validation + 🎯 BOTTLENECK SHIFT empirique + ouverture IDEA-032 audit B/C/D Phase 8+ | Strategist | ✅ émis (`bridge/decisions.md`) — pattern « bottleneck shift » Phase 7 = 3 itérations empiriques consécutives, IDEA-025 partiellement RÉSOLUE (FILTER A clarifié), IDEA-032 NEW P1 |
-| **Jean-Yves arbitrage final post-DEC-032** | 3 paths : a tag close as-is + paper conservateur / **b audit B/C/D Phase 8+ RECOMMANDÉ Strategist** / c charter amendment NON recommandé | Jean-Yves | ⏳ décision attendue |
+| **Jean-Yves arbitrage final post-DEC-032** | 3 paths : a tag close as-is + paper conservateur / **b audit B/C/D Phase 8+ RECOMMANDÉ Strategist** / c charter amendment NON recommandé | Jean-Yves | ✅ option (b) retenue 2026-05-14 « GO brief module 32 » post 5ème mea culpa Strategist méthodologique (cap 150 SP500-only) |
+| **Phase 8 ouverture** | Plan Phase 8 audit B/C/D non-intrusif (IDEA-032) + 4 hypothèses à discriminer (A charter / B bug / C stub earnings / D pivot detection) | Strategist | ✅ `docs/phase_8_plan.md` posé |
+| **Phase 8 N+1** | module 32 `scripts/audit_filters_bcd.py` audit non-intrusif brief Round 1 (réutilisation cache OHLCV module 31, 0 modif strategy/filters ni strategy.yaml) | Strategist | ✅ `docs/briefs/brief_audit_filters_bcd_v1_0.md` posé — S-M 4-5h |
+| **Phase 8 N+1 Round 2** | module 32 pre-code review | Trader | ⏳ pending |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 

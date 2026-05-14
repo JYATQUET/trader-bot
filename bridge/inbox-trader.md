@@ -8061,3 +8061,184 @@ pour compréhension empirique avant paper trading ou charter decision.
 7ème cycle bidirectionnel #4-bis Phase 7 (53ème cumulé Phase
 3b+4+4bis+5+6+7).*
 
+---
+
+## 2026-05-14 — 🚀 OUVERTURE PHASE 8 audit B/C/D + brief module 32 Round 1 (Jean-Yves a retenu option b)
+
+### Contexte
+
+Jean-Yves a poussé sur 2 points méthodologiques critiques :
+
+1. **Constat anormal** : 0 trade absolu sur 148 SP500 mega-caps × 2024
+   (5772 opportunités) = statistiquement improbable même pour
+   stratégie ultra-défensive. AAPL Q4 2023 OU NVDA 2024 OU MSFT range
+   expansion aurait dû passer.
+
+2. **Faille méthodologique Strategist (5ème mea culpa cumulé)** :
+   `Universe.all_tickers` priority order sp500 → nasdaq100 → russell2000
+   → ibd50. Cap 150 = 148 SP500 mega-caps + **0 Russell réel**. Donc
+   « validation univers étendu 2024 » a en réalité testé SP500 mega-caps
+   uniquement. Russell 2000 × 2024 reporté post-DEC-033.
+
+**Décision Jean-Yves** : **« GO brief module 32 »** — option (b) audit
+B/C/D Phase 8+ retenue.
+
+### Plan Phase 8 posé
+
+Long plan → **[`docs/phase_8_plan.md`](../docs/phase_8_plan.md)** (~150 lignes).
+
+**1 module core Phase 8** :
+- Module 32 `scripts/audit_filters_bcd.py` audit non-intrusif B/C/D
+  collective sub-conditions (IDEA-032 résolution) — S-M 4-5h.
+
+Modules 33/34 conditionnels post-DEC-033 selon hypothèse révélée.
+
+### 4 hypothèses à discriminer empiriquement
+
+| # | Hypothèse | Détection audit |
+|---|---|---|
+| A | Stratégie ultra-défensive collective (charter strict by-design correct) | Distribution éparpillée, aucune sub-condition veto >90 % seule mais AND collectif ne converge jamais |
+| **B** | **Bug subtil dans un filtre downstream** | 1 sub-condition veto >95 % → suspect #1 → debug |
+| **C** | **Stub earnings `date(2099, 1, 1)` ne bypass pas D2** | D2 veto >95 % malgré stub permissive |
+| **D** | **Pivot detection IDEA-002 issue** | B3 pivot weekly veto >95 % (aucun pivot valide) |
+
+---
+
+### GO Round 2 — brief module 32 `scripts/audit_filters_bcd.py`
+
+**Premier module Phase 8. P0 BLOQUANT paper trading effectif.**
+
+Long brief → **[`docs/briefs/brief_audit_filters_bcd_v1_0.md`](../docs/briefs/brief_audit_filters_bcd_v1_0.md)** (~500 lignes).
+
+### Synthèse module 32
+
+- **`scripts/audit_filters_bcd.py` NEW** standalone (~250-350 lignes).
+- **0 modif `strategy/filters.py`** (DEC-001 verrouillé charte).
+- **0 modif `configs/strategy_shl_us_v1.1.yaml`** (charte).
+- **0 modif `strategy/pivot.py`** (DEC-003 verrouillé).
+- **Réutilisation cache OHLCV module 31** (148 SP500 × 2023-2024
+  parquet local) — PH8-D2 efficient, pas de re-fetch yfinance, pas
+  de rate-limit risk.
+- **Sweep ~4329 tuples** (ticker, A-passing-week) au lieu de 5772
+  (BCD-Q4 — exclut weeks où A veto en amont).
+- Pour chaque tuple, **eval B + C + D sub-conditions séparément** via
+  helpers `filters.py` (à grep authoritative Round 2 BCD-Q1).
+- Aggregate distribution per sub-condition → **suspect #1 identification**
+  (lowest pass rate <5 % = critique).
+- **Earnings stub bypass smoke test dédié** (BCD-Q7) — vérifie que
+  `date(2099, 1, 1)` bypass effectivement D2.
+- Output `out/audit_filters_bcd_<date>/` : Markdown + JSON + Plotly
+  bar chart per sub-condition.
+- **PAS de recommandation auto** charter modif (PH7-D8 héritage).
+- **8 questions BCD-Q1..8** + **8 cas extrêmes BCD1-BCD8**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python**.
+- **Standalone script** pattern Phase 7 `scripts/audit_filter_a1.py`.
+- **Cache parquet local exclusivement** (pattern Phase 1 yfinance — pas
+  de network CI).
+- **Pas d'audit follow-up** requis (pure tooling diagnostic, output
+  audit lui-même est la « validation » empirique).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `strategy/filters.py` helpers publics B/C/D (signature + return
+  type avec sub-conditions dict/details).
+- **Liste exhaustive sub-conditions B/C/D** exposées via `FilterResult.details`.
+- `strategy/pivot.py` `evaluate_pivot_detector()` API stable (IDEA-002
+  warnings tracked).
+- `data/providers.py` `YFinanceProvider` cache parquet read API.
+- `cache/ohlcv/` parquet files **présents** (validate 148 SP500 ×
+  2023-2024 fetched module 31). Si cache absent partiel → strategy
+  fallback documentée Round 2.
+- `out/backtest_validation_2024_universe_combined/metadata.json` pour
+  liste exacte 148 tickers fetched.
+- `VALIDATION_NOTE.md` UE10 contexte 3-layer.
+
+### Reco Strategist sur BCD-Q1..8
+
+- BCD-Q1 helpers B/C/D : grep Round 2 (réutilisation si séparés OU
+  appel `evaluate_signal` complet + extract details).
+- BCD-Q2 sub-conditions exhaustives : grep Round 2 list — B1/B2/B3/B4
+  + C1/C2/C3 + D1/D2/D3/D4/D5/D6 + autres si exposées.
+- BCD-Q3 sweep complet : tous 4329 A-passing tuples v1.0 (effort
+  rapide via cache, pas de network).
+- BCD-Q4 tuples eligible : where FILTER A passes uniquement
+  (efficient, B/C/D pertinent uniquement post-A).
+- BCD-Q5 format output : Markdown + JSON + Plotly bar chart per
+  sub-condition.
+- BCD-Q6 suspect #1 : lowest pass rate <5 % = CRITICAL,
+  <20 % = SUSPECT, <50 % = NORMAL, >50 % = PASSING.
+- BCD-Q7 earnings stub smoke test : section dédiée audit report
+  vérifier stub `date(2099, 1, 1)` bypass D2 effectivement.
+- BCD-Q8 effort : S-M 4-5h grâce cache reuse.
+
+### Engagements / Interdits
+
+#1 (factories cache parquet mocked + FilterResult fixtures), #2
+anti-monotonicité (4329 tuples × multiple sub-conditions × pass/fail),
+#3 types exhaustifs, #4 / #4-bis, **#6 coverage par fichier**. **GF-7
++ GF-8**.
+
+❌ Modif `strategy/filters.py` DEC-001 verrouillé charte.
+❌ Modif `strategy/pivot.py` DEC-003 verrouillé.
+❌ Modif `configs/strategy_shl_us_v1.1.yaml` charte interdits.
+❌ Modif autres modules verrouillés DEC-001..032.
+❌ Tests network réel (cache parquet local exclusivement).
+❌ Re-fetch yfinance pendant audit (PH8-D2 cache reuse obligatoire).
+❌ Aucune nouvelle dep Python.
+❌ Output recommandation auto modif charter (PH7-D8).
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `scripts/audit_filters_bcd.py` : ≥ **80 %** (Plotly rendering peut
+  être plateau Bucket D).
+- Régression suite : 1292 → 1300-1305 PASS attendu (+10-15 tests audit).
+
+Effort **S-M (4-5h)** grâce cache reuse :
+- Script 250-350 lignes : 2-3h
+- Tests BCD1-BCD8 + cache mocked : 1-1.5h
+- Run audit réel + commit output : 0.5h
+- Lint + handoff + commits : 0.5h
+
+### Commits attendus Round 3 (3-5 séparés)
+
+```
+feat(scripts): add audit_filters_bcd.py non-intrusive B/C/D audit
+test(scripts): cover BCD1-BCD8 + 10-15 tests audit_filters_bcd
+trader: audit run output (out/audit_filters_bcd_<date>/audit_report.md + JSON + Plotly)
+trader: report module 32 audit_filters_bcd ACCEPTANCE READY + distribution résumé + suspect #1
+```
+
+### Note méta — Path post-DEC-033
+
+Module 32 livraison + DEC-033 acceptance → **Jean-Yves arbitrage**
+selon hypothèse révélée :
+- **C confirmée** (earnings stub) → fix immédiat 1-2h Trader (charter respecté).
+- **D confirmée** (pivot detection IDEA-002) → fix pivot detector (charter respecté).
+- **B confirmée** (autre bug downstream) → fix bug (charter respecté).
+- **A confirmée** (défense by-design) → décision Jean-Yves charter amendment lock v1.1.X OU accepter défense informed.
+
+Russell 2000 ciblé backtest 2024 (~1h post-fix si applicable) avant
+mini-handoff Phase 8 close + tag `v1.4.0-phase-8-bcd-audited`.
+
+GO Round 2 (pre-code review `brief_audit_filters_bcd_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*Phase 8 ouverte par Claude Strategist le 2026-05-14 post confirmation
+Jean-Yves « GO brief module 32 » + 5ème mea culpa Strategist
+méthodologique documenté (cap 150 priority order = SP500 only).
+**Module 32 audit B/C/D non-intrusif** P0 BLOQUANT paper trading
+effectif pour discriminer 4 hypothèses (A charter / B bug / C stub /
+D pivot). Réutilisation cache OHLCV module 31 (PH8-D2 efficient).
+**Pas d'audit follow-up requis** (pure tooling diagnostic). Pattern
+Phase 7 « bottleneck shift + smoke test empirique » s'étend Phase 8
+audit downstream filters. Russell 2000 ciblé backtest 2024 reporté
+post-DEC-033 selon hypothèse révélée. 53 cycles bidirectionnels #4-bis
+cumulés à préserver Phase 8.*
+
