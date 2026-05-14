@@ -1,0 +1,19 @@
+# Phase 7 module 29 — IBD 50 manual stub (PH7-D2).
+#
+# Maintained MANUALLY by Jean-Yves — list of ~50 IBD growth picks
+# refreshed weekly from IBD/MarketSmith. Loaded via the optional
+# source flag in configs/universe_combined.yaml (universe_multi
+# loader skips this file silently if not maintained).
+#
+# Format mirrors universe_sp500_nasdaq100.yaml :
+#   snapshot : metadata (fetched_at, source url, etc.)
+#   ibd50    : list of upper-case ticker strings.
+#
+# Stub v1.0 — empty list. Jean-Yves can curate when ready ; v1.0
+# Russell 2000 + SP500 + Nasdaq100 suffisent pour résoudre IDEA-025.
+snapshot:
+  fetched_at: "2026-05-14T10:47:46+00:00"
+  source: "manual"
+  notes: "Phase 7 v1.0 stub — IBD 50 manual curation reportée."
+  ibd50_count: 0
+ibd50: []

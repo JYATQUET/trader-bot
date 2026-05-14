@@ -1,0 +1,29 @@
+# Phase 7 module 29 — combined universe loader spec (PH7-D4).
+#
+# Lists the source YAML files to merge via load_universe_multi().
+# Order matters : the first source to mention a ticker wins on dedup
+# (R3-D1 priority — sp500 → nasdaq100 → russell2000 → ibd50).
+#
+# Each source declares :
+#   - name      : human-readable label.
+#   - file      : path RELATIVE to this file's parent dir.
+#   - priority  : ordering hint (informational, dedup order = list order).
+#   - role      : routes the source's tickers into the right Universe
+#                 field. One of {sp500_nasdaq100, russell2000, ibd50}.
+#   - optional  : true → missing file is skipped silently. Defaults false.
+version: "1.0"
+last_update_at: "2026-05-14T10:47:46+00:00"
+sources:
+  - name: sp500_nasdaq100
+    file: universe_sp500_nasdaq100.yaml
+    priority: 1
+    role: sp500_nasdaq100
+  - name: russell2000
+    file: universe_russell2000.yaml
+    priority: 2
+    role: russell2000
+  - name: ibd50
+    file: universe_ibd50.yaml
+    priority: 3
+    role: ibd50
+    optional: true
