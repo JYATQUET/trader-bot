@@ -59,6 +59,7 @@ from typing import Any, Literal
 
 import yaml
 
+from trader_bot.state.types import OperatingMode
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
@@ -77,7 +78,9 @@ JobEventKind = Literal["TRIGGERED", "COMPLETED", "FAILED", "MISSED"]
   run took too long). Surfaced via listener (Phase 5 dashboard input).
 """
 
-OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
+# ``OperatingMode`` is now imported from
+# :mod:`trader_bot.state.types` (Phase 6+ DEC-029 — single source of
+# truth, IDEA-027 P2 resolved). Local declaration removed.
 
 
 # ---------------------------------------------------------------------------
