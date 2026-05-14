@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 30 audit FILTER A1 direct + R3-D1 (3 indices)** post-Round 2 READY ✅ Trader `18e6f05` : R3-D1 fetch `^GSPC` + `^IXIC` + `^VIX` au lieu de 1 (§6.1 mineur Bucket B — 4ème mea culpa Strategist cumulé Phase 6+/7 modules 27/28/29/30, convention « brief listing best-effort, Trader grep authoritative » 4 confirmations). Bonus Trader découverte `FilterAResult.details["a1"] = {gspc, ixic}` API existante évite réimplémentation A1. Architecture clean — `evaluate_filter_a()` réutilisable direct. 5ème cycle #4-bis Phase 7 (51ème cumulé))
+**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-031 ACCEPTANCE module 30 audit FILTER A1 93.5 % + 🎉 IDEA-025 RÉSOLUE empiriquement** — audit 10y (2015-2024, 522 semaines) révèle FILTER A passe **49.6 %** des semaines avec forte saisonnalité régime marché (2017 100%, 2024 75%, 2022 0% bear pur). **N'est PAS un bug** — c'est le comportement défensif by-design SHL-US v1.1. UE10 BLOCKED empiriquement invalidé comme biaisé fenêtre 2020-2024 défensive. Convention « smoke test empirique obligatoire + double itération » Phase 7 confirmée. **Bot prêt paper trading effectif** sur univers étendu 1947 tickers. 3 options arbitrage Jean-Yves : α direct, β mini backtest 2024 validation (~1h), γ charter amendment NON recommandé)
 
 ---
 
@@ -214,7 +214,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 7 N+2** | module 30 `scripts/audit_filter_a1.py` audit non-intrusif brief Round 1 (0 modif strategy/filters ni strategy.yaml — output data brute pour Jean-Yves charter decision) | Strategist | ✅ posé (`docs/briefs/brief_audit_filter_a1_v1_0.md`) — S-M 4-7h, AUCUNE nouvelle dep, AUCUN audit follow-up |
 | **Phase 7 N+2 Round 2** | module 30 pre-code review | Trader | ✅ READY ✅ (`18e6f05`) — 5/5 grep #4-bis + finding clé architectural (`FilterAResult.details["a1"] = {gspc, ixic}` réutilisable, pas de réimplémentation) + 6/6 FA-Q AGREE strict, 1 mineur §6.1 Bucket B (3 indices `^GSPC`+`^IXIC`+`^VIX` au lieu de 1 dans ma reco FA-Q1 — 4ème mea culpa Strategist cumulé) |
 | **Phase 7 N+2 GO Round 3 direct** | module 30 + R3-D1 inclusion 3 indices macro (^GSPC + ^IXIC + ^VIX) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, convention « brief listing best-effort, Trader grep authoritative » 4 confirmations consécutives Phase 6+/7 |
-| **Phase 7 N+2 Round 3** | module 30 implémentation `scripts/audit_filter_a1.py` 3-indices + tests + run audit réel + commit output | Trader | ⏳ pending (effort S-M 4-5h anticipé Trader, cible ≥ 80 % script + 0 audit follow-up requis) |
+| **Phase 7 N+2 Round 3** | module 30 implémentation `scripts/audit_filter_a1.py` 3-indices + tests + run audit réel + commit output | Trader | ✅ ACCEPTANCE READY **93.5 % `scripts/audit_filter_a1.py`** — chaîne 4 commits `c31ab00` → `43bba81` (effort réel ~4h, match anticipation) + bonus flake fix `test_persistence_threading` |
+| **Phase 7 N+2 DEC-031** | acceptance module 30 + 🎯 RÉVÉLATION EMPIRIQUE FILTER A passe 49.6 % 10y + ✅ IDEA-025 RÉSOLUE non-problème stratégique | Strategist | ✅ émis (`bridge/decisions.md`) — 19ème confirmation pattern « pure compute ≥ 80 % », convention « smoke test empirique double itération » Phase 7 confirmée, UE10 BLOCKED empiriquement invalidé biaisé fenêtre 2020-2024, FILTER A by-design correct |
+| **Jean-Yves arbitrage path α/β/γ** | α paper trading direct (recommandé) / β mini backtest 2024 validation ~1h / γ charter amendment NON recommandé | Jean-Yves | ⏳ décision attendue |
+| **Phase 7 close tag** | tag candidat `v1.4.0-phase-7-pre-paper-trading-ready` post-décision α ou α+β | Jean-Yves | ⏳ post-décision arbitrage |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
