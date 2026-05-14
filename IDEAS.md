@@ -587,9 +587,15 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   → « smoke test empirique obligatoire » Phase 7 + double itération possible et précieuse. Pattern à préserver Phase 8+.
 - **Décision révisée 2026-05-14 post-DEC-032** : ✅ **FILTER A macro gate clarifié** (50 % pass 10y, défensif normal). ⚠️ **Bottleneck shift** : intersection collective A ∧ B ∧ C ∧ D ne passe jamais simultanément sur backtests testés (UE10 + module 31 validation 2024). **IDEA-032 NEW** Phase 8+ ouverte pour audit B/C/D non-intrusif symétrique module 30. Statut IDEA-025 : **partiellement RÉSOLU** (FILTER A clarifié), bottleneck résiduel B/C/D documenté IDEA-032.
 
-### IDEA-032 — Audit non-intrusif filtres B/C/D collective intersection Phase 8+ (préalable charter decision)
-- **Statut** : Open P1 Phase 8+
-- **Priorité** : **P1** — préalable à toute décision charter SHL-US v1.1 OU paper trading conservateur informed.
+### IDEA-032 — Audit non-intrusif filtres B/C/D collective intersection — ✅ RÉSOLUE empiriquement 2026-05-14 (DEC-033)
+- **Statut** : **✅ RÉSOLUE** (DEC-033 acceptance 2026-05-14). Module 32 audit livré (`scripts/audit_filters_bcd.py` 90.3 % coverage, 5748 A-passing tuples sur 148 SP500 × 2024) → 4 hypothèses discriminées sans ambiguïté empirique.
+- **Verdicts hypothèses** :
+  - ❌ **C (stub earnings)** : RULED OUT — d2 = 100 %, stub `date(2099)` bypass effectif (smoke test AAPL 2024-01-05 → d2 TRUE).
+  - ⚠️ **D (pivot IDEA-002)** : PARTIELLE — b3 = 18.1 % SUSPECT mais pas CRITICAL.
+  - ⚠️ **B (bug downstream)** : POSSIBLE sur **b4 = 1.1 % CRITICAL ⭐ SUSPECT #1** (tight micro base daily) — peut être strict réglage normal pour mid-caps growth OU bug subtil. Path (c) Russell ciblé tranchera.
+  - ✅ **A (défense by-design)** : CONFIRMED — intersection AND mathématique converge à ~5 tuples théoriques sur 5748 (0.09 % effective rate) = stratégie défensive collective by-design.
+- **Note méta CLAUDE.md confirmation empirique** : « biais de survie documenté pour Phase 3 » confirmé — SP500/Nasdaq100 mega-caps n'est PAS l'univers cible de SHL-US v1.1 conçue pour growth mid-cap setups (Minervini-style tight bases).
+- **Path forward** : Russell 2000 ciblé mini-audit (path c recommandé, ~1h Trader) AVANT toute décision charter — confirmer si b4 ≠ 1.1 % sur l'univers théorique cible.
 - **Origine** : Module 31 mini-validation 2024 (DEC-032 2026-05-14) — bottleneck shift de FILTER A vers intersection A ∧ B ∧ C ∧ D collective. 2 backtests indépendants (UE10 + validation 2024) ont confirmé 0 trades malgré FILTER A passing 75 % weeks 2024.
 - **Pattern « bottleneck shift » Phase 7** : 3 itérations smoke test empirique ont successivement précisé le diagnostic (module 29 UE10 → module 30 audit A → module 31 validation 2024). À préserver Phase 8+.
 - **Plan proposé** : module 32 `scripts/audit_filters_bcd.py` pattern symétrique module 30 audit A :

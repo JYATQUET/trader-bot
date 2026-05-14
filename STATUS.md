@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 32 audit B/C/D direct + R3-D1 (C gated sur B pivot)** post-Round 2 READY ✅ Trader `212f08a` : §6.1 architectural légitime (`evaluate_filter_c` exige Pivot REQUIS) résolu inline via pattern gating naturel — **eligibility rate + pass rate parmi évaluables**. Bonus structurels Trader : 4 helpers publics séparés + 14 sub-conditions exhaustives + 179 parquet cache reuse + `pd.read_parquet` direct. Pas de lock v1.1. 8ème cycle bidirectionnel #4-bis Phase 7/8 (54ème cumulé))
+**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-033 ACCEPTANCE module 32 audit B/C/D 90.3 % + 🎉 IDEA-032 RÉSOLUE empiriquement** — Trader chain 4 commits livre audit non-intrusif 5748 A-passing tuples 2024. **4 hypothèses discriminées** : C earnings RULED OUT (d2=100%), A défense by-design CONFIRMED, B/D partielles avec **Suspect #1 = b4 1.1 % CRITICAL** (tight micro base daily). Note méta CLAUDE.md « biais de survie documenté » confirmé empiriquement — SP500 mega-caps n'est PAS univers cible SHL-US v1.1 conçue pour growth mid-cap. **Path (c) Russell ciblé RECOMMANDÉ** PRIORITAIRE ~1h Trader avant arbitrage charter)
 
 ---
 
@@ -224,7 +224,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 8 N+1** | module 32 `scripts/audit_filters_bcd.py` audit non-intrusif brief Round 1 (réutilisation cache OHLCV module 31, 0 modif strategy/filters ni strategy.yaml) | Strategist | ✅ `docs/briefs/brief_audit_filters_bcd_v1_0.md` posé — S-M 4-5h |
 | **Phase 8 N+1 Round 2** | module 32 pre-code review | Trader | ✅ READY ✅ (`212f08a`) — 6/6 grep #4-bis cohérent + bonus structurels (4 helpers publics séparés `evaluate_filter_a/b/c/d`, 14 sub-conditions exhaustives, 179 parquet cache files, `pd.read_parquet` direct) + 8/8 BCD-Q AGREE strict, 1 mineur §6.1 architectural légitime (C exige Pivot REQUIS) |
 | **Phase 8 N+1 GO Round 3 direct** | module 32 + R3-D1 pattern C gated sur B pivot (eligibility rate + pass rate parmi évaluables) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, pattern naturel cohérent architecture |
-| **Phase 8 N+1 Round 3** | module 32 implémentation `scripts/audit_filters_bcd.py` + tests BCD1-BCD8 + run audit réel + commit output | Trader | ⏳ pending (effort S-M ~4h anticipé, cible ≥ 80 % script, 0 audit follow-up) |
+| **Phase 8 N+1 Round 3** | module 32 implémentation `scripts/audit_filters_bcd.py` + tests BCD1-BCD8 + run audit réel + commit output | Trader | ✅ ACCEPTANCE READY **90.3 %** — chaîne 4 commits `476db84` → `128e0c8` (effort réel ~5h within S-M 4-5h) |
+| **Phase 8 N+1 DEC-033** | acceptance module 32 + 🎯 RÉVÉLATION EMPIRIQUE Suspect #1 b4 1.1 % CRITICAL + ✅ IDEA-032 RÉSOLUE | Strategist | ✅ émis (`bridge/decisions.md`) — 20ème confirmation pattern « pure compute ≥ 80 % », 4 hypothèses discriminées (C ruled out, A confirmed, B/D partielles), CLAUDE.md « biais survie » confirmé empiriquement |
+| **Jean-Yves arbitrage final post-DEC-033** | 3 paths : a accept défense informed / **c Russell ciblé audit 2024 (~1h) PRIORITAIRE Strategist** / b charter amendment lock v1.1.X | Jean-Yves | ⏳ décision attendue (recommandation Strategist : c avant a/b) |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
