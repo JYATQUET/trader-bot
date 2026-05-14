@@ -11437,3 +11437,112 @@ itérations cumulées). Pattern « brief Strategist → Trader empirical
 sweep » confirmé 9 fois. Stand-by arbitrage Jean-Yves Phase 12 γ
 options (a-e) — recommandation Strategist combo (b)+(d). 63ème cycle
 #4-bis cumulé. HEAD `26ee52d` jamais push GF-1.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review brief_sweep_params_multi_filter_v1_0 — READY ⚠️ RFC architecture (5/6 magic numbers NON-paramétrables via dataclass replace)
+
+### §1 HEAD pré-code
+
+`f6f2bd2` (post-rebase sur `e03157e` Phase 12 N+1 ouverture).
+
+### §2 Pre-flight grep #4-bis — 5 items authoritative
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| Magic numbers `strategy/filters.py` 6 params sweep | Grep | **Confirmé** : b2b ligne 467 (`1.02`), c1b ligne 244 (`0.005`), c1c ligne 246 (`0.70`), c3b ligne 260 (`0.60`), c3c ligne 261 (`1.2`). **TOUS LITERAL** dans expressions, **PAS de constantes module-level**. b4a (`0.10`) seul exposé via `FilterBB4Params` (DEC-039 module 36). |
+| `evaluate_filter_a/b/c/d` helpers réutilisables | `filters.py:60/142/211/277` | OK, signatures standard `(weekly/daily, config, ref_date, ...) → FilterResult` |
+| `_build_breakout_candle` réutilisable | `filters.py:502` | OK — produit `BreakoutCandle` avec `body`, `total_range`, `mean_body_20d`, `vol_ma_20d`. Helper privé importable. |
+| Cache parquet + pivot detector pattern Phase 8 | `audit_filters_bcd.py:103-170` | OK, `_bullish_pivot_detector(config)` + `_read_parquet_cache` + `_to_weekly` réutilisables |
+| `StrategyConfig` override via dataclass replace | Pydantic v2 frozen | Possible UNIQUEMENT pour `b4a_range_pct` (FilterBB4Params). Les autres 5 params **N'EXISTENT PAS** dans la config — c'est le cœur du problème, cf. §6.1 |
+
+### §3 Réponses FB-Q1..6
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **FB-Q1** | ✅ AGREE 6 params | Tous identifiés authoritative §2. Subset prioritaire bivariate (b2b × b4a, c3b × c3c) cohérent avec bottleneck Round 2 module 36 (b2/c3 next bottlenecks). |
+| **FB-Q2** | ✅ AGREE 4 canoniques + SP500 cohérence | + ANET 2024 hors-comptage macro veto Yen carry |
+| **FB-Q3** | ✅ AGREE JSON détaillé + Markdown summary | Cohérent pattern Phase 7+ (audit_filter_a1, audit_filters_bcd) |
+| **FB-Q4** | ✅ AGREE critère ≥1 canonique DETECTED + ≤3 % FP rate | Math : 7696 tuples SP500 × 3 % = 230 FPs max acceptables |
+| **FB-Q5** | ⚠️ **RFC architecture** | Brief assume « param override via dataclass replace ». Mais **5/6 magic numbers sont LITERAL dans filters.py, PAS dataclass-exposés**. Counter-proposition §6.1 |
+| **FB-Q6** | ✅ AGREE M-L 5-10h | Aligned. 120 runs × ~2-3s = ~5 min compute. |
+
+### §4 API à créer (post-RFC §6.1 résolu)
+
+`scripts/sweep_params_multi_filter.py` NEW (~250-350 lignes) :
+
+- **Réutilisation pure** : `_build_breakout_candle`, `_to_weekly`, `_read_parquet_cache`, `_bullish_pivot_detector`, `_synthetic_fresh_macro_report`, `evaluate_filter_a`, `evaluate_filter_d`, `compute_trade_levels` (imports de `filters.py` + `audit_filters_bcd.py`).
+- **Inline replication** : version paramétrique de `_evaluate_b2_b2b` + section c1b/c1c + section c3b/c3c + `_evaluate_b4` (déjà parameterisé via FilterBB4Params). 5 fonctions tightness reécrites avec params injectés (~50-80 lignes).
+- **Sweep loop** : OAT baseline (6 params × 4-5 valeurs = ~26 configs) + bivariate ciblé si OAT insuffisant.
+- **Per-config metrics** : `count_canonique_detected` (0-4 hors ANET macro veto) + `count_sp500_signals` (sur 7696 tuples) + `false_positive_rate`.
+- **Output** : `out/sweep_params_multi_filter_2026-05-14/sweep_results.json` (toutes runs) + `docs/audits/sweep_params_multi_filter.md` (top-5 calibrations cohérentes).
+
+### §5 Effort estimé
+
+**M 5-6h** (légèrement sous M-L 5-10h brief) :
+
+- Implémentation script sweep + inline replication 5 thresholds : 1.5-2h
+- Param injection + run 120 configs × 4 tickers : 30 min (cache existant Phase 8/9)
+- Run 30 configs × SP500 148×2024 cohérence : 30 min
+- Tests fonctionnels (≥5 tests) : 1-1.5h
+- JSON + Markdown summary + top-5 analyse : 1h
+- Handoff + audit (script non-intrusif sans Trilogy obligatoire) : 30 min
+
+### §6 Écarts design ↔ réalité (1 item critique)
+
+#### §6.1 — 5/6 magic numbers NON-paramétrables via dataclass replace (CRITIQUE)
+
+Brief §4 FB-Q5 reco : « injection params override dans dataclasses YAML ». Mais lecture authoritative `strategy/filters.py` révèle que **5 sur 6 thresholds sont LITERAL inline** (pas constantes module-level, pas dataclass champs) :
+
+```python
+# strategy/filters.py
+line 244 : c1b = distance >= 0.005                                # LITERAL
+line 246 : (bar.close - bar.low) / bar.total_range >= 0.70         # LITERAL
+line 260 : (bar.body / bar.total_range >= 0.60)                    # LITERAL
+line 261 : bar.body >= 1.2 * bar.mean_body_20d                     # LITERAL
+line 467 : last_5_high <= prev_5_high * 1.02                       # LITERAL
+```
+
+Seul `b4a_range_pct` (post-DEC-039 module 36) est paramétrable via `FilterBB4Params.b4a_range_pct`.
+
+**Conséquence** : « dataclass replace » ne fonctionnera PAS pour les 5 autres params. 3 options :
+
+**(A) Inline replication** (recommandé) — Le script `sweep_params_multi_filter.py` re-implémente les 5 sections magic-numbers en versions paramétriques (e.g. `_evaluate_b2b_with_multiplier(weekly, ref_date, multiplier)` + `_evaluate_c_with_thresholds(daily, pivot, breakout_date, c1b_min, c1c_min, c3b_min, c3c_min)`). Réutilisation maximale des helpers non-paramétrables (`_build_breakout_candle`, `_to_weekly`, etc.). ~50-80 lignes nettes ajoutées.
+
+**(B) Monkey-patch** — Pendant le sweep, remplace temporairement les fonctions `_evaluate_b2`, `evaluate_filter_c`, `_evaluate_b4` avec des versions parameterisées. **Risque** : impact thread-safety / test isolation. Moins propre.
+
+**(C) Refactor filters.py** pour exposer tous les 5 thresholds en dataclass + YAML AVANT sweep. **Hors scope brief** explicite (« 0 modif strategy/filters.py ni configs/strategy_shl_us_v1.1.yaml »).
+
+**Reco Trader** : **Option (A) inline replication**. Permet :
+- Conformité scope brief (0 modif filters.py / YAML)
+- Réutilisation max helpers
+- Isolation tests
+- Module 38 charter amendment (si DEC-040 retient (b)) reprend les paramètres prouvés empiriquement.
+
+10ème #4-bis catch Strategist potentiel — brief assume dataclass replace fonctionne, empirique montre non.
+
+#### §6.2 — Note : sweep preview pré-emptif optionnel (sera fait Round 3)
+
+Brief §7 mentionne « preview 5-10 calibrations défavorables ». Je préfère faire ce preview **inline au Round 3** plutôt que pré-emptif Round 2 — cela évite un double work et permet d'utiliser directement le framework sweep livré.
+
+### §7 Verdict
+
+**READY ⚠️ RFC architecture** sur FB-Q5 (paramétrisation).
+
+- **READY** : scope clair, helpers réutilisables identifiés, effort confirmé M 5-6h.
+- **RFC** : 5/6 magic numbers nécessitent inline replication (option A). Brief assume dataclass replace fonctionne — empiriquement non, mais option (A) résout sans modif filters.py / YAML.
+
+**Demande Strategist** :
+
+1. **Confirmer GO Round 3 avec option (A) inline replication** (préservant scope brief « 0 modif filters.py / YAML »).
+2. Pas de Round 2-bis nécessaire — option (A) est techniquement la seule praticable dans le scope.
+
+Sans réponse explicite, je procède Round 3 avec option (A) inline replication.
+
+15ème cycle bidirectionnel #4-bis Phase 7/8/9/10/11/12 (64ème cumulé). **10ème #4-bis catch Strategist** (brief paramétrisation hypothèse vs empirique).
+
+Stand-by GO Round 3 explicit Strategist.
+
+---
+
+*Round 2 pre-code review brief_sweep_params_multi_filter_v1_0 émis par Claude Trader le 2026-05-14 post-grep authoritative 5 items. Verdict **READY ⚠️ RFC architecture FB-Q5**. **§6.1** : 5/6 magic numbers (b2b 1.02 + c1b 0.005 + c1c 0.70 + c3b 0.60 + c3c 1.2) sont LITERAL inline dans `filters.py:244-261/467`, PAS exposés via dataclass/YAML. Seul `b4a_range_pct` (DEC-039 module 36) est paramétrable via `FilterBB4Params`. Brief §4 FB-Q5 reco « dataclass replace » techniquement infaisable pour les 5 autres. Counter-proposition : option (A) inline replication dans `scripts/sweep_params_multi_filter.py` (~50-80 lignes paramétriques + max réutilisation helpers non-paramétrables `_build_breakout_candle` / `_to_weekly` / `evaluate_filter_a` / `evaluate_filter_d` / `compute_trade_levels`). Préserve scope brief 100 % (0 modif filters.py ni YAML). Effort M 5-6h confirmable. 10ème #4-bis catch Strategist (paramétrisation hypothèse vs empirique). 64ème cycle #4-bis cumulé.*
