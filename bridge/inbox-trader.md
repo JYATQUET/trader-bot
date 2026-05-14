@@ -9145,3 +9145,187 @@ bug fix code, needs Jean-Yves explicit approval écrit + audit
 follow-up Trilogy obligatoire). Stand-by Trader Agent #2 + Strategist
 sur arbitrage charter critique Jean-Yves.*
 
+---
+
+## 2026-05-14 — 🚀 OUVERTURE PHASE 10 — Fix pivot detector + brief module 34 Round 1 (Jean-Yves explicit approval « Ok pour (i) »)
+
+### Contexte
+
+**Jean-Yves explicit approval écrit 2026-05-14** : « Ok pour (i) » —
+acceptation path (i) Fix code `strategy/pivot.py` (DEC-003 réouvert
+lock v1.1.X) post-DEC-036 bug pivot detector confirmé empiriquement.
+
+**Vérification technique Strategist** (grep authoritative) :
+- `OUTLIER_RATIO = 3.0` **hardcoded** `pivot.py:52` (PAS dans YAML —
+  viole CLAUDE.md « Pas de magic numbers »).
+- "stale pivot" log ligne 320 est juste **WARN** (pas rejet réel).
+- Trader Round 2 doit investiguer empiriquement la VRAIE mécanique
+  du rejet pivot ADOCIA (logs module 33 + breakpoint si nécessaire).
+
+**Path (ii) charter amendment YAML seul** : techniquement **impossible**
+car constants concernés (OUTLIER_RATIO) ne sont PAS dans le YAML
+actuel. Path (i) **obligatoire** pour fix réel.
+
+**Bonne nouvelle path (i)** : peut inclure intelligemment refactor
+cohérent CLAUDE.md (expose constants en YAML + lecture via
+StrategyConfig pattern Phase 2-3) — résout dette technique +
+permet futurs ajustements paramètres sans modif code.
+
+### Plan Phase 10 implicite
+
+1 module core : **Module 34 fix pivot detector + refactor expose
+YAML + re-validation ADOCIA + audit follow-up Trilogy**.
+
+Tag candidat Phase 10 close post-DEC-037 :
+**`v1.4.0-phase-10-pivot-fix`**.
+
+---
+
+### GO Round 2 — brief module 34 fix pivot detector
+
+**Premier fix code DEC-003 lock v1.1.X réouvert depuis Phase 2-3 (~1
+mois). P0 BLOQUANT paper trading utile.**
+
+Long brief → **[`docs/briefs/brief_fix_pivot_detector_v1_0.md`](../docs/briefs/brief_fix_pivot_detector_v1_0.md)** (~600 lignes).
+
+### Synthèse module 34
+
+**Mission** : aligner logique `strategy/pivot.py` avec spec chartiste
+textbook SHL-US v1.1 — fix bug pivot detector confirmé empiriquement
+DEC-036.
+
+**Hypothèses fix** :
+- **H1** `OUTLIER_RATIO = 3.0` trop strict (rejette breakouts 3-4× volume Minervini-style).
+- **H2** Logique outlier swing filter rejette les swings de construction du pivot.
+- **H3** `max_spread_pct` caller-side à vérifier.
+
+**Trader Round 2 doit grep authoritative la cause précise du rejet
+ADOCIA empirique** (FX-Q1 critique).
+
+**Modifications autorisées lock v1.1.X DEC-003 + DEC-035** (Jean-Yves
+explicit approval écrit 2026-05-14) :
+- `strategy/pivot.py` : fix logique + refactor expose constants.
+- `configs/strategy_shl_us_v1.1.yaml` : extension section
+  `pivot_detector:` avec params.
+- `strategy/types.py` : extension `StrategyConfig.pivot_detector`
+  dataclass.
+- `tests/strategy/test_pivot.py` : extension tests Minervini-style +
+  régression.
+
+**Conditions acceptance DEC-037** :
+1. Tests régression Phase 2-3 verts (0 fail).
+2. **Re-run module 33 ADOCIA → trade détecté ✅** sur 2014-09-26
+   (PH10-D3 obligatoire).
+3. **Audit follow-up Trilogy sweep 4 axes CLEAN Bucket A=0** (PH10-D4
+   obligatoire).
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python**.
+- **Refactor cohérent CLAUDE.md** : expose constants hardcoded en YAML
+  (résout dette technique « tout en YAML »).
+- **Audit follow-up Trilogy OBLIGATOIRE** pattern Bucket A low-level
+  critique (refactor logique core stratégie Phase 2-3).
+- **Re-run module 33 ADOCIA post-fix OBLIGATOIRE** = smoke test fix
+  réussi (verdict trade détecté ✅).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `strategy/pivot.py` cause précise rejet ADOCIA empirique (FX-Q1) —
+  investigation logs module 33 + breakpoint si nécessaire.
+- `OUTLIER_RATIO` usage exact dans logique outlier filter.
+- `stale pivot` log : WARN seul OU rejet réel ailleurs ?
+- `max_spread_pct` caller-side investigation.
+- `tests/strategy/test_pivot.py` count tests existants + comportements
+  préservés.
+- `out/validation_chartiste_adoc_2014_2026-05-14/validation_report.md`
+  pour contexte ADOCIA empirique.
+
+### Reco Strategist sur FX-Q1..8
+
+- FX-Q1 cause précise : diagnostic empirique Round 2 obligatoire.
+- FX-Q2 valeur OUTLIER_RATIO : 3.0 → 5.0 OU désactivation outlier
+  filter sur swings construction OU exemption breakout candle.
+- FX-Q3 stale pivot WARN vs rejet : grep authoritative.
+- FX-Q4 stale threshold : 8 → 26-52 weeks si applicable.
+- FX-Q5 max_spread_pct : caller-side investigation.
+- FX-Q6 refactor expose YAML : OUI cohérent CLAUDE.md.
+- FX-Q7 tests régression : OUI 0 fail obligatoire.
+- FX-Q8 re-run module 33 post-fix : OUI obligatoire (PH10-D3).
+
+### Engagements / Interdits
+
+#1 (factories + fixtures Minervini-style), #2 anti-monotonicité, #3
+types exhaustifs, #4 / #4-bis, **#6 coverage par fichier**. **GF-7 + GF-8**.
+
+❌ Modif spec chartiste SHL-US v1.1 (CLAUDE.md row #2 mission).
+❌ Modif autres modules verrouillés DEC-001..036 sauf pivot.py +
+strategy.yaml lock v1.1.X.
+❌ Resserrement filtres (modification doit ÉLARGIR).
+❌ Régression tests Phase 2-3 (0 fail).
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `strategy/pivot.py` : **100 %** maintenu (pattern Phase 2-3).
+- Régression suite : 1337 → 1350+ PASS attendu (+10-15 tests).
+
+Effort **M-L (8-12h)** :
+- Investigation Round 2 cause précise : 1-2h
+- Refactor expose YAML + StrategyConfig : 1-2h
+- Fix logic : 2-3h
+- Tests Minervini-style + régression : 1-2h
+- Re-run module 33 ADOCIA : 0.5h
+- Audit follow-up sweep 4 axes : 2-3h
+- Lint + commits : 0.5h
+
+### Audit follow-up Trilogy obligatoire (PH10-D4)
+
+Pattern Bucket A low-level critique. Document
+`docs/audits/audit_pivot_detector_fix.md` NEW. Sweep 4 axes :
+- Axe 1 régression Phase 2-3 (0 test cassé)
+- Axe 2 Minervini breakouts détectés (smoke test 3-5 setups)
+- Axe 3 outliers extrêmes >5× toujours rejetés (qualité signal)
+- Axe 4 YAML config load + backward compat
+
+DEC-037 acceptance **uniquement post-audit CLEAN Bucket A=0**.
+
+### Commits attendus Round 3 (5-7 séparés)
+
+```
+refactor(strategy): expose pivot_detector constants in strategy.yaml + StrategyConfig
+fix(strategy): pivot detector outlier filter alignment Minervini-style spec chartiste
+test(strategy): cover FX1-FX5 + 10-15 tests Minervini-style + regression Phase 2-3
+trader: validation chartiste post-fix ADOC.PA 2014 (out/validation_chartiste_adoc_2014_post_fix_<date>/)
+docs(audits): audit follow-up pivot detector fix — sweep 4 axes CLEAN
+trader: report module 34 fix pivot detector ACCEPTANCE READY + verdict ADOCIA détecté
+```
+
+### Note Phase 10 close imminente
+
+Module 34 livraison + DEC-037 acceptance → **Phase 10 close** + tag
+candidat **`v1.4.0-phase-10-pivot-fix`** (Jean-Yves push terminal local
+GF-1).
+
+🚀 **GO paper trading effectif** sur stratégie SHL-US v1.1
+RÉELLEMENT fonctionnelle (bug pivot détecteur résolu, setups
+Minervini canoniques captés).
+
+GO Round 2 (pre-code review `brief_fix_pivot_detector_v1_0.md`). 🚀
+
+⏸️ Trader Agent #2 bascule Round 2 module 34.
+
+---
+
+*Phase 10 ouverte par Claude Strategist le 2026-05-14 post-DEC-036 +
+Jean-Yves explicit approval écrit « Ok pour (i) » 2026-05-14. **Premier
+fix code DEC-003 lock v1.1.X réouvert** depuis Phase 2-3 (~1 mois).
+Argument empirique solide : bug fix code, pas modif stratégique.
+Refactor cohérent CLAUDE.md « Pas de magic numbers : tout en YAML ».
+Re-run module 33 ADOCIA validation OBLIGATOIRE post-fix (smoke test).
+Audit follow-up Trilogy OBLIGATOIRE pattern Bucket A low-level
+critique. Convention durable Phase 10+ : « validation chartiste
+empirique OBLIGATOIRE avant conclusion charter stratégie ultra-stricte ».
+58 cycles bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10.*
+
