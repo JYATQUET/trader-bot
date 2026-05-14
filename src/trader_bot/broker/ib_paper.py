@@ -39,6 +39,7 @@ from typing import Any, Literal, Protocol
 
 import yaml
 
+from trader_bot.state.types import OperatingMode
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
@@ -53,7 +54,11 @@ OrderStatus = Literal[
     "REJECTED",
 ]
 
-OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
+# ``OperatingMode`` is now imported below from
+# :mod:`trader_bot.state.types` (Phase 6+ DEC-029). The four-value
+# Literal alias is the single source of truth ; this module's
+# constructor accepts ``PAPER_TRADING`` and ``BACKTEST`` and refuses
+# the other two via runtime check below.
 
 
 # ---------------------------------------------------------------------------
