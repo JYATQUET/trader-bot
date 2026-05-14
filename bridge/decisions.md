@@ -3718,3 +3718,111 @@ Bucket A = 0 sur scope module 35.
 | **9** | **11 N+1 → 11 N+2** | **b4a 0.03 hardcoded magic number** |
 
 Méta-signal : pattern structurel — strategy SHL-US v1.1 accumulation magic numbers non-paramétrés YAML (problème paramétrage code, pas dérive stratégique). Test décisif module 36 : si ≥1 ticker canonique DETECTED post-fix → fix sémantique + YAML prouvés. Si STILL 0 trades → escalation γ big picture review obligatoire.
+
+---
+
+## DEC-039 — Module 36 fix b4 YAML extract ARCHITECTURAL ACCEPTANCE — 2026-05-14
+
+- **Module** : `strategy/filters.py:466,469` + `configs/strategy_shl_us_v1.1.yaml:82-84` + `strategy/config.py` (FilterBB4Params)
+- **Phase** : 11 N+2
+- **Trader Agent #2 commit HEAD** : `32fe320` (chaîne 2 commits Round 3 worktree, jamais push GF-1)
+- **Charter approval** : Jean-Yves explicit charter approval écrit « go b » 2026-05-14 (3ème fix code DEC-001 lock v1.1.X) + « ok pour recommandation » 2026-05-14 (option III bundle (β)+(γ) ARCHITECTURAL ACCEPTANCE)
+
+### Nouveau pattern ARCHITECTURAL ACCEPTANCE introduit
+
+**DEC-039 inaugure nouveau pattern d'acceptance** distinct de FULL/PARTIAL classiques :
+
+| Aspect | FULL ACCEPTANCE | PARTIAL ACCEPTANCE | **ARCHITECTURAL ACCEPTANCE (NEW)** |
+|---|---|---|---|
+| Scope brief livré | ✅ | ✅/⚠️ | ✅ |
+| Conditions techniques (régression, coverage, audit) | ✅ | ⚠️ | ✅ |
+| Résolution empirique attendue | ✅ | ❌ scope futur | **❌ empiriquement non-atteignable par fix isolé — escalation γ parallèle activée** |
+| Decision Strategist | Acceptance directe | Phase N+1 continuation | **Phase N+1 sur arbitrage propriétaire structurel** |
+
+### Scope brief intégralement livré ✅
+
+| # | Item | Statut |
+|---|---|---|
+| 1 | Extract b4a 0.03 (`filters.py:466 → :482`) → YAML `b4a_range_pct` | ✅ |
+| 2 | Extract b4b 0.03 (`filters.py:469 → :485`) → YAML `b4b_distance_pct` (symétrie Trader §6.1) | ✅ |
+| 3 | Typed config `FilterBB4Params` + `FilterBB4TightMicroBaseConfig` (pattern Phase 10 reproduit) | ✅ |
+| 4 | Caller refactor `evaluate_filter_b` param passage `config.filter_b_pattern.b4_tight_micro_base.params` | ✅ |
+| 5 | Tests FB6 (param injection) + FB7 (default YAML) + FB8 (legacy backward compat) | ✅ |
+
+### Métriques
+
+- **Régression** : 1349 → **1352 PASS** / 2 SKIP / 0 FAIL (+3 tests)
+- **0 régression Phase 2-3** (417/417 strategy tests verts)
+- **Coverage strategy/filters.py 100% maintenu**
+- **Ruff clean**
+
+### YAML defaults architecturaux
+
+```yaml
+b4_tight_micro_base:
+  b4a_range_pct: 0.10
+  b4b_distance_pct: 0.03
+```
+
+**Placeholder architectural** — résolution empirique délégué Phase 12 γ (sweep Round 2 module 36 a déjà prouvé toute valeur [0.03, 0.15] = 0 signals).
+
+### Audit Trilogy 4 axes (PH11-D4)
+
+| Axe | Statut |
+|---|---|
+| 1. Régression Phase 2-3 | ✅ CLEAN |
+| 2. Minervini breakouts | ⚠️ HORS SCOPE → escalation Phase 12 γ documentée transparent |
+| 3. Outliers rejetés | ✅ CLEAN |
+| 4. YAML config + backward compat | ✅ CLEAN |
+
+**Bucket A = 0** sur scope module 36.
+
+### Pattern « CLAUDE.md tout en YAML » cumul
+
+- Module 34 v1.1 (Phase 10) : B3 `lookback_weeks` + `max_spread_pct`
+- Module 36 (Phase 11 N+2) : B4 `b4a_range_pct` + `b4b_distance_pct`
+
+Convention durable consolidée Phase 10-11 : extraction systématique magic numbers strategy/filters.py → YAML `configs/strategy_shl_us_v1.1.yaml`.
+
+### Statut
+
+- **`active` ✅ ARCHITECTURAL ACCEPTANCE** — scope brief intégralement livré, pattern « bottleneck shift » TERMINÉ Phase 11 N+2 (10 itérations cumulées Phase 7-11)
+- **Tag différé** post-arbitrage Phase 12 γ Jean-Yves → tag candidat consolidé `v1.4.0-phase-11-architectural-fixes` (couvre DEC-037 + DEC-038 + DEC-039)
+
+### Bilan engagements module 36
+
+- **#1 symbolique** ✅ : héritage Phase 2-3 fixtures + tests B4.
+- **#2 anti-monotonicité** ✅ : YAML extract symétrique b4a + b4b + typed config + régression + audit Trilogy 4 axes.
+- **#3 types exhaustifs** ✅ : `FilterBB4Params` + `FilterBB4TightMicroBaseConfig` cohérent pattern Phase 10.
+- **#4-bis bidirectionnel** ✅ : **14ème cycle Phase 7/8/9/10/11 (63ème cumulé)**. **9ème mea culpa Strategist cumulé** (brief v1.0 module 36 hypothèse β empiriquement invalidée par Trader Round 2 sweep 2 niveaux décisif — 24/24 runs 0 signals + b4 désactivé STILL 0 signals). Convention durable « brief Strategist hypothèse → Trader empirical sweep = ground truth » **9 confirmations consécutives** Phase 6-11.
+- **#6 coverage report par fichier** ✅ : strategy/filters.py 100% maintenu.
+- **GF-7 + GF-8** ✅.
+
+### Méta-pattern « bottleneck shift » CLÔTURÉ Phase 11 N+2
+
+**10 itérations cumulées Phase 7-11** :
+
+| # | Phase | Bottleneck | Résolution |
+|---|---|---|---|
+| 1 | 7 N+1 | UE10 BLOCKED | Module 32 |
+| 2 | 7 N+2 | FILTER A1 macro | DEC-031 by-design |
+| 3 | 7 m31 | A∧B∧C∧D collective | DEC-032 |
+| 4 | 8 N+1 | b4 1.1 % | DEC-033 |
+| 5 | 8 N+2 | b4 Russell | DEC-034 |
+| 6 | 9 N+1 | pivot callers + YAML | DEC-036 |
+| 7 | 10 N+1 | pivot YAML adjust | DEC-037 |
+| 8 | 11 N+1 | b2/b4 slicing | DEC-038 |
+| 9 | 11 N+1 | bb_widths #4-bis | DEC-038 intégré |
+| 10 | 11 N+2 | b2 + c3 (sweep b4 désactivé) | DEC-039 → escalation γ Phase 12 |
+
+**Sortie cycle par Phase 12 big picture review γ** — arbitrage propriétaire structurel Jean-Yves (5 options stratégiques).
+
+### Phase 12 γ active parallèle
+
+Plan : `docs/phase_12_big_picture_review_plan.md`
+
+Recommandation Strategist combo (b) → (d) :
+- (b) Charter amendment v1.2 paramètres assouplis sweep multi-filtre — Phase 12 N+1 module 37 candidate (b2 + b4a + c3 + c4 × 4 tickers, M-L 5-10h Trader)
+- (d) GO paper trading 6-8 semaines IBKR attente réaliste 1-3 trades/an post charter amendment v1.2
+
+Stand-by Jean-Yves arbitrage Phase 12 γ option.

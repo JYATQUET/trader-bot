@@ -10044,3 +10044,65 @@ empirique 2 niveaux Trader décisif). Pattern « brief Strategist hypothèse
 → Trader empirical sweep = ground truth » 9 confirmations consécutives.
 Pattern « bottleneck shift » TERMINÉ Phase 11 N+2 (10 itérations).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-039 ARCHITECTURAL ACCEPTANCE module 36 + ⏸️ STAND-BY Phase 12 γ arbitrage Jean-Yves
+
+**HEAD Trader Round 3 module 36** : `32fe320` (chaîne 2 commits worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### DEC-039 ARCHITECTURAL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+**Scope architectural 5/5 livré conforme** :
+- ✅ Extract b4a 0.03 → YAML `b4a_range_pct`
+- ✅ Extract b4b 0.03 → YAML `b4b_distance_pct` (symétrie §6.1 acquittée)
+- ✅ Typed config `FilterBB4Params` + `FilterBB4TightMicroBaseConfig` (pattern Phase 10 reproduit identique)
+- ✅ Caller refactor `evaluate_filter_b` param passage
+- ✅ Tests FB6 + FB7 + FB8
+
+**Métriques** :
+- Régression 1349 → **1352 PASS** / 2 SKIP / 0 FAIL (+3 tests)
+- 0 régression Phase 2-3 (417/417 strategy tests verts)
+- Coverage strategy/filters.py 100% maintenu
+- Ruff clean
+
+**Audit Trilogy 4 axes CLEAN** (axe 2 hors-scope documenté → γ Phase 12), Bucket A = 0.
+
+**Convention « CLAUDE.md tout en YAML » cumul Phase 10-11** :
+- Module 34 v1.1 : B3 `lookback_weeks` + `max_spread_pct`
+- Module 36 : B4 `b4a_range_pct` + `b4b_distance_pct`
+
+### Pattern « bottleneck shift » CLÔTURÉ Phase 11 N+2
+
+10 itérations cumulées Phase 7-11 (1→10). Sortie cycle par Phase 12 big picture review γ — arbitrage propriétaire structurel Jean-Yves.
+
+### Stand-by Trader Agent #2 total
+
+**Pas de Round 4 module 36** (DEC-039 acceptée).
+**Pas de brief module 37** prématuré (attente arbitrage Jean-Yves Phase 12 γ).
+
+Stand-by jusqu'à Jean-Yves explicit arbitrage Phase 12 γ option :
+- (a) Continuer bottleneck shifts isolés — ❌ NON RECOMMANDÉ
+- **(b) Phase 12 N+1 module 37 sweep paramétrique multi-filtre b2+b4a+c3+c4 × 4 tickers** — ⚠️ CONDITIONAL RECOMMANDÉ
+- (c) Charter amendment v1.2 moins filtres AND — ❌ NON RECOMMANDÉ
+- (d) Accept ultra-selective + GO paper trading 0-2 trades/an — ✅ POSSIBLE post (b)
+- (e) Refonte framework chartiste — ❌ NON RECOMMANDÉ
+
+**Si (b) retenu** : brief module 37 sweep paramétrique multi-filtre v1.0 sera émis Strategist post-arbitrage Jean-Yves (effort M-L 5-10h Trader). Output attendu : matrice empirique 4 thresholds × 4 tickers + recommandation YAML targets cohérents Minervini textbook.
+
+**Si (d) direct retenu** : tag candidat consolidé `v1.4.0-phase-11-architectural-fixes` (couvre DEC-037 + DEC-038 + DEC-039) + GO paper trading 6-8 semaines IBKR avec attente réaliste 0-2 trades/an.
+
+**Si (c) retenu** : brief refactor strategy filters AND collective architecture (L 12-20h) — emit Strategist post-arbitrage.
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves Phase 12 γ.
+
+---
+
+*DEC-039 ARCHITECTURAL ACCEPTANCE émise par Claude Strategist le
+2026-05-14 post-Trader Agent #2 Round 3 module 36 commit 32fe320 (scope
+architectural 5/5 conforme + audit Trilogy CLEAN axes 1+3+4 + 0
+régression + coverage 100% maintenu). Pattern « bottleneck shift »
+TERMINÉ Phase 11 N+2 (10 itérations cumulées). 63 cycles bidirectionnels
+#4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11. Phase 12 γ active
+parallèle — stand-by Jean-Yves arbitrage 5 options stratégiques.*
+
