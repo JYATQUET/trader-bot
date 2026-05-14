@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 27 thread-safety direct + R3-D1/R3-D2 mini-directives** post-Round 2 READY ✅ Trader `05c780c` : R3-D1 `collections.deque` thread-safe `_all_connections` (CPython atomic) + R3-D2 `_init_schema` main-thread contract. Bonus Trader confirmation `sqlite3.threadsafety=3` SERIALIZED. Audit follow-up sweep 4 axes mandate confirmé. DEC-028 gated sur audit clean Bucket A=0. 1er cycle bidirectionnel #4-bis Phase 6+ (46ème cumulé))
+**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-028 ACCEPTANCE module 27 state/persistence.py thread-safety 100 % maintenu + audit follow-up CLEAN Bucket A=0** — 🎉 IDEA-028 P0 BLOCKER RÉSOLU, PersistenceStore désormais thread-safe pour paper trading multi-thread + PILOT. Premier livrable Phase 6+ ✅. 16ème confirmation pattern « pure compute + I/O = 100 % ». GO brief module 28 OperatingMode alignment Round 1 (S 3-5h, dernier core Phase 6+))
 
 ---
 
@@ -196,7 +196,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 6+ N+1** | module 27 `state/persistence.py` thread-safety brief Round 1 (IDEA-028 P0 BLOCKER, lock v2.0 acceptée pour `dashboard/app.py` DEC-024 retrait workaround) | Strategist | ✅ posé (`docs/briefs/brief_persistence_thread_safety_v1_0.md`) — M-L 10-15h |
 | **Phase 6+ N+1 Round 2** | module 27 pre-code review | Trader | ✅ READY ✅ (`05c780c`) — 6/6 grep #4-bis cohérent + 10/10 PT-Q AGREE strict, bonus confirmation `sqlite3.threadsafety=3` SERIALIZED, 2 nuances mineures non-bloquantes (§6.1 `_close_lock` hot-path + §6.2 `_init_schema` main-thread contract) |
 | **Phase 6+ N+1 GO Round 3 direct** | module 27 + R3-D1 `collections.deque` thread-safe `_all_connections` (CPython atomic, pas de lock hot-path) + R3-D2 `_init_schema` main-thread contract documenté docstring | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, audit follow-up sweep 4 axes mandate confirmé post-Round 3 candidate |
-| **Phase 6+ N+1 Round 3** | module 27 implémentation refactor `state/persistence.py` + retrait `dashboard/app.py` workaround + tests multi-thread PT1-PT9 + audit follow-up sweep 4 axes | Trader | ⏳ pending (effort M-L 8-12h anticipé, cible 100 % maintenu persistence + 100 % maintenu app.py) |
+| **Phase 6+ N+1 Round 3** | module 27 implémentation refactor `state/persistence.py` + retrait `dashboard/app.py` workaround + tests multi-thread PT1-PT9 + audit follow-up sweep 4 axes | Trader | ✅ ACCEPTANCE CANDIDATE **100 % maintenu** + audit CLEAN Bucket A=0 — chaîne 5 commits `c0e8ad8` → `b71e67f` (effort réel ~5h vs anticipation M-L 8-12h, ~40 % plus rapide) |
+| **Phase 6+ N+1 DEC-028** | acceptance module 27 thread-safety + IDEA-028 P0 BLOCKER RÉSOLU | Strategist | ✅ émis (`bridge/decisions.md`) — 16ème confirmation pattern « pure compute + I/O = 100 % », 19 thread tests +0 régression (1211 → 1230 PASS), convention durable « refactor structurant lock v2.0 + audit follow-up CLEAN » documentée |
+| **Phase 6+ N+2** | module 28 `state/types.py` OperatingMode TypeAlias central + propagation cross-modules brief Round 1 (IDEA-027 P2, pure typing refactor, 0 audit follow-up requis) | Strategist | ✅ posé (`docs/briefs/brief_operating_mode_alignment_v1_0.md`) — S 3-5h, 0 nouvelle dep, dernier module core Phase 6+ |
+| **Phase 6+ N+2 Round 2** | module 28 pre-code review | Trader | ⏳ pending |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.

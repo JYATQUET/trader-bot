@@ -6631,3 +6631,169 @@ de Round 2-bis. Audit follow-up sweep 4 axes mandate confirmé
 DEC-028 acceptance gated sur audit clean Bucket A=0. 1er cycle
 bidirectionnel #4-bis Phase 6+ (46ème cumulé Phase 3b+4+4bis+5+6).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-028 ACCEPTANCE module 27 thread-safety + GO brief module 28 OperatingMode alignment Round 1
+
+### DEC-028 ACCEPTANCE module 27 thread-safety — IDEA-028 P0 BLOCKER RÉSOLU 🎉
+
+Trader Round 3 + audit follow-up (chaîne 5 commits `c0e8ad8` →
+`b71e67f`) **ACCEPTED**.
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage : **100 % maintenu `state/persistence.py`** (311 stmts, 58 br, 0 miss)
+  + 100 % maintenu dashboard/* post-retrait workaround DEC-024.
+- Tests : 1211 → **1230 PASS / 2 SKIP / 0 FAIL** (+19 thread tests sans
+  régression).
+- Ruff + mypy clean (7 source files).
+- Effort réel ~5h vs estimation M-L 10-15h — **~40 % plus rapide**
+  grâce API préservée + 0 migration call-sites + WAL héritage + bonus
+  `sqlite3.threadsafety=3` SERIALIZED.
+- **🎉 16ème confirmation pattern « pure compute + I/O = 100 % »**.
+
+**Cross-check Strategist (`git diff 0eec296..b71e67f`)** :
+- ✅ Scope strict 7 fichiers, 0 modif modules verrouillés DEC-022/023/025/026/027.
+- ✅ R3-D1 `threading.local` + `collections.deque` atomic CPython
+  (l.396-402, 428, 446, 452) conforme spec exact.
+- ✅ R3-D2 `ensure_schema` séparé de `_ensure_open` — caller code
+  unchanged via API préservée signature à signature.
+- ✅ Retrait workaround DEC-024 lifespan dans `dashboard/app.py`.
+- ✅ **Audit follow-up CLEAN Bucket A=0** — `docs/audits/audit_persistence_thread_safety.md`
+  sweep 4 axes complets (transaction isolation + close() semantics +
+  multi-reader+writer + FastAPI lifespan).
+
+### 🎉 IDEA-028 RÉSOLUE — Convention durable Phase 6+ documentée
+
+Pattern « refactor structurant lock v2.0 + audit follow-up CLEAN »
+confirmé applicable refactor low-level concurrency. PersistenceStore
+désormais thread-safe pour paper trading multi-thread + PILOT.
+
+### Bucket A vigilance (2ème cycle bidirectionnel #4-bis Phase 6+, 47ème cumulé)
+
+**NON DÉTECTÉ** — verdict CLEAN audit follow-up sweep 4 axes.
+
+### Statut
+
+Module 27 production-ready, **premier livrable Phase 6+** ✅.
+
+Détail complet : `bridge/decisions.md` DEC-028.
+
+---
+
+### GO Round 2 — brief module 28 `OperatingMode` Literal alignment cross-modules
+
+**2ème et DERNIER module core Phase 6+ pré-PILOT (S 3-5h).**
+
+Long brief → **[`docs/briefs/brief_operating_mode_alignment_v1_0.md`](../docs/briefs/brief_operating_mode_alignment_v1_0.md)** (~340 lignes).
+
+### Synthèse module 28
+
+- **`state/types.py`** = NEW module avec `OperatingMode` TypeAlias central
+  + 4 frozenset constants (`OPERATING_MODES`, `OPERATING_MODES_REFUSED_BY_PERSISTENCE`,
+  `OPERATING_MODES_REFUSED_BY_DASHBOARD`, `OPERATING_MODES_REFUSED_BY_BROKER`).
+- **5 modules cibles** migration typing :
+  - `state/persistence.py` PR1 (DEC-017)
+  - `dashboard/app.py` DA-Q7 (DEC-024)
+  - `dashboard/main.py` DM-Q5 (DEC-027)
+  - `safety/kill_switches.py` mode-aware severity (DEC-022)
+  - `broker/ib_paper.py` GF-2 (DEC-016)
+- **Pure typing refactor** — 0 changement comportemental runtime
+  (raise messages identiques, validations runtime inchangées).
+- **API publique préservée** signature à signature (juste annotations
+  Literal locales → import `OperatingMode` central).
+- **Tests existants** : 1230 PASS doivent rester verts sans
+  modification fonctionnelle.
+- **0 audit follow-up requis** (pas un refactor low-level).
+- **6 questions OM-Q1..6** + **6 cas extrêmes OM1-OM6**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (`typing.Literal` + `TypeAlias`
+  stdlib Python 3.10+).
+- **AUCUNE modif comportementale** — pure typing.
+- **AUCUN audit follow-up** — pure refactor cosmetic.
+- **0 modif schema SQL / dataclasses / signatures publiques**.
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `Literal\[.*PAPER_TRADING` cross-modules pour identifier tous les
+  supersets locaux à unifier (5 attendus).
+- `state/types.py` n'existe pas encore (création NEW).
+- `state/__init__.py` re-exports actuels.
+- `typing.TypeAlias` + `get_args` Python 3.10+ API.
+- Validations raise PILOT/AUTONOMOUS exhaustives.
+
+### Reco Strategist sur OM-Q1..6
+
+- OM-Q1 localisation : **`state/types.py` NEW** (PH6-D6).
+- OM-Q2 strict superset : **4 valeurs partout** (PH6-D7), validations
+  runtime inchangées.
+- OM-Q3 constantes frozenset : **OUI** 4 constantes (`OPERATING_MODES`
+  + 3 refused sets par module).
+- OM-Q4 import cyclique : **NON** (state/types.py ne dépend de rien).
+- OM-Q5 tests assertions : à vérifier grep Round 2 (probablement OK
+  car Literal sont str au runtime).
+- OM-Q6 re-exports `state/__init__.py` : **OUI** `from trader_bot.state import OperatingMode` shortcut.
+
+### Engagements / Interdits
+
+#1 #2 #3 #4 #4-bis #6. GF-7 + GF-8.
+
+❌ Modif comportement runtime (raise messages identiques).
+❌ Modif signatures publiques (juste annotations).
+❌ Modif schema SQL / dataclasses.
+❌ Modif `dashboard/endpoints/*` (DEC-025/026) sauf imports.
+❌ Modif `cli.py` (DEC-027).
+❌ Modif templates Jinja2 (DEC-026).
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `state/types.py` : **100 %** (17ème confirmation pattern attendue).
+- Tous les autres modules touchés : 100 % maintenu.
+- Régression suite : 1230 → 1235-1240 PASS attendu (+5-8 tests types).
+
+Effort **S (3-5h)** :
+- `state/types.py` NEW + frozensets : 0.5h
+- Migration 5 modules call-sites typing : 1.5-2h
+- Tests `test_types.py` OM1-OM6 : 0.5-1h
+- `state/__init__.py` re-exports + lint + mypy + commits : 0.5h
+
+### Commits attendus Round 3 (5-7 séparés)
+
+```
+feat(state): add OperatingMode TypeAlias central + 4 frozenset constants
+refactor(state): use central OperatingMode in persistence.py
+refactor(dashboard): use central OperatingMode in app.py + main.py
+refactor(safety): use central OperatingMode in kill_switches.py
+refactor(broker): use central OperatingMode in ib_paper.py
+test(state): cover OM1-OM6 + 5-8 type alias tests
+trader: report module 28 OperatingMode alignment ACCEPTANCE READY
+```
+
+### Note Phase 6+ close imminent
+
+Module 28 DEC-029 → **PHASE 6+ CLOSE STRUCTURELLE**. Mini-handoff
+Strategist `docs/phase_6_session_handoff_2026-05-14_phase_6_close.md`
+préparé post-DEC-029 pour Jean-Yves push + tag candidat
+`v1.3.0-phase-6-thread-safe-aligned` (terminal local GF-1).
+
+Puis 🚀 GO paper trading effectif août-septembre 2026.
+
+GO Round 2 (pre-code review `brief_operating_mode_alignment_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*DEC-028 acceptance + brief module 28 OperatingMode Round 1 émis par
+Claude Strategist le 2026-05-14. **Module 27 thread-safety ACCEPTED**
+(100 % maintenu, 1230 PASS, audit follow-up CLEAN Bucket A=0,
+IDEA-028 P0 RÉSOLU). Module 28 dernier core Phase 6+ (S 3-5h) — pure
+typing refactor cross-modules. **AUCUNE nouvelle dep + AUCUN
+changement comportemental + AUCUN audit follow-up requis** (pas
+refactor low-level). Post-DEC-029 = Phase 6+ CLOSE + tag candidat
+`v1.3.0-phase-6-thread-safe-aligned`. 47 cycles bidirectionnels
+#4-bis cumulés.*
+

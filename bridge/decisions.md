@@ -2272,3 +2272,81 @@ après.
 4. (Optionnel) module 20 reporting/daily_summary.py post-tag — non bloquant paper trading
 5. **GO paper trading effectif 6-8 sem (août-septembre 2026)**
 6. **Possible bascule réel (Go/No-Go)** → oct-novembre 2026 tentatif
+
+---
+
+## DEC-028 — Acceptance Round 3 + audit follow-up CLEAN module 27 `state/persistence.py` thread-safety (100 % maintenu, premier livrable Phase 6+ ✅, IDEA-028 P0 BLOCKER RÉSOLU)
+
+- **Date** : 2026-05-14
+- **Session** : Round 3 + audit follow-up module 27 (post GO Round 3 direct + R3-D1/R3-D2 Strategist `469a573` post Round 2 READY ✅ Trader `05c780c`, brief v1.0 `0eec296`)
+- **Contexte** : Trader Round 3 (chaîne 5 commits `c0e8ad8` refactor state + `36694b7` retrait dashboard workaround + `edd666d` 19 tests multi-thread + `0b5fece` audit follow-up + `b71e67f` handoff) a livré le refactor thread-safety complet conformément brief v1.0 + R3-D1/R3-D2 inline + audit follow-up sweep 4 axes **CLEAN Bucket A=0**. **Coverage 100 % maintenu `state/persistence.py`** post-refactor + 100 % maintenu dashboard/* post-retrait workaround. 19 tests multi-thread ajoutés, 0 régression sur 1211 tests cumulés. **🎉 IDEA-028 P0 BLOCKER RÉSOLU — PersistenceStore désormais thread-safe pour paper trading multi-thread + PILOT.**
+
+- **Métriques (vérifiées indépendamment Strategist via diff + git show)** :
+  - `state/persistence.py` : **100.0 %** (311 stmts, 58 br, 0 miss)
+  - `dashboard/app.py` : **100.0 %** (69 stmts post-retrait workaround DEC-024 lock v2.0 acceptée)
+  - `dashboard/endpoints/{audit,web}.py` + `dashboard/main.py` + `dashboard/__init__.py` : **100 %** maintenu (DEC-025/026/027 préservés)
+  - Suite cumul : 1211 → **1230 PASS / 2 SKIP / 0 FAIL** ✅ exact (+19 thread tests, 0 régression)
+  - Ruff All checks passed ✅ + **mypy 0 issues** ✅ (7 source files)
+  - Effort réel **~5h** vs estimation brief M-L (10-15h) — **~40 % plus rapide** grâce API préservée signature à signature + 0 migration call-sites + SQLite WAL héritage DEC-017 PR2 + `threadsafety=3` SERIALIZED C-level (bonus Trader Round 2).
+
+- **🎉 Pattern « pure compute + I/O = 100 % » 16ème confirmation** :
+  - state/persistence.py post-refactor 100 % MAINTENU sur refactor structurant low-level concurrency.
+
+- **GF-8 #4-bis Strategist (cross-check indépendant `git diff 0eec296..b71e67f`)** :
+  - ✅ Scope strict : 7 fichiers (STATUS + bridge inboxes + audit doc + 2 modifs src + 1 test NEW).
+  - ✅ **0 modif** `dashboard/endpoints/*` (DEC-025/026) + `dashboard/main.py` (DEC-027) + `safety/*` (DEC-022/023) + `cli.py` (DEC-027) + `pyproject.toml`.
+  - ✅ Refactor `state/persistence.py` : signatures publiques **strictement préservées** PR1-PR8 + L1-L4.
+  - ✅ **R3-D1 implémenté conforme** (l.396-402, 428, 446, 452) :
+    - `self._local: threading.local = threading.local()` l.400
+    - `self._all_connections: collections.deque[sqlite3.Connection]` l.401-402
+    - `_ensure_open()` append atomic CPython sans lock hot-path l.428
+    - `close()` snapshot via `list(self._all_connections)` l.446 + `clear()` l.452
+    - Commentaire architecture R3-D1 explicite l.396-399
+    - Trade-off `_local.conn` leak documenté docstring `close()`
+  - ✅ **R3-D2 implémenté conforme** : `ensure_schema()` méthode publique séparée de `_ensure_open()`. Caller code unchanged via API préservée. Worker threads `_ensure_open()` n'invoquent **PAS** `ensure_schema` → schema initialisé une seule fois (test PT3 capture loguru log « seeded schema » 1 occurrence only).
+  - ✅ **Retrait workaround DEC-024 lifespan** : `dashboard/app.py` workaround `persistence.close()` pre-yield + comment retiré (test PT9 confirme).
+  - ✅ **Audit follow-up document** `docs/audits/audit_persistence_thread_safety.md` 197 lignes — verdict CLEAN Bucket A=0, sweep 4 axes complets (Axe 1 transaction isolation PT5 + Axe 2 close() semantics R3-D1+R3-D2 + Axe 3 multi-reader+writer `threadsafety=3` + Axe 4 FastAPI lifespan post-retrait).
+
+- **PT1-PT9 mapping complet** ✅ : concurrent append_event / N readers + writer / cleanup + schema-seed-once / close idempotent + reopen / transaction isolated / record+resolve race / FastAPI concurrent / WAL busy_timeout / lifespan no pre-yield close. + 10 tests additionnels.
+
+- **R3-D1/R3-D2 acquittés intégralement** : `collections.deque` atomic CPython + `ensure_schema` main-thread contract via API publique séparée.
+
+- **Conformité interdits brief v1.0 + lock v2.0** :
+  - ❌ Modif signature API publique PersistenceStore / schema SQL / dataclasses : AUCUNE ✅.
+  - ❌ Modif modules verrouillés DEC-022/023/025/026/027 : AUCUNE ✅.
+  - ❌ Tests artisanaux threading.Thread / sleep arbitraire : AUCUN ✅ (ThreadPoolExecutor + Barrier/Event/Future).
+  - ❌ Nouvelle dépendance Python : AUCUNE ✅.
+  - ❌ git push : AUCUN ✅.
+
+- **GF-7 + GF-8 respectés**. **Bucket A NON DÉTECTÉ — verdict CLEAN audit follow-up sweep 4 axes**.
+
+- **🎉 IDEA-028 RÉSOLUE — convention durable Phase 6+ « refactor structurant lock v2.0 + audit follow-up CLEAN »** : pattern Phase 4 N+10 + Phase 5 DEC-025 lock v1.1 Path A reproduits avec lock v2.0 cette fois. Premier audit follow-up Phase 6+ — pattern Trilogy Bucket A (Phase 3b runner + Phase 4 pipeline) confirmé applicable refactor low-level concurrency.
+
+- **5 commits Trader Round 3 conformes convention granularité** :
+  - `c0e8ad8` refactor(state): thread-safety connection-per-thread via threading.local
+  - `36694b7` refactor(dashboard): remove DEC-024 lifespan close+lazy reopen workaround
+  - `edd666d` test(state): cover PT1-PT9 + 19 multi-thread tests via ThreadPoolExecutor
+  - `0b5fece` docs(audits): audit follow-up persistence thread-safety — 0 Bucket A
+  - `b71e67f` trader: Round 3 module 27 state/persistence thread-safety — ACCEPTANCE CANDIDATE
+
+- **Statut** : `active` ✅ (module 27 production-ready, **premier livrable Phase 6+ pré-PILOT ✅**). Reste module 28 OperatingMode alignment (S 3-5h) avant Phase 6+ close + tag candidat `v1.3.0-phase-6-thread-safe-aligned`.
+
+- **Références commits** :
+  - `0eec296` (Strategist ouverture Phase 6+ + brief module 27)
+  - `05c780c` (Trader Round 2 READY ✅)
+  - `469a573` (Strategist GO Round 3 + R3-D1/R3-D2)
+  - `c0e8ad8` + `36694b7` + `edd666d` + `0b5fece` (Trader Round 3 impl + tests + audit)
+  - `b71e67f` (Trader Round 3 report)
+  - `<DEC-028 commit Strategist>` (cette décision + brief module 28 OperatingMode v1.0)
+
+- **Tag(s) impacté(s)** : tag candidat Phase 6+ close `v1.3.0-phase-6-thread-safe-aligned` post-DEC-029 (module 28).
+
+### Bilan engagements module 27
+
+- **#1 symbolique** ✅ : factories `tmp_path` SQLite + `ThreadPoolExecutor` exclusif.
+- **#2 anti-monotonicité** ✅ : writes/reads × N threads × success/exception × transaction scope × close-while-active × FastAPI integration concurrent.
+- **#3 types exhaustifs** ✅ : `threading.local` typé + `collections.deque[sqlite3.Connection]`.
+- **#4-bis bidirectionnel** ✅ : **2ème cycle Phase 6+ (47ème cumulé** Phase 3b+4+4bis+5+6). 2 nuances mineures Trader Round 2 catchées + résolues inline R3-D1/R3-D2 sans lock v1.1. Bonus Trader `sqlite3.threadsafety=3` SERIALIZED renforce analyse Strategist.
+- **#6 coverage report par fichier** ✅ : 7 fichiers + 7 coverage % (100/100/100/100/100/100/100).
+- **GF-2 héritage** ✅ : refus dur PILOT/AUTONOMOUS PR1 + DA-Q7 préservés.
+- **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff exhaustif + R3-D1/R3-D2 spec exact + audit doc CLEAN.
