@@ -10206,3 +10206,120 @@ sur b4/d3 — Jean-Yves arbitre. 10ème cycle bidirectionnel #4-bis
 Phase 7/8 (56ème cumulé). Effort réel ~0.5h (within 1-2h brief
 budget). Aucun lock, aucune nouvelle dep, aucun fetch yfinance
 (PH8-D2 cache reuse strict). Stand-by DEC-034 + arbitrage Jean-Yves.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review brief_validation_chartiste_adocia_v1_0 — READY ⚠️ RFC mineur VC-Q1
+
+### §1 HEAD pré-code
+
+`7c049d4` (strategist OUVERTURE PHASE 9 + DEC-035 EURONEXT). Sync OK
+via `git merge --ff-only 7c049d4` depuis `266c091`.
+
+### §2 Pre-flight grep #4-bis — 6 items vérifiés authoritative
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| `scripts/audit_filters_bcd.py` extension point | argparse + `audit_filters_bcd()` lignes 879-915 | argparse accepte `--universe-yaml/--max-tickers/--year/--output-dir/--cache-dir`. Function signature prend **`year: int = 2024`** + `_fridays_in_year(year)` + `_identify_a_passing_weeks(year=...)`. ⚠️ Pas de date range API |
+| `data/providers.py` `YFinanceProvider.fetch_ohlcv` | lignes 89-167 | Signature `fetch_ohlcv(ticker, start: date, end: date, frequency, *, use_cache, refresh)`. Accepte n'importe quel ticker yfinance ; suffix `.PA` géré transparent. ADOC.PA fetch standard |
+| Cache parquet indices `^GSPC/^IXIC/^VIX` date range | `pd.read_parquet` cache main repo | **^GSPC/^IXIC/^VIX : 2014-04-28 → 2024-12-31** (2689 rows). ⚠️ **2013-01-01 → 2014-04-27 MANQUANT** (16 mois warmup) |
+| Cache ADOC.PA | `ls cache/ohlcv/daily/` | ❌ Absent (aucun ticker `.PA` cached). Fetch nécessaire range full 2013-01-01 → 2014-12-31 |
+| Helpers réutilisables `audit_filters_bcd.py` | grep noms privés | `_read_parquet_cache`, `_to_weekly`, `_bullish_pivot_detector`, `_bearish_pivot_detector`, `_synthetic_fresh_macro_report`, `_evaluate_bcd_per_tuple`, `_identify_a_passing_weeks` — tous privés mais importables (pattern Python) |
+| `signal_eval_production` full Friday pipeline | `src/trader_bot/pipeline/signal_eval_production.py` | OK : pipeline B+pivot+C+levels+D+score → `tuple[PendingOrder, ...]`. **Réutilisable pour verdict "trade détecté ✅/❌"** au-delà des sub-conditions du seul audit |
+| Filtres `evaluate_filter_a/b/c/d` signatures | `src/trader_bot/strategy/filters.py:60/142/206/272` | OK, héritage module 32 réutilisable inchangé |
+
+### §3 Réponses VC-Q1..6
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **VC-Q1** | ⚠️ **COUNTER-PROPOSITION : nouveau script `scripts/validation_chartiste.py`** au lieu d'extension `audit_filters_bcd.py` | Rationale §6.1 |
+| VC-Q2 | ✅ AGREE strict | `ADOC.PA` yfinance suffix Euronext Paris. À sanity-check Round 3 par fetch d'1 jour récent avant fetch full range |
+| VC-Q3 | ✅ AGREE strict | Fenêtre `2013-01-01 → 2014-12-31`. Focus diagnostic sept. 2014 + 5 weeks autour |
+| VC-Q4 | ✅ AGREE avec gap fetch | Indices US OK 2014, **MAIS** cache extension obligatoire (cf §6.2) |
+| VC-Q5 | ✅ AGREE strict | Markdown report + JSON metrics minimum + Plotly chart bonus |
+| VC-Q6 | ✅ AGREE S 2-3h | **+ ~5-10 min fetch indices + ADOC.PA** (cf §6.2/6.3). Net 2.5-3h |
+
+### §4 API à créer (post VC-Q1 counter-proposition)
+
+`scripts/validation_chartiste.py` NEW (~180-220 lignes) avec import direct des helpers privés `audit_filters_bcd` (réutilisation pure, pas de duplication) + appel `signal_eval_production` per Friday pour verdict trade signal binaire.
+
+Signature publique principale :
+
+- `validate_chartiste(ticker, start, end, cache_dir, output_dir, fetch_if_missing, strategy_yaml) -> dict[str, Any]`
+- Returns : dict avec per-week diagnostic + trade signal verdict.
+
+Output `out/validation_chartiste_adoc_2014_2026-05-14/` :
+- `validation_report.md` — verdict ✅/❌ + week-by-week table per Friday 2014 + annotations chartiste mapping (Point 1/1bis/2/3 vs detection bot)
+- `validation_metrics.json` — structured per-week sub-conditions + trade signal verdict
+- `validation_chart.html` — Plotly candle chart 2014 ADOC.PA + overlay annotations 4 points + verdict markers
+
+### §5 Effort estimé
+
+**S 2.5-3h** :
+- Fetch ADOC.PA + indices extension (2013-2014-04 `^GSPC/^IXIC/^VIX`) : ~10-15 min (3 indices + 1 ADOC.PA via `YFinanceProvider`)
+- Implémentation `validation_chartiste.py` réutilisation helpers : 1-1.5h
+- Tests VC1-VC5 (cache mock parquet 2014 ADOC.PA synthétique + indices fixtures) : 0.5-1h
+- Run réel ADOC.PA + diagnostic verdict + Plotly chart : 0.5h
+- Handoff verdict décisif : 0.5h
+
+### §6 Écarts design ↔ réalité (3 items)
+
+#### §6.1 — Architecture extension vs new script — COUNTER-PROPOSITION
+
+Brief VC-Q1 reco : extension `audit_filters_bcd.py` avec flag `--ticker`.
+J'argumente **nouveau script `scripts/validation_chartiste.py`** :
+
+1. **Output incompatible** : `audit_filters_bcd` produit **bucket distribution agrégée + suspect ranking** (CRITICAL/SUSPECT/NORMAL/PASSING sur N tuples). Pour single-ticker, ces statistiques sont triviales (chaque sub-condition binaire par week, pas distribution). Validation chartiste a besoin de **timeline per-week** + verdict trade signal — concept différent.
+
+2. **Signature `year: int` rigide** : `_fridays_in_year(year)` + `_identify_a_passing_weeks(year=...)`. Passer `start/end` date range = refactor signature + branche conditionnelle vs `year=None`. Modif intrusive sur script DEC-033 verrouillé livré 90.3 %.
+
+3. **Trade detection absent** : `audit_filters_bcd` ne génère pas `Signal` / `PendingOrder` — sub-conditions seulement. Pour verdict **"trade détecté ✅/❌"**, besoin de réutiliser `signal_eval_production` OU répliquer full pipeline (B + pivot + C + levels + D + score → Signal). Out-of-scope du script audit pur.
+
+4. **Réutilisation helpers possible sans extension** : `from scripts.audit_filters_bcd import _read_parquet_cache, _to_weekly, ...` fonctionne (Python privé = soft convention). Pattern courant repo.
+
+5. **Clean separation of concerns** : audit = statistique agrégée distribution. validation_chartiste = diagnostic ciblé verdict. Pattern « audit non-intrusif → 2 outils complémentaires » préserve DEC-033 verrouillage.
+
+**Si Strategist insiste sur extension** : faisable, j'estime +1h sur l'effort (refactor `year → start/end` + branches output mode single-ticker per-week table + branche trade detection via signal_eval_production). Mais propre = new script.
+
+#### §6.2 — Fetch indices cache extension obligatoire
+
+Brief VC-Q4 reco "indices US 2014 par défaut". Le cache actuel des indices `^GSPC/^IXIC/^VIX` couvre **2014-04-28 → 2024-12-31** seulement (2689 rows daily, vérifié `pd.read_parquet`).
+
+**Conséquence** :
+- FILTER A3 bearish pivot detector utilise **60 weeks lookback** sur indices weekly. À septembre 2014, lookback remonte à ~juillet 2013 — **données indispensables pré-04/2014 manquantes** (4-5 mois insuffisants).
+- Sans extension, FILTER A3 retournera probablement `Pivot=None` → A3 passe par défaut (absence bearish pivot). Mais data correctness douteuse pour audit empirique décisif.
+
+**Action Round 3** : `YFinanceProvider.fetch_ohlcv(ticker="^GSPC", start=date(2013,1,1), end=date(2014,4,27))` — appended/merged au cache existant. Idem `^IXIC` + `^VIX`. ~3-5 min total. Documenter dans `validation_report.md`.
+
+#### §6.3 — ADOC.PA fetch full range
+
+Brief VC-Q1 mentionne « ~1 min fetch ». ADOC.PA absent cache. Fetch range `2013-01-01 → 2014-12-31` standard via `YFinanceProvider`. Validation Round 3 sanity-check :
+
+- Fetch d'1 mois récent (e.g. 2024-12) d'abord pour confirmer `.PA` yfinance support
+- Si OK → fetch full range cible
+- Si fail → escalation Strategist (alternatives : Yahoo Finance UI CSV manual download, autre suffix Euronext)
+
+### §7 Verdict
+
+**READY ⚠️ RFC mineur sur VC-Q1 (architecture)**.
+
+Tous les autres VC-Q2..6 AGREE strict. Pas de lock v1.1 nécessaire. Gaps §6.1/6.2/6.3 sont opérationnels (fetch + choix architecture) — pas d'ambiguïté fonctionnelle.
+
+**Si GO Round 3 confirme :**
+- VC-Q1 → **new script** : je procède directement (préféré).
+- VC-Q1 → extension forced : ajouter +1h effort, j'adapte.
+
+Coverage cible : ≥ 80 % `scripts/validation_chartiste.py`. Régression suite : 1318 → 1324-1326 PASS (+6-8 tests VC1-VC5 + smoke).
+
+Commits prévus (4 séparés) :
+
+- `feat(scripts): add validation_chartiste.py single-ticker chartist verdict`
+- `trader: validation chartiste run ADOC.PA 2014 (out/validation_chartiste_adoc_2014_2026-05-14/)`
+- `test(scripts): cover VC1-VC5 + 6-8 tests validation_chartiste`
+- `trader: report module 33 validation chartiste ADOCIA ACCEPTANCE READY + verdict`
+
+**Stand-by** : j'attends GO Round 3 explicit Strategist (avec arbitrage final VC-Q1 architecture).
+
+---
+
+*Round 2 pre-code review brief_validation_chartiste_adocia_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 6 items authoritative. **3 gaps signalés** : architecture extension/new script (counter-prop §6.1), indices cache extension fetch 2013-04 obligatoire (§6.2), ADOC.PA fetch full range (§6.3). Verdict **READY ⚠️ RFC VC-Q1**. 11ème cycle bidirectionnel #4-bis Phase 7/8/9 (57ème cumulé Phase 3b+4+4bis+5+6+7+8+9). Pattern new script vs extension proposé pour préserver DEC-033 verrouillage audit_filters_bcd + clean separation concerns audit statistique agrégée vs diagnostic chartiste empirique per-week.*
