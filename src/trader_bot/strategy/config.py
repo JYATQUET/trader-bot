@@ -85,9 +85,36 @@ class FilterBB3CleanPivotConfig(_BaseModel):
     params: FilterBB3PivotParams = FilterBB3PivotParams()
 
 
+class FilterBB4Params(_BaseModel):
+    """B4 — tight micro-base (daily) threshold parameters.
+
+    DEC-039 / module 36 lock (Jean-Yves "go b" 2026-05-14, bundle
+    beta+gamma) -- eliminates the two ``0.03`` hardcoded magic numbers
+    in ``_evaluate_b4`` (filters.py:466 + filters.py:469), CLAUDE.md
+    "Pas de magic numbers : tout en YAML".
+
+    Trader Agent #2 Round 2 sweep proved that **no value of
+    ``b4a_range_pct`` in [0.03, 0.15] unlocks a single signal** on the
+    4 canonical tickers tested. Even disabling b4 entirely leaves
+    b2 and c3 as next bottlenecks. The default ``0.10`` is therefore
+    an architectural placeholder ; the empirical resolution lives in
+    Phase 12 big picture review gamma (multi-filter sweep).
+    """
+
+    b4a_range_pct: float = 0.10
+    b4b_distance_pct: float = 0.03
+
+
+class FilterBB4TightMicroBaseConfig(_BaseModel):
+    """B4 — tight micro-base configuration (function + params)."""
+
+    params: FilterBB4Params = FilterBB4Params()
+
+
 class FilterBPatternConfig(_BaseModel):
     b1_strong_bull_trend: FilterBB1Config = FilterBB1Config()
     b3_clean_pivot: FilterBB3CleanPivotConfig = FilterBB3CleanPivotConfig()
+    b4_tight_micro_base: FilterBB4TightMicroBaseConfig = FilterBB4TightMicroBaseConfig()
 
 
 # --- FILTER C -------------------------------------------------------------
@@ -417,6 +444,8 @@ __all__ = [
     "FilterBB1Config",
     "FilterBB3CleanPivotConfig",
     "FilterBB3PivotParams",
+    "FilterBB4Params",
+    "FilterBB4TightMicroBaseConfig",
     "FilterBPatternConfig",
     "FilterCBreakoutConfig",
     "FilterDExclusionsConfig",

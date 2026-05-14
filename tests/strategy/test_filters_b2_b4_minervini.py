@@ -16,7 +16,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from trader_bot.strategy.config import StrategyConfig, load_strategy_config
+from trader_bot.strategy.config import (
+    FilterBB4Params,
+    StrategyConfig,
+    load_strategy_config,
+)
 from trader_bot.strategy.filters import _evaluate_b2, _evaluate_b4
 
 
@@ -26,6 +30,12 @@ from trader_bot.strategy.filters import _evaluate_b2, _evaluate_b4
 @pytest.fixture(scope="module")
 def strategy_config() -> StrategyConfig:
     return load_strategy_config()
+
+
+@pytest.fixture(scope="module")
+def b4_params(strategy_config: StrategyConfig) -> FilterBB4Params:
+    """Default ``FilterBB4Params`` from the loaded strategy config."""
+    return strategy_config.filter_b_pattern.b4_tight_micro_base.params
 
 
 def _make_weekly(closes: np.ndarray, start: str = "2024-01-05") -> pd.DataFrame:
@@ -129,7 +139,7 @@ class TestFB1TightBasePreBreakoutPasses:
 # ---------------------------------------------------------------------------
 class TestFB2DailyMicroBasePreBreakoutPasses:
     def test_fb2_b4a_passes_when_pre_breakout_5d_tight(
-        self,
+        self, b4_params: FilterBB4Params,
     ) -> None:
         """5 pre-breakout daily bars tight ~0.5 % range, then 1 breakout
         bar that doubles the range : b4a should ignore the breakout
@@ -141,11 +151,13 @@ class TestFB2DailyMicroBasePreBreakoutPasses:
         daily = _make_daily(highs, lows)
         # Pivot near pre-breakout max — within 3 %.
         pivot_value = 101.0
-        b4a, b4b = _evaluate_b4(daily, daily.index[-1], pivot_value)
+        b4a, b4b = _evaluate_b4(daily, daily.index[-1], pivot_value, b4_params)
         assert b4a is True, "b4a should pass on tight pre-breakout 5-day base"
         assert b4b is True, "b4b should pass when pivot near pre-breakout max"
 
-    def test_fb2_b4a_pre_fix_inclusion_would_fail(self) -> None:
+    def test_fb2_b4a_pre_fix_inclusion_would_fail(
+        self, b4_params: FilterBB4Params,
+    ) -> None:
         """Anti-regression on the *old* ``tail(5)`` slice."""
         highs = np.array([100.3, 100.2, 100.1, 100.3, 100.2, 120.0])
         lows = np.array([99.7, 99.8, 99.9, 99.7, 99.8, 105.0])
@@ -154,10 +166,12 @@ class TestFB2DailyMicroBasePreBreakoutPasses:
         old_sub = daily.tail(5)
         old_range = float(old_sub["high"].max() - old_sub["low"].min())
         old_mean = float(old_sub["close"].mean())
-        assert (old_range / old_mean) > 0.03  # old slice fails on this data
+        # Old slice failed even on the loose 0.10 default → certainly
+        # fails on the previous hardcoded 0.03 threshold too.
+        assert (old_range / old_mean) > b4_params.b4a_range_pct
         # NEW slice (fixed) — passes.
         pivot_value = 101.0
-        b4a, _ = _evaluate_b4(daily, daily.index[-1], pivot_value)
+        b4a, _ = _evaluate_b4(daily, daily.index[-1], pivot_value, b4_params)
         assert b4a is True
 
 
@@ -192,25 +206,27 @@ class TestFB3WidePreBreakoutFails:
 # FB4 — wide daily micro base → b4 = FALSE
 # ---------------------------------------------------------------------------
 class TestFB4WideDailyB4Fails:
-    def test_fb4_b4a_fails_when_pre_breakout_5d_wide(self) -> None:
-        """Pre-breakout 5 daily bars span >3 % of mean → b4a fails."""
-        # Days 1..5 : 95-105 (10 %+ range), day 6 breakout 120.
+    def test_fb4_b4a_fails_when_pre_breakout_5d_wide(
+        self, b4_params: FilterBB4Params,
+    ) -> None:
+        """Pre-breakout 5 daily bars span >> b4a_range_pct of mean → b4a fails."""
+        # Days 1..5 : 90-105 (~16 % range, > 0.10 default), day 6 breakout 120.
         highs = np.array([105.0, 95.0, 100.0, 103.0, 97.0, 120.0])
-        lows = np.array([94.0, 90.0, 92.0, 100.0, 95.0, 105.0])
+        lows = np.array([90.0, 90.0, 92.0, 100.0, 95.0, 105.0])
         daily = _make_daily(highs, lows)
         pivot_value = 105.0
-        b4a, _ = _evaluate_b4(daily, daily.index[-1], pivot_value)
+        b4a, _ = _evaluate_b4(daily, daily.index[-1], pivot_value, b4_params)
         assert b4a is False
 
     def test_fb4_b4b_fails_when_pivot_far_above_pre_breakout_high(
-        self,
+        self, b4_params: FilterBB4Params,
     ) -> None:
         """Pivot 30 % above pre-breakout max high → b4b fails."""
         highs = np.array([100.3, 100.2, 100.1, 100.3, 100.2, 120.0])
         lows = np.array([99.7, 99.8, 99.9, 99.7, 99.8, 105.0])
         daily = _make_daily(highs, lows)
         # Pivot at 140, max pre-breakout high ~100.3 → (140-100.3)/140 = 0.283 >> 0.03.
-        _, b4b = _evaluate_b4(daily, daily.index[-1], 140.0)
+        _, b4b = _evaluate_b4(daily, daily.index[-1], 140.0, b4_params)
         assert b4b is False
 
 
@@ -242,22 +258,30 @@ class TestFB5EdgeCases:
         # Should not raise — just runs the slicing.
         _ = _evaluate_b2(weekly, weekly.index[-1], ind)
 
-    def test_fb5_daily_len_below_six_returns_false(self) -> None:
+    def test_fb5_daily_len_below_six_returns_false(
+        self, b4_params: FilterBB4Params,
+    ) -> None:
         """Daily fewer than 6 bars → defensive (False, False)."""
         highs = np.array([100.0, 100.5, 100.2, 100.3, 100.1])
         lows = np.array([99.5, 99.8, 99.9, 99.7, 99.5])
         daily = _make_daily(highs, lows)
         assert len(daily) == 5
-        b4a, b4b = _evaluate_b4(daily, daily.index[-1], 100.0)
+        b4a, b4b = _evaluate_b4(daily, daily.index[-1], 100.0, b4_params)
         assert (b4a, b4b) == (False, False)
 
-    def test_fb5_daily_pivot_zero_returns_false(self) -> None:
+    def test_fb5_daily_pivot_zero_returns_false(
+        self, b4_params: FilterBB4Params,
+    ) -> None:
         """pivot_value <= 0 → defensive (False, False)."""
         highs = np.array([100.0, 100.5, 100.2, 100.3, 100.1, 110.0])
         lows = np.array([99.5, 99.8, 99.9, 99.7, 99.5, 105.0])
         daily = _make_daily(highs, lows)
-        assert _evaluate_b4(daily, daily.index[-1], 0.0) == (False, False)
-        assert _evaluate_b4(daily, daily.index[-1], -1.0) == (False, False)
+        assert _evaluate_b4(
+            daily, daily.index[-1], 0.0, b4_params,
+        ) == (False, False)
+        assert _evaluate_b4(
+            daily, daily.index[-1], -1.0, b4_params,
+        ) == (False, False)
 
     def test_fb5_b2b_short_weekly_after_guard_returns_false(
         self, strategy_config: StrategyConfig,
@@ -286,3 +310,50 @@ class TestFB5EdgeCases:
         # no exception.
         assert isinstance(b2a, bool)
         assert isinstance(b2b, bool)
+
+
+# ---------------------------------------------------------------------------
+# FB6 / FB7 / FB8 — YAML param injection (DEC-039 / module 36).
+# ---------------------------------------------------------------------------
+class TestFB6FB7FB8YamlParamInjection:
+    def test_fb6_b4a_range_pct_param_injectable(self) -> None:
+        """FB6 — a custom ``FilterBB4Params`` with a permissive
+        ``b4a_range_pct`` flips b4a from False (strict 0.03) to True
+        (loose 0.20) on the same data."""
+        # 5 daily bars span ~5 % range — fails 0.03, passes 0.20.
+        highs = np.array([100.0, 102.0, 99.0, 101.5, 100.5, 110.0])
+        lows = np.array([97.0, 100.0, 97.5, 99.0, 98.5, 105.0])
+        daily = _make_daily(highs, lows)
+        strict = FilterBB4Params(b4a_range_pct=0.03, b4b_distance_pct=0.03)
+        loose = FilterBB4Params(b4a_range_pct=0.20, b4b_distance_pct=0.03)
+        # Pivot near pre-breakout max so b4b passes in both.
+        pivot_value = 102.0
+        b4a_strict, _ = _evaluate_b4(daily, daily.index[-1], pivot_value, strict)
+        b4a_loose, _ = _evaluate_b4(daily, daily.index[-1], pivot_value, loose)
+        assert b4a_strict is False
+        assert b4a_loose is True
+
+    def test_fb7_default_yaml_value(
+        self, b4_params: FilterBB4Params,
+    ) -> None:
+        """FB7 — default config loads ``b4a_range_pct=0.10`` and
+        ``b4b_distance_pct=0.03`` from the canonical YAML."""
+        assert b4_params.b4a_range_pct == pytest.approx(0.10)
+        assert b4_params.b4b_distance_pct == pytest.approx(0.03)
+
+    def test_fb8_legacy_strict_backward_compat(self) -> None:
+        """FB8 — instantiating ``FilterBB4Params`` with the previous
+        hardcoded ``0.03`` reproduces the legacy ultra-strict behaviour.
+        Documents that the old contract is preserved as a tunable
+        option (no silent semantic break)."""
+        # Same data as FB2 b4a_passes test — known to pass the new
+        # 0.10 default but fail the legacy 0.03 threshold.
+        highs = np.array([100.3, 100.2, 100.1, 100.3, 100.2, 120.0])
+        lows = np.array([99.7, 99.8, 99.9, 99.7, 99.8, 105.0])
+        daily = _make_daily(highs, lows)
+        legacy = FilterBB4Params(b4a_range_pct=0.03, b4b_distance_pct=0.03)
+        # Pre-breakout range 100.3-99.7 = 0.6 ; mean ~100 → 0.006 ≤ 0.03.
+        # Tight base is well within even the legacy strict threshold.
+        b4a, b4b = _evaluate_b4(daily, daily.index[-1], 101.0, legacy)
+        assert b4a is True  # tight base passes even on legacy 0.03
+        assert b4b is True

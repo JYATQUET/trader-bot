@@ -192,7 +192,12 @@ def evaluate_filter_b(
         sub["b4"] = False
         details["b4"] = {"reason": "no pivot — B4 not evaluable"}
     else:
-        b4a, b4b = _evaluate_b4(daily, ref_date, pivot.value)
+        b4a, b4b = _evaluate_b4(
+            daily,
+            ref_date,
+            pivot.value,
+            config.filter_b_pattern.b4_tight_micro_base.params,
+        )
         sub["b4"] = bool(b4a and b4b)
         details["b4"] = {"b4a": b4a, "b4b": b4b}
 
@@ -465,11 +470,18 @@ def _evaluate_b2(
 
 
 def _evaluate_b4(
-    daily: pd.DataFrame, ref_date: pd.Timestamp, pivot_value: float
+    daily: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot_value: float,
+    params: Any,
 ) -> tuple[bool, bool]:
     # DEC-038 / module 35 — daily micro-base check excludes the
     # breakout candle (current daily bar). The micro-base is
     # measured *before* the breakout, not on it.
+    #
+    # DEC-039 / module 36 — thresholds (b4a_range_pct, b4b_distance_pct)
+    # sourced from ``StrategyConfig.filter_b_pattern.b4_tight_micro_base
+    # .params`` (CLAUDE.md « Pas de magic numbers : tout en YAML »).
     full = daily.loc[daily.index <= ref_date]
     if len(full) < 6 or pivot_value <= 0:
         return (False, False)
@@ -479,10 +491,10 @@ def _evaluate_b4(
     mean_price_5d = float(sub["close"].mean())
     if mean_price_5d <= 0:
         return (False, False)
-    b4a = (range_5d / mean_price_5d) <= 0.03
+    b4a = (range_5d / mean_price_5d) <= params.b4a_range_pct
 
     max_high_5d = float(sub["high"].max())
-    b4b = (pivot_value - max_high_5d) / pivot_value <= 0.03
+    b4b = (pivot_value - max_high_5d) / pivot_value <= params.b4b_distance_pct
 
     return (b4a, b4b)
 
