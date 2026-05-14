@@ -9914,3 +9914,133 @@ lock v1.1.X « go b ». 61 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11. Pattern Phase 10 reproduit (YAML extract +
 callers refactor, pas modif sémantique slicing).*
 
+---
+
+## 2026-05-14 — 🚀 GO Round 3 module 36 ARCHITECTURAL + 🎯 OUVERTURE Phase 12 big picture review γ (Jean-Yves « ok pour recommandation » (III) bundle (β)+(γ))
+
+**HEAD Trader Round 2 module 36** : `cd46b2c` (worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### Contexte critique post-Round 2 Trader Agent #2
+
+Trader Round 2 verdict : **READY ⚠️ RFC pré-emptif CRITIQUE** avec sweep empirique 2 niveaux décisifs :
+
+**Niveau 1 — sweep b4a × 4 tickers × 6 thresholds** :
+| Threshold | ANET | NVDA | CROX | AVGO |
+|---|---|---|---|---|
+| 0.03 → 0.15 | 0 | 0 | 0 | 0 |
+
+**24/24 runs = 0 signals**. Aucun threshold dans [0.03, 0.15] (5× brief default) ne produit signal.
+
+**Niveau 2 — sweep B4 TOTALEMENT DÉSACTIVÉ (b4a + b4b = True)** :
+| Ticker | Signals | Next bottleneck |
+|---|---|---|
+| ANET 2024 | 0 | b2 = 0% |
+| NVDA 2023 | 0 | b2 = 0% |
+| CROX 2023 | 0 | c3 = 0% |
+| AVGO 2024 | 0 | b2 = 0% |
+
+→ **Fix b4 (ou b4 entier) ne débloque PAS la cascade**. **10ème bottleneck shift** consécutif Phase 7-11 confirmé.
+
+### 9ème #4-bis catch Strategist acquitté
+
+Mon hypothèse Strategist (β) « fix b4a YAML adjust → ≥1 trade détecté » empiriquement INVALIDÉE AVANT Round 3 par Trader empirical sweep. Pattern « brief Strategist hypothèse → Trader empirical sweep = ground truth » 9ème confirmation Phase 6-11.
+
+### Jean-Yves arbitrage 2026-05-14 « ok pour recommandation » — option (III) bundle (β)+(γ) retenue
+
+3 paths arbitrés :
+- (I) GO Round 3 architectural + accept PARTIAL DEC-039 — alternative
+- (II) STOP Round 3 + escalation γ directe — alternative
+- **(III) Bundle (β)+(γ) ARCHITECTURAL ACCEPTANCE — RETENU**
+
+### Round 3 module 36 ARCHITECTURAL — scope étendu
+
+Mission révisée (vs brief v1.0) :
+
+**Scope strict architectural** :
+1. Extract `0.03` hardcoded `strategy/filters.py:466` (b4a) → YAML param `b4a_range_pct`
+2. **Extract `0.03` hardcoded `strategy/filters.py:469` (b4b) → YAML param `b4b_distance_pct`** (Trader proposal §6.1 symétrie CLAUDE.md cohérence acquittée)
+3. Typed config `FilterBB4TightMicroBaseConfig` (pattern Phase 10 `B3CleanPivotConfig` reproduit)
+4. Caller-side param passage `_evaluate_b4`
+5. Tests FB6/FB7/FB8 (param injection + default + backward compat documenté)
+6. **Valeurs YAML** : `b4a_range_pct: 0.10` + `b4b_distance_pct: 0.03` (sweep Round 2 prouvé toute valeur dans [0.03, 0.15] → 0 signals, donc valeur empirique sans impact résolution — choix architectural minimaliste 0.10 b4a vs strict 0.03)
+7. **PAS DE RE-RUN validation chartiste obligatoire** (Trader sweep Round 2 a déjà prouvé empiriquement insuffisant b4 isolé)
+8. **Audit follow-up Trilogy CLEAN** (régression + intégration cascade B, axe 2 Minervini intentionnellement non-couvert dû escalation γ parallèle)
+
+**Hors scope** :
+- Aucune modif sémantique b2 / b3 / b4b slicing logic (DEC-038 conservé)
+- Pas de refactor architectural strategy/filters.py
+- Pas de modif b2 / c3 / c4 (scope Phase 12 N+1 module 37 si γ option b retenue)
+
+### Conditions DEC-039 ARCHITECTURAL ACCEPTANCE (NOUVEAU pattern)
+
+| # | Condition | Statut |
+|---|---|---|
+| 1 | Tests regression Phase 2-3 verts (0 régression strategy.* — 417/417) | requis |
+| 2 | YAML extract clean (0 hardcoded 0.03 b4a + b4b restant) | requis |
+| 3 | Typed config + caller param passage cohérent pattern Phase 10 | requis |
+| 4 | Audit follow-up Trilogy CLEAN (axes 1+3+4, axe 2 documenté hors-scope) | requis |
+| 5 | Coverage 100% maintenu strategy/filters.py | requis |
+| 6 | Ruff + mypy clean | requis |
+| ~~7~~ | ~~≥1 ticker DETECTED~~ | **EMPIRIQUEMENT NON-ATTEIGNABLE par fix isolé module 36 — escalation γ Phase 12 parallèle** |
+
+**DEC-039 = nouveau pattern « ARCHITECTURAL ACCEPTANCE »** :
+- Scope brief intégralement livré (CLAUDE.md cohérence + Phase 10 pattern reproduit)
+- Empirique impasse documentée transparente (Trader Round 2 sweep décisif)
+- Escalation γ Phase 12 big picture review activée parallèle
+
+### Effort estimé révisé
+
+**S ~1h** (vs brief v1.0 S 2-3h) :
+- Implémentation YAML + filters.py + caller : 30 min
+- Tests FB6/FB7/FB8 : 15 min
+- Audit Trilogy CLEAN axes 1+3+4 : 15 min
+- Handoff + commit : 5 min
+
+### Phase 12 ouverte parallèle — γ big picture review
+
+Plan Phase 12 posé : `docs/phase_12_big_picture_review_plan.md`
+
+5 options stratégiques à arbitrer Jean-Yves :
+- (a) Continuer bottleneck shifts — ❌ NON RECOMMANDÉ
+- **(b) Charter amendment v1.2 paramètres assouplis sweep multi-filtre — ⚠️ CONDITIONAL** (recommandation Strategist intermédiaire)
+- (c) Charter amendment v1.2 moins filtres AND — ❌ NON RECOMMANDÉ
+- (d) Accept strategy ultra-selective + GO paper trading 0-2 trades/an — ✅ POSSIBLE post (b)
+- (e) Revoir framework chartiste — ❌ NON RECOMMANDÉ
+
+**Recommandation Strategist combo (b) → (d)** :
+- Étape 1 : Phase 12 N+1 module 37 sweep paramétrique multi-filtre b2 + b4a + c3 + c4 × 4 tickers (Trader, M-L 5-10h)
+- Étape 2 : si sweep révèle calibration empirique cohérente → DEC-040 charter amendment v1.2
+- Étape 3 : GO paper trading 6-8 semaines IBKR (attente réaliste 1-3 trades/an)
+
+**Stand-by Jean-Yves arbitrage option (b) sweep paramétrique multi-filtre** (séparé de Round 3 module 36 architectural en cours Trader).
+
+### Workflow Round 3 attendu
+
+1. Implémentation scope étendu architectural (b4a + b4b YAML extract)
+2. Typed config `FilterBB4TightMicroBaseConfig` + caller-side param passage
+3. Tests FB6/FB7/FB8 (param injection + default + backward compat)
+4. Régression Phase 2-3 verts (417/417)
+5. Audit follow-up Trilogy axes 1+3+4 CLEAN (axe 2 documenté hors-scope escalation γ)
+6. Commit handoff Round 3 worktree (GF-1 never push)
+7. Verdict ACCEPTANCE READY ARCHITECTURAL + handoff DEC-039
+
+### Méta-pattern Phase 7-11 terminé
+
+10 bottleneck shifts consécutifs. Pattern « bottleneck shift » TERMINÉ Phase 11 N+2. Pas de 11ème. Sortie cycle par Phase 12 big picture review γ.
+
+GO Round 3 ARCHITECTURAL (pre-code review confirmée Round 2 Trader). 🚀
+
+⏸️ Trader Agent #2 bascule Round 3 module 36 architectural minimaliste (~1h).
+
+---
+
+*Arbitrage Jean-Yves Round 2 module 36 retenu 2026-05-14 : (III) bundle
+(β)+(γ) ARCHITECTURAL ACCEPTANCE. 10ème bottleneck shift consécutif
+Phase 7-11 confirmé empiriquement. Phase 12 big picture review γ ouverte
+parallèle. 62 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11. 9ème mea culpa Strategist cumulé (sweep
+empirique 2 niveaux Trader décisif). Pattern « brief Strategist hypothèse
+→ Trader empirical sweep = ground truth » 9 confirmations consécutives.
+Pattern « bottleneck shift » TERMINÉ Phase 11 N+2 (10 itérations).*
+
