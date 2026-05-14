@@ -9329,3 +9329,144 @@ critique. Convention durable Phase 10+ : « validation chartiste
 empirique OBLIGATOIRE avant conclusion charter stratégie ultra-stricte ».
 58 cycles bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10.*
 
+---
+
+## 2026-05-14 — Brief module 34 v1.1 (REMPLACE v1.0 misdiagnose) + Jean-Yves charter approval « ok (i.a) + (i.b) »
+
+### Contexte
+
+Trader Round 2 (c0d4715) a empiriquement révélé que **brief v1.0 misdiagnose** :
+- FX-Q1/Q2/Q3/Q4 OFF-TARGET (OUTLIER_RATIO + stale pivot = WARN logs seuls, pas root cause)
+- Cause réelle : **drift callers vs YAML** + **YAML B3 params trop stricts** (lookback_weeks=26, max_spread_pct=0.015)
+
+Trader empirical sweep direct ADOCIA 2014-09-26 :
+- (lookback=26, ANY spread) → None
+- (lookback=35, spread ≥0.13) → **PIVOT 18.79€ détecté** (2 touches, spread 12.88%)
+
+**Jean-Yves explicit charter approval écrit 2026-05-14 « ok (i.a) + (i.b) »** :
+- (i.a) Refactor callers lecture YAML — cohérent CLAUDE.md « Pas de magic numbers »
+- (i.b) Adjust YAML B3 params empiriquement Minervini-style (lookback 26→35, max_spread 0.015→0.15)
+
+### 7ème mea culpa Strategist cumulé Phase 6+/7/8/9/10
+
+Pattern récurrent **#4-bis catches Strategist diagnostic erroné** confirmé 7 fois consécutives. Convention durable :
+> « Brief Strategist hypothesis based on logs/intuition → Trader grep authoritative + empirical sweep = ground truth. Brief revision v1.1 obligatoire post-Trader empirical correction. »
+
+À préserver Phase 11+ et au-delà.
+
+---
+
+### GO Round 3 — brief module 34 v1.1 (REMPLACE v1.0 misdiagnose)
+
+Long brief v1.1 → **[`docs/briefs/brief_fix_pivot_detector_v1_1.md`](../docs/briefs/brief_fix_pivot_detector_v1_1.md)** (~500 lignes).
+
+Brief v1.0 (`brief_fix_pivot_detector_v1_0.md`) est **officiellement OBSOLÈTE**.
+
+### Synthèse module 34 v1.1
+
+- **0 modif `strategy/pivot.py`** (DEC-001 — logique conforme spec v5 ✅).
+- **(i.a) Refactor 4 callers** pour lire `StrategyConfig.b3_clean_pivot` :
+  - `backtest/runner.py:105-107` (DEC-012)
+  - `scripts/audit_filters_bcd.py:103-109` DIVERGENT (DEC-033)
+  - `scripts/validation_chartiste.py` (DEC-036)
+  - + autres callers à identifier Round 3 (FX-Q1 grep authoritative)
+- **(i.b) Adjust `configs/strategy_shl_us_v1.1.yaml` B3 params** :
+  - `lookback_weeks: 26 → 35` (Minervini multi-mois)
+  - `max_spread_pct: 0.015 → 0.15` (cluster naturel)
+  - `min_touches` reste 2 (YAML déjà OK)
+- **Extension `strategy/types.py`** : `B3CleanPivotConfig` dataclass si pas existant.
+- **6 questions FX-Q1..6 v1.1** + **5 cas extrêmes FX1-FX5 v1.1**.
+
+### Spécificités v1.1
+
+- **AUCUNE nouvelle dépendance Python**.
+- **Pas de modif `strategy/pivot.py`** (DEC-001 préservé).
+- **Modif strategy.yaml acceptée** (DEC-035 lock v1.1.X) — Jean-Yves explicit charter approval écrit 2026-05-14.
+- **Lock v1.1 mineurs** : DEC-012 (runner) + DEC-033 (audit) + DEC-036 (validation) callers refactor pour lecture YAML.
+
+### Conditions acceptance DEC-037 OBLIGATOIRES
+
+1. Tests régression Phase 2-3 verts (0 fail) — `tests/strategy/test_pivot.py` existant.
+2. **Re-run module 33 ADOCIA → trade détecté ✅** sur 2014-09-26 (PH10-D3).
+3. Audit follow-up Trilogy sweep 4 axes CLEAN Bucket A=0 (PH10-D4).
+
+### Pre-flight grep #4-bis Round 3 (Round 2-bis non nécessaire)
+
+Trader Round 3 directement (Round 2 c0d4715 déjà fait avec diagnostic empirique solide) :
+- FX-Q1 grep authoritative final : **tous les callers `detect_pivot_horizontal`** cross-codebase (exhaustivité critique).
+- FX-Q2 pattern caller refactor lecture YAML (héritage Phase 2-3 `load_strategy_config`).
+- FX-Q4 régression tests `tests/strategy/test_pivot.py` (params fixtures).
+
+### Reco Strategist sur FX-Q1..6 v1.1
+
+- FX-Q1 callers exhaustifs : grep authoritative final obligatoire.
+- FX-Q2 pattern refactor : héritage Phase 2-3 (`load_strategy_config` + accès `config.b3_clean_pivot.*`).
+- FX-Q3 valeurs ajustées : lookback 26→35, max_spread 0.015→0.15 confirmées (Trader empirical sweep) — safety margin acceptable si justifié.
+- FX-Q4 régression tests : 0 fail obligatoire suite existante.
+- FX-Q5 re-run module 33 : verdict trade détecté ✅ obligatoire.
+- FX-Q6 audit follow-up : sweep 4 axes (régression + Minervini + cohérence callers + backward compat YAML).
+
+### Engagements / Interdits v1.1
+
+#1 #2 #3 #4-bis #6 + GF-1..8.
+
+❌ Modif `strategy/pivot.py` (DEC-001 — logique OK ✅).
+❌ Modif `min_touches` YAML (déjà 2, divergence audit caller seule à résoudre via refactor caller).
+❌ Modif autres modules verrouillés DEC-001..036 sauf callers + strategy.yaml lock v1.1.X.
+❌ Resserrement params (modif doit ÉLARGIR).
+❌ Régression tests Phase 2-3 (0 fail).
+❌ Aucune nouvelle dep Python.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `strategy/pivot.py` : 100 % maintenu (pas modifié).
+- Callers refactorés : ≥ 95 % maintenu.
+- Régression suite : 1337 → 1345-1355 PASS attendu (+8-15 tests).
+
+Effort **S (4-6h)** v1.1 révisé (vs M-L 8-12h v1.0 misdiagnose) :
+- Investigation callers exhaustifs : 0.5h
+- Refactor 3-4 callers + adjust YAML : 1.5-2.5h
+- Tests callers alignment + régression : 0.5-1h
+- Re-run module 33 ADOCIA : 0.5h
+- Audit follow-up sweep 4 axes : 1-1.5h
+- Lint + commits : 0.5h
+
+### Commits attendus Round 3 (5-7 séparés)
+
+```
+refactor(strategy): yaml B3 params adjust lookback_weeks 26→35 + max_spread_pct 0.015→0.15 (Minervini-style)
+refactor(backtest): runner caller reads StrategyConfig.b3_clean_pivot from YAML
+refactor(scripts): audit_filters_bcd caller reads StrategyConfig (elim divergent hardcoded)
+refactor(scripts): validation_chartiste caller reads StrategyConfig directly
+test(strategy): cover FX3-FX5 + 6-10 tests callers alignment + YAML params
+trader: validation chartiste post-fix ADOC.PA 2014 (out/validation_chartiste_adoc_2014_post_fix_v11_<date>/)
+docs(audits): audit follow-up pivot callers fix — sweep 4 axes CLEAN
+trader: report module 34 v1.1 fix pivot callers ACCEPTANCE READY + ADOCIA détecté ✅
+```
+
+### Path post-DEC-037
+
+1. ✅ Module 34 v1.1 refactor callers + adjust YAML + ADOCIA détecté ✅ + audit CLEAN
+2. Mini-handoff Phase 10 close (Strategist)
+3. Jean-Yves push + tag `v1.4.0-phase-10-pivot-callers-fix` (terminal local GF-1)
+4. 🚀 GO paper trading effectif sur stratégie SHL-US v1.1 RÉELLEMENT fonctionnelle
+
+GO Round 3 module 34 v1.1 🚀
+
+⏸️ Trader Agent #2 bascule Round 3 direct (Round 2-bis non nécessaire).
+
+---
+
+*Brief module 34 v1.1 (REMPLACE v1.0 misdiagnose) + Jean-Yves explicit
+charter approval écrit « ok (i.a) + (i.b) » émis par Claude Strategist
+le 2026-05-14 post-Trader Round 2 c0d4715 empirical sweep correction.
+**7ème mea culpa Strategist cumulé** Phase 6+/7/8/9/10 documenté.
+**0 modif `strategy/pivot.py`** (DEC-001 conservé — logique conforme
+spec v5 ✅). Refactor 4 callers lecture YAML + adjust YAML B3 params
+Minervini-style (lookback 26→35, max_spread 0.015→0.15). Effort S 4-6h
+révisé. Convention durable confirmée 7 fois : « brief Strategist
+hypothesis based on logs/intuition → Trader grep authoritative +
+empirical sweep = ground truth ». 59 cycles bidirectionnels #4-bis
+cumulés Phase 3b+4+4bis+5+6+7+8+9+10.*
+
