@@ -573,9 +573,9 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
 - **Workaround actuel** : aucun — le code fonctionne, seul le docstring est mensonger. Lecteur attentif doit recouper avec `pyproject.toml` note R3-D3 pour comprendre la vérité.
 - **Décision** : `pending` — pas bloquant Phase 3 close ni Phase 4. À corriger opportunément.
 
-### IDEA-025 — Validation chartiste post-Phase 4 : 0 trades sur 20 mega-caps SP500 (5 ans) → tester univers mid-cap growth
-- **Statut** : Open
-- **Priorité** : **P2** (insight stratégie, à valider avant production PILOT)
+### IDEA-025 — Validation chartiste post-Phase 4 : 0 trades sur 20 mega-caps SP500 (5 ans) → tester univers mid-cap growth — 🚀 IN PROGRESS Phase 7 module 29
+- **Statut** : **IN PROGRESS Phase 7** — brief Round 1 `docs/briefs/brief_universe_extension_v1_0.md` posé 2026-05-14 (décision propriétaire Jean-Yves : élargir univers à Russell 2000 + IBD 50 optionnel avant paper trading effectif).
+- **Priorité** : ~~P2~~ → **P0 BLOQUANT paper trading utile** — sans résolution, paper trading observera 0 trade pendant 6-8 semaines (comme backtest 5 ans actuel).
 - **Origine** : Track A intercalation Phase 4 N+9-bis (`run_backtest_demo.py` commits `2cde795` + `e832354`). Backtest end-to-end yfinance sur 20 mega-caps SP500 (AAPL, MSFT, NVDA, GOOGL, AMZN, META, TSLA, AVGO, ADBE, COST, LLY, V, JPM, XOM, WMT, MA, PG, JNJ, HD, NFLX) sur **5 ans (2020-01-01 → 2024-12-31)** a produit **0 trades exécutés / 0 cancelled**.
 - **Analyse Trader (validée Strategist)** :
   - 101 weeks sur ~200 effectives ont vu FILTER A (macro bullish gate) **fail** — typiquement A1 (`^GSPC`/`^IXIC` > SMA20w pendant 4 semaines consécutives) ou A4 (VIX < 25) bloquant en 2022 bear + Q4 2024 + creux 2021/2023.

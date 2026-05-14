@@ -7091,3 +7091,160 @@ documentées). Bot PILOT-compatible côté infrastructure. Tag candidat
 terminal local PowerShell (GF-1). 48 cycles bidirectionnels #4-bis
 cumulés Phase 3b+4+4bis+5+6.*
 
+---
+
+## 2026-05-14 — 🚀 OUVERTURE PHASE 7 univers étendu (IDEA-025) + brief module 29 Round 1
+
+### Contexte
+
+Phase 6+ close pushée sur GitHub (tag `v1.3.0-phase-6-thread-safe-aligned`
+→ `7323477`). Jean-Yves a constaté **0 trade dans les backtests 5 ans**
+sur mega-caps SP500/Nasdaq100 (rapport `out/backtest_*/report.html`).
+
+**Décision propriétaire Jean-Yves 2026-05-14** : élargir l'univers à
+**Russell 2000** + **IBD 50 optionnel** + validation chartiste **avant**
+le paper trading effectif. Sans cet élargissement, le paper trading
+observerait 0 trade pendant 6-8 semaines.
+
+Cette décision **amend la décision verrouillée #1** CLAUDE.md (« Univers :
+S&P 500 + Nasdaq 100 via scraping Wikipedia versionné »). L'amendement
+sera consigné DEC-030 acceptance.
+
+### Plan Phase 7 posé
+
+Long plan → **[`docs/phase_7_plan.md`](../docs/phase_7_plan.md)** (~250 lignes).
+
+**2 modules core Phase 7** :
+1. **Module 29** — extension `data/universe.py` multi-source Russell 2000
+   + IBD 50 optionnel (IDEA-025 P0 BLOQUANT paper trading utile) — M-L 8-15h.
+2. **Module 30** — validation chartiste 10-20 tickers (Jean-Yves fournit)
+   — S-M 4-8h.
+
+Module 31 reporting/daily_summary reste **optionnel** post-DEC-031
+(héritage Phase 5/6+ optionnel).
+
+Tag candidat post-Phase 7 close : **`v1.4.0-phase-7-universe-extended`**.
+
+### Utility launcher livré
+
+`launch_dashboard.bat` commit `a2e28e6` à la racine repo — Windows
+double-click launcher (active venv + init state.db + lance dashboard
++ ouvre navigateur automatique). Réponse directe à demande Jean-Yves.
+
+---
+
+### GO Round 2 — brief module 29 universe extension Russell 2000
+
+**Premier module Phase 7. P0 BLOQUANT paper trading utile.**
+
+Long brief → **[`docs/briefs/brief_universe_extension_v1_0.md`](../docs/briefs/brief_universe_extension_v1_0.md)** (~500 lignes).
+
+### Synthèse module 29
+
+**Problème** : backtest 5 ans (2020-2024) sur SP500/Nasdaq100 mega-caps
+génère **0 trade** (stratégie SHL-US v1.1 trop sélective sur mega-caps
+mature, pas un bug).
+
+**Solution proposée** :
+- **Multi-source loader** `data/universe.py` : accepte liste de sources
+  YAML, dedup par ticker uppercase, première source gagnante.
+- **Russell 2000 source** via iShares IWM CSV download
+  (`scripts/refresh_universe.py` extension + fallback hardcoded).
+- **IBD 50 optionnel** : `configs/universe_ibd50.yaml` manuel YAML
+  (pattern macro_calendar). Reporté scraping Phase 8+.
+- **Backward compat** : `load_universe_yaml(path)` single source
+  préservé. Nouvelle API `load_universe_multi(combined_path)`.
+- **0 modif `configs/strategy_shl_us_v1.1.yaml`** (charte CLAUDE.md
+  interdits stricts).
+- **Validation backtest UE10** : re-run 5 ans univers étendu →
+  **trades > 0** (smoke test IDEA-025 résolu).
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python** (`requests` déjà transitive).
+- **Tests network mockés systématique** (pattern Phase 1 yfinance —
+  jamais de network CI).
+- **Décision propriétaire Jean-Yves amend décision #1** documentée
+  DEC-030.
+- **PAS d'audit follow-up obligatoire** (pas refactor low-level).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `data/universe.py` API actuelle + signatures + types `UniverseSnapshot`.
+- `scripts/refresh_universe.py` structure actuelle + argparse.
+- **Callers de `load_universe_yaml`** : probablement
+  `scripts/run_backtest_demo.py` + `pipeline/live.py` (DEC-020). Si
+  pipeline/live.py hardcoded sans param → lock v1.1 nécessaire.
+- iShares IWM CSV URL accessibilité (fetch manual test) + format.
+- `requests` import path Python venv.
+
+### Reco Strategist sur UE-Q1..8
+
+- UE-Q1 URL iShares stable : vérifier Round 2 fetch manual.
+- UE-Q2 fallback Russell 2000 : hardcoded list ~50-100 tickers phares.
+- UE-Q3 dedup logic : première source gagnante (ordre liste).
+- UE-Q4 refresh frequency : mensuel v1.0 (Russell 2000 rebalance annuel juin).
+- UE-Q5 sanity check count bounds : 1500 ≤ count ≤ 2200.
+- UE-Q6 universe_combined.yaml schema : sources list + priority + optional flag.
+- UE-Q7 strategy.yaml : NON modifié (callers passent universe_combined.yaml param).
+- UE-Q8 effort : M-L 8-15h.
+
+### Engagements / Interdits
+
+#1 (factories `requests.get` mocked + UniverseSnapshot fixtures), #2
+anti-monotonicité (download success/timeout/corrupted × dedup × optional/required), #3 types
+exhaustifs (UniverseSnapshot préservé), #4 / #4-bis, **#6 coverage
+par fichier**. **GF-7 + GF-8**.
+
+❌ Modif `configs/strategy_shl_us_v1.1.yaml` (charte CLAUDE.md).
+❌ Modif `strategy/*` (Phase 2-3 verrouillés).
+❌ Modif `pipeline/live.py` DEC-020 sauf grep impose (signaler).
+❌ Modif autres modules verrouillés DEC-001..029.
+❌ Tests network réel (mock systématique).
+❌ Aucune nouvelle dep Python.
+❌ Hardcode credentials.
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- `data/universe.py` : ≥ **95 %** combined post-refactor.
+- `scripts/refresh_universe.py` : ≥ **80 %** (network mocked).
+- Régression suite : 1244 → 1260+ PASS attendu (+10-15 tests).
+
+Effort **M-L (8-15h)** détail brief §3 UE-Q8.
+
+### Validation backtest IDEA-025 (smoke test UE10)
+
+Re-run `scripts/run_backtest_demo.py` 5 ans sur univers étendu →
+rapport `out/backtest_validation_russell2000_5y/report.html` doit
+afficher **trades > 0**. Si toujours 0 trade → débugger (filtres ?
+univers IBD 50 prio ? autres ?). Si trades > 0 → IDEA-025 RÉSOLU.
+
+### Commits attendus Round 3 (5-7 séparés)
+
+```
+feat(data): refactor universe.py multi-source loader + dedup
+feat(scripts): extend refresh_universe.py with Russell 2000 source
+feat(configs): add universe_russell2000.yaml + universe_combined.yaml + universe_ibd50.yaml stub
+test(data): cover UE1-UE10 + 10-15 tests universe extension
+trader: backtest 5y validation IDEA-025 trades > 0 (out/backtest_validation_russell2000_5y)
+trader: report module 29 universe extension ACCEPTANCE READY
+```
+
+GO Round 2 (pre-code review `brief_universe_extension_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*Phase 7 univers étendu (IDEA-025) ouverte par Claude Strategist le
+2026-05-14 post-Phase 6+ close. Plan Phase 7 posé + brief module 29
+universe extension Round 1 émis. **IDEA-025 promue P2 → P0 BLOQUANT
+paper trading utile** (sans résolution, paper trading observera 0 trade
+6-8 sem). Décision propriétaire Jean-Yves amend décision #1 CLAUDE.md
+(univers SP500+Nasdaq100 → +Russell 2000 +IBD 50 optionnel). Pattern
+« validation backtest empirique smoke test résolution IDEA » émergent
+Phase 7. Aussi livré `launch_dashboard.bat` Windows double-click
+launcher (commit a2e28e6 solo). 48 cycles bidirectionnels #4-bis
+cumulés à préserver.*
+

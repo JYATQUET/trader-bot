@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎉 **DEC-029 ACCEPTANCE module 28 OperatingMode alignment 100 % combined + PHASE 6+ CLOSE STRUCTURELLE** — 2/2 modules core Phase 6+ livrés à 100 % coverage (701 stmts state+dashboard, 88 br, 0 miss), 1244 PASS / 2 SKIP / 0 FAIL, effort total Phase 6+ ~7.5h vs estimation 13-20h (~2x plus rapide). **IDEA-027 + IDEA-028 RÉSOLUES**. IDEA-030 NEW P3 Phase 7+ (9 erreurs mypy pré-existantes). Mini-handoff Phase 6+ close rédigé. Tag candidat `v1.3.0-phase-6-thread-safe-aligned` attend Jean-Yves push + tag terminal local GF-1)
+**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 7 univers étendu (IDEA-025)** post tag `v1.3.0-phase-6-thread-safe-aligned` pushé → `7323477` sur GitHub. Décision propriétaire Jean-Yves : élargir univers SP500+Nasdaq100 → +**Russell 2000** + **IBD 50 optionnel** avant paper trading effectif (résolution IDEA-025 P2 « 0 trade sur 5 ans backtest mega-caps »). Plan Phase 7 + brief module 29 universe extension v1.0 posés. Livré aussi `launch_dashboard.bat` (Windows double-click launcher))
 
 ---
 
@@ -204,7 +204,11 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 6+ N+2 Round 3** | module 28 implémentation `state/types.py` NEW + migration typing 7 modules + tests OM1-OM6 | Trader | ✅ ACCEPTANCE READY **100 % combined state+dashboard** — chaîne 10 commits `c45008e` → `0d12324` (effort réel ~2.5h vs anticipation S 3-4h, ~30 % plus rapide) |
 | **Phase 6+ N+2 DEC-029** | acceptance module 28 OperatingMode TypeAlias + IDEA-027 P2 RÉSOLU + 🎉 PHASE 6+ CLOSE STRUCTURELLE | Strategist | ✅ émis (`bridge/decisions.md`) — 17ème confirmation pattern « pure compute = 100 % » (state/types.py NEW), convention durable « TypeAlias central + frozenset refused sets » documentée, 14 type tests +0 régression (1230 → 1244 PASS), 9 erreurs mypy pré-existantes ouvertes IDEA-030 P3 Phase 7+ |
 | **Phase 6+ close mini-handoff** | `docs/phase_6_session_handoff_2026-05-14_phase_6_close.md` | Strategist | ✅ rédigé — conventions PH6-D1..D8 + 4 patterns durables + IDEAs Phase 7+ + actions Jean-Yves push + tag |
-| **Phase 6+ close tag** | tag `v1.3.0-phase-6-thread-safe-aligned` | Jean-Yves | ⏳ terminal local PowerShell (GF-1) |
+| **Phase 6+ close tag** | tag `v1.3.0-phase-6-thread-safe-aligned` → `7323477` | Jean-Yves | ✅ pushé sur GitHub 2026-05-14 |
+| **Phase 7 ouverture** | Plan Phase 7 univers étendu (IDEA-025) + décision propriétaire Jean-Yves amend décision #1 CLAUDE.md (SP500+Nasdaq100 → +Russell 2000 +IBD 50 optionnel) | Strategist + Jean-Yves | ✅ `docs/phase_7_plan.md` posé |
+| **Phase 7 N+1** | module 29 `data/universe.py` extension multi-source Russell 2000 + IBD 50 optionnel brief Round 1 | Strategist | ✅ `docs/briefs/brief_universe_extension_v1_0.md` posé — M-L 8-15h |
+| **Phase 7 N+1 Round 2** | module 29 pre-code review | Trader | ⏳ pending |
+| **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
 Les 2 tracks sont **indépendants** — Trader choisit l'ordre.
