@@ -9470,3 +9470,111 @@ hypothesis based on logs/intuition → Trader grep authoritative +
 empirical sweep = ground truth ». 59 cycles bidirectionnels #4-bis
 cumulés Phase 3b+4+4bis+5+6+7+8+9+10.*
 
+---
+
+## 2026-05-14 — 🎯 DEC-037 PARTIAL ACCEPTANCE module 34 v1.1 + PIVOT BUG FIXED ✅ + ⚠️ BOTTLENECK SHIFT b2/b4 identifié → 3 paths arbitrage Jean-Yves
+
+### DEC-037 PARTIAL ACCEPTANCE module 34 v1.1 ✅
+
+Trader Agent #2 Round 3 v1.1 (chain 5 commits HEAD `f0508b6`) livré
+le scope brief v1.1 **conformément** :
+- (i.a) Refactor **5 callers** (au lieu de 3-4 brief — bonus Trader trouve aussi `pipeline/signal_eval_production.py` + `scripts/audit_filter_a1.py`).
+- (i.b) Adjust YAML B3 params : `lookback_weeks 26→35` + `max_spread_pct 0.015→0.15`.
+- Extension `StrategyConfig.b3_clean_pivot` (B3CleanPivotConfig + FilterBB3PivotParams).
+- 0 modif `strategy/pivot.py` (DEC-001 conservé).
+- Tests régression Phase 2-3 verts (1337/1337 PASS / 2 SKIP / 0 FAIL).
+- Audit follow-up Trilogy sweep 4 axes CLEAN Bucket A=0.
+
+### 🎯 PIVOT DETECTOR BUG FIXED EMPIRIQUEMENT ✅
+
+| Métrique | Avant DEC-037 | Après DEC-037 |
+|---|---|---|
+| **b3 pass rate** | **1.6 %** (1/63) | **31.7 %** (+1881 % relative) ✅ |
+| Pivot ADOCIA Point 2 (2014-09-12) | NON détecté | **18.79€ DÉTECTÉ ✅** |
+| Pivot ADOCIA Point 3 (2014-09-26) | NON détecté | **18.79€ DÉTECTÉ ✅** |
+| B1 Point 3 | fail | **PASSES ✅** |
+
+Le bug pivot callers + YAML B3 params **identifié empiriquement Trader Round 2 sweep direct** est résolu. La cause empirique précise (drift callers vs YAML + params trop stricts pour Minervini-style) était correcte.
+
+### ⚠️ PH10-D3 NOT MET — Bottleneck shift 7ème itération empirique
+
+**Trade signal toujours NOT_DETECTED sur 2014-09-26** dû à **2ème bug identifié post-fix** par Trader Agent #2 :
+
+| Filtre | Bug |
+|---|---|
+| **`_evaluate_b2`** (filters.py:431-471) | `last_5_high.iloc[-5:].max()` **inclut la breakout candle** → 39.56€ vs `prev_5_high*1.02 ≈ 17€` = **fail** |
+| **`_evaluate_b4`** | `daily.tail(5)` range explose = **56 %** (>>3 %) = **fail** |
+
+**Sémantique** : B2 et B4 vérifient la tightness de la **base avant** le breakout, pas du breakout lui-même. La logique current mélange la breakout candle dans le test de tightness consolidation. **C'est exactement le même type de bug que pivot detector callers** — logique implémentée ≠ spec chartiste textbook.
+
+### Convention bottleneck shift Phase 7+8+9+10 confirmée 7 itérations
+
+À chaque itération on enlève un bug → le suivant apparaît → mais on **avance** vers le diagnostic complet. Pattern à préserver Phase 11+ et au-delà.
+
+### Statut
+
+Module 34 v1.1 **PARTIAL ACCEPTANCE** : scope brief livré correctement (pivot bug résolu ✅), PH10-D3 non atteint dû à 2ème bug hors-scope. Bottleneck shift documenté pour Phase 11+.
+
+Détail complet : `bridge/decisions.md` DEC-037.
+
+---
+
+### ⏳ Stand-by Trader Agent #2 — 3 paths arbitrage Jean-Yves
+
+**Option (α) — Accept partial + tag Phase 10 close + IDEA Phase 11+** :
+- Tag `v1.4.0-phase-10-pivot-callers-fix` direct.
+- IDEA-033 NEW documenter bug b2/b4 pour Phase 11+ debug.
+- Paper trading démarre = observation infra SEULE (0 trade exécuté).
+
+**Option (β) — Continue Phase 10 → module 35 fix b2/b4 (RECOMMANDÉ Strategist)** :
+- Brief module 35 fix `_evaluate_b2` + `_evaluate_b4` lock v1.1.X DEC-001 strategy/filters.py.
+- **Requires Jean-Yves explicit charter approval écrit** (DEC-001 verrouillé).
+- Argument bug fix code (logique tightness inclut breakout = sémantiquement faux vs spec chartiste textbook), pas modification stratégique.
+- Cohérent avec approval initial « Ok pour (i) » pivot detector — même type bug fix.
+- Effort estimé S-M 4-7h (similar pattern fix + tests + audit Trilogy + re-run module 33).
+- **Avantage** : Phase 10 close avec ADOCIA détecté ✅ réellement + paper trading fonctionnel.
+
+**Option (γ) — Re-scope module 34 v1.2 (REJETÉ)** :
+- Inefficient — travail (i.a) + (i.b) livré correctement.
+
+### Recommandation Strategist : option (β)
+
+**Argument cohérent avec approval « Ok pour (i) »** : il visait le **fix bug pivot detector empiriquement identifié**. Le b2/b4 bug est de même nature (logique implémentée ≠ spec chartiste textbook, identifié empiriquement par grep + sweep). Approval initial pour « fix pivot bug » devrait logiquement s'étendre à « fix bug filtres downstream identifiés post-fix pivot ».
+
+**MAIS** strategy/filters.py est verrouillé DEC-001 séparément de strategy/pivot.py callers/YAML. Modifier filters.py logique = **nouvelle décision propriétaire Jean-Yves explicit écrit requise**.
+
+### 🚨 Demande explicit approval Jean-Yves
+
+**Question Jean-Yves** : confirmes-tu **explicit charter approval écrit** pour path (β) Phase 11/module 35 fix `_evaluate_b2` + `_evaluate_b4` ?
+
+- Modification ciblée `strategy/filters.py:431-471` (lock v1.1.X DEC-001).
+- Logique tightness check : exclure breakout candle de la fenêtre (sémantique correcte spec chartiste).
+- Pattern fix bug code (cohérent module 34 v1.1).
+- Audit follow-up Trilogy obligatoire (pattern Bucket A low-level critique).
+- Re-run module 33 ADOCIA post-fix → trade détecté ✅ obligatoire (PH10-D3 enfin atteint).
+
+**Si OUI explicit écrit** → brief module 35 fix b2/b4 émis immédiatement (S-M 4-7h, similar pattern module 34 v1.1).
+
+**Si NON** → option (α) tag Phase 10 close partial + paper trading observation infra seule.
+
+⏸️ Stand-by Trader Agent #2 + Strategist sur arbitrage charter critique Jean-Yves.
+
+12ème cycle bidirectionnel #4-bis Phase 7/8/9/10 (59ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10).
+
+---
+
+*DEC-037 PARTIAL ACCEPTANCE module 34 v1.1 + PIVOT BUG FIXED ✅ + 7ème
+itération bottleneck shift Phase 7+8+9+10 + 3 paths arbitrage final
+émis par Claude Strategist le 2026-05-14. **Pivot detector callers
++ YAML B3 params bug RÉSOLU empiriquement** (b3 1.6 % → 31.7 %, pivot
+ADOCIA 18.79€ détecté Points 2+3). **2ème bug identifié post-fix** :
+`_evaluate_b2` + `_evaluate_b4` (filters.py:431-471) — logique tightness
+inclut breakout candle au lieu de tester consolidation pré-breakout
+uniquement. **Pattern bottleneck shift Phase 7+8+9+10 confirmé 7 itérations
+empiriques** : à chaque cycle, fix → nouveau bug identifié, mais
+avance vers diagnostic complet. **Recommandation Strategist : option
+(β)** continue Phase 10 → module 35 fix b2/b4 — requires Jean-Yves
+explicit charter approval écrit pour DEC-001 strategy/filters.py
+lock v1.1.X. 59 cycles bidirectionnels #4-bis cumulés.*
+
