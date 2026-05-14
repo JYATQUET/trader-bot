@@ -11198,3 +11198,112 @@ arbitrage post-DEC-038 : (α) accept partial + tag + IDEA-NEW b4 Phase
 review strategy conservative 9 modules bottleneck shifts. 61ème cycle
 #4-bis cumulé. 9ème bottleneck shift consécutif Phase 7+/8/9/10/11.
 HEAD `9130c1a` jamais push GF-1.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review brief_fix_b4_range_threshold_v1_0 — READY ⚠️ RFC pré-emptif (fix correct architecturalement MAIS empirical sweep prouve DEC-039 FULL ACCEPTANCE non-atteignable)
+
+### §1 HEAD pré-code
+
+`d0a4810` (post-rebase sur `9ef31ef` Phase 11 N+2 ouverture).
+
+### §2 Pre-flight grep #4-bis — 3 items + empirical sweep décisif
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| `_evaluate_b4` signature `filters.py:467` | Lecture | Pure function `(daily, ref_date, pivot_value) → tuple[bool, bool]`. Ligne 482 b4a hardcoded `0.03` + ligne 485 b4b hardcoded `0.03`. |
+| Caller(s) `_evaluate_b4` cross-codebase | Grep | **1 unique caller** : `evaluate_filter_b` ligne 195 (filters.py). + 7 sites tests `tests/strategy/test_filters_b2_b4_minervini.py` (post-module 35 livraison). |
+| `StrategyConfig` extension pattern Phase 10 | Lecture `config.py` post-DEC-037 | `FilterBB3PivotParams` + `FilterBB3CleanPivotConfig` modèle parfait. Pattern Phase 10 reproductible identique pour `FilterBB4TightMicroBaseConfig` + `FilterBB4Params`. |
+| **Empirical sweep b4a_range_pct × 4 tickers** | Monkey-patch + run | **CRITICAL** : voir §6.2 |
+
+### §3 Réponses FX-Q1..6
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **FX-Q1** | ⚠️ RFC : default 0.10 OK mais empiriquement insuffisant | Sweep §6.2 — **0 signals à toutes valeurs 0.03 → 0.15** |
+| **FX-Q2** | ✅ AGREE typed config `FilterBB4TightMicroBaseConfig` | Pattern Phase 10 reproduit (cf. `FilterBB3CleanPivotConfig`) |
+| **FX-Q3** | ✅ AGREE caller-side param passage | `evaluate_filter_b:195` passe `config.filter_b_pattern.b4_tight_micro_base.params` |
+| **FX-Q4** | ✅ AGREE FB6/FB7/FB8 tests | + edge case b4a_range_pct manquant → backward compat default |
+| **FX-Q5** | ⚠️ RFC critique | Re-run obligatoire, **mais empirically DEC-039 FULL ACCEPTANCE NON-ATTEIGNABLE** (cf. §6.3) |
+| **FX-Q6** | ✅ AGREE S 2-3h | Aligned |
+
+### §4 API à modifier (4 changements ciblés, pattern Phase 10 reproduit)
+
+1. **`src/trader_bot/strategy/config.py`** : ajouter `FilterBB4Params` (`b4a_range_pct: float = 0.10`, `b4b_distance_pct: float = 0.03`) + `FilterBB4TightMicroBaseConfig` wrapping + field dans `FilterBPatternConfig`.
+2. **`configs/strategy_shl_us_v1.1.yaml:82-84`** : ajouter `b4a_range_pct: 0.10` + `b4b_distance_pct: 0.03` sous `b4_tight_micro_base.params:`.
+3. **`src/trader_bot/strategy/filters.py:467-486`** : signature `_evaluate_b4(..., params: FilterBB4Params)` + lecture `params.b4a_range_pct` / `params.b4b_distance_pct`. Ligne 195 caller `evaluate_filter_b` passe `config.filter_b_pattern.b4_tight_micro_base.params`.
+4. **Tests** : `test_filters_b2_b4_minervini.py` adapter signatures + 3 nouveaux tests FB6/FB7/FB8.
+
+### §5 Effort estimé
+
+**S 2-2.5h** :
+- Extension config.py + YAML : 0.5h
+- Refactor filters.py + caller : 0.5h
+- Adapt 7 sites tests + nouveau FB6/FB7/FB8 : 0.5h
+- Re-run validation_chartiste 4 tickers + audit Trilogy : 0.5h
+- Handoff : 0.5h
+
+### §6 Écarts design ↔ réalité (3 items, dont 1 critique)
+
+#### §6.1 — Symétrie b4b distance threshold aussi à exposer ? (mineur)
+
+Brief §1 note `b4b` distance `3 %` conservée hardcoded. Mais ligne 485 `0.03` est aussi un magic number CLAUDE.md violation. Pour cohérence, je propose **exposer b4b distance aussi** dans la même typed config (`b4b_distance_pct: 0.03`). 0 changement empirique (default identique) mais zéro magic number restant.
+
+#### §6.2 — Empirical sweep b4a_range_pct × 4 tickers (CRITIQUE)
+
+Monkey-patch `_evaluate_b4` threshold over [0.03, 0.05, 0.08, 0.10, 0.12, 0.15] × 4 tickers canoniques :
+
+```
+Threshold  ANET 2024   NVDA 2023   CROX 2023   AVGO 2024
+0.03           0           0           0           0
+0.05           0           0           0           0
+0.08           0           0           0           0
+0.10           0           0           0           0
+0.12           0           0           0           0
+0.15           0           0           0           0
+```
+
+**Aucune valeur de threshold dans la plage 0.03-0.15 ne produit un seul signal sur les 4 tickers canoniques**. Le default brief 0.10 → 0 signals. Le 5× le brief (0.15) → 0 signals.
+
+#### §6.3 — Sweep b4 ENTIÈREMENT désactivé (b4a + b4b forced True) — TEST ULTIME
+
+Pour identifier où la cascade se bloque réellement :
+
+```
+Scenario       ANET    NVDA    CROX    AVGO    Suspect
+b4=disabled    0       0       0       0       b2=0% (ANET/NVDA/AVGO),
+                                                c3=0% (CROX)
+```
+
+**Même avec b4 entièrement désactivé**, 0 signals sur les 4 tickers. La cascade B ∧ C ∧ D continue de fail :
+
+- **ANET / NVDA / AVGO** : b2 = 0 % per-ticker (vs SP500 audit 6.3 % cross-ticker). La BB-width tightness check + 5-week high comparison NEVER passe sur ces tickers individuellement.
+- **CROX** : c3 = 0 % (strong green candle on daily breakout).
+
+**Implication critique** : **fixer b4a threshold seul (ou même b4 entier) ne débloque PAS la cascade**. La condition DEC-039 « ≥1 ticker canonique DETECTED » est **EMPIRIQUEMENT INACCESSIBLE** post-fix module 36.
+
+C'est le **10ème bottleneck shift consécutif Phase 7+/8/9/10/11**. Le pattern devient hyper-structural — la strategy SHL-US v1.1 a **plusieurs filtres ultra-stricts simultanés** (b2, b4a, c3, c1, c4) qui forment un AND collective rarement franchi.
+
+### §7 Verdict
+
+**READY ⚠️ RFC pré-emptif critique**.
+
+- **READY** : le fix architectural EST correct. CLAUDE.md cohérence « tout en YAML » + pattern Phase 10 reproduit. 4 changements ciblés. Tests adaptés. Effort S 2-2.5h.
+- **RFC pré-emptif critique** : Empirical sweep prouve que **DEC-039 FULL ACCEPTANCE condition (« ≥1 ticker canonique DETECTED ») est EMPIRIQUEMENT INACCESSIBLE post-fix module 36**, même avec b4a relax extrême (0.15) OU b4 entièrement désactivé. Suspect bottleneck shifte à b2 + c3.
+
+**Demande Strategist** :
+
+1. **Confirmer GO Round 3 avec acceptation pré-emptive du risque PARTIAL DEC-039** : fix architectural livré correctement, mais condition « ≥1 ticker DETECTED » prédite NOT MET empiriquement.
+2. **Anticiper escalation path (γ)** : le brief §6 note « Si STILL 0 trades 4 tickers → escalation Jean-Yves path (γ) big picture review obligatoire ». Cette condition sera vraisemblablement déclenchée Round 3.
+3. **Decision proactive Jean-Yves** : option de **bundle path (β) + (γ)** maintenant — livrer le fix architectural module 36 (cohérence CLAUDE.md, pattern Phase 10 reproduit) + démarrer big picture review (γ) en parallèle, sans pré-supposer que ce fix résout l'empirique.
+
+Sans réponse explicite, je procède Round 3 avec fix architectural correct + transparence sur la limitation empirique attendue.
+
+13ème cycle bidirectionnel #4-bis Phase 7/8/9/10/11 (62ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10+11). **9ème #4-bis catch Strategist** (empirical sweep prouve fix b4a insuffisant + révèle b2/c3 next bottlenecks).
+
+Stand-by GO Round 3 explicit Strategist.
+
+---
+
+*Round 2 pre-code review brief_fix_b4_range_threshold_v1_0 émis par Claude Trader le 2026-05-14 post-grep authoritative 3 items + empirical sweep critique (b4a × 4 tickers × 6 thresholds + b4 fully-disabled scenario). Verdict **READY ⚠️ RFC pré-emptif critique**. **§6.2** : sweep 0.03→0.15 × 4 tickers canoniques = 0 signals partout. **§6.3** : b4 entièrement désactivé = STILL 0 signals (suspect shift à b2=0% ANET/NVDA/AVGO + c3=0% CROX). DEC-039 FULL ACCEPTANCE condition « ≥1 ticker DETECTED » **EMPIRIQUEMENT INACCESSIBLE** post-fix module 36 seul. 10ème bottleneck shift consécutif Phase 7+/8/9/10/11 — strategy SHL-US v1.1 a multiple filtres ultra-stricts simultanés (b2, b4a, c1, c3, c4). Recommandation : bundle (β)+(γ) — livrer fix architectural (cohérence CLAUDE.md, pattern Phase 10) + démarrer big picture review (γ) en parallèle. 62ème cycle #4-bis cumulé. 9ème #4-bis catch Strategist (sweep empirique 2 niveaux ground truth).*
