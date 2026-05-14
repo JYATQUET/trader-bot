@@ -48,7 +48,6 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
-
 from scripts.audit_filters_bcd import (  # noqa: E402
     _INDEX_GSPC,
     _INDEX_IXIC,
@@ -60,6 +59,7 @@ from scripts.audit_filters_bcd import (  # noqa: E402
     _synthetic_fresh_macro_report,
     _to_weekly,
 )
+
 from trader_bot.data.cache import OHLCVCache  # noqa: E402
 from trader_bot.data.calendars import MacroFreshnessReport  # noqa: E402
 from trader_bot.data.providers import YFinanceProvider  # noqa: E402
@@ -181,7 +181,7 @@ def _fridays_between(start: date, end: date) -> list[pd.Timestamp]:
 # ---------------------------------------------------------------------------
 # Per-week evaluation : A + B/D independent + C gated on B's pivot.
 # ---------------------------------------------------------------------------
-def _evaluate_week(
+def _evaluate_week(  # noqa: PLR0912, PLR0915
     *,
     friday: pd.Timestamp,
     ticker: str,
@@ -315,8 +315,8 @@ def _diagnose_suspect(rows: list[WeekRow]) -> dict[str, Any]:
         "d1", "d2", "d3", "d4", "d5", "d6",
         "c1", "c2", "c3", "c4",
     ]
-    denominator = {sub: 0 for sub in subs}
-    pass_count = {sub: 0 for sub in subs}
+    denominator = dict.fromkeys(subs, 0)
+    pass_count = dict.fromkeys(subs, 0)
     for r in rows:
         if not r.a_passed:
             continue
@@ -346,10 +346,10 @@ def _diagnose_suspect(rows: list[WeekRow]) -> dict[str, Any]:
         if rate is not None
     ]
     eligible.sort(key=lambda kv: kv[1])
-    if eligible:
-        suspect = {"sub": eligible[0][0], "pass_rate_pct": eligible[0][1]}
-    else:
-        suspect = None
+    suspect = (
+        {"sub": eligible[0][0], "pass_rate_pct": eligible[0][1]}
+        if eligible else None
+    )
     return {"suspect": suspect, "pass_rates": pass_rates}
 
 
@@ -380,7 +380,7 @@ def _focus_weeks(
     return out
 
 
-def _render_markdown(
+def _render_markdown(  # noqa: PLR0915
     *,
     ticker: str,
     rows: list[WeekRow],
