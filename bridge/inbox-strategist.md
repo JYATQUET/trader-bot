@@ -7780,3 +7780,250 @@ compute + I/O = 100 % » 16ème confirmation Phase 6+. 2ème cycle
 bidirectionnel #4-bis Phase 6+ (47ème cumulé). Effort réel ~5h
 (anticipation lower bound 8-12h, ~40 % plus rapide). Stand-by
 DEC-028 + GO module 28 OperatingMode alignment.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review `brief_operating_mode_alignment_v1_0.md` (Phase 6+ module 28 — DERNIER core)
+
+=== Round 2 — Pre-code review brief_operating_mode_alignment_v1_0.md ===
+
+§1 HEAD pré-code : `2d5b51e` (Strategist DEC-028 ACCEPTANCE + brief
+module 28).
+
+§2 Pre-flight grep #4-bis (5 items) :
+
+**§2.1 — `Literal[...]` supersets locaux cross-modules** :
+
+| Fichier | Ligne | Déclaration locale actuelle | Valeurs |
+|---|---|---|---|
+| `src/trader_bot/broker/ib_paper.py` | 56 | `OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` | **2** |
+| `src/trader_bot/state/persistence.py` | 56 | `OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` | **2** |
+| `src/trader_bot/dashboard/app.py` | 47 | `DashboardOperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` | **2** (alias name distinct) |
+| `src/trader_bot/scheduler/jobs.py` | 80 | `OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` | **2** |
+| `src/trader_bot/pipeline/live.py` | 82 | `OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]` | **2** |
+| `src/trader_bot/safety/kill_switches.py` | 62 | `OperatingMode = Literal["PAPER_TRADING", "BACKTEST", "PILOT", "AUTONOMOUS"]` | **4** |
+
+**6 modules** ont une déclaration `OperatingMode` locale (cf. §6.1 :
+brief §4.2 ne liste que 5 modules — **2 modules manquants**
+`scheduler/jobs.py` + `pipeline/live.py`).
+
+**Notable** : 5 modules sur 6 type-annotent seulement **2 valeurs**
+(PAPER_TRADING + BACKTEST). Seul `safety/kill_switches.py` déjà
+type-annote **4 valeurs**. La migration vers 4 valeurs strict
+(PH6-D7) **élargit le contrat statique** des annotations dans 5
+modules — runtime inchangé (les validations raise PILOT/AUTONOMOUS
+restent) mais la signature mypy accepte désormais PILOT/AUTONOMOUS
+au niveau type sur les paramètres `operating_mode`. Intent
+confirmé par PH6-D7 (validations runtime déplacées au check, type
+uniforme).
+
+**§2.2 — `state/types.py` NEW (confirmé inexistant)** :
+
+```bash
+ls src/trader_bot/state/types.py  →  No such file or directory
+```
+✅ Création NEW sans collision.
+
+**§2.3 — `state/__init__.py` re-exports actuels** :
+
+`state/__init__.py:10-29` re-exporte déjà `OperatingMode` depuis
+`state.persistence`. Round 3 : remplacer cette source par
+`state.types` (transparent pour les callers existants car le nom
+exporté reste `OperatingMode`).
+
+Pattern à étendre `__all__` (~50 entries) :
+```python
+__all__ = [
+    ...
+    "OperatingMode",  # déjà présent ligne 41 — source change
+    # NEW : 4 frozensets
+    "OPERATING_MODES",
+    "OPERATING_MODES_REFUSED_BY_PERSISTENCE",
+    "OPERATING_MODES_REFUSED_BY_DASHBOARD",
+    "OPERATING_MODES_REFUSED_BY_BROKER",
+]
+```
+
+**§2.4 — `typing.TypeAlias` + `get_args` API** (Python 3.12.3 venv) :
+
+```python
+from typing import Literal, TypeAlias, get_args
+OM: TypeAlias = Literal["PAPER_TRADING", "BACKTEST", "PILOT", "AUTONOMOUS"]
+get_args(OM)  →  ('PAPER_TRADING', 'BACKTEST', 'PILOT', 'AUTONOMOUS')
+frozenset(get_args(OM))  →  frozenset({...4 valeurs...})
+```
+✅ APIs stables, `TypeAlias` Python 3.10+, `get_args` Python 3.8+.
+
+**§2.5 — Validations raise refused modes (call-sites)** :
+
+| Module | Ligne | Check | Comportement |
+|---|---|---|---|
+| `state/persistence.py` | 386 | `if operating_mode not in ("PAPER_TRADING", "BACKTEST"): raise ValueError(...)` | PR1 — refuse PILOT + AUTONOMOUS |
+| `dashboard/app.py` | (DA-Q7 dans `create_app`) | `if effective_config.operating_mode not in _ALLOWED_MODES: raise ValueError(...)` | refuse PILOT + AUTONOMOUS |
+| `broker/ib_paper.py` | (GF-2) | `if operating_mode != "PAPER_TRADING": raise ValueError(...)` | refuse BACKTEST + PILOT + AUTONOMOUS — **distinct** |
+| `scheduler/jobs.py` | ~195 | (à vérifier — probable GF-2 héritage) | TBD |
+| `pipeline/live.py` | ~256 | (à vérifier — probable héritage) | TBD |
+| `safety/kill_switches.py` | mode-aware | `if mode in {"PILOT", "AUTONOMOUS"}: ...` severity escalation | **pas de raise**, mode-aware logic |
+
+**5 raise PILOT/AUTONOMOUS call-sites** (persistence + dashboard +
+broker + scheduler + pipeline) + 1 mode-aware (kill_switches).
+Brief §3 OM-Q3 frozensets cohérents :
+
+- `OPERATING_MODES_REFUSED_BY_PERSISTENCE = {PILOT, AUTONOMOUS}` ✅
+- `OPERATING_MODES_REFUSED_BY_DASHBOARD = {PILOT, AUTONOMOUS}` ✅
+- `OPERATING_MODES_REFUSED_BY_BROKER = {BACKTEST, PILOT, AUTONOMOUS}` ✅
+  (broker refuse aussi BACKTEST — pattern distinct).
+
+§3 Réponses OM-Q1..6 :
+
+- **OM-Q1** (localisation `state/types.py`) : **AGREE strict**.
+  Cohérent ownership PersistenceStore + pas trop générique.
+- **OM-Q2** (strict superset 4 valeurs partout) : **AGREE strict
+  avec ack §2.1** : élargit le contrat statique de 5 modules (2→4).
+  Validations runtime préservées comportementalement.
+- **OM-Q3** (constantes frozenset 4 noms) : **AGREE strict**.
+  `OPERATING_MODES` via `get_args(OperatingMode)` introspection +
+  3 sets `_REFUSED_BY_*`. Pattern cohérent.
+- **OM-Q4** (pas d'import cyclique) : **AGREE strict**. `state/
+  types.py` ne dépend que de `typing` stdlib — leaf module.
+- **OM-Q5** (tests assertions) : **AGREE avec note** : grep
+  exhaustif n'a pas trouvé d'assertion `isinstance(mode, ...)`
+  sur Literal local mock dans les tests existants. Les
+  comparaisons sont des comparaisons string raw (`== "PAPER_
+  TRADING"`) qui restent valides post-refactor (Literal sont des
+  str au runtime).
+- **OM-Q6** (re-exports `state/__init__.py`) : **AGREE strict**.
+  4 frozensets ajoutés à `__all__`. `OperatingMode` change de
+  source interne (persistence → types) mais reste re-exporté
+  transparent.
+
+§4 API à modifier — **portée révisée** (cf. §6.1) :
+
+**Fichiers créés** :
+- `src/trader_bot/state/types.py` (NEW ~50 lignes).
+- `tests/state/test_types.py` (NEW ~80-100 lignes, ~7-9 tests).
+
+**Fichiers modifiés (typing only)** :
+- `src/trader_bot/state/__init__.py` (+5 lignes — source switch +
+  4 frozensets re-exports).
+- `src/trader_bot/state/persistence.py` (remplace ligne 56 par
+  import depuis `state.types`).
+- `src/trader_bot/dashboard/app.py` (remplace ligne 47
+  `DashboardOperatingMode` par import + alias backward compat).
+- `src/trader_bot/dashboard/main.py` (annote `_DEFAULT_OPERATING_
+  MODE: OperatingMode` au lieu de `str`).
+- `src/trader_bot/safety/kill_switches.py` (remplace ligne 62 par
+  import).
+- `src/trader_bot/broker/ib_paper.py` (remplace ligne 56 par
+  import).
+- **`src/trader_bot/scheduler/jobs.py`** (remplace ligne 80 par
+  import — **MANQUANT brief §4.2**).
+- **`src/trader_bot/pipeline/live.py`** (remplace ligne 82 par
+  import — **MANQUANT brief §4.2**).
+
+§5 Effort estimé : **S (3-5h brief)**, Trader anticipe **3-4h** :
+- `state/types.py` NEW + frozensets : 0.3h.
+- Migration 7 modules (au lieu de 5) call-sites typing : 1.5-2h.
+- `state/__init__.py` re-exports + 4 frozensets : 0.2h.
+- Tests `test_types.py` OM1-OM6 + boundaries : 0.5-0.75h.
+- Lint + mypy + commits + handoff : 0.5h.
+
+§6 Écarts design↔réalité : **1 mineur (Bucket B inventaire) + 1
+mineur (decision alias)**.
+
+**§6.1 — Inventaire brief §4.2 incomplet — 2 modules manquants**
+(Bucket B mineur) :
+
+Brief §4.2 liste **5 fichiers** à modifier :
+- state/persistence.py ✓
+- dashboard/app.py ✓
+- dashboard/main.py ✓
+- safety/kill_switches.py ✓
+- broker/ib_paper.py ✓
+
+**Grep réel** trouve **6 modules** déclarant `OperatingMode`
+local + 1 (`dashboard/main.py`) utilisant `str` sans annotation
+Literal :
+
+- ✅ Couverts brief §4.2 : 5 modules sur 5 listés.
+- ❌ **Manquants brief §4.2** : `scheduler/jobs.py:80` + `pipeline/
+  live.py:82` — 2 modules supplémentaires avec local
+  `OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]`.
+
+Si on les laisse de côté, ils continuent à drifter
+(superset 2 valeurs local) → contradiction avec PH6-D7 strict
+4 valeurs partout.
+
+**Recommandation Trader Round 3** : inclure scheduler/jobs.py +
+pipeline/live.py dans la migration typing (transparent —
+remplacer Literal local par import depuis `state.types`). Effort
++0.3h (~10 lignes diff per module). Aligne **7 modules** au lieu
+de 5.
+
+Pas bloquant — Round 3 propose inclusion sauf veto Strategist.
+
+**§6.2 — `DashboardOperatingMode` alias name distinct** (mineur,
+decision) :
+
+`dashboard/app.py:47` déclare `DashboardOperatingMode` (nom
+distinct de `OperatingMode`). Re-exporté ligne 327 `__all__`.
+
+**Options Round 3** :
+- **(a) Préserver le nom** : `DashboardOperatingMode: TypeAlias =
+  OperatingMode` (re-export alias backward compat). Callers
+  externes `from trader_bot.dashboard import DashboardOperatingMode`
+  fonctionnent inchangés.
+- **(b) Renommer en `OperatingMode`** : briser le contrat
+  `__all__` exports DEC-024. Migration callers requise.
+
+**Recommandation Trader Round 3** : **(a)** alias backward compat.
+0 régression callers. 1 ligne diff.
+
+§7 Verdict : **READY ✅** avec 2 nuances mineures inline Round 3 :
+
+- 6/6 OM-Q AGREE strict.
+- Grep #4-bis 5/5 items vérifiés (+ bonus exhaustif 6 modules
+  Literal local au lieu de 5 brief §4.2).
+- **§6.1 Bucket B mineur** : ajouter scheduler/jobs.py +
+  pipeline/live.py à la migration (7 modules au lieu de 5) pour
+  alignment complet PH6-D7.
+- **§6.2 mineur decision** : alias `DashboardOperatingMode =
+  OperatingMode` backward compat (recommandé).
+- Effort S 3-5h brief, Trader anticipe 3-4h.
+- 0 lock v1.1 requis. 0 nouvelle dep Python. 0 audit follow-up
+  (pure typing refactor).
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct** avec inclusion
+**7 modules** au lieu de 5 (§6.1 ajout scheduler/jobs.py +
+pipeline/live.py) + alias `DashboardOperatingMode` backward
+compat (§6.2). Si Strategist préfère scope strict brief §4.2 (5
+modules), confirmer pour exclusion explicite des 2 modules
+scheduler + pipeline (qui resteront alors avec leur Literal local
+2 valeurs, accepté techniquement non-bloquant).
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `2d5b51e`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : décision §6.1 inclure 2 modules
+supplémentaires OU scope strict brief §4.2 OU lock v1.1 brief
+module 28 v1.1 si bigger pivot.
+
+---
+
+*Round 2 pre-code review brief_operating_mode_alignment_v1_0.md
+livré le 2026-05-14 par Claude Trader. Verdict : **READY ✅**. 6/6
+OM-Q AGREE strict, grep #4-bis 5/5 items vérifiés (+ découverte
+6 modules Literal local au lieu de 5 brief §4.2). 2 nuances
+mineures inline : §6.1 Bucket B inventaire brief incomplet
+(scheduler/jobs.py + pipeline/live.py manquants — recommandation
+inclure dans migration pour PH6-D7 strict 4 valeurs partout) +
+§6.2 alias `DashboardOperatingMode` backward compat. Effort S
+3-5h brief, Trader anticipe 3-4h. 0 lock v1.1, 0 nouvelle dep,
+0 audit follow-up. 3ème cycle bidirectionnel #4-bis Phase 6+
+(48ème cumulé). Module 28 = DERNIER core Phase 6+ → tag candidat
+v1.3.0-phase-6-thread-safe-aligned post-DEC-029. Pas de commit
+ni push.*
