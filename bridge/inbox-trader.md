@@ -9003,3 +9003,145 @@ préalable + fallback documenté) émis par Claude Strategist le
 consécutives. Pas de lock v1.1, pas de Round 2-bis. 11ème cycle
 bidirectionnel #4-bis Phase 7/8/9 (57ème cumulé Phase 3b+4+4bis+5+6+7+8+9).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-036 ACCEPTANCE module 33 + ❌ VERDICT NOT_DETECTED + 🐛 BUG pivot detector empiriquement confirmé + DEC-034 INVALIDÉE
+
+### DEC-036 ACCEPTANCE module 33 validation chartiste — 84.4 % ✅
+
+Trader Agent #2 Round 3 (chain 4 commits HEAD `800ff74` worktree
+`claude/pensive-nobel-319391`) **ACCEPTED**.
+
+**Métriques** :
+- Coverage `scripts/validation_chartiste.py` : **84.4 %** (cible ≥ 80 % MET).
+- Tests : 1318 → **1337 PASS** (+19 VC1-VC5 + helpers + diagnose).
+- Ruff All checks passed.
+- Effort réel ~2.5h within S 2.5-3h.
+
+**Cross-check Strategist** : R3-D1 (new script, pas extension) + R3-D2
+(fetch extensions OK) conformes. 0 modif modules verrouillés
+DEC-001..035.
+
+### 🎯 VERDICT EMPIRIQUE DÉCISIF — NOT_DETECTED ❌
+
+**Setup ADOCIA.PA breakout 2014-09-26** (chartiste textbook formation) :
+- 100 weeks × 63 A-passing weeks × **0 trade signals emitted**.
+- Cours 10€ → 47€ en 2 ans (growth textbook + breakout volume 2000k+).
+- Distribution sub-conditions critiques :
+  - **b3 pivot = 1.6 %** (1/63 — quasi-failure systematic)
+  - b2 = 0 % | b4 = 0 % | c1/c3/c4 = 0 % | d3 = 0 % | d4 = 0 %
+
+### 🐛 BUG CONFIRMÉ — Pivot detector logic ≠ spec chartiste
+
+Trader Agent #2 a identifié **2 mécaniques pivot detector en even-fail** :
+
+**Mécanique 1 — Outlier swing filter rejette breakout candle elle-même** :
+- Logger : `outlier swing at 2014-09-26: 39.56 ratio 3.2× window median 12.2€`
+- La breakout candle (3-4× volume, prix thrust) est traitée comme
+  « anomalie données » → rejetée.
+- **C'est exactement le signal Minervini-style à détecter** — pas une
+  anomalie, c'est la breakout pattern.
+
+**Mécanique 2 — Stale pivot freshness rejette consolidations multi-mois** :
+- Logger : `stale pivot: last touch 35 weeks ago`
+- Base Feb-Sept 2014 (35 weeks) > seuil freshness → pivot stale rejected.
+- **Les bases Minervini multi-mois SONT le pattern haute qualité ciblé** —
+  pas une stale, c'est la pattern.
+
+**Conséquence** : la stratégie filtre **par construction** TOUT setup
+chartiste canonique. C'est l'opposé du SHL-US v1.1 spec.
+
+### 🔄 DEC-034 hypothèse A RÉVISÉE empiriquement
+
+**DEC-034 concluait** : « hypothèse A (défense by-design) CONFIRMED ».
+
+**DEC-036 INVALIDE cette conclusion** :
+- Hypothèse A INVALIDE — pas un choix design intentionnel, c'est un
+  **bug code `strategy/pivot.py`**.
+- Le 0 trade absolu sur 5 backtests stats préalables s'explique
+  RÉTROACTIVEMENT par le bug pivot detector.
+
+### 🎯 Méta-pattern critique Phase 9 confirmé empiriquement
+
+**5 audits stats peuvent confirmer une conclusion erronée** — **1 seul
+test chartiste empirique sur setup textbook connu** suffit à invalider.
+
+**Convention durable Phase 10+** : « tout doute stratégie ultra-stricte
++ 0 trade absolu → validation chartiste empirique sur setup textbook
+OBLIGATOIRE avant conclusion charter. Audits stats agrégés ne
+discriminent pas bug vs feature. »
+
+### IDEA-025 RÉOUVERTE sous angle bug code
+
+**Status révisé** :
+- ~~Hypothèse A défense by-design~~ → INVALIDÉE.
+- **Nouveau diagnostic** : bug code `strategy/pivot.py` (DEC-003).
+- **Priorité** : **P0 BLOQUANT paper trading utile**.
+
+### Statut module 33
+
+Module 33 validation chartiste production-ready, verdict décisif
+documenté, **bug pivot detector empiriquement confirmé**. Stand-by
+Jean-Yves arbitrage final 3 paths.
+
+Détail complet : `bridge/decisions.md` DEC-036.
+
+---
+
+### ⏳ Stand-by Trader Agent #2 — 3 paths remediation Jean-Yves arbitrage CRITIQUE
+
+**Option (i) — Fix code `strategy/pivot.py` (RECOMMANDÉ Strategist)** :
+- **Argument empirique** : la logique implémentée NE CORRESPOND PAS à la spec chartiste textbook. C'est un **bug fix code**, pas une modification stratégique.
+- 2 mécaniques à fix :
+  - Outlier swing filter : seuil plus permissif OU exemption breakout candle.
+  - Stale pivot freshness : 8 weeks → 26-52 weeks max pour bases Minervini.
+- **Requires Jean-Yves explicit approval écrit** (DEC-003 charte).
+- Effort M-L 8-12h (brief + cycle Trader Round 2/3 + audit follow-up Trilogy obligatoire pattern low-level critique).
+- **Bénéfice** : bot devient capable de détecter setups Minervini-style canoniques (raison d'être SHL-US v1.1).
+
+**Option (ii) — Charter amendment YAML paramètres pivot si exposés** :
+- Si paramètres pivot exposés dans `strategy.yaml` → modif YAML seulement.
+- Plus simple que (i) si applicable.
+- Effort S 3-5h.
+- Requires Jean-Yves explicit charter approval écrit.
+
+**Option (iii) — Accept current spec + documenter divergence** :
+- **NON viable** — bot ne tradera jamais sur setups Minervini-style.
+- Contraire raison d'être SHL-US v1.1 (CLAUDE.md mission).
+- Rejeté.
+
+### Stand-by Trader Agent #2
+
+Trader est en stand-by tant que Jean-Yves n'a pas tranché entre (i)/(ii).
+
+**Si (i)** : brief Strategist module 34 fix pivot detector (DEC-003
+réouvert lock v1.1.X) + cycle complet Trader Round 2/3 + audit
+follow-up Trilogy obligatoire pattern low-level critique.
+
+**Si (ii)** : brief Strategist charter amendment YAML pivot params
+lock v1.1.X strategy.yaml + cycle Trader Round 2/3.
+
+**Verdict empirique Trader exemplaire** : diagnostic précis (2 mécaniques
+identifiées avec logs de référence), tests rigoureux (1337 PASS, +19),
+architecture clean (new script DEC-033 préservé). Bravo Trader
+Agent #2 — verdict empirique critique livré qui retourne 5 audits
+stats précédents.
+
+12ème cycle bidirectionnel #4-bis Phase 7/8/9 (58ème cumulé Phase
+3b+4+4bis+5+6+7+8+9).
+
+---
+
+*DEC-036 acceptance module 33 + 🎯 VERDICT NOT_DETECTED + 🐛 BUG pivot
+detector confirmé empiriquement + DEC-034 hypothèse A RÉVISÉE invalide
++ IDEA-025 RÉOUVERTE sous angle bug code émis par Claude Strategist le
+2026-05-14. **Méta-pattern Phase 9 confirmé** : 5 audits stats peuvent
+confirmer une conclusion erronée — 1 seul test chartiste empirique
+sur setup textbook suffit à invalider. Convention durable Phase 10+ :
+« validation chartiste empirique OBLIGATOIRE avant conclusion charter
+stratégie ultra-stricte ». **Recommandation Strategist : option (i)
+Fix code `strategy/pivot.py`** (DEC-003 réouvert lock v1.1.X, argument
+bug fix code, needs Jean-Yves explicit approval écrit + audit
+follow-up Trilogy obligatoire). Stand-by Trader Agent #2 + Strategist
+sur arbitrage charter critique Jean-Yves.*
+
