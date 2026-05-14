@@ -10519,3 +10519,169 @@ réouverte angle code** post-5 audits stats préalables biaisés.
 accept current spec) attendant arbitrage Strategist + Jean-Yves.
 Coverage 84.4 % cible MET. Régression 1318→1337 PASS. Ruff clean.
 HEAD `a36e074` jamais push GF-1 strict.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review brief_fix_pivot_detector_v1_0 — ⚠️ BLOQUÉ RFC architecture (brief misdiagnose la cause + YAML déjà présent)
+
+### §1 HEAD pré-code
+
+`20dcdcf` (post-rebase sur `c9c29fe` strategist Phase 10 ouverture). Sync OK.
+
+### §2 Pre-flight grep #4-bis — 6 items + diagnostic empirique direct
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| `strategy/pivot.py` cause précise rejet ADOCIA (FX-Q1) | Lecture lignes 1-419 + run empirique direct | **OUTLIER_RATIO et stale pivot sont WARN/INFO logs uniquement — ils NE REJETTENT RIEN** (cf. §6.1 ci-dessous) |
+| `OUTLIER_RATIO` usage exact (FX-Q2) | `pivot.py:237-244` | Le swing est *toujours* ajouté à la liste (ligne 246-248) après le WARN log. Modifier la valeur change uniquement la verbosité. |
+| `stale pivot` logique (FX-Q3) | `pivot.py:319-324` | `logger.info` seul. Le pivot est ajouté aux candidates (ligne 326-337) qu'il soit stale ou non. |
+| `max_spread_pct` caller-side (FX-Q5) | `runner.py:105-107`, `audit_filters_bcd.py:103-109`, `validation_chartiste.py` | **3 sets de hardcoded constants différents** + YAML `b3_clean_pivot.params` ignoré par tous les callers (cf. §6.2) |
+| `tests/strategy/test_pivot.py` (FX-Q7) | `wc -l` | **624 lignes** (suite Phase 2-3 design v5, 8 fixtures TradingView-validated). Couverture importante à préserver. |
+| `validation_report.md` ADOCIA relu | `out/validation_chartiste_adoc_2014_2026-05-14/` | Confirmé : 100 weeks, 0 signals, b3=1.6%. |
+| **Empirical pivot sweep direct sur ADOCIA 2014-09-26** | Run inline `detect_pivot_horizontal` × 12 configs | **Aucune config lookback=26 ne détecte le pivot** (peu importe spread 0.015 → 0.30). Pivot détectable seulement avec **lookback≥35 + max_spread_pct≥0.13 + min_touches≤2** (cf. tableau §6.3) |
+
+### §3 Réponses FX-Q1..8
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **FX-Q1** | ⚠️ **BRIEF MISDIAGNOSE** | Cause empirique réelle = `lookback_weeks=26` + `max_spread_pct=0.015` trop strict (cf. §6.3). Pas OUTLIER_RATIO ni stale pivot. |
+| **FX-Q2** | ❌ **N/A — modif sans effet fonctionnel** | OUTLIER_RATIO = WARN log only. Changer 3.0 → 5.0 modifie zéro comportement. Régression test silencieuse (« le test n'a rien cassé », mais le bug ADOCIA reste). |
+| **FX-Q3** | ❌ Stale pivot **WARN seul, jamais rejet** | `pivot.py:319-324` — `logger.info` informationnel. Pivot ajouté candidates ligne 326-337 indépendamment. |
+| **FX-Q4** | ❌ N/A — stale pivot non-bloquant | Pas applicable. |
+| **FX-Q5** | ⚠️ **Architecture incohérente** | 3 sets de hardcoded constants divergents + YAML déjà présent inutilisé (cf. §6.2) |
+| **FX-Q6** | ⚠️ **YAML EXISTE DÉJÀ** | Sections `filter_a_macro_bullish.a3_no_major_pivot_break_down.pivot_definition` (lignes 38-48) + `filter_b_pattern.b3_clean_pivot.params` (lignes 73-79). **Mais callers n'utilisent pas**. |
+| FX-Q7 | ✅ AGREE strict | 0 régression sur 624 lignes test_pivot.py (8 fixtures TradingView). |
+| FX-Q8 | ✅ AGREE strict | Re-run module 33 ADOCIA post-fix obligatoire DEC-037. |
+
+### §4 API à modifier (post-RFC architecture résolu)
+
+À arbitrer Strategist + Jean-Yves avant Round 3. **3 options possibles** :
+
+#### Option A — Aligner callers sur YAML existant + tuning empirique (CLEAN)
+
+1. Refactor `runner.py`, `signal_eval_production.py`, `audit_filters_bcd.py`, `validation_chartiste.py` pour LIRE params depuis `StrategyConfig` (sections YAML existantes).
+2. Adjuster YAML `b3_clean_pivot.params` empiriquement pour ADOCIA :
+   - `lookback_weeks: 26 → 35` (cover Minervini multi-mois bases)
+   - `max_spread_pct: 0.015 → 0.15` (cover natural cluster spread)
+   - `min_touches: 2` (unchanged, OK)
+   - `min_separation_weeks: 5` (unchanged, OK)
+3. Idem pour `filter_a_macro_bullish.a3.pivot_definition` (cohérence).
+4. 0 modif `strategy/pivot.py` (pas de bug code identifié — logique conforme spec v5).
+
+**Avantage** : élimine 3 sources hardcoded divergentes + cohérence CLAUDE.md « tout en YAML » + zéro modif core algorithme.
+
+#### Option B — Modif strategy/pivot.py selon brief (RISQUÉ)
+
+Suivre brief tel quel : modifier OUTLIER_RATIO (sans effet), stale threshold (sans effet), expose params YAML. **Résoudrait probablement RIEN sur ADOCIA** car la vraie cause est ailleurs.
+
+#### Option C — Hybrid : refactor + adjust YAML + (potentiellement) modif pivot.py SI investigation supplémentaire révèle bug code
+
+Pas observé bug code lors lecture authoritative `pivot.py` lignes 1-419 — la logique est conforme spec v5. Probablement Option C = Option A.
+
+### §5 Effort estimé
+
+- Si **Option A retenue** (recommandé) : **S 4-6h** (refactor callers + adjust YAML + tests régression + re-run module 33 + audit Trilogy).
+- Si Option B retenue : **M 6-8h** (modif pivot.py sans gain empirique → re-itération probable).
+
+### §6 Écarts design ↔ réalité (3 items critiques)
+
+#### §6.1 — OUTLIER_RATIO et stale pivot sont LOGS, PAS rejection (FX-Q1/FX-Q2/FX-Q3 misdiagnose)
+
+Lecture authoritative `strategy/pivot.py:237-248` :
+
+```python
+if median_price > 0 and center > 0:
+    ratio = max(center / median_price, median_price / center)
+    if ratio > OUTLIER_RATIO:
+        logger.warning("outlier swing at {}: ...")
+# Le swing est TOUJOURS ajouté ensuite :
+swings.append(_Swing(ts=..., value=center, status=status))
+```
+
+Idem `pivot.py:319-324` :
+
+```python
+weeks_since_last_touch = (last_window_ts - last_touch_ts).days // 7
+if weeks_since_last_touch > 20:
+    logger.info("stale pivot: last touch {} weeks ago ({})", ...)
+# Le pivot est TOUJOURS ajouté ensuite :
+candidates.append(Pivot(...))
+```
+
+**Le brief raisonne sur le mauvais mécanisme**. Modifier OUTLIER_RATIO ou stale threshold change zéro comportement — uniquement la verbosité des logs.
+
+#### §6.2 — Le YAML expose DÉJÀ les params, mais callers ignorent
+
+`configs/strategy_shl_us_v1.1.yaml` :
+- Lignes 38-48 : `filter_a_macro_bullish.a3_no_major_pivot_break_down.pivot_definition`
+  (`lookback_weeks: 26, min_touches: 2, max_spread_pct: 0.02, min_separation_weeks: 3`).
+- Lignes 73-79 : `filter_b_pattern.b3_clean_pivot.params`
+  (`lookback_weeks: 26, min_touches: 2, max_spread_pct: 0.015, min_separation_weeks: 5`).
+
+Mais 3 callers utilisent des constants hardcodées **divergentes** :
+
+| Caller | lookback | min_touches | max_spread_pct | min_separation |
+|---|---|---|---|---|
+| `runner.py:105-107` | 26 | 2 | 0.015 | (B3=5) | match YAML B3 |
+| `audit_filters_bcd.py:103-109` | **60** | **3** | **0.030** | **4** | divergent |
+| `validation_chartiste.py` | (via audit import) | (idem) | (idem) | (idem) | divergent |
+| YAML B3 | 26 | 2 | 0.015 | 5 | référence |
+
+Le brief propose ajouter une nouvelle section `pivot_detector:` — **redondante** avec sections existantes. Architecture incohérente déjà présente.
+
+#### §6.3 — Empirical sweep ADOCIA 2014-09-26 (FX-Q1 réelle)
+
+Run direct `detect_pivot_horizontal` sur weekly ADOC.PA sliced jusqu'au 2014-09-26 :
+
+```
+Config (lookback, spread, min_touches, sep)   →  Verdict
+---------------------------------------------------------------
+(26, 0.015, 2, 5)  YAML B3 spec                →  None
+(26, 0.030, 2, 5)  + spread 3%                 →  None
+(26, 0.050, 2, 5)  + spread 5%                 →  None
+(26, 0.080, 2, 5)  + spread 8%                 →  None
+(26, 0.120, 2, 5)  + spread 12%                →  None
+(26, 0.200, 2, 5)  + spread 20%                →  None
+(26, 0.300, 2, 5)  + spread 30%                →  None
+(60, 0.030, 3, 4)  audit/validation const      →  None
+(35, 0.150, 2, 5)  long lookback + spread 15%  →  PIVOT 18.79 € (2 touches, spread 12.88 %)
+(35, 0.300, 2, 5)  + spread 30%                →  PIVOT 18.79 € (idem)
+(35, 0.500, 2, 5)  + spread 50%                →  PIVOT 18.79 € (idem)
+(60, 0.300, 2, 4)  audit lookback + spread 30% →  PIVOT 18.79 € (idem)
+```
+
+**Conclusion empirique** : pour détecter ADOCIA breakout 2014-09-26 = chartist textbook, il faut :
+
+1. **`lookback_weeks ≥ 35`** (la consolidation Feb-Sept dure ~30+ weeks ; lookback=26 manque les touches du début).
+2. **`max_spread_pct ≥ 0.13`** (cluster naturel ADOCIA spans 12.88 %).
+3. **`min_touches ≤ 2`** (la base ne fournit que 2 collapse-buckets distincts).
+
+**Les hypothèses OUTLIER_RATIO et stale pivot du brief sont OFF-TARGET**. Le vrai fix = adjuster params YAML existant + faire lire YAML aux callers.
+
+### §7 Verdict
+
+**⚠️ BLOQUÉ pour RFC architecture**. Refus dur Round 3 immédiat. Raisons :
+
+1. Brief raisonne sur **mauvais mécanisme** (OUTLIER_RATIO + stale pivot = logs, pas rejection). Implementer FX-Q2/FX-Q4 = **modif silencieuse sans effet empirique** + potentielle confusion future.
+2. YAML expose **déjà** les params (sections existantes lignes 38-48 + 73-79). Brief propose section nouvelle `pivot_detector:` redondante = architecture incohérente.
+3. 3 sets de constants hardcodées divergentes dans callers — **vrai bottleneck architectural**.
+4. Empirical sweep confirme : `lookback_weeks=26 + max_spread_pct=0.015` (YAML actuel) **impossibles à détecter ADOCIA**. Need ≥35 + ≥0.13.
+
+**Demande RFC explicite Strategist** :
+
+- **Choisir Option A (recommandé)** : refactor callers → lire StrategyConfig + tuning YAML empirique. 0 modif `strategy/pivot.py`. Module 34 devient « align callers + retune YAML ».
+- **Path Round 3** : extension `StrategyConfig` pour exposer pivot params déjà YAML → refactor callers → adjust YAML lookback/spread → tests régression + re-run module 33.
+
+**Ne pas démarrer Round 3** tant que :
+
+- Strategist + Jean-Yves alignés sur Option A vs B vs C.
+- Brief v1.1 publié si Option A (réécriture FX-Q1/Q2/Q3/Q4/Q6 + plan refactor callers).
+
+11ème cycle bidirectionnel #4-bis Phase 7/8/9/10 (58ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10). **7ème #4-bis catch Strategist mécanisme erroné** (record cumulé).
+
+Stand-by Trader total.
+
+---
+
+*Round 2 pre-code review brief_fix_pivot_detector_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 6 items authoritative + empirical sweep direct. **3 gaps critiques** : (§6.1) brief misdiagnose mécanisme (OUTLIER_RATIO + stale pivot sont logs WARN/INFO, pas rejection), (§6.2) YAML expose déjà params mais callers ignorent (3 sets hardcoded divergents), (§6.3) empirical sweep prouve vrai bug = `lookback_weeks=26 + max_spread_pct=0.015` insuffisants pour bases Minervini-style 35-week (need ≥35 + ≥0.13 pour ADOCIA). Verdict **BLOQUÉ RFC architecture**. Demande Option A : refactor callers → StrategyConfig + tuning YAML empirique, 0 modif `strategy/pivot.py`. 58ème cycle #4-bis cumulé. 7ème #4-bis catch Strategist mécanisme erroné record cumulé.*
