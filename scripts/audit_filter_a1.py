@@ -82,10 +82,9 @@ from trader_bot.utils.logging import configure_logging, logger  # noqa: E402
 _INDEX_GSPC = "^GSPC"
 _INDEX_IXIC = "^IXIC"
 _INDEX_VIX = "^VIX"
-_PIVOT_LOOKBACK_WEEKS = 60
-_PIVOT_MIN_TOUCHES = 3
-_PIVOT_MAX_SPREAD_PCT = 0.03
-_PIVOT_MIN_SEPARATION_WEEKS = 4
+# DEC-037 / module 34 v1.1 — pivot params sourced from
+# ``StrategyConfig.filter_a_macro.a3_no_major_pivot_break_down
+# .pivot_definition`` (YAML single source of truth).
 
 _DEFAULT_START = date(2015, 1, 1)
 _DEFAULT_END = date(2024, 12, 31)
@@ -115,17 +114,24 @@ def _synthetic_fresh_macro_report() -> MacroFreshnessReport:
     )
 
 
-def _make_bearish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
-    """Mirror :func:`trader_bot.backtest.runner._make_pivot_detector`."""
+def _make_bearish_pivot_detector(
+    strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
+    """Mirror :func:`trader_bot.backtest.runner._make_pivot_detector`.
+
+    Per DEC-037 / module 34 v1.1, the A3 pivot detector parameters
+    come from ``StrategyConfig`` rather than hardcoded constants.
+    """
+    params = strategy.filter_a_macro.a3_no_major_pivot_break_down.pivot_definition
 
     def _detector(weekly: pd.DataFrame) -> Pivot | None:
         try:
             return detect_pivot_horizontal(
                 weekly,
-                lookback_weeks=_PIVOT_LOOKBACK_WEEKS,
-                min_touches=_PIVOT_MIN_TOUCHES,
-                max_spread_pct=_PIVOT_MAX_SPREAD_PCT,
-                min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
+                lookback_weeks=params.lookback_weeks,
+                min_touches=params.min_touches,
+                max_spread_pct=params.max_spread_pct,
+                min_separation_weeks=params.min_separation_weeks,
                 side="bearish",  # type: ignore[arg-type]
             )
         except Exception as err:
@@ -200,7 +206,7 @@ def _evaluate_a_per_week(
         logged and skipped).
     """
     macro_report = _synthetic_fresh_macro_report()
-    pivot_detector = _make_bearish_pivot_detector()
+    pivot_detector = _make_bearish_pivot_detector(config)
     rows: list[WeeklyAuditRow] = []
     for ref_date in ref_dates:
         try:

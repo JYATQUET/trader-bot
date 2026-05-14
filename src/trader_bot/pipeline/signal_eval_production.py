@@ -66,6 +66,7 @@ from trader_bot.data.calendars import MacroFreshnessReport
 from trader_bot.data.providers import OHLCVBundle
 from trader_bot.data.universe import Universe
 from trader_bot.state.persistence import TradeStateSnapshot
+from trader_bot.strategy.config import StrategyConfig
 from trader_bot.strategy.filters import (
     evaluate_filter_a,
     evaluate_filter_b,
@@ -88,16 +89,6 @@ from trader_bot.strategy.types import (
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
-# Pivot detector constants — mirror backtest.runner._PIVOT_* values
-# (DEC-A locked + cohérent runner pattern).
-# ---------------------------------------------------------------------------
-_PIVOT_LOOKBACK_WEEKS: int = 26
-_PIVOT_MIN_TOUCHES: int = 2
-_PIVOT_MAX_SPREAD_PCT: float = 0.015
-_PIVOT_MIN_SEPARATION_WEEKS: int = 5
-
-
-# ---------------------------------------------------------------------------
 # Errors.
 # ---------------------------------------------------------------------------
 class SignalEvalError(RuntimeError):
@@ -110,22 +101,29 @@ class SignalEvalError(RuntimeError):
 # ---------------------------------------------------------------------------
 # Pivot detector helpers (partial-applied per side).
 # ---------------------------------------------------------------------------
+# DEC-037 / module 34 v1.1 — pivot params are now sourced from
+# ``StrategyConfig`` (YAML single source of truth, cf. CLAUDE.md
+# « Pas de magic numbers »). The previous hardcoded constants
+# duplicated runner.py and diverged from the YAML B3 lock — empirical
+# ADOCIA module 33 surfaced the issue.
 def _build_pivot_detector(
     side: str,
+    strategy: StrategyConfig,
 ) -> Callable[[pd.DataFrame], Pivot | None]:
-    """Build a partial-applied pivot detector for FILTER A3 / B3.
+    """Build a pivot detector with YAML-sourced FILTER A3 / B3 params."""
+    if side == "bullish":
+        params = strategy.filter_b_pattern.b3_clean_pivot.params
+    else:
+        params = strategy.filter_a_macro.a3_no_major_pivot_break_down.pivot_definition
 
-    Mirrors ``backtest.runner._make_pivot_detector`` to keep the same
-    detection thresholds (DEC-A locked v5 Phase 3a).
-    """
     def _detector(weekly: pd.DataFrame) -> Pivot | None:
         try:
             return detect_pivot_horizontal(
                 weekly,
-                lookback_weeks=_PIVOT_LOOKBACK_WEEKS,
-                min_touches=_PIVOT_MIN_TOUCHES,
-                max_spread_pct=_PIVOT_MAX_SPREAD_PCT,
-                min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
+                lookback_weeks=params.lookback_weeks,
+                min_touches=params.min_touches,
+                max_spread_pct=params.max_spread_pct,
+                min_separation_weeks=params.min_separation_weeks,
                 side=side,  # type: ignore[arg-type]
             )
         except (ValueError, KeyError):
@@ -133,14 +131,18 @@ def _build_pivot_detector(
     return _detector
 
 
-def _build_bullish_detector() -> Callable[[pd.DataFrame], Pivot | None]:
+def _build_bullish_detector(
+    strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
     """Bullish pivot detector (FILTER B3)."""
-    return _build_pivot_detector("bullish")
+    return _build_pivot_detector("bullish", strategy)
 
 
-def _build_filter_a_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
+def _build_filter_a_pivot_detector(
+    strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
     """Bearish pivot detector for FILTER A3 (regime safety check)."""
-    return _build_pivot_detector("bearish")
+    return _build_pivot_detector("bearish", strategy)
 
 
 # ---------------------------------------------------------------------------
@@ -316,8 +318,8 @@ def production_signal_eval(
         raise SignalEvalError(msg)
 
     ts_friday = pd.Timestamp(ref_date)
-    detector_bullish = _build_bullish_detector()
-    detector_filter_a = _build_filter_a_pivot_detector()
+    detector_bullish = _build_bullish_detector(config.strategy)
+    detector_filter_a = _build_filter_a_pivot_detector(config.strategy)
 
     # 1. FILTER A — macro bullish gate (shared across tickers).
     sp500_weekly = indices_weekly.get("^GSPC")

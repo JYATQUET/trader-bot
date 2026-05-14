@@ -444,15 +444,19 @@ class TestIdentifyAPassingErrors:
 class TestPivotDetectorDefensive:
     def test_bullish_detector_returns_none_on_empty_input(self) -> None:
         from scripts.audit_filters_bcd import _bullish_pivot_detector
+        from trader_bot.strategy.config import load_strategy_config
 
-        detector = _bullish_pivot_detector()
+        config = load_strategy_config()
+        detector = _bullish_pivot_detector(config)
         result = detector(pd.DataFrame())
         assert result is None
 
     def test_bearish_detector_returns_none_on_empty_input(self) -> None:
         from scripts.audit_filters_bcd import _bearish_pivot_detector
+        from trader_bot.strategy.config import load_strategy_config
 
-        detector = _bearish_pivot_detector()
+        config = load_strategy_config()
+        detector = _bearish_pivot_detector(config)
         result = detector(pd.DataFrame())
         assert result is None
 

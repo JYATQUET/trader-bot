@@ -98,15 +98,12 @@ from trader_bot.strategy.pivot import (  # noqa: E402
 from trader_bot.utils.logging import configure_logging, logger  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# Constants — mirror runner.py defaults.
+# Constants (non-pivot only) — pivot params are now sourced from
+# ``StrategyConfig`` (DEC-037 / module 34 v1.1).
 # ---------------------------------------------------------------------------
 _INDEX_GSPC = "^GSPC"
 _INDEX_IXIC = "^IXIC"
 _INDEX_VIX = "^VIX"
-_PIVOT_LOOKBACK_WEEKS = 60
-_PIVOT_MIN_TOUCHES = 3
-_PIVOT_MAX_SPREAD_PCT = 0.03
-_PIVOT_MIN_SEPARATION_WEEKS = 4
 
 #: Earnings lookup stub matching the demo runner — far-future date
 #: means FILTER D2 should treat every ticker as "no imminent earnings"
@@ -129,17 +126,26 @@ def _synthetic_fresh_macro_report() -> MacroFreshnessReport:
     )
 
 
-def _bearish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
-    """Mirror runner._make_pivot_detector('bearish')."""
+def _bearish_pivot_detector(
+    strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
+    """Mirror runner._make_pivot_detector('bearish').
+
+    Per DEC-037 module 34 v1.1, pivot params are sourced from
+    ``StrategyConfig.filter_a_macro.a3_no_major_pivot_break_down
+    .pivot_definition`` — eliminates historical divergence with
+    runner/signal_eval hardcoded constants.
+    """
+    params = strategy.filter_a_macro.a3_no_major_pivot_break_down.pivot_definition
 
     def _detector(weekly: pd.DataFrame) -> Pivot | None:
         try:
             return detect_pivot_horizontal(
                 weekly,
-                lookback_weeks=_PIVOT_LOOKBACK_WEEKS,
-                min_touches=_PIVOT_MIN_TOUCHES,
-                max_spread_pct=_PIVOT_MAX_SPREAD_PCT,
-                min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
+                lookback_weeks=params.lookback_weeks,
+                min_touches=params.min_touches,
+                max_spread_pct=params.max_spread_pct,
+                min_separation_weeks=params.min_separation_weeks,
                 side="bearish",  # type: ignore[arg-type]
             )
         except Exception as err:
@@ -149,17 +155,24 @@ def _bearish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
     return _detector
 
 
-def _bullish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
-    """Mirror runner._make_pivot_detector('bullish')."""
+def _bullish_pivot_detector(
+    strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
+    """Mirror runner._make_pivot_detector('bullish').
+
+    Per DEC-037 module 34 v1.1, pivot params are sourced from
+    ``StrategyConfig.filter_b_pattern.b3_clean_pivot.params``.
+    """
+    params = strategy.filter_b_pattern.b3_clean_pivot.params
 
     def _detector(weekly: pd.DataFrame) -> Pivot | None:
         try:
             return detect_pivot_horizontal(
                 weekly,
-                lookback_weeks=_PIVOT_LOOKBACK_WEEKS,
-                min_touches=_PIVOT_MIN_TOUCHES,
-                max_spread_pct=_PIVOT_MAX_SPREAD_PCT,
-                min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
+                lookback_weeks=params.lookback_weeks,
+                min_touches=params.min_touches,
+                max_spread_pct=params.max_spread_pct,
+                min_separation_weeks=params.min_separation_weeks,
                 side="bullish",  # type: ignore[arg-type]
             )
         except Exception as err:
@@ -261,7 +274,7 @@ def _identify_a_passing_weeks(
     sp500_weekly = _to_weekly(gspc_daily)
     nasdaq_weekly = _to_weekly(ixic_daily)
     macro_report = _synthetic_fresh_macro_report()
-    a3_detector = _bearish_pivot_detector()
+    a3_detector = _bearish_pivot_detector(config)
     passing: list[pd.Timestamp] = []
     for friday in _fridays_in_year(year):
         if friday not in sp500_weekly.index or friday not in nasdaq_weekly.index:
@@ -811,7 +824,7 @@ def audit_filters_bcd(
     )
     macro_report = _synthetic_fresh_macro_report()
     earnings_lookup = (lambda _t: _STUB_EARNINGS_DATE)  # noqa: E731
-    bullish_detector = _bullish_pivot_detector()
+    bullish_detector = _bullish_pivot_detector(config)
 
     rows: list[TupleAuditRow] = []
     for ticker in cached_tickers:

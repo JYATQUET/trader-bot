@@ -708,8 +708,8 @@ def validate_chartiste(
 
     macro_report = _synthetic_fresh_macro_report()
     earnings_lookup = (lambda _t: _STUB_EARNINGS_DATE)  # noqa: E731
-    bullish_detector = _bullish_pivot_detector()
-    bearish_detector = _bearish_pivot_detector()
+    bullish_detector = _bullish_pivot_detector(config)
+    bearish_detector = _bearish_pivot_detector(config)
 
     rows: list[WeekRow] = []
     for friday in _fridays_between(start, end):

@@ -265,15 +265,19 @@ class TestComputeConfigHash:
 # _make_pivot_detector
 # ===========================================================================
 class TestMakePivotDetector:
-    def test_bullish_detector_returns_none_on_empty_frame(self) -> None:
-        det = _make_pivot_detector("bullish")
+    def test_bullish_detector_returns_none_on_empty_frame(
+        self, strategy_cfg: StrategyConfig,
+    ) -> None:
+        det = _make_pivot_detector("bullish", strategy_cfg)
         empty = pd.DataFrame()
         assert det(empty) is None
 
-    def test_bearish_detector_returns_none_on_short_frame(self) -> None:
+    def test_bearish_detector_returns_none_on_short_frame(
+        self, strategy_cfg: StrategyConfig,
+    ) -> None:
         """< lookback_weeks (26) bars → detector returns None gracefully
         (caught ValueError → None)."""
-        det = _make_pivot_detector("bearish")
+        det = _make_pivot_detector("bearish", strategy_cfg)
         idx = pd.date_range("2024-01-05", periods=10, freq="W-FRI")
         df = pd.DataFrame(
             {"open": [100.0] * 10, "high": [101.0] * 10, "low": [99.0] * 10,
@@ -282,9 +286,11 @@ class TestMakePivotDetector:
         )
         assert det(df) is None
 
-    def test_invalid_side_short_circuits_to_none(self) -> None:
+    def test_invalid_side_short_circuits_to_none(
+        self, strategy_cfg: StrategyConfig,
+    ) -> None:
         """Caller passes an invalid side string — KeyError swallowed."""
-        det = _make_pivot_detector("invalid_side")
+        det = _make_pivot_detector("invalid_side", strategy_cfg)
         idx = pd.date_range("2024-01-05", periods=30, freq="W-FRI")
         df = pd.DataFrame(
             {"open": [100.0] * 30, "high": [101.0] * 30, "low": [99.0] * 30,
@@ -784,7 +790,7 @@ class TestEvaluateTickerFridayShortPaths:
         )
         days = make_workdays(start, 60)
         friday = next(d for d in days if d.weekday() == 4)
-        det = _make_pivot_detector("bullish")
+        det = _make_pivot_detector("bullish", strategy_cfg)
         # Build a placeholder fresh report.
         from trader_bot.data.calendars import MacroFreshnessReport
 
