@@ -9447,3 +9447,276 @@ inchangé. Extension `run_backtest_demo.py` `--universe-yaml` +
 within brief 1-2h budget. Recommandation : (b) Phase 8+ audit
 per-ticker filters B/C/D. 7ème cycle bidirectionnel #4-bis Phase 7
 (53ème cumulé).*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review `brief_audit_filters_bcd_v1_0.md` (Phase 8 module 32)
+
+=== Round 2 — Pre-code review brief_audit_filters_bcd_v1_0.md ===
+
+§1 HEAD pré-code : `b2d24eb` (Strategist ouverture Phase 8 + brief
+module 32 v1.0). Plan Phase 8 + brief 487 lignes pulled sur main.
+
+§2 Pre-flight grep #4-bis (6 items) :
+
+**§2.1 — Helpers B/C/D publics (`strategy/filters.py`)** ✅
+**séparés existent** :
+
+| Helper | Ligne | Signature | Return |
+|---|---|---|---|
+| `evaluate_filter_a` | 60 | `(sp500_weekly, nasdaq_weekly, vix_daily, macro_report, *, config, ref_date, a3_pivot_detector)` | `FilterAResult` |
+| `evaluate_filter_b` | 142 | `(weekly, daily, *, config, ref_date, pivot_detector=None)` | `FilterBResult` |
+| `evaluate_filter_c` | 206 | `(daily, pivot, *, config, breakout_date)` | `FilterCResult` |
+| `evaluate_filter_d` | 272 | `(daily, weekly, *, ticker, config, breakout_date, macro_calendar, macro_report, earnings_lookup, entry_pct_above_close, stop_pct_below_close)` | `FilterDResult` |
+
+**Aucun appel pipeline `evaluate_signal` complet nécessaire** —
+BCD-Q1 reco "réutilisation directe" applicable. Module 32 appellera
+B + C + D séparément comme module 30 le fait pour A.
+
+**Important §6.1** : `evaluate_filter_c` exige un `Pivot`
+**REQUIS** (non-Optional). C ne peut être évalué qu'après B
+réussissant (qui produit le pivot via `pivot_detector`). Voir §6.1
+mineur.
+
+**§2.2 — Sub-conditions exhaustives B/C/D** (greppé direct dans
+filters.py + types.py) :
+
+**FILTER B** (`evaluate_filter_b` lines 162-199) :
+- `b1` (compound) → `details["b1"] = {"b1a": bool, "b1b": bool,
+  "b1c": bool, "b1d": bool}` :
+  - b1a : close > SMA_short weekly.
+  - b1b : SMA_short > SMA_long.
+  - b1c : +30 % over 26 weeks.
+  - b1d : ≥ 6 of last 9 weekly lows above predecessor.
+- `b2` (compound) → `details["b2"] = {"b2a": bool, "b2b": bool}` :
+  - b2a : BB width ≤ 20th percentile of last 60 weeks.
+  - b2b : max(high[-4..0]) ≤ max(high[-9..-5]) × 1.02.
+- `b3` (single) → pivot exists (via `pivot_detector` injected).
+  `details["pivot"]` = pivot summary.
+- `b4` (compound) → `details["b4"] = {"b4a": bool, "b4b": bool}` :
+  - b4a : last 5 daily bars range ≤ 3 % mean price.
+  - b4b : (pivot - max(high_d[-5..0])) / pivot ≤ 3 %.
+
+**FILTER C** (`evaluate_filter_c` lines 230-265) :
+- `c1` (compound) → `details["c1"] = {"c1a", "c1b", "c1c",
+  "distance_pct"}` :
+  - c1a : close > pivot.
+  - c1b : distance ≥ 0.5 %.
+  - c1c : close in upper 30 % of range.
+- `c2` (single) → volume ≥ 1.5 × volMA20d. `details["c2"]` :
+  `vol_ratio`.
+- `c3` (compound) → `details["c3"] = {"c3a", "c3b", "c3c"}` :
+  - c3a : close > open.
+  - c3b : body / range ≥ 0.60.
+  - c3c : body ≥ 1.2 × mean_body_20d.
+- `c4` (single) → distance check (0..5 % OR 5-8 % avec last 2d range
+  ≤ 2 %). `details["c4"]` : thresholds + distance.
+
+**FILTER D** (`evaluate_filter_d` lines 307-356) :
+- `d1` : no climax run (weekly).
+- `d2` : earnings clean (FAIL-CLOSED si `earnings_lookup is None`).
+- `d3` : R % ∈ [min, max] (range entry → stop).
+- `d4` : avg_vol_20d ≥ min_liquidity.
+- `d5` : close ≥ min_price.
+- `d6` : macro blackout clear (consume `macro_report` SSoT).
+
+**Total sub-conditions auditables** : 4 (b1+b2+b3+b4) + 4 (c1+c2+c3+
+c4) + 6 (d1..d6) = **14 sub-conditions principales** (+ 9
+sub-sub-conditions exposées via `details` pour breakdown plus
+fin).
+
+**§2.3 — `strategy/pivot.py` `detect_pivot_horizontal` API** :
+
+```python
+detect_pivot_horizontal(
+    weekly: pd.DataFrame, *,
+    lookback_weeks: int = 60, min_touches: int = 3,
+    max_spread_pct: float = 0.03, min_separation_weeks: int = 4,
+    side: Literal["bullish", "bearish"],
+) -> Pivot | None
+```
+
+Cohérent avec `_make_pivot_detector("bullish")` Phase 7 module 30 audit.
+IDEA-002 order-dependent warnings tracked, ne blockent pas l'audit
+(retour `Pivot | None` informational).
+
+**§2.4 — `YFinanceProvider` cache parquet read API** :
+
+```python
+provider.fetch_ohlcv(
+    ticker, start, end,
+    frequency="daily",
+    *, use_cache=True, refresh=False,
+) -> OHLCVBundle
+```
+
+Mode `use_cache=True, refresh=False` lit la parquet locale si
+présente. Si miss → fetch yfinance. **Pour PH8-D2 strict cache-only**,
+deux options Round 3 :
+- (a) Pass `refresh=False, use_cache=True` + verify le cache hit
+  log avant chaque ticker.
+- (b) Lire directement `pd.read_parquet(cache/ohlcv/daily/
+  TICKER.parquet)` bypassant le provider — strictement zero network
+  call.
+
+Trader Round 3 prendra **(b) lecture parquet direct** pour
+garantie absolue zéro network call audit (cohérent PH8-D2).
+
+**§2.5 — `cache/ohlcv/` parquet files présents** :
+
+`find cache/ohlcv/daily -name "*.parquet" ! -name "*.actions*"`
+= **179 parquet files**. Inclut les **148 tickers** module 31
+fetched OK + indices (^GSPC, ^IXIC, ^VIX, SPY, EURUSD=X) + tickers
+extra (Phase 1 demos AAOI, AAPL, etc.).
+
+Cache contient bien le sweep target (148 SP500/Russell mid-cap pré-
+fetched module 31). PH8-D2 cache reuse réalisable.
+
+**§2.6 — `out/backtest_validation_2024_universe_combined/metadata
+.json`** :
+
+```json
+{"universe_size": 148, "start_date": "2023-01-01",
+ "end_date": "2024-12-31", "n_trades_total": 0, ...}
+```
+
+Confirme 148 tickers fetched (mais liste exacte non incluse dans
+metadata). Round 3 dérivera la liste par lecture
+`Universe.all_tickers(load_universe_multi(combined_path))[:148]`
+priority order (mêmes 148 tickers fetched module 31).
+
+VALIDATION_NOTE.md UE10 relu — contexte 3-layer diagnostic confirmé :
+FILTER A 75 % 2024 + 0 trades downstream B/C/D per-ticker.
+
+§3 Réponses BCD-Q1..8 :
+
+- **BCD-Q1** (helpers séparés B/C/D ?) : **AGREE strict — VÉRIFIÉ
+  §2.1**. 4 helpers `evaluate_filter_a/b/c/d` séparés existent.
+- **BCD-Q2** (sub-conditions exhaustive list) : **AGREE avec
+  précision §2.2** — 14 sub principales + 9 sub-sub via details.
+- **BCD-Q3** (sweep 4329 tuples v1.0) : **AGREE strict**. Cache
+  reuse → effort bas, sweep complet faisable.
+- **BCD-Q4** (only A-passing tuples) : **AGREE strict**. Filtrer
+  weeks où FILTER A passe via réutilisation logique module 30.
+- **BCD-Q5** (md + json + plotly) : **AGREE strict** — pattern
+  cohérent module 30 audit_filter_a1.
+- **BCD-Q6** (suspect thresholds <5/20/50 %) : **AGREE strict**.
+- **BCD-Q7** (earnings stub smoke test) : **AGREE strict** —
+  **CRITIQUE pour hypothèse C**. Test dédié : `evaluate_filter_d`
+  avec `earnings_lookup=lambda _: date(2099, 1, 1)` sur 1 (ticker,
+  date) arbitraire → assert `d2 == True`. Si False → hypothèse C
+  confirmée.
+- **BCD-Q8** (effort S-M 4-5h) : **AGREE** — Trader anticipe **~4h**
+  grâce :
+  - 4 helpers séparés (pas de pipeline complet à wirer).
+  - Cache reuse parquet direct (PH8-D2, zéro fetch).
+  - Pattern module 30 audit_filter_a1 reproductible directement.
+
+§4 API à étendre :
+
+- `scripts/audit_filters_bcd.py` (NEW ~300 lignes) :
+  - `audit_filters_bcd(universe_yaml, max_tickers, year, output_dir,
+    cache_dir) -> dict` — top function.
+  - `_load_cached_ohlcv(ticker, cache_dir) -> pd.DataFrame` —
+    parquet direct read (PH8-D2 strict).
+  - `_identify_a_passing_weeks(year, ...) -> list[pd.Timestamp]` —
+    réutilise pattern module 30 (eval A per week, keep passing).
+  - `_evaluate_bcd_per_tuple(ticker, week, daily, weekly,
+    config, ...) -> dict` — eval B + D, et C si B produces pivot.
+  - `_earnings_stub_smoke_test(...) -> dict` — section dédiée
+    BCD-Q7.
+  - `_aggregate_distribution(rows) -> dict` — per-sub-condition
+    pass rate.
+  - `_render_markdown` + `_render_json` + `_render_plotly_bar` —
+    3 renderers cohérent module 30.
+  - CLI `main(argv)`.
+
+- `tests/scripts/test_audit_filters_bcd.py` (NEW ~200 lignes,
+  ~12-15 tests BCD1-BCD8 + helpers + edge cases + earnings smoke).
+
+§5 Effort estimé : **S-M (4-5h brief)**, Trader anticipe **~4h**.
+
+Decomposition :
+- Architecture audit_filters_bcd.py + helpers + dataclasses : 1.5h.
+- Eval B/C/D per tuple + aggregation : 1h.
+- Earnings stub smoke test dédié BCD-Q7 : 0.3h.
+- Renderers md/json/plotly : 0.5h.
+- Tests BCD1-BCD8 + parquet mocked + earnings smoke : 1h.
+- Real run audit 2024 + commit output + handoff : 0.5h.
+
+§6 Écarts design↔réalité : **1 mineur (Bucket B nuance)**.
+
+**§6.1 — `evaluate_filter_c` requires `Pivot` non-Optional**
+(mineur, design clarification) :
+
+Brief §3 BCD-Q1 implique "helpers séparés réutilisation directe".
+Grep authoritative §2.1 confirme MAIS révèle que `evaluate_filter_c`
+exige un `Pivot` REQUIS (pas Optional). Conséquence pour audit :
+
+- **B + D peuvent être évalués indépendamment** par (ticker, week)
+  sans dépendances inter-filtres (B utilise pivot_detector
+  injectable ; D ignore pivot).
+- **C nécessite un Pivot** — donc C ne peut être audité que sur
+  les tuples où B a produit un pivot (B3 ≠ False et un Pivot
+  retourné). Pas de mode "C standalone" indépendant.
+
+**Conséquence Round 3** : pour chaque (ticker, A-passing-week) :
+1. Eval B → record b1/b2/b3/b4. Si B retourne un Pivot, capturer.
+2. Eval D → record d1/d2/d3/d4/d5/d6.
+3. Si B a un Pivot, eval C(daily, pivot, breakout_date=ref_date)
+   → record c1/c2/c3/c4. Si B n'a pas de pivot, C est
+   "non-evaluable" pour ce tuple — noté `c_evaluable=False` dans
+   le row.
+
+Le rapport audit traitera C séparément :
+- "C pass rate (parmi tuples où C evaluable)" → distribution sur
+  l'échantillon où C est éligible.
+- "C eligibility rate" = % tuples où B produit un pivot.
+
+Pattern cohérent avec brief §1 hypothèse D (pivot detection
+IDEA-002) : si B3 veto >95 %, l'eligibility C tombe à ~5 % → audit
+révèle naturellement le bottleneck.
+
+**Pas bloquant** — Round 3 implémentera ce pattern avec
+documentation claire dans audit_report.md.
+
+§7 Verdict : **READY ✅** avec §6.1 mineur inline Round 3 (audit C
+gated sur B pivot, documenté).
+
+- 8/8 BCD-Q AGREE strict (BCD-Q1 confirmé via grep + nuance §6.1).
+- Grep #4-bis 6/6 items vérifiés (+ liste exhaustive 14 sub
+  principales + 9 sub-sub).
+- **§6.1 mineur** : `evaluate_filter_c` exige `Pivot` → C audit
+  gated sur B pivot, documenté dans le rapport. Pattern naturel.
+- Effort S-M 4-5h brief, Trader anticipe ~4h.
+- 0 nouvelle dep Python. 0 modif modules verrouillés.
+- Pattern cache parquet direct read (PH8-D2 strict zéro network).
+- Earnings stub smoke test dédié BCD-Q7 (critique hypothèse C).
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct** avec §6.1 inline
+(audit C gated sur B pivot + eligibility rate noté). Pas de lock
+v1.1 requis. Pattern symétrique module 30 audit A.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `b2d24eb`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_audit_filters_bcd_v1_0.md livré le
+2026-05-14 par Claude Trader. Verdict : **READY ✅**. 8/8 BCD-Q
+AGREE strict, grep #4-bis 6/6 items vérifiés (4 helpers
+`evaluate_filter_a/b/c/d` séparés + 14 sub principales + 9 sub-sub
+via details + cache 179 parquet OK + VALIDATION_NOTE.md UE10
+relu). 1 nuance mineure §6.1 (`evaluate_filter_c` requires Pivot
+non-Optional → audit C gated sur B pivot, documenté Round 3
+inline). Effort S-M 4-5h brief, Trader anticipe ~4h grâce 4 helpers
+séparés + cache parquet direct (PH8-D2 strict) + pattern module 30
+reproductible. 0 lock v1.1, 0 nouvelle dep, 0 audit follow-up.
+8ème cycle bidirectionnel #4-bis Phase 7/8 (54ème cumulé). Pas de
+commit ni push.*
