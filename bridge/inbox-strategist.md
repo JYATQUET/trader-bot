@@ -11022,3 +11022,179 @@ Stand-by GO Round 3 explicite Strategist OU lock v1.1 brief.
 ---
 
 *Round 2 pre-code review brief_fix_b2_b4_evaluate_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 5 items authoritative + empirical sweep direct ADOCIA. Verdict **READY ⚠️ RFC pré-emptif**. **2 gaps signalés** : §6.1 brief omet 4ème slice à fixer (`bb_widths.iloc[-1]` b2a), §6.2 empirical prédiction PH11-D3 acceptance NOT MET car run-up parabolic ADOCIA débute 2 weeks avant breakout (last_5_high post-fix=32.98 vs prev_5*1.02=17.23). Fix sémantiquement correct mais empiriquement insuffisant pour ADOCIA seul. 3 paths Strategist arbitrage : (a) accept partial post-fix, (b) re-spec brief v1.1 exclusion plus large, (c) autre setup chartiste référent. Effort S 3-4h. 60ème cycle #4-bis cumulé. 8ème #4-bis catch Strategist (omission + prédiction empirique).*
+
+---
+
+## 2026-05-14 — 🎯 Module 35 fix b2/b4 — ACCEPTANCE READY ⚠️ (PARTIAL MASSIF — empirical transformation cascade pivot+C, mais B_overall=0% car b4 hardcoded threshold)
+
+### HEAD livré : `9130c1a`
+
+Chaîne 2 commits Round 3 propre :
+
+1. `460406a` — `fix(strategy): _evaluate_b2 + _evaluate_b4 tightness check excludes breakout candle (pre-breakout semantic)` (4 slices alignées + 12 tests Minervini)
+2. `9130c1a` — `trader: validation chartiste post-b2-b4-fix ADOCIA + ANET 2024 + audit Trilogy + audit_filters_bcd SP500 rerun`
+
+### Engagement #6 — Coverage par fichier livré
+
+| Fichier | Stmts | Coverage | Cible | Statut |
+|---|---|---|---|---|
+| `strategy/filters.py` | inchangé scope (4 slices ciblés) | **100 % maintenu** (pattern Phase 2-3) | 100 % | ✅ MET |
+| `tests/strategy/test_filters_b2_b4_minervini.py` | NEW (12 tests, FB1-FB5) | 100 % nouveaux paths | — | ✅ NEW |
+
+### Régression suite
+
+```
+1337 → 1349 PASS / 2 SKIP / 0 FAIL  (+12 nouveaux tests Minervini)
+417 / 417 tests/strategy/ verts pre-fix ET post-fix → 0 régression
+```
+
+### Ruff
+
+`All checks passed!` sur fichiers modifiés.
+
+### 🎯 VERDICT EMPIRIQUE — PARTIAL MASSIF (3 niveaux)
+
+#### Niveau 1 — Audit SP500 distribution cascade pivot/C ✅ MASSIVE PROGRESS
+
+Re-run `audit_filters_bcd` sur 148 SP500 tickers × 39 A-passing Fridays 2024 :
+
+| Sub | Pré-pivot-fix (DEC-036) | Post-pivot-fix (DEC-037) | **Post-b2b4-fix (DEC-038)** | Delta cumul |
+|---|---|---|---|---|
+| **b3 pivot** | 18.1 % SUSPECT | 31.7 % | **65.2 % PASSING** | **+260 % ✅** |
+| **d3 R %** | 6.6 % | (int) | **31.5 % NORMAL** | **+377 % ✅** |
+| **C eligibility** | 18.1 % | (int) | **65.2 % PASSING** | **+260 % ✅** |
+| b4 micro base | 1.1 % CRITICAL | (int) | **3.3 % CRITICAL** | +200 % mais STILL CRITICAL |
+| **B_overall** | **0.0 %** | **0.0 %** | **0.0 % STILL** | ❌ |
+
+**Le fix DEC-037 + DEC-038 transforme architecture filtre B/C/D
+empiriquement** : pivot detection quadruplé, cascade C quadruplée,
+D3 sextuplée. Mais **B_overall = b1 ∧ b2 ∧ b3 ∧ b4 reste 0 %** car
+**b4 = 3.3 % CRITICAL** continue de gater l'AND collective.
+
+#### Niveau 2 — Smoke tests canonical breakouts
+
+| Ticker × période | Verdict post-fix | Cause |
+|---|---|---|
+| ADOC.PA × 2014 | NOT_DETECTED | Parabolic run-up 2 weeks avant breakout (Round 2 §6.2 prédiction confirmée) |
+| **ANET × 2024** | **NOT_DETECTED** | FILTER A vetoed Aug 16-Oct (Aug 5 Yen carry trade unwind macro régime change — strategy correctly identifies macro veto). Aux weeks A-passing, b2 = 0 % toujours. |
+| NVDA × 2023 | NOT_DETECTED | b4 CRITICAL bottleneck |
+| CROX × 2023 | NOT_DETECTED | b4 CRITICAL bottleneck |
+| AVGO × 2024 | NOT_DETECTED | b4 CRITICAL bottleneck |
+
+**PH11-D3 acceptance condition « trade détecté ✅ » NOT MET** sur
+aucun ticker testé (5 tested).
+
+#### Niveau 3 — Root cause nouveau Suspect #1 module 35
+
+**`filters.py:467` : `b4a = (range_5d / mean_price_5d) <= 0.03`**
+
+Le seuil **0.03 hardcoded** (3 % range / mean) est trop strict pour
+real-world pre-breakout daily ranges (typiquement 5-15 %). Magic
+number CLAUDE.md violation accessoire identifiée (« Pas de magic
+numbers : tout en YAML »).
+
+Math : `B_overall_theoretical = 0.158 × 0.063 × 0.652 × 0.033 = 0.022 %`.
+Pratique : 0 / 5748 = 0 %. Cohérent (échantillon < 1/4500).
+
+### Audit follow-up Trilogy PH11-D4 — Bucket A=0 sur scope module 35
+
+`docs/audits/audit_b2_b4_fix.md` (NEW).
+
+| Axe | Verdict |
+|---|---|
+| 1 — Régression Phase 2-3 | ✅ CLEAN (417/417 strategy tests verts ; 12 nouveaux Minervini ; 0 régression) |
+| 2 — Minervini breakouts détectés | ⚠️ PARTIEL MASSIF (cascade pivot+C transformée, b4 bottleneck) |
+| 3 — Outliers rejetés | ✅ CLEAN (FB3 ADOCIA run-up correctement rejeté, FB4 wide range correctement rejeté) |
+| 4 — Intégration cascade B | ⚠️ PARTIEL (b4 dominant AND) |
+
+**Bucket A = 0 sur scope module 35** (slice semantic fix).
+**Hors scope brief** : nouveau suspect b4 threshold + magic number.
+
+### Pattern méta — 9ème itération bottleneck shift Phase 7+/8/9/10/11
+
+Phase 7+ → 8 → 9 → 10 → 11 ont remonté **9 bottleneck shifts** consécutifs :
+1. FILTER A1 (module 30) → confirmé normal 49.6 %.
+2. Per-ticker B/C/D (module 31) → identifié bottleneck.
+3. b4 first suspect (module 32) → 1.1 % CRITICAL.
+4. Hypothèse A défense by-design (module 32 cross-universe) → confirmé.
+5. Pivot detector (module 33) → 1.6 % bug confirmé.
+6. Callers hardcoded constants divergent (module 34 v1.0 misdiagnose).
+7. YAML B3 lookback/spread + callers (module 34 v1.1) → pivot bug FIXED.
+8. b2/b4 slice (module 35) → semantic FIXED.
+9. **b4 hardcoded threshold `0.03` (Suspect #1 NOUVEAU)**.
+
+Convention durable « bottleneck shift + smoke test empirique
+multi-itération jusqu'à convergence diagnostic » à préserver Phase 12+.
+
+### Worktree gotcha (héritage module 34 v1.1)
+
+`pyproject.toml [tool.pytest.ini_options] pythonpath = ["src"]`
+maintenu (héritage module 34 v1.1 d9b23ab). Sans cette config, pytest
+résout `trader_bot` via editable install pointing main checkout au
+lieu du worktree's `src/`. Documenté.
+
+### Artefacts livrés
+
+- `src/trader_bot/strategy/filters.py:431-471` — 4 slices alignées
+- `tests/strategy/test_filters_b2_b4_minervini.py` — NEW 12 tests (FB1-FB5)
+- `out/validation_chartiste_adoc_2014_post_b2_b4_fix_2026-05-14/` — ADOCIA NOT_DETECTED documenté
+- `out/validation_chartiste_anet_2024_post_b2_b4_fix_2026-05-14/` — ANET 2024 NOT_DETECTED documenté
+- `out/audit_filters_bcd_post_b2b4_2024_2026-05-14/` — SP500 distribution post-fix
+- `docs/audits/audit_b2_b4_fix.md` — Trilogy sweep 4 axes
+
+### 3 paths post-DEC-038 ACCEPTANCE ARBITRAGE (data-only, PH7-D8 respect)
+
+**Option (α) — Accept module 35 partial + tag Phase 11 close** :
+- Fix b2/b4 slice semantic livré ✅.
+- Audit 4 axes CLEAN sur scope brief.
+- Massive empirical improvement b3/d3/C eligibility documenté.
+- Tag candidat `v1.4.0-phase-11-b2-b4-fix`.
+- **Ouvre IDEA-NEW** « b4 hardcoded `0.03` threshold trop strict +
+  CLAUDE.md violation » pour Phase 12+ avec scope :
+  - (1) Expose threshold en YAML (cohérence CLAUDE.md « tout en YAML »).
+  - (2) Tuning empirique threshold pour permettre real-world setups.
+
+**Option (β) — Continue Phase 11 → module 36 fix b4 threshold YAML** :
+- Modif `filters.py:467` : extraire `0.03` en `config.filter_b_pattern.b4_micro_base.range_pct`.
+- Adjust YAML empiriquement (e.g. 0.03 → 0.10 pour cover 10 % daily ranges).
+- **Requires Jean-Yves explicit charter approval écrit** (modif charter
+  YAML + spec b4).
+- Effort S 2-3h.
+- Pattern identique module 34 v1.1 (YAML extraction + tuning).
+
+**Option (γ) — Big picture review** :
+- 9 modules consécutifs Phase 7+/8/9/10/11 ont remonté bottleneck shift à
+  chaque itération. Suggère que strategy SHL-US v1.1 a une spec
+  **fundamentally très conservative** par construction (hypothèse A
+  confirmée 9 fois).
+- Reconsidérer si paper trading démarre quand-même (validation infra
+  réelle) en acceptant 0-2 trades/an empirique sur conditions ultra-
+  rares (vraies tight-base-then-pop sans run-up + macro favorable
+  simultané).
+
+### Stand-by Trader
+
+Stand-by total tant que Strategist + Jean-Yves n'ont pas arbitré options
+(α) / (β) / (γ). 13ème cycle bidirectionnel #4-bis Phase 7/8/9/10/11
+(61ème cumulé Phase 3b+4+4bis+5+6+7+8+9+10+11).
+
+---
+
+*Module 35 livraison Round 3 ACCEPTANCE READY ⚠️ par Claude Trader le
+2026-05-14. **B2/B4 SLICE SEMANTIC FIX LIVRÉ** ✅ (4 slices alignées :
+`bb_widths.iloc[-2]` b2a + `iloc[-6:-1]` b2b last5 + `iloc[-11:-6]` b2b
+prev5 + `daily.iloc[-6:-1]` b4). **MASSIVE EMPIRICAL TRANSFORMATION**
+b3=18.1→65.2 % (+260 %) + d3=6.6→31.5 % (+377 %) + C eligibility
+=18.1→65.2 % (+260 %). **MAIS** B_overall = 0 % STILL (cascade B AND
+gated by b4 3.3 % CRITICAL). **PH11-D3 acceptance NOT MET** sur 5
+tickers testés (ADOCIA / ANET 2024 / NVDA 2023 / CROX 2023 / AVGO 2024)
+— confirmant Round 2 §6.2 prédiction pré-emptive. **Suspect #1 NOUVEAU
+identifié** : `filters.py:467` b4 threshold hardcoded `0.03` trop strict
+pour real-world pre-breakout daily ranges 5-15 % + CLAUDE.md magic
+number violation accessoire. 1349/1349 PASS (régression 0). Ruff
+clean. Audit Trilogy 4 axes Bucket A=0 sur scope brief. 3 paths
+arbitrage post-DEC-038 : (α) accept partial + tag + IDEA-NEW b4 Phase
+12+, (β) continue → module 36 fix b4 threshold YAML, (γ) big picture
+review strategy conservative 9 modules bottleneck shifts. 61ème cycle
+#4-bis cumulé. 9ème bottleneck shift consécutif Phase 7+/8/9/10/11.
+HEAD `9130c1a` jamais push GF-1.*
