@@ -8652,3 +8652,165 @@ indépendantes. Strategy filtre UNIVERSE-AGNOSTIC empiriquement.
 + observations 2026 → potentiellement amendment Phase 9+). Option (b)
 charter amendment reportée. 56 cycles bidirectionnels #4-bis cumulés.*
 
+---
+
+## 2026-05-14 — 🚀 OUVERTURE PHASE 9 — Validation chartiste ADOCIA + DEC-035 amendement EURONEXT + brief module 33 Round 1
+
+### Contexte
+
+Jean-Yves 2026-05-14 propose **6ème investigation décisive** : validation
+chartiste empirique avec **ADOCIA.PA** (Euronext Paris) qui apparaît
+dans la formation chartiste référence comme cas-test SHL-US v1.1
+textbook avec **breakout septembre 2014**.
+
+5 audits stats préalables (modules 29-32-bis) ont confirmé hypothèse
+A défense by-design **sans tester un setup chartiste validé connu**.
+ADOCIA = test décisif qui complète le diagnostic empirique.
+
+**Décision propriétaire Jean-Yves 2026-05-14 — DEC-035** :
+- Amend décision verrouillée #1 CLAUDE.md (3ème amendement après
+  Russell 2000 + IBD 50)
+- Ajout **EURONEXT Paris** à l'univers
+- Permet test ADOCIA.PA single-ticker + ouverture EURONEXT universe
+  pleine Phase 10+ optionnel
+
+### Plan Phase 9 posé
+
+Long plan → **[`docs/phase_9_plan.md`](../docs/phase_9_plan.md)** (~150 lignes).
+
+**1 module core Phase 9** :
+- Module 33 `scripts/validation_chartiste.py` OU extension
+  `audit_filters_bcd.py` single-ticker mode (S 2-3h).
+
+Path forward selon résultat empirique :
+- ✅ Trade détecté ADOCIA → 5 audits stats biaisés, charter OK, paper
+  trading démarre.
+- ❌ Trade non détecté → bug confirmé sub-condition spécifique →
+  debug ciblé Phase 9+.
+
+### Analyse chart ADOCIA setup textbook
+
+| Annotation | Concept SHL-US | Filtre |
+|---|---|---|
+| 1 (févr 2014) | Spike volume → pivot weekly ~18-20€ | Création zone référence |
+| 1bis (avril-juin) | Consolidation latérale > 5 mois | B3 pivot horizontal ≥ 5 weeks touches |
+| 2 (sept 2014) | Triangle ascendant base micro tight | B4 range ≤ 3 % |
+| 3 (fin sept) | Breakout candle volume 2000k+ (3-4× moyen) | C1+C2 breakout candle + volume surge |
+
+Setup Minervini-style textbook. Si bot ne détecte PAS → bug confirmé.
+
+---
+
+### GO Round 2 — brief module 33 validation chartiste ADOCIA
+
+**Test décisif Phase 9. P0 BLOQUANT décision charter post-IDEA-025.**
+
+Long brief → **[`docs/briefs/brief_validation_chartiste_adocia_v1_0.md`](../docs/briefs/brief_validation_chartiste_adocia_v1_0.md)** (~400 lignes).
+
+### Synthèse module 33
+
+- **Extension `scripts/audit_filters_bcd.py`** flag `--ticker ADOC.PA`
+  + `--start 2013-01-01 --end 2014-12-31` (VC-Q1 reco).
+- **OU nouveau script `scripts/validation_chartiste.py`** si extension
+  trop intrusive.
+- **0 modif `strategy/filters.py`** (DEC-001 charte).
+- **0 modif `configs/strategy_shl_us_v1.1.yaml`** (charte).
+- **Indices macros US par défaut** (PH9-D2) — 2014 US bull + EU bull
+  corrélés.
+- **Single-ticker mode** ADOCIA.PA seul.
+- **Earnings stub permissive** `date(2099, 1, 1)` héritage module 32.
+- **Output diagnostic** `out/validation_chartiste_adoc_2014_2026-05-14/` :
+  - Markdown report avec verdict trade détecté ✅/❌
+  - JSON metrics structured
+  - Week-by-week sub-conditions B/C/D fenêtre août-octobre 2014
+  - Comparaison side-by-side annotations chartiste (1/1bis/2/3) vs bot
+  - **Diagnostic clair** : « stratégie OK » OU « sub-condition X bloque ».
+- **6 questions VC-Q1..6** + **5 cas extrêmes VC1-VC5**.
+
+### Spécificités
+
+- **AUCUNE nouvelle dépendance Python**.
+- **Extension utility script** OU nouveau standalone (Trader Round 2
+  choisit).
+- **YFinanceProvider supporte `.PA` suffix nativement** — pas de modif
+  data layer.
+- **PAS d'audit follow-up** requis (pure tooling diagnostic ciblé).
+
+### Pre-flight grep #4-bis impératif Round 2
+
+- `scripts/audit_filters_bcd.py` extension point (argparse, fonction
+  audit_filters_bcd) — choix VC-Q1 extension vs nouveau script.
+- ADOC.PA yfinance fetch test (1 week récent confirme `.PA` suffix
+  support).
+- `data/providers.py` cache parquet path pour ADOC.PA (probablement
+  pas dans cache existant — fetch sera nécessaire).
+- `strategy/filters.py` helpers signature (héritage module 32).
+
+### Reco Strategist sur VC-Q1..6
+
+- VC-Q1 architecture : **extension `audit_filters_bcd.py`** flag
+  `--ticker` v1.0 (réutilisation max).
+- VC-Q2 ticker : **ADOC.PA** suffix yfinance standard.
+- VC-Q3 fenêtre : 2013-2014 (warmup + signaux), focus diagnostic
+  août-octobre 2014.
+- VC-Q4 indices US : OUI v1.0 (PH9-D2 — 2014 corrélation US/EU).
+- VC-Q5 format output : Markdown report + JSON minimum + Plotly bonus.
+- VC-Q6 effort : S 2-3h.
+
+### Engagements / Interdits
+
+#1 #2 #3 #4-bis #6 + GF-1..8.
+
+❌ Modif `strategy/filters.py` DEC-001 charte.
+❌ Modif `strategy/pivot.py` DEC-003 charte.
+❌ Modif `configs/strategy_shl_us_v1.1.yaml` charte.
+❌ Modif modules verrouillés DEC-001..034.
+❌ Tests network réel (mock fetch OU cache parquet).
+❌ Aucune nouvelle dep Python.
+❌ Output recommandation auto charter (PH7-D8).
+❌ Pas de push (GF-1).
+
+### Cible coverage / Effort
+
+- Script : ≥ **80 %** (héritage pattern audit Phase 7/8).
+- Régression suite : 1318 → 1325 PASS attendu (+6-10 tests).
+
+Effort **S (2-3h)** détail brief §3 VC-Q6.
+
+### Commits attendus Round 3 (2-3 séparés)
+
+```
+feat(scripts): extend audit_filters_bcd with --ticker single-ticker mode (OR new validation_chartiste.py)
+trader: validation chartiste run ADOC.PA 2014 (out/validation_chartiste_adoc_2014_2026-05-14/)
+test(scripts): cover VC1-VC5 + 6-10 tests validation_chartiste
+trader: report module 33 validation chartiste ADOCIA ACCEPTANCE READY + verdict
+```
+
+### Note Phase 9 critique — verdict décisif
+
+Trader doit livrer **verdict diagnostic clair** :
+
+✅ **Trade détecté ADOCIA sept 2014** → 5 audits stats biaisés
+periods/univers défavorables (2024 US mega-caps), stratégie OK,
+paper trading démarre.
+
+❌ **Trade NON détecté** → bug confirmé sur sub-condition spécifique.
+Trader identifie le suspect (b3 pivot ? b4 micro base ? c1 breakout
+candle ? autre ?) → Strategist + Jean-Yves arbitrent fix code OU
+charter amendment ciblé.
+
+GO Round 2 (pre-code review `brief_validation_chartiste_adocia_v1_0.md`). 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*Phase 9 ouverte par Claude Strategist le 2026-05-14 post-confirmation
+Jean-Yves « GO brief module 33 ». **Validation chartiste empirique
+ADOCIA septembre 2014** = 6ème investigation décisive complémentaire
+aux 5 audits stats préalables. **DEC-035 bundle** amend décision #1
+CLAUDE.md ajout EURONEXT Paris (3ème amendement). Module 33 single-ticker
+S 2-3h Trader, verdict décisif charter post-IDEA-025. Pattern
+« validation chartiste empirique » établi Phase 9 à préserver post-Phase
+9. 56 cycles bidirectionnels #4-bis cumulés à préserver Phase 9.*
+

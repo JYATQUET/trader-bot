@@ -3278,3 +3278,59 @@ Pattern à préserver Phase 9+ et au-delà : **« smoke test empirique multi-it�
 - **#4-bis bidirectionnel** ✅ : **10ème cycle Phase 7/8 (56ème cumulé)**. Pattern « audit non-intrusif data-driven discriminating cross-universe » confirmé. Path (c) empiriquement INVALIDÉ par découverte cross-universe consistency (b4 plus strict Russell).
 - **#6 coverage report par fichier** ✅ : 0 fichier code modifié (réutilisation pure).
 - **GF-2 héritage** + **GF-7 + GF-8** ✅.
+
+---
+
+## DEC-035 — Amendement décision verrouillée #1 CLAUDE.md : ajout EURONEXT Paris à l'univers (3ème amendement) — décision propriétaire Jean-Yves 2026-05-14
+
+- **Date** : 2026-05-14
+- **Session** : Bundle avec brief module 33 validation chartiste ADOCIA Phase 9
+- **Contexte** : Jean-Yves 2026-05-14 propose validation chartiste empirique avec **ADOCIA.PA** (Euronext Paris, biotech mid-cap) qui apparaît dans la formation chartiste référence comme cas-test SHL-US v1.1 textbook avec breakout septembre 2014. Pour tester ce ticker, l'univers du bot doit pouvoir inclure des actifs Euronext.
+
+### Amendements cumulés décision verrouillée #1 CLAUDE.md
+
+CLAUDE.md row #1 décisions verrouillées originale (Phase 1) :
+> « Univers : S&P 500 + Nasdaq 100 via scraping Wikipedia versionné »
+
+Amendements cumulés par décisions propriétaires Jean-Yves :
+
+| # | Date | Amendement | DEC |
+|---|---|---|---|
+| 1 | 2026-05-14 | +**Russell 2000** (via iShares IWM CSV) | DEC-030 |
+| 2 | 2026-05-14 | +**IBD 50** optionnel manuel YAML | DEC-030 |
+| 3 | 2026-05-14 | +**EURONEXT Paris** (et autres marchés européens à terme) | **DEC-035** (cette décision) |
+
+### Justification empirique
+
+5 investigations stats préalables (modules 29-32-bis, Phase 7+8) sur SP500 + Nasdaq100 + Russell 2000 ont confirmé **hypothèse A (défense by-design)** sans détecter aucun trade. **Aucune n'a testé un setup chartiste validé connu**. Jean-Yves propose le **6ème test décisif** : ADOCIA.PA breakout septembre 2014 — cas-test référence formation chartiste.
+
+Élargir l'univers EURONEXT permet :
+- **Court terme** : module 33 validation chartiste ADOCIA single-ticker test.
+- **Moyen terme** : si validation chartiste OK et Jean-Yves veut élargir, ouverture EURONEXT universe pleine (Phase 10+ optionnel).
+
+### Implications techniques
+
+**Module 33 (Phase 9)** :
+- Single-ticker test ADOCIA.PA uniquement.
+- Indices macros US par défaut (`^GSPC`+`^IXIC`+`^VIX`) — 2014 US bull + EU bull corrélés.
+- 0 modif infrastructure univers (utilise YFinanceProvider `.PA` suffix natif yfinance).
+
+**Phase 10+ optionnel** : ouverture EURONEXT universe pleine impliquerait :
+- Source data Euronext Paris (Boursorama scrape ? Euronext API ? liste manuelle YAML pattern macro_calendar ?)
+- Adaptation indices macros FILTER A européens (`^FCHI` CAC40 + `^STOXX50E` STOXX 50 + autre) — modif `strategy/filters.py` lock v1.1.X requires charter approval explicit
+- Refresh strategy YAML (eur/usd FX, currency conversion, etc.)
+- Effort M-L 10-15h
+
+**Phase 10+ NON décidée maintenant** — DEC-035 ouvre seulement la porte au module 33 single-ticker. Pleine intégration EURONEXT à arbitrer post-validation chartiste.
+
+### Conformité charte CLAUDE.md
+
+CLAUDE.md interdits stricts : « Pas de modification des paramètres de la stratégie (seuils, pourcentages) sans approbation ».
+
+DEC-035 **NE MODIFIE PAS les paramètres stratégie** (seuils, %). Elle **amend l'univers cible** (décision propriétaire row #1). Pattern cohérent DEC-030 (Russell 2000 + IBD 50).
+
+### Statut
+
+`active` ✅ — DEC-035 documente l'amendement formellement. Test single-ticker ADOCIA.PA débute via module 33.
+
+---

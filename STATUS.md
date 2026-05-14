@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-034 ACCEPTANCE module 32-bis Russell mini-audit + 🎉 IDEA-025 RÉSOLUE DÉFINITIVEMENT** — Russell b4 0.7 % CRITICAL **PIRE** que SP500 1.1 %. **Path (c) EMPIRIQUEMENT INVALIDÉ**. Hypothèse A (défense by-design) CONFIRMÉE cross-universe (5 investigations indépendantes). Strategy filtre UNIVERSE-AGNOSTIC — b4 intrinsèquement strict pour profil mid-cap volatile. **2 paths viables restants** : (a) accept défense informée + paper trading conservateur **RECOMMANDÉ Strategist** OU (b) charter amendment lock v1.1.X b4/d3 (requires Jean-Yves explicit charter approval écrit))
+**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 9 — Validation chartiste empirique ADOCIA + DEC-035 amendement décision #1 CLAUDE.md ajout EURONEXT** post-confirmation Jean-Yves « GO brief module 33 ». 5 audits stats préalables avaient confirmé hypothèse A défense by-design mais aucun n'avait testé un **setup chartiste validé connu** (formation référence). Module 33 = 6ème investigation décisive single-ticker ADOCIA.PA breakout sept 2014. Si trade détecté → stratégie OK, 5 audits stats biaisés. Si non détecté → bug confirmé sub-condition spécifique → debug ciblé. Plan Phase 9 + brief module 33 v1.0 posés. Pattern « validation chartiste empirique » à préserver post-Phase 9. Effort S 2-3h Trader)
 
 ---
 
@@ -229,7 +229,10 @@ Détail complet : `bridge/decisions.md`.
 | **Jean-Yves arbitrage post-DEC-033 → option (c) retenue** | path (c) Russell ciblé mini-audit 2024 | Jean-Yves | ✅ option (c) retenue 2026-05-14 |
 | **Phase 8 N+2 Russell mini-audit (module 32-bis)** | re-run `scripts/audit_filters_bcd.py --universe-yaml configs/universe_russell2000.yaml --max-tickers 150 --year 2024` (0 code modifié, réutilisation pure) | Trader | ✅ EXECUTED chaîne 2 commits `c4c0c8c` artifacts + `935bcc9` handoff — 118/150 cachés OK, 4578 A-passing tuples, 0 fetch yfinance |
 | **Phase 8 N+2 DEC-034** | acceptance module 32-bis + 🎯 **PATH (c) EMPIRIQUEMENT INVALIDÉ** + ✅ IDEA-025 RÉSOLUE DÉFINITIVEMENT | Strategist | ✅ émis (`bridge/decisions.md`) — b4 SP500 1.1 % vs Russell 0.7 % cross-universe consistency, hypothèse A confirmée 5 investigations indépendantes, pattern « bottleneck shift » 4 itérations consécutives |
-| **Jean-Yves arbitrage FINAL post-DEC-034** | 2 paths viables : **(a) accept défense informée + tag close + paper conservateur RECOMMANDÉ Strategist** / (b) charter amendment lock v1.1.X b4/d3 (requires explicit approve écrit) | Jean-Yves | ⏳ décision finale attendue |
+| **Jean-Yves arbitrage post-DEC-034 → option (β) retenue** | proposition validation chartiste empirique ADOCIA tirée formation chartiste | Jean-Yves | ✅ proposition retenue 2026-05-14 — pattern « test chartiste connu » 6ème investigation décisive |
+| **Phase 9 ouverture** | Plan Phase 9 validation chartiste empirique + DEC-035 amendement décision #1 ajout EURONEXT Paris | Strategist + Jean-Yves | ✅ `docs/phase_9_plan.md` posé + DEC-035 documentée |
+| **Phase 9 N+1** | module 33 `scripts/validation_chartiste.py` OU extension `audit_filters_bcd.py` flag `--ticker` brief Round 1 (ADOCIA.PA breakout sept 2014 single-ticker) | Strategist | ✅ `docs/briefs/brief_validation_chartiste_adocia_v1_0.md` posé — S 2-3h |
+| **Phase 9 N+1 Round 2** | module 33 pre-code review | Trader | ⏳ pending |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
