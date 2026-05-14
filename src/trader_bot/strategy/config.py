@@ -63,8 +63,31 @@ class FilterBB1Config(_BaseModel):
     b1d_lookback_weeks: int = 9
 
 
+class FilterBB3PivotParams(_BaseModel):
+    """B3 — bullish pivot (clean horizontal resistance) detector parameters.
+
+    DEC-037 / module 34 v1.1 lock — defaults aligned with the empirical
+    ADOCIA breakout 2014-09-26 sweep (cf. ``docs/briefs/
+    brief_fix_pivot_detector_v1_1.md``). Earlier hardcoded constants
+    (``lookback_weeks=26``, ``max_spread_pct=0.015``) were too strict
+    for Minervini-style multi-month consolidation bases.
+    """
+
+    lookback_weeks: int = 35
+    min_touches: int = 2
+    max_spread_pct: float = 0.15
+    min_separation_weeks: int = 5
+
+
+class FilterBB3CleanPivotConfig(_BaseModel):
+    """B3 — clean pivot detector configuration (function + params)."""
+
+    params: FilterBB3PivotParams = FilterBB3PivotParams()
+
+
 class FilterBPatternConfig(_BaseModel):
     b1_strong_bull_trend: FilterBB1Config = FilterBB1Config()
+    b3_clean_pivot: FilterBB3CleanPivotConfig = FilterBB3CleanPivotConfig()
 
 
 # --- FILTER C -------------------------------------------------------------
@@ -392,6 +415,8 @@ __all__ = [
     "FilterAA3PivotDefinition",
     "FilterAConfig",
     "FilterBB1Config",
+    "FilterBB3CleanPivotConfig",
+    "FilterBB3PivotParams",
     "FilterBPatternConfig",
     "FilterCBreakoutConfig",
     "FilterDExclusionsConfig",

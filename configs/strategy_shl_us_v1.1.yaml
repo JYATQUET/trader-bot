@@ -72,10 +72,18 @@ filter_b_pattern:
 
   b3_clean_pivot:
     function: detect_pivot_horizontal_haussier
+    # DEC-037 / module 34 v1.1 lock (Jean-Yves « ok (i.a) + (i.b) »
+    # 2026-05-14) — params widened from initial DEC-001 defaults to
+    # match Minervini-style multi-month consolidation bases. Empirical
+    # ADOCIA.PA 2014-09-26 sweep (validation_chartiste module 33) :
+    #   lookback_weeks=26 + max_spread_pct=0.015 → pivot None at any
+    #   spread setting.
+    #   lookback_weeks=35 + max_spread_pct=0.15 → PIVOT 18.79 €
+    #   (2 touches, natural cluster spread 12.88 %).
     params:
-      lookback_weeks: 26
+      lookback_weeks: 35
       min_touches: 2
-      max_spread_pct: 0.015
+      max_spread_pct: 0.15
       min_separation_weeks: 5
     condition: "pivot is not None"
 
