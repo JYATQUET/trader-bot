@@ -9828,3 +9828,89 @@ Strategist cumulé acquitté (brief v1.0 §4 omission `bb_widths.iloc[-1]`
 hypothèse → Trader grep authoritative + empirical sweep = ground
 truth » 8 confirmations consécutives.*
 
+---
+
+## 2026-05-14 — 🎯 DEC-038 PARTIAL ACCEPTANCE module 35 + 🚀 OUVERTURE Phase 11 N+2 + brief module 36 fix b4a threshold YAML (Jean-Yves « go b »)
+
+**HEAD strategist** : à venir post-commit
+**HEAD Trader Round 3 module 35** : `80ee835` (chaîne 2 commits worktree, jamais push GF-1)
+
+### DEC-038 PARTIAL ACCEPTANCE module 35 — émise
+
+Détail complet : `bridge/decisions.md` DEC-038.
+
+**Acquis** :
+- ✅ Scope brief intégralement livré (4 slices alignées + 8ème #4-bis intégré)
+- ✅ Transformation empirique massive (b3 +260% / d3 +377% / C +260%)
+- ✅ Coverage 100% strategy/filters.py maintenu
+- ✅ 0 régression strategy/* (417/417 tests)
+- ✅ 12 nouveaux tests Minervini FB1-FB5
+- ✅ Audit Trilogy 3/4 CLEAN (axe 2 PARTIAL MASSIF), Bucket A = 0
+
+**Non-acquis (scope Phase 11 N+2)** :
+- ⚠️ PH11-D3 ANET 2024 NOT_DETECTED (FILTER A macro veto Yen carry — by-design correct)
+- ⚠️ NVDA 2023 / CROX 2023 / AVGO 2024 NOT_DETECTED dû b4a hardcoded 0.03 magic number
+- ⚠️ ADOCIA NOT_DETECTED dû parabolic run-up (IDEA NEW « setup atypique hors-périmètre SHL-US v1.1 »)
+
+### Jean-Yves arbitrage 2026-05-14 « go b » — option (β) retenue
+
+3 paths arbitrés :
+- (α) Accept partial + tag direct — REJETÉ
+- **(β) Phase 11 N+2 module 36 fix b4a threshold YAML S 2-3h + timebox (γ) conditionnel — RETENU**
+- (γ) Big picture review immédiat — différé conditionnel post-module 36
+
+**3ème explicit charter approval écrit DEC-001 lock v1.1.X** Phase 7-11 (1er pivot Phase 10, 2ème b2/b4 Phase 11 N+1, 3ème b4a threshold Phase 11 N+2).
+
+### Brief module 36 v1.0 posé
+
+Fichier : `docs/briefs/brief_fix_b4_range_threshold_v1_0.md`
+
+**Mission** : extraire `0.03` hardcoded `strategy/filters.py:466` → YAML param `filter_b_pattern.b4_tight_micro_base.b4a_range_pct` (pattern Phase 10 module 34 v1.1) + ajuster empiriquement `0.03 → 0.10` (basé observation real-world 5-15 % pre-breakout daily ranges).
+
+**Scope strict** :
+1. Modif `strategy/filters.py:466` lecture YAML param
+2. Modif `configs/strategy_shl_us_v1.1.yaml:82-84` ajout numeric threshold
+3. Refactor caller(s) `_evaluate_b4` passage param (pattern Phase 10 callers drift)
+4. Re-run `scripts/validation_chartiste.py` 4 tickers canoniques (ANET 2024 + NVDA 2023 + CROX 2023 + AVGO 2024)
+5. Audit follow-up Trilogy 4 axes
+6. 0 modif slicing logic (DEC-038 conservé intégralement)
+7. b4b distance check 3% inchangé (sémantiquement légitime « near pivot »)
+
+**Conditions DEC-039 FULL ACCEPTANCE** :
+1. Tests regression Phase 2-3 verts (0 régression strategy.* — 417/417)
+2. YAML extract clean (0 hardcoded 0.03 b4a restant, b4b 3% conservé)
+3. Re-run 4 tickers : ≥1 ticker NVDA 2023 / CROX 2023 / AVGO 2024 DETECTED
+4. Audit Trilogy CLEAN
+5. Coverage 100% maintenu strategy/filters.py
+6. Ruff + mypy clean
+
+**Si STILL 0 trades 4 tickers** : escalation Jean-Yves path (γ) big picture review obligatoire.
+
+**Effort** : S 2-3h (pattern Phase 10 reproduit, scope minimal vs module 34 v1.1).
+
+### Workflow Round 2 attendu
+
+1. Grep authoritative :
+   - `_evaluate_b4` callers (`evaluate_filter_b` + tests + scripts)
+   - Hardcoded `0.03` instances (b4a vs b4b discrimination)
+   - `StrategyConfig` extension pattern Phase 10 `B3CleanPivotConfig`
+2. 6 FX-Q AGREE/RFC strict
+3. **Sweep empirique optionnel mais recommandé** : test valeurs `0.05/0.08/0.10/0.12/0.15` sur 4 tickers AVANT validation default `0.10` (FX-Q1 fact-based)
+4. Verdict READY / RFC / BLOQUÉ + commit hash worktree
+
+### Méta-pattern Phase 7-11
+
+9ème bottleneck shift consécutif. Pattern structurel détecté — strategy SHL-US v1.1 accumulation magic numbers non-paramétrés YAML (problème paramétrage code, pas dérive stratégique). Test décisif module 36.
+
+GO Round 2 (pre-code review `brief_fix_b4_range_threshold_v1_0.md`). 🚀
+
+⏸️ Trader Agent #2 bascule Round 2 module 36.
+
+---
+
+*Arbitrage Jean-Yves Round 3 module 35 retenu 2026-05-14 : (β) module 36
+fix b4a threshold YAML + timebox (γ) conditionnel. 3ème fix code DEC-001
+lock v1.1.X « go b ». 61 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11. Pattern Phase 10 reproduit (YAML extract +
+callers refactor, pas modif sémantique slicing).*
+

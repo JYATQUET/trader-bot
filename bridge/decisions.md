@@ -3612,3 +3612,109 @@ C'est **exactement le même type de bug** que pivot detector callers (logique im
 - **#4-bis bidirectionnel** ✅ : **12ème cycle Phase 7/8/9/10 (59ème cumulé)**. **7ème mea culpa Strategist cumulé** Phase 6+/7/8/9/10 (brief v1.0 misdiagnose corrigé par Trader Round 2 empirical sweep). Convention durable confirmée 7 fois consécutives : « brief Strategist hypothesis based on logs/intuition → Trader grep authoritative + empirical sweep = ground truth ».
 - **#6 coverage report par fichier** ✅ : tous callers ≥ 95 % maintenu + 100 % pivot.py.
 - **GF-7 + GF-8** ✅.
+
+---
+
+## DEC-038 — Module 35 fix b2/b4 slicing PARTIAL ACCEPTANCE — 2026-05-14
+
+- **Module** : `strategy/filters.py:431-471` (`_evaluate_b2` + `_evaluate_b4`)
+- **Phase** : 11 N+1
+- **Trader Agent #2 commit HEAD** : `80ee835` (chaîne 2 commits Round 3 worktree, jamais push GF-1)
+- **Charter approval** : Jean-Yves explicit charter approval écrit « go B » 2026-05-14 (2ème fix code DEC-001 lock v1.1.X)
+
+### Scope brief intégralement livré ✅
+
+4 slices alignées spec chartiste textbook (exclude breakout candle, pre-breakout window only) :
+
+| # | Slice | Avant | Après |
+|---|---|---|---|
+| 1 | BB width current bar (b2a) | `bb_widths.iloc[-1]` | `bb_widths.iloc[-2]` (**8ème #4-bis catch Strategist intégré**) |
+| 2 | Weekly tightness last 5 (b2b) | `weekly_high.iloc[-5:]` | `weekly_high.iloc[-6:-1]` |
+| 3 | Weekly tightness prev 5 (b2b) | `weekly_high.iloc[-10:-5]` | `weekly_high.iloc[-11:-6]` |
+| 4 | Daily range 5d (b4a) | `daily.tail(5)` | `daily.iloc[-6:-1]` |
+
+- **Coverage strategy/filters.py 100% maintenu**
+- **0 régression strategy/* (417/417 tests pré et post)**
+- **12 nouveaux tests Minervini FB1-FB5** + edge cases `len<6`
+- **Ruff clean**
+
+### Transformation empirique massive (SP500 148×39 2024)
+
+| Métrique | Pré-fix | Post-fix | Delta |
+|---|---|---|---|
+| b3 pivot pass | 18.1 % | **65.2 %** | +260 % |
+| d3 R% normal | 6.6 % | **31.5 %** | +377 % |
+| C eligibility | 18.1 % | **65.2 %** | +260 % |
+
+→ **Fix sémantique prouvé empiriquement correct sur ≥3 filtres distincts**.
+
+### PH11-D3 NOT MET — bottleneck b4a magic number identifié
+
+| Ticker | Verdict | Cause |
+|---|---|---|
+| ADOCIA 2014 | NOT_DETECTED | Parabolic run-up 2 semaines pré-breakout (setup atypique hors-périmètre SHL-US v1.1) — **IDEA NEW documentée** |
+| ANET 2024 | NOT_DETECTED | **FILTER A macro veto Aug 5 Yen carry trade unwind correction — strategy macro by-design correct** |
+| NVDA 2023 | NOT_DETECTED | b4a bottleneck (hardcoded 0.03 threshold) |
+| CROX 2023 | NOT_DETECTED | b4a bottleneck (hardcoded 0.03 threshold) |
+| AVGO 2024 | NOT_DETECTED | b4a bottleneck (hardcoded 0.03 threshold) |
+
+**Math empirique** : `0.158 × 0.063 × 0.652 × 0.033 = 0.022 %` théorique trades → b4a = bottleneck collectif AND.
+
+### Suspect #1 NOUVEAU — violation CLAUDE.md « Pas de magic numbers »
+
+```python
+# strategy/filters.py:466
+b4a = (range_5d / mean_price_5d) <= 0.03  # 0.03 hardcoded magic number
+```
+
+- Trop strict pour pre-breakout daily ranges réels 5-15 %
+- **9ème bottleneck shift consécutif** Phase 7-11
+- Scope module 36 Phase 11 N+2 (YAML extract + adjust empirique)
+
+### Audit Trilogy 4 axes (PH11-D4)
+
+| Axe | Statut |
+|---|---|
+| 1. Régression Phase 2-3 | ✅ CLEAN |
+| 2. Minervini breakouts | ⚠️ PARTIAL MASSIF (b4a bottleneck) |
+| 3. Outliers rejetés | ✅ CLEAN (FB3 ADOCIA run-up rejected, FB4 wide range rejected) |
+| 4. Intégration cascade B | ⚠️ PARTIAL (b4a dominant) |
+
+Bucket A = 0 sur scope module 35.
+
+### Jean-Yves arbitrage post-DEC-038 : option (β) retenue 2026-05-14 « go b »
+
+3 paths arbitrés :
+- **(α)** Accept partial + tag `v1.4.0-phase-11-b2-b4-fix` + IDEA NEW Phase 12+ — REJETÉ
+- **(β)** ✅ Phase 11 N+2 module 36 fix b4a threshold YAML S 2-3h + timebox (γ) conditionnel — **RETENU**
+- **(γ)** Big picture review immédiat — différé conditionnel post-module 36 si STILL 0 trades 4 tickers
+
+### Statut
+
+- **`active` ✅ partial acceptance** (fix sémantique livré + transformation empirique massive, b4a hardcoded magic number scope Phase 11 N+2)
+- **Tag différé** post-DEC-039 module 36 → `v1.4.0-phase-11-b2-b4-b4a-fix` (consolidé)
+
+### Bilan engagements module 35
+
+- **#1 symbolique** ✅ : héritage Phase 2-3 fixtures.
+- **#2 anti-monotonicité** ✅ : 4 slices alignées + tests FB1-FB5 + régression + audit Trilogy 4 axes.
+- **#3 types exhaustifs** ✅ : signatures `_evaluate_b2` + `_evaluate_b4` inchangées, guards étendus.
+- **#4-bis bidirectionnel** ✅ : **13ème cycle Phase 7/8/9/10/11 (61ème cumulé)**. **8ème mea culpa Strategist cumulé** (brief v1.0 §4 omission `bb_widths.iloc[-1]` 4ème slice). Convention durable 8 confirmations consécutives.
+- **#6 coverage report par fichier** ✅ : 100 % maintenu strategy/filters.py.
+- **GF-7 + GF-8** ✅.
+
+### Pattern « bottleneck shift » — 9ème itération consécutive Phase 7-11
+
+| # | Phase | Bottleneck |
+|---|---|---|
+| 1 | 7 N+1 | UE10 BLOCKED (cap 150 SP500-only) |
+| 2 | 7 N+2 | FILTER A1 macro veto (audit by-design) |
+| 3 | 7 m31 | A∧B∧C∧D collective veto |
+| 4 | 8 N+1 | b4 1.1 % CRITICAL |
+| 5 | 8 N+2 | b4 Russell cross-universe |
+| 6 | 9 N+1 | pivot detector callers + YAML |
+| 7 | 10 N+1 | b2/b4 slicing breakout candle |
+| 8 | 11 N+1 | `bb_widths.iloc[-1]` (#4-bis catch n°8) |
+| **9** | **11 N+1 → 11 N+2** | **b4a 0.03 hardcoded magic number** |
+
+Méta-signal : pattern structurel — strategy SHL-US v1.1 accumulation magic numbers non-paramétrés YAML (problème paramétrage code, pas dérive stratégique). Test décisif module 36 : si ≥1 ticker canonique DETECTED post-fix → fix sémantique + YAML prouvés. Si STILL 0 trades → escalation γ big picture review obligatoire.
