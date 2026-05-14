@@ -8791,3 +8791,222 @@ veto systematic, cause racine = strategy filter pas univers).
 réel ~5h (anticipation 9-12h, ~50 % plus rapide grâce URL iShares
 fetched + factories rodés). DEC-030 acceptance gated sur décision
 Strategist (3 paths proposés VALIDATION_NOTE.md).*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review `brief_audit_filter_a1_v1_0.md` (Phase 7 module 30 audit non-intrusif)
+
+=== Round 2 — Pre-code review brief_audit_filter_a1_v1_0.md ===
+
+§1 HEAD pré-code : `fdf166b` (Strategist DEC-030 ACCEPTANCE +
+UE10 escalation + brief module 30). Brief audit_filter_a1_v1_0.md
+~430 lignes.
+
+§2 Pre-flight grep #4-bis (5 items) :
+
+**§2.1 — `strategy/filters.py` helpers A1 publics** (`strategy/
+filters.py:57-136`) :
+
+```python
+def evaluate_filter_a(
+    sp500_weekly: pd.DataFrame,
+    nasdaq_weekly: pd.DataFrame,
+    vix_daily: pd.DataFrame,
+    macro_report: MacroFreshnessReport,
+    *,
+    config: StrategyConfig,
+    ref_date: pd.Timestamp,
+    a3_pivot_detector: PivotDetector | None = None,
+) -> FilterAResult: ...
+```
+
+**A1 implémentation interne** (lines 88-96) :
+
+```python
+a1_gspc = _close_above_sma_for_n_weeks(sp500_weekly, ref_date, period=20, n=4)
+a1_ixic = _close_above_sma_for_n_weeks(nasdaq_weekly, ref_date, period=20, n=4)
+sub["a1"] = a1_gspc and a1_ixic
+details["a1"] = {"gspc": a1_gspc, "ixic": a1_ixic}
+```
+
+**4 sub-conditions FILTER A complètes** (lines 71-83 docstring +
+85-129 body) :
+
+- **A1** : `^GSPC` AND `^IXIC` weekly close > SMA20w pour les
+  **4 derniers weekly bars complétés**.
+- **A2** : `^GSPC` AND `^IXIC` SMA20w[0] > SMA20w[-3] (slope
+  positive sur 3 weeks).
+- **A3** : Pas de pivot bearish break sur les 8 derniers weekly
+  bars. **Fails-closed si `a3_pivot_detector=None`** (« no detector
+  injected — FAIL-CLOSED »).
+- **A4** : VIX daily close[0] < 25.0.
+
+**FilterAResult** (`strategy/types.py:108-114`) :
+```python
+@dataclass(frozen=True, slots=True)
+class FilterAResult(FilterResult):
+    # FilterResult fields:
+    name: str
+    passed: bool
+    sub_results: dict[str, bool]   # {"a1": bool, "a2": bool, ...}
+    details: dict[str, Any]         # nested per-sub diag dicts
+```
+
+**`details["a1"] = {"gspc": bool, "ixic": bool}`** — parfait pour
+le audit sub-decomposition.
+
+**§2.2 — Macro index utilisé par A1** (cf. §6.1 écart mineur) :
+
+A1 utilise **BOTH `^GSPC` (SP500) AND `^IXIC` (Nasdaq Composite)**
+simultanément (les 2 doivent être au-dessus SMA20w pour les 4
+dernières semaines). Plus A4 utilise `^VIX`.
+
+Brief FA-Q1 reco "**probablement `^GSPC`**" → **incomplet**. Audit
+réel doit fetcher **3 indices** : `^GSPC` + `^IXIC` (A1+A2) + `^VIX`
+(A4). Voir §6.1 mineur.
+
+**§2.3 — `YFinanceProvider.fetch_ohlcv`** (`data/providers.py:107-138`) :
+
+```python
+provider.fetch_ohlcv(
+    ticker: str,
+    start: date,
+    end: date,
+    frequency: str = "daily",        # "daily" | "weekly"
+    *,
+    use_cache: bool = True,
+    refresh: bool = False,
+) -> OHLCVBundle
+```
+
+`OHLCVBundle.raw` est un `pd.DataFrame` indexé par date. Cache
+parquet via `OHLCVCache(root="./cache")` (déjà utilisé
+`scripts/run_backtest_demo.py`).
+
+**§2.4 — `StrategyConfig` load pattern** (`strategy/config.py:329-364`) :
+
+```python
+from trader_bot.strategy.config import load_strategy_config, StrategyConfig
+config = load_strategy_config(Path("configs/strategy_shl_us_v1.1.yaml"))
+```
+
+`StrategyConfig` est un Pydantic `_BaseModel` qui charge les params
+nécessaires (strategy_id, indicators, etc.) pour `evaluate_filter_a`.
+
+**§2.5 — `out/backtest_validation_russell2000_5y/VALIDATION_NOTE.md`** :
+
+Relu. Contexte UE10 BLOCKED confirmé : log `FILTER A failed:
+sub={'a1': False, 'a2': True, 'a3': True, 'a4': True}` chaque
+semaine 2020-2024 → A1 est l'unique blocker. A3=True dans le log
+veut dire que le pivot_detector a été correctement injecté par
+le backtest runner et A3 a passé (pas de pivot bearish break).
+
+§3 Réponses FA-Q1..6 :
+
+- **FA-Q1** (macro index ^GSPC ou ^IXIC ?) : **AGREE avec correction
+  §6.1** — A1 utilise **BOTH `^GSPC` AND `^IXIC`** (§2.1
+  authoritative). Audit doit fetcher les 2. Brief reco "probablement
+  ^GSPC" était partiel.
+- **FA-Q2** (fenêtre 10 ans 2015-2024) : **AGREE strict**. 2 cycles
+  complets bull/bear, plus représentatif que 5 ans biaisés UE10.
+- **FA-Q3** (sub-conditions A1 exhaustives) : **AGREE strict**.
+  A1 a 2 sous-décompositions (a1_gspc + a1_ixic) exposées via
+  `FilterAResult.details["a1"]`. Audit log les 2 séparément +
+  overall.
+- **FA-Q4** (Markdown + JSON + Plotly) : **AGREE strict**.
+- **FA-Q5** (NO auto-recommendations) : **AGREE strict** — PH7-D8
+  data brute pour Jean-Yves charter decision.
+- **FA-Q6** (effort S-M 4-7h) : **AGREE avec note** — Trader
+  anticipe **lower bound ~4-5h** grâce :
+  - `evaluate_filter_a` réutilisable directement (pas de
+    réimplémentation A1).
+  - Pattern factories tests + mocked providers rodés.
+  - Plotly time-series simple (pattern reporting/html_report.py).
+
+§4 API à étendre :
+
+- `scripts/audit_filter_a1.py` (NEW ~250 lignes) :
+  - `audit_filter_a1(macro_indices, start, end, output_dir)` — top
+    function.
+  - Fetcher 3 indices via YFinanceProvider (^GSPC weekly + ^IXIC
+    weekly + ^VIX daily).
+  - Loop weekly ref_dates entre [start+warmup, end].
+  - Pour chaque ref_date, call `evaluate_filter_a(...)` avec stubs
+    raisonnables :
+    - `macro_report` : synthetic FRESH report (n'affecte pas A1).
+    - `a3_pivot_detector` : stub `lambda _: None` → A3 fails-closed
+      mais on n'analyse pas A3 (focus A1).
+    - `config` : `load_strategy_config(strategy_yaml)`.
+    - `ref_date` : pd.Timestamp weekly.
+  - Extraire `result.details["a1"] = {"gspc", "ixic"}` + overall
+    `result.sub_results["a1"]`.
+  - Aggrégate par année + par régime marché (bull / bear / choppy
+    via SPY classifier).
+  - Renderer Markdown + JSON + Plotly chart.
+- `tests/scripts/__init__.py` (NEW si absent).
+- `tests/scripts/test_audit_filter_a1.py` (NEW ~200 lignes, ~12-15
+  tests FA1-FA6 + edge cases).
+
+§5 Effort estimé : **S-M 4-7h brief**, Trader anticipe **4-5h**.
+
+§6 Écarts design↔réalité : **1 mineur (Bucket B brief)**.
+
+**§6.1 — FA-Q1 brief reco "probablement `^GSPC`" incomplet**
+(mineur, design clarification) :
+
+Brief §3 FA-Q1 reco : "Probablement `^GSPC` per spec SHL-US v1.1 (à
+confirmer empiriquement)".
+
+**Réalité grep authoritative §2.1** : `evaluate_filter_a()` utilise
+**`^GSPC` AND `^IXIC`** simultanément pour A1+A2 + `^VIX` pour A4.
+Audit doit fetcher **3 indices** pour pouvoir appeler la même
+fonction A complète et extraire A1 sub-decomposition propre.
+
+**Conséquence Round 3** : `audit_filter_a1()` fetches 3 indices
+(non 1), pre-converted weekly pour SP500/Nasdaq et daily pour VIX.
+Effort marginal +0.3h (un fetch supplémentaire chacun avec cache).
+
+Pattern récurrent #4-bis catches Strategist omission (4ème
+fois Phase 6+/7 après §6.1 module 27 + §6.1 module 28 + §6.1
+module 29). Convention « brief listing best-effort, Trader grep
+authoritative » confirmée.
+
+§7 Verdict : **READY ✅** avec §6.1 mineur résolu inline Round 3 :
+
+- 6/6 FA-Q AGREE strict (FA-Q1 avec correction inline 3 indices).
+- Grep #4-bis 5/5 items vérifiés (+ découverte A1 utilise BOTH
+  ^GSPC + ^IXIC ; FilterAResult.details["a1"] = {gspc, ixic}
+  parfait pour sub-decomposition audit).
+- **§6.1 mineur Bucket B** : 3 indices au lieu de 1. Trader Round 3
+  ajustera fetcher liste.
+- Effort S-M 4-7h brief, Trader anticipe 4-5h.
+- 0 lock requis. 0 nouvelle dep Python (pandas + yfinance +
+  Plotly + loguru déjà dispo).
+- 0 audit follow-up (pure tooling, non-intrusif strategy).
+
+### Demande Strategist
+
+**Recommandation Trader** : **GO Round 3 direct** avec §6.1 inline
+correction (audit fetch 3 indices ^GSPC + ^IXIC + ^VIX au lieu de
+1 seul). Pas de lock v1.1 nécessaire.
+
+### Pas de commit Round 2 (pre-code review documentaire)
+
+HEAD reste `fdf166b`. Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant). Pas de push (GF-1).
+
+⏸️ **Stand-by Strategist** : GO Round 3 direct.
+
+---
+
+*Round 2 pre-code review brief_audit_filter_a1_v1_0.md livré le
+2026-05-14 par Claude Trader. Verdict : **READY ✅**. 6/6 FA-Q AGREE
+strict (FA-Q1 corrigée §6.1 inline). Grep #4-bis 5/5 items vérifiés
++ découverte A1 utilise BOTH `^GSPC` AND `^IXIC` (brief reco "^GSPC
+probable" incomplet — pattern récurrent 4ème fois Phase 6+/7
+catches Strategist brief omissions). FilterAResult.details["a1"] =
+{gspc, ixic} prêt pour sub-decomposition audit. Effort S-M brief
+4-7h, Trader anticipe 4-5h (~30 % plus rapide grâce evaluate_
+filter_a réutilisable directement). 0 lock v1.1, 0 nouvelle dep,
+0 audit follow-up. 5ème cycle bidirectionnel #4-bis Phase 7
+(51ème cumulé). Pas de commit ni push.*
