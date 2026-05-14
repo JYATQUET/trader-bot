@@ -6797,3 +6797,152 @@ refactor low-level). Post-DEC-029 = Phase 6+ CLOSE + tag candidat
 `v1.3.0-phase-6-thread-safe-aligned`. 47 cycles bidirectionnels
 #4-bis cumulés.*
 
+---
+
+## 2026-05-14 — GO Round 3 module 28 direct + R3-D1/R3-D2 (scope 7 modules)
+
+### Contexte
+
+Trader Round 2 (`0a821eb`) **READY ✅** sur
+`brief_operating_mode_alignment_v1_0.md`. 5/5 grep #4-bis + bonus
+inventaire exhaustif, 6/6 OM-Q AGREE strict, 1 mineur §6.1 Bucket B
+légitime catché.
+
+**Inventaire authoritative Trader Round 2** (cross-check Strategist :
+mon brief §4.2 était incomplet) :
+
+| Module | Ligne | Literal local | Valeurs |
+|---|---|---|---|
+| `broker/ib_paper.py` | 56 | `OperatingMode` | 2 |
+| `state/persistence.py` | 56 | `OperatingMode` | 2 |
+| `dashboard/app.py` | 47 | `DashboardOperatingMode` | 2 |
+| **`scheduler/jobs.py`** | **80** | **`OperatingMode`** | **2 ⚠️ manquant brief** |
+| **`pipeline/live.py`** | **82** | **`OperatingMode`** | **2 ⚠️ manquant brief** |
+| `safety/kill_switches.py` | 62 | `OperatingMode` | 4 |
+
+**Mea culpa Strategist mineur** : brief §4.2 listait 5 modules mais
+grep authoritative trouve 7 (5 brief + scheduler + pipeline). Pattern
+récurrent #4-bis catches Strategist omissions (déjà 2ème fois Phase 6+
+après §6.1 module 27 PersistenceStore signature).
+
+### R3-D1 — Scope révisé 7 modules (résout §6.1)
+
+**Décision** : **inclusion scheduler/jobs.py + pipeline/live.py
+dans le scope migration typing**, cohérent PH6-D7 strict 4 valeurs
+partout.
+
+Sans cette inclusion, ces 2 modules garderaient des `Literal` locaux
+2 valeurs distincts → drift silencieux contradiction PH6-D7 + risque
+divergence future Phase 7+ PILOT.
+
+**7 modules migration typing** :
+1. `state/persistence.py` PR1 (DEC-017 + lock v2.0 DEC-028)
+2. `dashboard/app.py` DA-Q7 (DEC-024)
+3. `dashboard/main.py` DM-Q5 (DEC-027)
+4. `safety/kill_switches.py` mode-aware severity (DEC-022)
+5. `broker/ib_paper.py` GF-2 (DEC-016)
+6. **`scheduler/jobs.py`** (DEC-019) — nouveau scope R3-D1
+7. **`pipeline/live.py`** (DEC-020) — nouveau scope R3-D1
+
+**Effort marginal** : +0.3h vs scope brief 5 modules (Trader
+anticipation 3-4h total reste cohérent estimation S 3-5h).
+
+### R3-D2 — `DashboardOperatingMode` alias backward compat (résout §6.2)
+
+**Problème §6.2** : `dashboard/app.py:47` utilise un alias local nommé
+`DashboardOperatingMode` (pas `OperatingMode`). Renommage direct
+pourrait casser hypothétiques imports externes.
+
+**Décision** : conserver le nom `DashboardOperatingMode` via alias
+1-ligne backward-compat dans `dashboard/app.py` :
+
+```python
+from trader_bot.state.types import OperatingMode
+
+# Backward compat alias — pre-DEC-029 callers utilisant
+# DashboardOperatingMode continuent de fonctionner.
+DashboardOperatingMode: TypeAlias = OperatingMode
+```
+
+Marquer en commentaire « legacy alias » pour Phase 7+ cleanup
+éventuel (no rush, no breaking).
+
+### Pas de lock v1.1
+
+§6.1 + §6.2 résolus inline Round 3 via R3-D1 (scope 7 modules) +
+R3-D2 (backward compat alias). Pas de réouverture brief, pas de
+Round 2-bis.
+
+### Lock v3.0 acceptée — modif scope étendu
+
+Modif `src/trader_bot/scheduler/jobs.py` (DEC-019 verrouillé) +
+`src/trader_bot/pipeline/live.py` (DEC-020 verrouillé) **acceptée
+explicitement** ici (lock v3.0 Phase 6+) pour migration typing
+`OperatingMode` UNIQUEMENT. Aucune autre modif ces modules.
+
+### Effort confirmé
+
+S (3-5h). Trader anticipation 3-4h (7 modules au lieu de 5 ajoute
+~0.3h marginal). Cohérent.
+
+### Coverage cible
+
+- `state/types.py` : **100 %** (17ème confirmation pattern attendue).
+- Tous autres modules touchés : **100 % maintenu** (DEC-016/017/019/020/022/024/027/028 préservés).
+- Régression suite : 1230 → 1237-1240 PASS attendu (+5-8 tests types).
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `0a821eb` (Trader Round 2) ou plus récent.
+2. Implémenter `state/types.py` NEW selon brief §5.1.
+3. Migration typing 7 modules (R3-D1 scope étendu).
+4. Tests `tests/state/test_types.py` NEW OM1-OM6 + 5-8 tests.
+5. `state/__init__.py` re-export `OperatingMode` + 4 frozensets.
+6. `dashboard/app.py` backward compat alias `DashboardOperatingMode`
+   (R3-D2).
+7. Lint + mypy + commits granularité (6-8 séparés post-R3-D1 scope).
+8. Rapport ACCEPTANCE READY dans `bridge/inbox-strategist.md` avec
+   coverage par fichier (engagement #6).
+9. **Pas d'audit follow-up** (pure typing refactor).
+10. Stand-by Strategist post-Round 3 pour DEC-029 acceptance.
+
+### Commits attendus Round 3 (6-8 séparés)
+
+```
+feat(state): add OperatingMode TypeAlias central + 4 frozenset constants
+refactor(state): use central OperatingMode in persistence.py
+refactor(dashboard): use central OperatingMode in app.py (with backward compat alias) + main.py
+refactor(safety): use central OperatingMode in kill_switches.py
+refactor(broker): use central OperatingMode in ib_paper.py
+refactor(scheduler): use central OperatingMode in jobs.py
+refactor(pipeline): use central OperatingMode in live.py
+test(state): cover OM1-OM6 + 5-8 type alias tests
+trader: report module 28 OperatingMode alignment ACCEPTANCE READY
+```
+
+### Note Phase 6+ close imminente
+
+Module 28 DEC-029 → **PHASE 6+ CLOSE STRUCTURELLE**. Mini-handoff
+Strategist préparé post-DEC-029 (cf docs/phase_5_session_handoff
+pattern). Jean-Yves push + tag `v1.3.0-phase-6-thread-safe-aligned`
+(terminal local GF-1). Puis 🚀 GO paper trading effectif
+août-septembre 2026.
+
+GO Round 3 module 28 (scope 7 modules) + R3-D1 + R3-D2 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves
+arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 (scope 7 modules vs 5 brief) + R3-D2
+(`DashboardOperatingMode` backward compat alias) émis par Claude
+Strategist le 2026-05-14 post-Round 2 READY ✅ Trader `0a821eb`.
+**§6.1 Bucket B légitime** scheduler/jobs.py + pipeline/live.py
+catchés par grep authoritative — mea culpa Strategist mineur brief
+§4.2 incomplet. **Lock v3.0 acceptée** modif scheduler (DEC-019) +
+pipeline (DEC-020) verrouillés pour migration typing uniquement.
+§6.2 mineur alias backward compat résolu inline. Pas de lock v1.1,
+pas de Round 2-bis. 3ème cycle bidirectionnel #4-bis Phase 6+
+(48ème cumulé). DEC-029 post-Round 3 = Phase 6+ CLOSE.*
+
