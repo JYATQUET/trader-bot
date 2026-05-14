@@ -6415,3 +6415,219 @@ multi-thread). Pattern « refactor structurant lock v2.0 acceptée +
 audit follow-up obligatoire » Phase 6+ ouvre la voie. 45 cycles
 bidirectionnels #4-bis cumulés à préserver.*
 
+---
+
+## 2026-05-14 — GO Round 3 module 27 direct + R3-D1/R3-D2 mini-directives
+
+### Contexte
+
+Trader Round 2 (`05c780c`) **READY ✅** sur
+`brief_persistence_thread_safety_v1_0.md`. 6/6 grep #4-bis vérifiés,
+10/10 PT-Q AGREE strict, 0 écart bloquant + 2 nuances mineures
+catchées légitimement.
+
+**Bonus Trader** : confirmation `sqlite3.threadsafety=3` (SERIALIZED
+C-level) renforce le choix `threading.local`. SQLite stdlib supporte
+nativement multi-thread quand chaque thread tient sa propre
+connection. Pattern PH6-D1 robuste théoriquement.
+
+### Cross-check Strategist (GF-8 #4-bis)
+
+- ✅ `state/persistence.py.__init__` : `check_same_thread` non passé →
+  défaut True confirme cause racine IDEA-028.
+- ✅ `_ensure_open()` pattern actuel single `self._conn` cached +
+  WAL + foreign_keys ON → refactor cible identifié.
+- ✅ `dashboard/app.py._build_lifespan` workaround ligne 190
+  `persistence.close()` pre-yield + comment 183-189 → localisation
+  exacte pour retrait.
+- ✅ `tests/dashboard/test_app.py` DA6 assertions minimales → reste
+  valide post-retrait (no churn obligatoire).
+
+### R3-D1 — `_all_connections` collection thread-safe (résout §6.1)
+
+**Problème §6.1** : `_close_lock` dans le hot-path
+`_ensure_open` (lock obligatoire à chaque append pour protéger contre
+itération concurrente `close()`) ajoute contention même si rare.
+
+**Solution** : utiliser **`collections.deque`** pour `_all_connections`.
+
+```python
+import collections
+import threading
+
+class PersistenceStore:
+    def __init__(self, db_path: Path, operating_mode: str) -> None:
+        # ... existing validation + PR1 raise PILOT ...
+        self._db_path = db_path
+        self._operating_mode = operating_mode
+        self._local: threading.local = threading.local()
+        self._all_connections: collections.deque[sqlite3.Connection] = (
+            collections.deque()
+        )
+        # Schema init on calling thread (cf R3-D2 ci-dessous)
+        conn = self._ensure_open()
+        self._init_schema(conn)
+
+    def _ensure_open(self) -> sqlite3.Connection:
+        """Return a thread-local sqlite3 connection.
+
+        Per Phase 6+ R3-D1 : ``collections.deque.append`` est atomique
+        en CPython sous le GIL → pas de lock hot-path nécessaire pour
+        collecter la connection dans ``_all_connections``.
+        ``close()`` snapshot via ``list(deque)`` puis itère
+        thread-safe.
+        """
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self._db_path)
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            self._local.conn = conn
+            self._all_connections.append(conn)   # atomic CPython
+        return conn
+
+    def close(self) -> None:
+        """Close all thread-local connections (idempotent PR7 héritage).
+
+        Per Phase 6+ R3-D1 : snapshot ``list(self._all_connections)``
+        avant itération pour thread-safety (deque modifiable depuis
+        d'autres threads via _ensure_open mais ``list(deque)`` est
+        atomic snapshot CPython).
+        """
+        connections_snapshot = list(self._all_connections)
+        for conn in connections_snapshot:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass  # idempotent — connection peut être déjà fermée
+        self._all_connections.clear()
+        # Clear thread-local pour ce thread (main thread typiquement)
+        if hasattr(self._local, "conn"):
+            del self._local.conn
+```
+
+**Trade-off documenté** :
+- `deque.append` thread-safe atomic en CPython (sous GIL) — pas besoin de lock hot-path.
+- `list(deque)` snapshot atomic en CPython.
+- Cleanup `_local.conn` UNIQUEMENT pour le thread qui appelle `close()`. Les autres threads ont leur connection déjà fermée (via snapshot) mais `_local.conn` reste référencée → leakage mineur du `threading.local` object jusqu'à thread exit. Acceptable v1.0 (paper trading threads long-lived). Phase 7+ peut intégrer `threading.local` cleanup au thread exit via `atexit` ou similar.
+
+**Test PT4 mise à jour** : `close()` from thread A while thread B
+holds connection — vérifier que thread B's subsequent
+`_ensure_open()` call after thread A's close re-crée une connection
+fraîche (idempotent reopen, cohérent PR7 DEC-017 héritage).
+
+### R3-D2 — `_init_schema` main-thread contract (résout §6.2)
+
+**Problème §6.2** : `_init_schema` (qui crée les tables CREATE TABLE
+IF NOT EXISTS) doit s'exécuter UNE FOIS, sur le thread qui appelle
+`__init__`. Si worker threads re-appellent `_init_schema` via leur
+`_ensure_open`, race condition CREATE TABLE possible (SQLite gère
+mais inutile).
+
+**Solution** : appel `_init_schema` UNIQUEMENT dans `__init__` (cf R3-D1
+code ci-dessus). Worker threads `_ensure_open` ouvrent leur connection
+SANS appel `_init_schema` (schema déjà présent dans le fichier DB).
+
+```python
+def _init_schema(self, conn: sqlite3.Connection) -> None:
+    """Initialize schema (CREATE TABLE IF NOT EXISTS).
+
+    Per Phase 6+ R3-D2 : appelé UNIQUEMENT depuis ``__init__`` sur
+    le thread caller. Les threads workers qui ouvrent leur connection
+    via ``_ensure_open`` SAUTENT ``_init_schema`` (schema déjà
+    présent dans le fichier DB SQLite).
+
+    Idempotent (CREATE TABLE IF NOT EXISTS) — safe même si appelé
+    plusieurs fois par accident, mais design intent = single call.
+    """
+    # ... existing CREATE TABLE statements ...
+```
+
+**Documenter dans docstring `__init__`** :
+
+```python
+def __init__(self, db_path: Path, operating_mode: str) -> None:
+    """Initialize PersistenceStore.
+
+    Per Phase 6+ R3-D2 contract : schema is created during ``__init__``
+    on the calling thread. Subsequent threads accessing
+    ``PersistenceStore`` will open their own connection via
+    ``threading.local`` but WILL NOT re-initialize the schema
+    (already present in the DB file). This avoids redundant
+    CREATE TABLE statements and potential race conditions across
+    threads.
+
+    PR1 héritage DEC-017 : raise ``ValueError`` if
+    ``operating_mode in {"PILOT", "AUTONOMOUS"}``.
+    """
+```
+
+**Test PT3 confirmer** : worker thread access (via
+`ThreadPoolExecutor.submit(store.append_event, ...)`) ne déclenche
+PAS de re-init schema observable (compteur calls `_init_schema` via
+mock côté tests, OU simple assertion sur logs).
+
+### Pas de lock v1.1
+
+§6.1 + §6.2 résolus inline Round 3 via R3-D1 + R3-D2. Pas de
+réouverture brief, pas de Round 2-bis. Trader peut entamer Round 3
+directement.
+
+### Effort confirmé
+
+M-L (10-15h). Trader anticipation lower bound 8-12h grâce pattern
+Phase 5 façade rodé + API préservée + 0 migration call-sites. Reste
+cohérent.
+
+### Coverage cible
+
+≥ **100 %** `state/persistence.py` maintenu (16ème confirmation
+pattern « pure compute + I/O = 100 % » attendue). 100 % maintenu
+`dashboard/app.py` post-retrait workaround.
+
+### Audit follow-up post-Round 3 (mandate confirmé)
+
+Pattern Trilogy Bucket A. Document
+`docs/audits/audit_persistence_thread_safety.md` sweep 4 axes :
+- Axe 1 transaction scope per-thread isolé
+- Axe 2 `close()` semantics edge cases (incluant R3-D1 deque snapshot
+  pattern + R3-D2 main-thread schema contract)
+- Axe 3 multi-reader + writer no `database is locked` (avec
+  `sqlite3.threadsafety=3` SERIALIZED confirmé Trader bonus)
+- Axe 4 FastAPI lifespan + DI interaction post-retrait
+
+DEC-028 acceptance **uniquement post-audit clean Bucket A=0**.
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `05c780c` (Trader Round 2) ou plus récent.
+2. Implémenter `_ensure_open` + `close` + `__init__` + `_init_schema`
+   selon R3-D1 + R3-D2.
+3. Tests `tests/state/test_persistence_threading.py` (NEW) — couverture
+   PT1-PT9 + 15-25 tests via `ThreadPoolExecutor`.
+4. Retrait workaround `dashboard/app.py._build_lifespan` ligne 190 +
+   comment 183-189.
+5. `tests/dashboard/test_app.py` DA6 update minime si nécessaire.
+6. Lint + mypy + commits granularité.
+7. Mandate audit follow-up `docs/audits/audit_persistence_thread_safety.md`
+   sweep 4 axes.
+8. Rapport ACCEPTANCE READY CANDIDATE dans
+   `bridge/inbox-strategist.md` avec coverage par fichier (engagement #6).
+9. Stand-by Strategist post-audit pour DEC-028 acceptance.
+
+GO Round 3 module 27 + R3-D1 + R3-D2 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves
+arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 (`collections.deque` thread-safe pour
+`_all_connections`) + R3-D2 (`_init_schema` main-thread contract)
+émis par Claude Strategist le 2026-05-14 post-Round 2 READY ✅ Trader
+`05c780c`. §6.1 + §6.2 résolus inline Round 3. Pas de lock v1.1, pas
+de Round 2-bis. Audit follow-up sweep 4 axes mandate confirmé
+(pattern Trilogy Bucket A obligatoire post-Round 3 candidate).
+DEC-028 acceptance gated sur audit clean Bucket A=0. 1er cycle
+bidirectionnel #4-bis Phase 6+ (46ème cumulé Phase 3b+4+4bis+5+6).*
+
