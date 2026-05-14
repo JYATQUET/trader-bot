@@ -10018,3 +10018,191 @@ cumulé). Effort réel ~5h (within S-M 4-5h brief). Aucun lock,
 aucune nouvelle dep, aucune recommandation auto. Stand-by DEC-033
 + Jean-Yves arbitrage paths a/b/c (statu quo / charter amendment /
 Russell 2000 audit).*
+
+---
+
+## 2026-05-14 — Module 32-bis Russell 2000 mini-audit ciblé — 🎯 path (c) INVALIDÉ empiriquement
+
+=== Module 32-bis Russell 2000 audit B/C/D 2024 — ACCEPTANCE READY ===
+
+🎯 **EMPIRICAL FINDING DÉCISIF** : Russell 2000 mid-caps NE résolvent
+PAS le problème 0-trades. **b4 Russell = 0.7 % CRITICAL (PIRE que
+SP500 1.1 %)**. Hypothèse path (c) « SP500 mega-caps trop efficients
+pour former tight micro bases » est **EMPIRIQUEMENT INVALIDÉE**.
+Path (c) NOT VIABLE — l'univers cible n'est pas le levier.
+**Hypothèse A (défense by-design) CONFIRMÉE cross-universe**.
+
+§1 HEAD livré : `c4c0c8c`. Branche `main`, +9 commits/origin.
+Working tree clean (sauf `docs/probes/migration_github_push.md`
+pré-existant).
+
+§2 Chaîne 1 commit Module 32-bis :
+
+- `c4c0c8c` — **trader**: audit Russell 2000 × 2024 archived —
+  🎯 b4 RUSSELL 0.7% (WORSE than SP500 1.1%). +351 lignes
+  (audit_report.md + audit_metrics.json force-added).
+
+§3 Setup audit :
+
+| Param | Valeur |
+|---|---|
+| Universe | `configs/universe_russell2000.yaml` (1916 tickers) |
+| Cap | 150 (top priority order) |
+| Tickers cachés OK | **118/150** (32 missing, PH8-D2 strict skip) |
+| Période | 2024 (cohérent DEC-033 SP500) |
+| Cache reuse | pd.read_parquet direct, zéro network |
+
+§4 Résultat audit Russell 2000 :
+
+- **4578 A-passing tuples** sur 118 tickers × ~39 weeks.
+- **785 c-eligible** (17.1 % cascade depuis b3).
+- **Earnings stub smoke OK** : BE 2024-01-05 `d2=True` (re-confirme
+  hypothesis C ruled out).
+
+§5 🎯 COMPARAISON SP500 mega-caps (DEC-033) vs Russell 2000 mid-caps :
+
+| Sub-condition | SP500 (148 t) | Russell (118 t) | Delta | Verdict |
+|---|---|---|---|---|
+| **b4 (tight micro base)** | **1.1 %** CRITICAL | **0.7 %** CRITICAL ⭐ | **-0.4 pp** | **PIRE Russell** |
+| b2 (long base BB width) | 6.7 % SUSPECT | 5.2 % SUSPECT | -1.5 pp | légèrement pire |
+| d3 (R % range) | 6.6 % SUSPECT | 6.4 % SUSPECT | -0.2 pp | similaire |
+| c4 (distance check) | 7.9 % SUSPECT | 8.4 % SUSPECT | +0.5 pp | similaire |
+| c3 (green candle) | 13.8 % SUSPECT | 12.9 % SUSPECT | -0.9 pp | similaire |
+| b1 (bull trend) | 15.8 % SUSPECT | 15.6 % SUSPECT | -0.2 pp | similaire |
+| c1 (close > pivot) | 17.3 % SUSPECT | 16.7 % SUSPECT | -0.6 pp | similaire |
+| c2 (volume spike) | 16.9 % SUSPECT | 16.7 % SUSPECT | -0.2 pp | similaire |
+| b3 (weekly pivot) | 18.1 % SUSPECT | 17.1 % SUSPECT | -1.0 pp | similaire |
+| C eligibility | 18.1 % | 17.1 % | -1.0 pp | similaire |
+| d4 (liquidity) | 72.7 % PASSING | 65.7 % PASSING | **-7.0 pp** | Russell + filtré liquidity |
+| d5 (min price) | 87.9 % PASSING | 84.8 % PASSING | -3.1 pp | similaire |
+| d1 (no climax) | 99.6 % PASSING | 99.5 % PASSING | -0.1 pp | identique |
+| d2 (earnings) | 100 % PASSING | 100 % PASSING | 0.0 pp | identique |
+| d6 (macro blackout) | 100 % PASSING | 100 % PASSING | 0.0 pp | identique |
+| **B_overall** | **0.0 %** | **0.0 %** | **0.0 pp** | **identique 0** |
+| **D_overall** | 4.0 % CRITICAL | 3.1 % CRITICAL | -0.9 pp | similaire |
+| **C_overall** | 0.4 % CRITICAL | 0.5 % CRITICAL | +0.1 pp | similaire |
+
+§6 INTERPRÉTATION DATA-DRIVEN (PH7-D8 héritage, no charter recommend.) :
+
+**Le pivot empirique** est `b4` (tight micro base daily) qui passe
+**0.7 % sur Russell 2000 contre 1.1 % sur SP500**. C'est-à-dire :
+
+- Les **mid-caps Russell sont PLUS volatiles** intrinsèquement.
+- La condition `b4a` (range 5 bars ≤ 3 % mean price) est
+  **INTRINSÈQUEMENT incompatible** avec un profil mid-cap volatile.
+- La condition `b4b` (pivot - max high[-5..0]) / pivot ≤ 3 %)
+  exige une proximité serrée que les bear/bull alternances mid-cap
+  rendent plus rare.
+
+**Conclusion empirique cross-universe** : la strategy SHL-US v1.1
+est **défensive par construction de manière universe-agnostic**. Les
+14 sub-conditions strictes s'appliquent identiquement aux mega-caps
+et aux mid-caps, et l'AND collectif converge à 0 trades dans les
+deux cas. **Hypothèse A est CONFIRMÉE cross-universe** — pas un
+biais SP500 mega-caps.
+
+**Hypothèse path (c) Russell** :
+- ❌ INVALIDÉE empiriquement. Les mid-caps n'ouvrent pas de
+  candidats que les mega-caps fermaient. **b4 Russell 0.7 % < SP500
+  1.1 %** — même pire.
+
+**Note positive** : `d4 (liquidity 20d ≥ min)` baisse de 7 pp sur
+Russell (72.7 % → 65.7 %) — confortable mais montre que les mid-caps
+ont moins de liquidité moyenne. À surveiller si charter amendment
+sur b4 / d3 ouvre la voie : d4 deviendra alors le facteur limitant
+sur Russell.
+
+§7 PATH FORWARD RECOMMANDATION TRADER (out of scope module 32-bis) :
+
+**Path (a) ou (b) seuls viables** :
+
+a) **Accept défense informée + paper trading conservateur**
+   (statu quo charter).
+   - ~4 candidats/an théoriques sur SP500, ~5 candidats/an sur
+     Russell (proportions similaires sur audit 2024).
+   - Capital préservé, peu d'opportunités saisies.
+   - Tag Phase 8 close direct + paper trading prudent.
+
+b) **Charter amendment lock v1.1.X ciblé** sur `b4` (e.g. 3 % →
+   5 % range) et/ou `d3` (R % bounds élargis).
+   - Effet probable : passer de ~4 à ~20-50 candidats/an.
+   - Requires Jean-Yves explicit approve (charter SHL-US v1.1
+     immuable CLAUDE.md).
+   - Module 33 brief charter amendment v1.1.X séparé.
+
+**Path (c) NOT VIABLE** — Russell n'est pas le levier.
+
+§8 Surface livrée Module 32-bis :
+
+- `out/audit_filters_bcd_russell2000_2024_2026-05-14/` (archived) :
+  - `audit_report.md` (~150 lignes Markdown 3-section + suspect
+    ranking + earnings smoke + interpretation guide).
+  - `audit_metrics.json` (~250 lignes structured metrics).
+  - `audit_chart.html` non-committed (~3 MB Plotly, régénérable).
+
+§9 Effort réel : **~0.5h** (within 1-2h brief budget).
+
+- Cache state check : 0.1h.
+- Audit run (118 tickers × ~39 weeks) : 0.2h (background).
+- Comparaison SP500 vs Russell + handoff : 0.2h.
+
+Zéro fetch yfinance grâce cache reuse (PH8-D2 strict).
+
+§10 Conformité interdits :
+
+- ❌ Modif `strategy/filters.py` / `pivot.py` / `strategy.yaml` :
+  **AUCUNE**.
+- ❌ Modif autres modules verrouillés DEC-001..033 : **AUCUNE**.
+- ❌ Nouvelle dep Python : **AUCUNE**.
+- ❌ Output recommandation auto charter modification : **AUCUNE**
+  (PH7-D8 — interpretation guide neutre + paths a/b explicites pour
+  arbitrage Jean-Yves).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+### Verdict Trader Module 32-bis
+
+**MODULE 32-bis : READY ✅ ACCEPTANCE** — Russell 2000 audit 2024
+livré, comparaison SP500 vs Russell archivée, path (c) **INVALIDÉ
+empiriquement** (b4 0.7 % < 1.1 %).
+
+**Hypothèse A (défense by-design) CONFIRMÉE cross-universe** — la
+strategy filtre identiquement mega-caps et mid-caps.
+
+### Demande Strategist
+
+**DEC-034 émission** : ACCEPTANCE module 32-bis + clôture path (c).
+
+Jean-Yves paths restants :
+- **(a)** Accept défense informée + tag Phase 8 close + paper
+  trading conservateur.
+- **(b)** Charter amendment lock v1.1.X sur b4 (ou d3) — module 33
+  brief séparé requires Jean-Yves charter approve.
+
+Trader recommendation neutre — les 2 paths sont défendables :
+- (a) respecte rigueur charter CLAUDE.md immuable + paper trading
+  capital préservé.
+- (b) ouvre statistiquement le pipeline (~20-50 candidats/an) mais
+  requires modif charter explicite Jean-Yves.
+
+HEAD attendu référence DEC-034 : `c4c0c8c`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict
+— Jean-Yves décide).
+
+⏸️ **Stand-by Strategist** : DEC-034 acceptance + Jean-Yves
+arbitrage final paths (a) ou (b).
+
+---
+
+*Module 32-bis Russell 2000 mini-audit livré le 2026-05-14 par
+Claude Trader. **READY ✅ ACCEPTANCE**. Path (c) **INVALIDÉ
+empiriquement** : b4 Russell 0.7 % CRITICAL < SP500 1.1 %.
+Hypothèse A (défense by-design) **CONFIRMÉE cross-universe**.
+Strategy filtre universe-agnostic. Paths viables restants :
+(a) accept défense + tag close, (b) charter amendment lock v1.1.X
+sur b4/d3 — Jean-Yves arbitre. 10ème cycle bidirectionnel #4-bis
+Phase 7/8 (56ème cumulé). Effort réel ~0.5h (within 1-2h brief
+budget). Aucun lock, aucune nouvelle dep, aucun fetch yfinance
+(PH8-D2 cache reuse strict). Stand-by DEC-034 + arbitrage Jean-Yves.*
