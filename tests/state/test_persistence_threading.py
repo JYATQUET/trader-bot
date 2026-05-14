@@ -310,15 +310,26 @@ class TestCloseSemantics:
         self, tmp_path: Path,
     ) -> None:
         store = _open_store(tmp_path)
+        # Use a Barrier to ensure each worker thread is genuinely live
+        # at the same time as its peers ; otherwise ThreadPoolExecutor
+        # can reuse a single worker for several fast tasks and the
+        # deque count varies (flaky on fast hosts).
+        n_workers = 4
+        barrier = threading.Barrier(n_workers)
 
         def _w(idx: int) -> None:
+            barrier.wait(timeout=5)
             store.append_event(make_event(event_id=f"sweep-{idx}"))
 
         try:
-            with ThreadPoolExecutor(max_workers=4) as ex:
-                _gather([ex.submit(_w, t) for t in range(4)])
+            with ThreadPoolExecutor(max_workers=n_workers) as ex:
+                _gather([ex.submit(_w, t) for t in range(n_workers)])
             n_conns_before_close = len(store._all_connections)
-            assert n_conns_before_close == 5  # 1 main + 4 workers.
+            # 1 connection seeded by the main thread (ensure_schema)
+            # plus one per worker that crossed the Barrier — exactly
+            # ``n_workers + 1`` because the Barrier guarantees each
+            # worker thread is distinct.
+            assert n_conns_before_close == n_workers + 1
         finally:
             store.close()
         assert len(store._all_connections) == 0

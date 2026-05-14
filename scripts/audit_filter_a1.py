@@ -62,8 +62,8 @@ sys.path.insert(0, str(ROOT / "src"))
 import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 
-from trader_bot.data.calendars import MacroFreshnessReport  # noqa: E402
 from trader_bot.data.cache import OHLCVCache  # noqa: E402
+from trader_bot.data.calendars import MacroFreshnessReport  # noqa: E402
 from trader_bot.data.providers import YFinanceProvider  # noqa: E402
 from trader_bot.strategy.config import (  # noqa: E402
     StrategyConfig,
@@ -128,7 +128,7 @@ def _make_bearish_pivot_detector() -> Callable[[pd.DataFrame], Pivot | None]:
                 min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
                 side="bearish",  # type: ignore[arg-type]
             )
-        except Exception as err:  # noqa: BLE001 — audit must be robust.
+        except Exception as err:
             logger.warning("pivot detector raised: {}", err)
             return None
 
@@ -213,7 +213,7 @@ def _evaluate_a_per_week(
                 ref_date=ref_date,
                 a3_pivot_detector=pivot_detector,
             )
-        except Exception as err:  # noqa: BLE001 — audit must be robust.
+        except Exception as err:
             logger.warning(
                 "evaluate_filter_a raised on {}: {} — skipping",
                 ref_date.date(), err,
@@ -311,7 +311,7 @@ def _aggregate_overall(rows: list[WeeklyAuditRow]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 def _render_markdown(
     *,
-    rows: list[WeeklyAuditRow],
+    rows: list[WeeklyAuditRow],  # noqa: ARG001 — kept for API symmetry
     per_year: dict[int, dict[str, Any]],
     overall: dict[str, Any],
     start: date,
