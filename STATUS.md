@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-030 ACCEPTANCE module 29 universe extension scope brief** ✅ + ⚠️ **UE10 BLOCKED escalation** — Trader smoke test 5y univers étendu (30 Russell mid-cap growth) = **0 trades**, FILTER A1 systematic veto chaque semaine (logger trail `sub={'a1': False, ...}`). Hypothèse Strategist « élargir univers résout IDEA-025 » EMPIRIQUEMENT INVALIDÉE. Convention durable « smoke test empirique obligatoire » confirmée. Brief module 30 audit non-intrusif FILTER A1 posé (`docs/briefs/brief_audit_filter_a1_v1_0.md`, S-M 4-7h, 0 modif strategy/filters ni strategy.yaml). IDEA-025 reste OPEN P0 avec nouveau diagnostic root cause)
+**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 30 audit FILTER A1 direct + R3-D1 (3 indices)** post-Round 2 READY ✅ Trader `18e6f05` : R3-D1 fetch `^GSPC` + `^IXIC` + `^VIX` au lieu de 1 (§6.1 mineur Bucket B — 4ème mea culpa Strategist cumulé Phase 6+/7 modules 27/28/29/30, convention « brief listing best-effort, Trader grep authoritative » 4 confirmations). Bonus Trader découverte `FilterAResult.details["a1"] = {gspc, ixic}` API existante évite réimplémentation A1. Architecture clean — `evaluate_filter_a()` réutilisable direct. 5ème cycle #4-bis Phase 7 (51ème cumulé))
 
 ---
 
@@ -212,7 +212,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 7 N+1 Round 3** | module 29 implémentation `Universe` extension + Russell 2000 source + 3 YAML configs + tests UE1-UE10 + validation UE10 backtest 5y | Trader | ✅ ACCEPTANCE READY scope brief **95.4 % `data/universe.py`** — chaîne 6 commits `454bff8` → `2d88bde` (effort réel ~5h, ~50 % plus rapide). ⚠️ UE10 BLOCKED = découverte empirique critique FILTER A1 systematic veto |
 | **Phase 7 N+1 DEC-030** | acceptance module 29 universe extension (scope brief intégral) + UE10 escalation séparée | Strategist | ✅ émis (`bridge/decisions.md`) — 18ème confirmation pattern « pure compute + I/O ≥ 95 % », 27 tests universe +0 régression (1244 → 1271 PASS), hypothèse « élargir univers résout IDEA-025 » EMPIRIQUEMENT INVALIDÉE par UE10 |
 | **Phase 7 N+2** | module 30 `scripts/audit_filter_a1.py` audit non-intrusif brief Round 1 (0 modif strategy/filters ni strategy.yaml — output data brute pour Jean-Yves charter decision) | Strategist | ✅ posé (`docs/briefs/brief_audit_filter_a1_v1_0.md`) — S-M 4-7h, AUCUNE nouvelle dep, AUCUN audit follow-up |
-| **Phase 7 N+2 Round 2** | module 30 pre-code review | Trader | ⏳ pending |
+| **Phase 7 N+2 Round 2** | module 30 pre-code review | Trader | ✅ READY ✅ (`18e6f05`) — 5/5 grep #4-bis + finding clé architectural (`FilterAResult.details["a1"] = {gspc, ixic}` réutilisable, pas de réimplémentation) + 6/6 FA-Q AGREE strict, 1 mineur §6.1 Bucket B (3 indices `^GSPC`+`^IXIC`+`^VIX` au lieu de 1 dans ma reco FA-Q1 — 4ème mea culpa Strategist cumulé) |
+| **Phase 7 N+2 GO Round 3 direct** | module 30 + R3-D1 inclusion 3 indices macro (^GSPC + ^IXIC + ^VIX) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, convention « brief listing best-effort, Trader grep authoritative » 4 confirmations consécutives Phase 6+/7 |
+| **Phase 7 N+2 Round 3** | module 30 implémentation `scripts/audit_filter_a1.py` 3-indices + tests + run audit réel + commit output | Trader | ⏳ pending (effort S-M 4-5h anticipé Trader, cible ≥ 80 % script + 0 audit follow-up requis) |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 

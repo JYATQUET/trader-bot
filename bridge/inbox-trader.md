@@ -7570,3 +7570,191 @@ strategy.yaml — Path 1 Trader recommandation `VALIDATION_NOTE.md`).
 **IDEA-025 reste OPEN** P0 BLOQUANT paper trading utile. 50 cycles
 bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7.*
 
+---
+
+## 2026-05-14 — GO Round 3 module 30 direct + R3-D1 (3 indices)
+
+### Contexte
+
+Trader Round 2 (`18e6f05`) **READY ✅** sur `brief_audit_filter_a1_v1_0.md`.
+5/5 grep #4-bis + finding clé architectural, 6/6 FA-Q AGREE strict,
+1 mineur §6.1 Bucket B légitime catché.
+
+### Découvertes clé Trader Round 2
+
+**§2.1 `strategy/filters.py:60` `evaluate_filter_a()`** signature
+complète 7 params + `FilterAResult` fields : `passed` / `sub_results`
+/ `details`.
+
+**§2.2 A1 implémentation interne** utilise **BOTH `^GSPC` AND `^IXIC`**
+simultanément :
+```python
+sub["a1"] = a1_gspc AND a1_ixic
+```
+Plus :
+- A2 slope (1 index)
+- A3 pivot (per ticker)
+- A4 VIX (`^VIX` < 25)
+
+**§2.3 Architecture réutilisable** : `FilterAResult.details["a1"]
+= {"gspc": bool, "ixic": bool}` existe déjà dans le code Phase 2-3.
+**Pas besoin de réimplémenter A1** — l'audit peut juste appeler
+`evaluate_filter_a()` et extraire `result.details["a1"]` per week.
+
+### Cross-check Strategist + 4ème mea culpa cumulé
+
+GF-8 #4-bis cross-check confirme :
+- A1 utilise réellement 2 indices `^GSPC` + `^IXIC` (pas 1 comme
+  ma FA-Q1 reco).
+- A4 utilise `^VIX` (3ème indice nécessaire à l'audit).
+- `FilterAResult.details["a1"]` API existante permet extraction
+  sub-conditions sans réimplémentation.
+
+**Mea culpa Strategist mineur** : ma FA-Q1 reco brief §3 disait
+« probablement `^GSPC` ». **4ème fois cumulé** Phase 6+/7 (modules
+27/28/29/30). Pattern récurrent **#4-bis catches Strategist brief
+omissions** confirmé empirique.
+
+**Convention durable Phase 6+/7+** : « brief listing best-effort,
+Trader grep authoritative ». 4 confirmations consécutives — pattern
+parfaitement stable. À préserver Phase 8+.
+
+### R3-D1 — Inclusion 3 indices (résout §6.1)
+
+**Décision** : audit fetch **3 indices** macro :
+1. `^GSPC` (SP500) — A1 sub-condition
+2. `^IXIC` (Nasdaq Composite) — A1 sub-condition
+3. `^VIX` (volatility index) — A4 condition
+
+**Implémentation Round 3** :
+- 3 calls `YFinanceProvider.fetch_ohlcv` cached (1 fois par index
+  sur fenêtre 10 ans).
+- Loop weekly bars + call `evaluate_filter_a(macro_index_gspc=...,
+  macro_index_ixic=..., vix_index=..., ...)` per week (signature exacte
+  à confirmer Round 3 via grep `filters.py:60`).
+- Extract `result.details["a1"]` = `{"gspc": bool, "ixic": bool}` per
+  week.
+- Extract `result.sub_results["a1"]` overall AND per week (combined
+  result A1).
+- Aggregate per year + per regime + render md/json/Plotly.
+
+**Bonus output** : audit peut aussi reporter A4 (`^VIX` < 25)
+distribution si pertinent — donne contexte régime marché. Optionnel
+v1.0.
+
+### Architecture Round 3 spec
+
+```python
+# scripts/audit_filter_a1.py
+
+def audit_filter_a1(
+    macro_indices: tuple[str, str, str] = ("^GSPC", "^IXIC", "^VIX"),
+    start: date = date(2015, 1, 1),
+    end: date = date(2024, 12, 31),
+    output_dir: Path | None = None,
+) -> dict:
+    """Audit FILTER A1 distribution over [start, end] window.
+    
+    Per R3-D1 : 3 indices fetched (^GSPC + ^IXIC + ^VIX).
+    A1 sub-decomposition extracted via FilterAResult.details["a1"].
+    """
+    # Load strategy config
+    config = load_strategy_config(Path("configs/strategy_shl_us_v1.1.yaml"))
+    
+    # Fetch 3 macro indices (cached)
+    provider = YFinanceProvider(cache=cache)
+    gspc_data = provider.fetch_ohlcv("^GSPC", start=start, end=end, frequency="weekly")
+    ixic_data = provider.fetch_ohlcv("^IXIC", start=start, end=end, frequency="weekly")
+    vix_data = provider.fetch_ohlcv("^VIX", start=start, end=end, frequency="weekly")
+    
+    # Loop weekly bars
+    weekly_results = []
+    for week_date in <iterate weekly bars>:
+        result = evaluate_filter_a(
+            gspc_bars=<truncated gspc up to week>,
+            ixic_bars=<truncated ixic>,
+            vix_bars=<truncated vix>,
+            macro_report=<synthetic FRESH stub>,
+            a3_pivot_detector=None,  # stub — A3 fail-closed but focus A1
+            config=config,
+            week_date=week_date,
+        )
+        weekly_results.append({
+            "week": week_date,
+            "a1_overall": result.sub_results["a1"],
+            "a1_gspc": result.details["a1"]["gspc"],
+            "a1_ixic": result.details["a1"]["ixic"],
+            "a4_vix": result.sub_results.get("a4"),  # optionnel
+        })
+    
+    # Aggregate per year + per regime + render outputs
+    metrics = aggregate_metrics(weekly_results)
+    render_markdown_report(metrics, output_dir / "audit_report.md")
+    render_json_metrics(metrics, output_dir / "audit_metrics.json")
+    render_plotly_chart(weekly_results, output_dir / "audit_chart.html")
+    return metrics
+```
+
+### Pas de lock v1.1
+
+§6.1 résolu inline Round 3 via R3-D1 (3 indices). Pas de réouverture
+brief, pas de Round 2-bis. Architecture Round 3 sketchée ci-dessus
+fait référence — Trader libre d'adapter signature `evaluate_filter_a`
+selon API réelle (la sienne grep authoritative).
+
+### Effort confirmé
+
+S-M 4-5h (Trader anticipation 30 % plus rapide grâce
+`evaluate_filter_a` réutilisable). +0.3h marginal pour 3 indices
+au lieu de 1.
+
+### Coverage cible
+
+≥ **80 %** `scripts/audit_filter_a1.py` (Plotly rendering peut
+être plateau Bucket D). Régression suite 1271 → 1280-1285 PASS
+attendu.
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `18e6f05` (Trader Round 2) ou plus récent.
+2. Implémenter `scripts/audit_filter_a1.py` selon architecture R3-D1
+   ci-dessus (3 indices fetch + `evaluate_filter_a` réutilisation +
+   extraction `details["a1"]`).
+3. Tests `tests/scripts/test_audit_filter_a1.py` NEW FA1-FA6 +
+   YFinanceProvider mocked.
+4. Run audit réel `python scripts/audit_filter_a1.py --start
+   2015-01-01 --end 2024-12-31` → output dans
+   `out/audit_filter_a1_2026-05-14/`.
+5. Commit output audit dans `out/` pour archivage + lecture Jean-Yves
+   data-driven decision.
+6. Lint + commits granularité.
+7. Rapport ACCEPTANCE READY `bridge/inbox-strategist.md` avec
+   coverage par fichier + **résumé empirique distribution A1 sur 10
+   ans** (key insights pour Jean-Yves).
+
+### Commits attendus Round 3 (3-5 séparés)
+
+```
+feat(scripts): add audit_filter_a1.py non-intrusive 3-indices audit
+test(scripts): cover FA1-FA6 + 10-15 tests audit_filter_a1
+trader: audit run output (out/audit_filter_a1_<date>/audit_report.md + JSON + Plotly)
+trader: report module 30 audit_filter_a1 ACCEPTANCE READY + distribution résumé
+```
+
+GO Round 3 module 30 + R3-D1 (3 indices) 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 (3 indices `^GSPC` + `^IXIC` + `^VIX`
+au lieu de 1) émis par Claude Strategist le 2026-05-14 post-Round
+2 READY ✅ Trader `18e6f05`. §6.1 mineur résolu inline. **4ème mea
+culpa Strategist mineur cumulé** Phase 6+/7 (modules 27/28/29/30) —
+pattern récurrent #4-bis catches Strategist brief omissions confirmé.
+**Convention durable « brief listing best-effort, Trader grep
+authoritative » 4 confirmations consécutives**. Bonus Trader
+découverte architecture : `FilterAResult.details["a1"] = {gspc,
+ixic}` API existante évite réimplémentation A1. 5ème cycle
+bidirectionnel #4-bis Phase 7 (51ème cumulé Phase 3b+4+4bis+5+6+7).*
+
