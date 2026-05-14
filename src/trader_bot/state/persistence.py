@@ -43,6 +43,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from trader_bot.state.types import (
+    OPERATING_MODES,
+    OPERATING_MODES_REFUSED_BY_PERSISTENCE,
+    OperatingMode,
+)
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
@@ -53,7 +58,16 @@ RunStatus = Literal["IN_PROGRESS", "COMPLETED", "FAILED", "KILLED"]
 OrderLedgerType = Literal["LMT_ENTRY", "STP_LOSS", "LMT_R1", "LMT_R2", "MKT_EXIT"]
 OrderSide = Literal["BUY", "SELL"]
 KillSeverity = Literal["WARN", "HIGH", "CRITICAL"]
-OperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
+# ``OperatingMode`` is re-exported below for backward compatibility but
+# now lives in :mod:`trader_bot.state.types` (Phase 6+ DEC-029).
+
+#: Modes accepted by :class:`PersistenceStore` (PR1) — the four valid
+#: ``OperatingMode`` values minus those refused by the persistence
+#: charter (CLAUDE.md immuable). Computed once at import time so the
+#: PR1 guard stays a constant-time set lookup.
+_ALLOWED_BY_PERSISTENCE: frozenset[OperatingMode] = (
+    OPERATING_MODES - OPERATING_MODES_REFUSED_BY_PERSISTENCE
+)
 
 # ---------------------------------------------------------------------------
 # CHECK constraint vocabularies (mirrored as Python frozensets for tests).
@@ -384,7 +398,7 @@ class PersistenceStore:
         ``operating_mode`` is ``"PILOT"`` or ``"AUTONOMOUS"`` (GF-2
         kill switch trigger).
         """
-        if operating_mode not in ("PAPER_TRADING", "BACKTEST"):
+        if operating_mode not in _ALLOWED_BY_PERSISTENCE:
             msg = (
                 f"PersistenceStore refuses operating_mode={operating_mode!r} — "
                 f"CLAUDE.md immuable constraint, paper trading only "
