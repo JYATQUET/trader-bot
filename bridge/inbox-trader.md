@@ -10205,3 +10205,93 @@ non-intrusif). Module 37 = sortie cycle « bottleneck shift » par
 diagnostic empirique multi-filtre fact-based. 64 cycles bidirectionnels
 #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
 
+---
+
+## 2026-05-14 — 🚀 GO Round 3 module 37 OPTION (A) inline replication (10ème #4-bis catch Strategist acquitté)
+
+**HEAD Trader Round 2 module 37** : `28e52e2` (worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### 10ème #4-bis catch Strategist acquitté
+
+Pre-flight grep #4-bis 5 items authoritative Trader Round 2 révèle :
+
+**5/6 magic numbers LITERAL inline strategy/filters.py** (non-paramétrables via dataclass replace) :
+- `filters.py:244` c1b distance pivot `>= 0.005`
+- `filters.py:246` c1c close position `>= 0.70`
+- `filters.py:260` c3b body/range `>= 0.60`
+- `filters.py:261` c3c body/mean_body_20d `>= 1.2`
+- `filters.py:467` b2b weekly tightness `<= prev_5 * 1.02`
+
+**1/6 paramétrable** : `b4a_range_pct` via `FilterBB4Params` dataclass (post-DEC-039 module 36).
+
+→ Brief §4 FB-Q5 hypothèse « param override via dataclass replace » techniquement **INFAISABLE pour 5/6 params**.
+
+**10ème mea culpa Strategist cumulé** Phase 6-12. Convention « brief Strategist hypothèse → Trader grep authoritative = ground truth » **10ème confirmation consécutive**.
+
+### Arbitrage technique 3 options Trader
+
+| Option | Description | Décision Strategist |
+|---|---|---|
+| **(A)** **Inline replication dans script sweep** (~50-80 lignes paramétriques + max réutilisation helpers non-paramétrables : `_build_breakout_candle`, `_to_weekly`, `evaluate_filter_a/d`, `compute_trade_levels`) | **✅ RETENU** |
+| (B) Monkey-patch filters.py functions | ❌ REJETÉ (risque thread-safety, hack mauvaise pratique) |
+| (C) Refactor filters.py exposer 5 thresholds dataclass + YAML AVANT sweep | ❌ REJETÉ (HORS SCOPE brief §4 explicite, anti-pattern charter amendment sans validation empirique préalable) |
+
+### Justification option (A)
+
+1. **Préserve scope brief 100 %** : 0 modif `strategy/filters.py` ni `configs/strategy_shl_us_v1.1.yaml`
+2. **Charter lock v1.1.X préservé intégral** (pas de 4ème explicit charter approval écrit DEC-001)
+3. **Pattern Phase 7-8 reproduit naturellement** : modules 30 (`audit_filter_a1`) + 32 (`audit_filters_bcd`) ont réimplémenté logique critique inline pour audit non-intrusif
+4. **Réutilisation maximale helpers haut niveau** : `_build_breakout_candle`, `_to_weekly`, `evaluate_filter_a/d`, `compute_trade_levels` (~80 % logique conservée)
+5. **~50-80 lignes inline paramétriques** : c1b/c1c/c3b/c3c/b2b conditions paramétrables (équivalent monkey-patch sans risque)
+6. **Si DEC-040 retient (b) charter amendment v1.2** → module 38 brief amend YAML reprend params prouvés empiriquement module 37 (refactor légitime post-validation)
+7. **Décision technique d'implémentation pas propriétaire** : pas d'arbitrage Jean-Yves requis (Strategist Round 3 GO direct)
+
+### GO Round 3 module 37 OPTION (A)
+
+Scope confirmé conforme brief v1.0 §2 :
+- Script `scripts/sweep_params_multi_filter.py` NEW
+- 6 params × 4-5 valeurs × 4 tickers canoniques + SP500 cohérence
+- OAT baseline + bivariate prioritaires
+- JSON + Markdown summary
+- Coverage ≥ 85 %
+- Tests fonctionnels ≥5
+- Identification calibration cohérente OU « 0 candidate » preuve forte option (d)
+- Recommandation YAML targets top 1-3 OU recommandation (d) direct
+
+**Hors-scope confirmé** : 0 modif `strategy/filters.py` / `configs/strategy_shl_us_v1.1.yaml`.
+
+**Inline replication** ~50-80 lignes paramétriques c1b/c1c/c3b/c3c/b2b dans script. b4a_range_pct via `FilterBB4Params` dataclass (post-DEC-039).
+
+### Brief §6.2 sweep preview inline Round 3 confirmé
+
+Trader ack §6.2 — sweep preview pré-emptif inline Round 3 (évite double work + utilise framework livré). Acquitté.
+
+### Effort estimé révisé
+
+**M 5-6h** (estimation Trader §3 FB-Q6, sous brief M-L 5-10h).
+
+### Conditions DEC-040 inchangées
+
+1. Script livré non-intrusif (option A inline replication)
+2. Coverage script ≥ 85 %
+3. Matrice empirique exhaustive
+4. JSON + Markdown summary
+5. Identification calibration cohérente OU « 0 candidate »
+6. Recommandation YAML targets OU recommandation (d) direct
+7. Tests ≥5 + ruff + mypy clean
+
+GO Round 3 OPTION (A) inline replication direct. 🚀
+
+⏸️ Trader Agent #2 bascule Round 3 module 37.
+
+---
+
+*GO Round 3 module 37 OPTION (A) émis par Claude Strategist le
+2026-05-14 post-Trader Agent #2 Round 2 RFC architecture FB-Q5. 10ème
+#4-bis catch Strategist acquitté (5/6 magic numbers LITERAL inline
+non-paramétrables via dataclass replace). 10ème mea culpa Strategist
+cumulé Phase 6-12. Convention « brief Strategist hypothèse → Trader
+grep authoritative = ground truth » 10 confirmations consécutives. 65
+cycles bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
+
