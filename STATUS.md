@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 9 — Validation chartiste empirique ADOCIA + DEC-035 amendement décision #1 CLAUDE.md ajout EURONEXT** post-confirmation Jean-Yves « GO brief module 33 ». 5 audits stats préalables avaient confirmé hypothèse A défense by-design mais aucun n'avait testé un **setup chartiste validé connu** (formation référence). Module 33 = 6ème investigation décisive single-ticker ADOCIA.PA breakout sept 2014. Si trade détecté → stratégie OK, 5 audits stats biaisés. Si non détecté → bug confirmé sub-condition spécifique → debug ciblé. Plan Phase 9 + brief module 33 v1.0 posés. Pattern « validation chartiste empirique » à préserver post-Phase 9. Effort S 2-3h Trader)
+**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 33 validation chartiste ADOCIA + R3-D1 (new script) + R3-D2 (fetch extensions)** post-Round 2 READY ⚠️ RFC Trader Agent #2 `28718b7` : R3-D1 VC-Q1 counter-proposition acceptée — **nouveau script `scripts/validation_chartiste.py`** au lieu d'extension `audit_filters_bcd.py` (préserve DEC-033 lock + clean separation concerns + helpers privés importables + `signal_eval_production` réutilisable). R3-D2 fetch yfinance extensions légitimes (~5-10 min indices 2013-04 + ADOC.PA full range) + sanity check 1-jour récent préalable + fallback documenté. 6ème mea culpa Strategist cumulé Phase 6+/7/8/9 (convention « brief listing best-effort, Trader grep authoritative » 6 confirmations consécutives). 11ème cycle #4-bis Phase 7/8/9 (57ème cumulé))
 
 ---
 
@@ -232,7 +232,9 @@ Détail complet : `bridge/decisions.md`.
 | **Jean-Yves arbitrage post-DEC-034 → option (β) retenue** | proposition validation chartiste empirique ADOCIA tirée formation chartiste | Jean-Yves | ✅ proposition retenue 2026-05-14 — pattern « test chartiste connu » 6ème investigation décisive |
 | **Phase 9 ouverture** | Plan Phase 9 validation chartiste empirique + DEC-035 amendement décision #1 ajout EURONEXT Paris | Strategist + Jean-Yves | ✅ `docs/phase_9_plan.md` posé + DEC-035 documentée |
 | **Phase 9 N+1** | module 33 `scripts/validation_chartiste.py` OU extension `audit_filters_bcd.py` flag `--ticker` brief Round 1 (ADOCIA.PA breakout sept 2014 single-ticker) | Strategist | ✅ `docs/briefs/brief_validation_chartiste_adocia_v1_0.md` posé — S 2-3h |
-| **Phase 9 N+1 Round 2** | module 33 pre-code review | Trader | ⏳ pending |
+| **Phase 9 N+1 Round 2** | module 33 pre-code review | Trader Agent #2 | ✅ READY ⚠️ RFC mineur VC-Q1 (`28718b7` worktree `claude/pensive-nobel-319391`) — 6/6 grep #4-bis authoritative + 5/6 VC-Q AGREE strict + 1 counter-proposition architecturale légitime (new script vs extension) + 2 gaps techniques (fetch indices 2013-04 + ADOC.PA) |
+| **Phase 9 N+1 GO Round 3 direct** | module 33 + R3-D1 nouveau script `scripts/validation_chartiste.py` (préserve DEC-033 + helpers importables + `signal_eval_production` réutilisable) + R3-D2 fetch extensions yfinance acceptables v1.0 (~5-10 min cumul) + sanity check `.PA` 1-jour récent | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, 6ème mea culpa Strategist cumulé Phase 6+/7/8/9 |
+| **Phase 9 N+1 Round 3** | module 33 implémentation `scripts/validation_chartiste.py` + fetch yfinance + run ADOC.PA 2013-2014 + tests VC1-VC5 + verdict décisif | Trader Agent #2 | ⏳ pending (effort S 2.5-3h, cible ≥ 80 % script, **verdict trade détecté ✅ OU sub-condition X bloque ❌** décisif post-DEC-036) |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
