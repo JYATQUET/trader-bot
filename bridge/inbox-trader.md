@@ -8242,3 +8242,137 @@ audit downstream filters. Russell 2000 ciblé backtest 2024 reporté
 post-DEC-033 selon hypothèse révélée. 53 cycles bidirectionnels #4-bis
 cumulés à préserver Phase 8.*
 
+---
+
+## 2026-05-14 — GO Round 3 module 32 direct + R3-D1 (C gated sur B pivot)
+
+### Contexte
+
+Trader Round 2 (`212f08a`) **READY ✅** sur
+`brief_audit_filters_bcd_v1_0.md`. 6/6 grep #4-bis + bonus structurels,
+8/8 BCD-Q AGREE strict, 1 mineur §6.1 architectural légitime.
+
+### Découvertes structurelles clé Trader Round 2
+
+**§2.1 — 4 helpers publics SÉPARÉS** dans `strategy/filters.py` :
+- `evaluate_filter_a` (l.60)
+- `evaluate_filter_b` (l.142)
+- `evaluate_filter_c` (l.206) ← **exige `Pivot` REQUIS** (cf §6.1)
+- `evaluate_filter_d` (l.272)
+
+**§2.2 — 14 sub-conditions principales exhaustives** identifiées :
+- FILTER B : b1 (compound b1a..b1d) / b2 (b2a-b2b) / b3 pivot / b4
+- FILTER C : c1 (c1a..c1c) / c2 / c3 (c3a..c3c) / c4
+- FILTER D : d1 / d2 / d3 / d4 / d5 / d6
+- + 9 sub-sub-conditions accessibles via `FilterResult.details` breakdown
+
+**§2.3 — 179 parquet files** présents dans `cache/ohlcv/` (148 module-31
++ 31 indices/autres). Confirme PH8-D2 cache reuse viable sans re-fetch.
+
+**§2.4 — `pd.read_parquet` direct** retenu Round 3 (au lieu de
+`YFinanceProvider` avec `refresh=False`) — pattern plus simple + zéro
+network garanti.
+
+### R3-D1 — Confirmation pattern C gated sur B pivot (résout §6.1)
+
+**Problème §6.1** : `evaluate_filter_c` exige `Pivot` REQUIS (non-Optional).
+C ne peut être audité **isolément** car il dépend du pivot produit par
+B. Si pas de pivot valide en amont → C ne peut être évalué.
+
+**Décision** : Trader proposition acceptée intégralement. Pattern audit
+**B + D évalués indépendamment** + **C gated sur B pivot** :
+
+```python
+# Pseudo-code architecture Round 3
+
+for tuple_ticker_week in a_passing_tuples:
+    # B et D peuvent être évalués indépendamment
+    b_result = evaluate_filter_b(...)  # → FilterResult avec b1/b2/b3/b4 details
+    d_result = evaluate_filter_d(...)  # → FilterResult avec d1..d6 details
+    
+    # C gated sur B pivot (architecture forced)
+    if b_result.pivot is not None:
+        c_result = evaluate_filter_c(..., pivot=b_result.pivot)
+        c_evaluable = True
+    else:
+        c_result = None
+        c_evaluable = False
+    
+    # Aggregate metrics distinctes :
+    # - B sub-conditions distribution per b1/b2/b3/b4
+    # - D sub-conditions distribution per d1..d6
+    # - C eligibility rate (% tuples où B produit pivot)
+    # - C sub-conditions distribution per c1/c2/c3/c4 PARMI ÉVALUABLES
+```
+
+### Rapport audit — 3 sections claires
+
+Le report `audit_report.md` doit présenter 3 sections distinctes :
+
+1. **FILTER B distribution** (per b1/b2/b3/b4 pass rate sur 4329 tuples).
+2. **FILTER D distribution** (per d1..d6 pass rate sur 4329 tuples).
+3. **FILTER C eligibility + distribution** :
+   - **Eligibility rate** : % tuples où B produit pivot valide (= C peut être évalué).
+   - **C sub-conditions distribution** : per c1/c2/c3/c4 pass rate **parmi tuples évaluables**.
+
+### Interprétation hypothèses post-R3-D1
+
+Le pattern eligibility + gating permet directement de discriminer :
+
+| Hypothèse | Pattern attendu audit |
+|---|---|
+| **D (pivot IDEA-002 issue)** | B3 pivot **<5 %** pass → C eligibility **<5 %** par construction (cascade) |
+| **B (autre bug downstream)** | B3 >50 % pass mais autre sub-condition (b1a, b4, etc.) **<5 %** → suspect identifié |
+| **C (earnings stub)** | D2 earnings **<5 %** pass malgré stub permissive `date(2099, 1, 1)` |
+| **A (défense by-design)** | Distribution éparpillée 20-70 % per sub, mais intersection 0 % (rare combinatoire) |
+
+Cohérence architecturale : si hypothèse D confirmée (B3 veto), alors C eligibility cascade ~5 % par construction — comme Trader le note.
+
+### Pas de lock v1.1
+
+§6.1 résolu inline Round 3 via R3-D1 (pattern gating naturel cohérent
+architecture). Pas de réouverture brief, pas de Round 2-bis.
+
+### Effort confirmé
+
+S-M 4-5h (Trader anticipation ~4h). Cohérent.
+
+### Coverage cible
+
+≥ **80 %** `scripts/audit_filters_bcd.py`. Régression suite 1292 →
+1300-1305 PASS attendu.
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `212f08a` (Trader Round 2) ou plus récent.
+2. Implémenter `scripts/audit_filters_bcd.py` selon architecture
+   Round 2 §Architecture (1-6 étapes) + R3-D1 gating C sur B pivot.
+3. Tests `tests/scripts/test_audit_filters_bcd.py` NEW BCD1-BCD8
+   via `pd.read_parquet` mocked (pattern simple).
+4. Run audit réel sur 148 SP500 × 2024 → output dans
+   `out/audit_filters_bcd_2026-05-14/`.
+5. Commit output pour archivage + lecture Jean-Yves data-driven.
+6. Lint + commits granularité.
+7. Rapport ACCEPTANCE READY dans `bridge/inbox-strategist.md` avec :
+   - Coverage par fichier (engagement #6).
+   - **Résumé empirique 3 sections** : B distribution + D distribution
+     + C eligibility & distribution.
+   - **Suspect #1 identifié** + diagnostic hypothèse retenue (A/B/C/D).
+   - **Earnings stub bypass smoke test result** (BCD-Q7).
+
+GO Round 3 module 32 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 (pattern C gated sur B pivot — eligibility
+rate + pass rate parmi évaluables) émis par Claude Strategist le
+2026-05-14 post-Round 2 READY ✅ Trader `212f08a`. §6.1 architectural
+résolu inline (C exige Pivot REQUIS = gating naturel). Bonus
+structurels Trader : 4 helpers publics séparés + 14 sub-conditions
+exhaustives + 179 parquet files cache + `pd.read_parquet` direct
+plus simple que YFinanceProvider mocked. Pas de lock v1.1, pas de
+Round 2-bis. 8ème cycle bidirectionnel #4-bis Phase 7/8 (54ème
+cumulé Phase 3b+4+4bis+5+6+7+8).*
+
