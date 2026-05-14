@@ -49,6 +49,7 @@ from trader_bot.dashboard.endpoints import (
     extend_app_with_web_router,
 )
 from trader_bot.state.persistence import PersistenceStore
+from trader_bot.state.types import OperatingMode
 from trader_bot.utils.logging import configure_logging, logger
 
 # ---------------------------------------------------------------------------
@@ -58,7 +59,7 @@ _DEFAULT_HOST: str = "127.0.0.1"                       # DM-Q1 localhost
 _DEFAULT_PORT: int = 8000                              # DM-Q2 IANA non-priv
 _DEFAULT_PERSISTENCE_PATH: Path = Path("./data/state.db")  # DM-Q4
 _ENV_OPERATING_MODE: str = "TRADER_BOT_OPERATING_MODE"     # DM-Q5
-_DEFAULT_OPERATING_MODE: str = "PAPER_TRADING"
+_DEFAULT_OPERATING_MODE: OperatingMode = "PAPER_TRADING"
 
 
 dashboard_app = typer.Typer(help="Dashboard server commands")

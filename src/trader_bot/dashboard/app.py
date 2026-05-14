@@ -39,13 +39,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from trader_bot.state.persistence import PersistenceStore
+from trader_bot.state.types import (
+    OPERATING_MODES,
+    OPERATING_MODES_REFUSED_BY_DASHBOARD,
+    OperatingMode,
+)
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
 # Public type aliases.
 # ---------------------------------------------------------------------------
-DashboardOperatingMode = Literal["PAPER_TRADING", "BACKTEST"]
-_ALLOWED_MODES: frozenset[str] = frozenset({"PAPER_TRADING", "BACKTEST"})
+#: Backward-compat alias — Phase 6+ R3-D2 — keep the legacy public name
+#: ``DashboardOperatingMode`` pointing at the central :data:`OperatingMode`
+#: so pre-DEC-029 callers ``from trader_bot.dashboard import
+#: DashboardOperatingMode`` keep working without breaking change.
+DashboardOperatingMode = OperatingMode
+#: Modes accepted by :func:`create_app` — derived once from
+#: :data:`OPERATING_MODES` minus the dashboard-refused subset.
+_ALLOWED_MODES: frozenset[OperatingMode] = (
+    OPERATING_MODES - OPERATING_MODES_REFUSED_BY_DASHBOARD
+)
 
 # ENV var for CORS override (PH5-D15).
 _ENV_CORS_ORIGINS = "TRADER_BOT_DASHBOARD_CORS_ORIGINS"

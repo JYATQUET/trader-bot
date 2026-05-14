@@ -279,11 +279,17 @@ class TestHealthEndpoint:
             )
 
     def test_health_response_invalid_operating_mode(self) -> None:
+        # Phase 6+ DEC-029 — DashboardOperatingMode is an alias for the
+        # central 4-value OperatingMode (PH6-D7 strict superset). Pydantic
+        # therefore accepts PILOT / AUTONOMOUS at the type level ; the
+        # runtime refusal lives in :func:`create_app` (DA-Q7). The
+        # boundary value tested here is a string outside the four valid
+        # modes, which Pydantic still rejects.
         with pytest.raises(ValidationError):
             HealthResponse(
                 status="ok",
                 schema_version=1,
-                operating_mode="PILOT",  # type: ignore[arg-type]
+                operating_mode="FROBNICATE",  # type: ignore[arg-type]
             )
 
 
