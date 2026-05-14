@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🚀 **OUVERTURE PHASE 7 univers étendu (IDEA-025)** post tag `v1.3.0-phase-6-thread-safe-aligned` pushé → `7323477` sur GitHub. Décision propriétaire Jean-Yves : élargir univers SP500+Nasdaq100 → +**Russell 2000** + **IBD 50 optionnel** avant paper trading effectif (résolution IDEA-025 P2 « 0 trade sur 5 ans backtest mega-caps »). Plan Phase 7 + brief module 29 universe extension v1.0 posés. Livré aussi `launch_dashboard.bat` (Windows double-click launcher))
+**Dernière mise à jour** : 2026-05-14 (🟢 **GO Round 3 module 29 univers étendu direct + R3-D1/R3-D2** post-Round 2 READY ✅ Trader `73271ee` : R3-D1 préserver nom dataclass `Universe` (vs mon `UniverseSnapshot` — 3ème mea culpa Strategist mineur cumulé Phase 6+/7) + étendre fields russell2000 + ibd50 defaults `()` (backward compat 100 %). R3-D2 confirmation 0 lock v1.1 DEC-020 (pipeline/live.py NON caller). Bonus Trader fetch live iShares URL confirmé (Status 200, ~1936 tickers dans bornes). Mandate validation UE10 backtest 5y trades > 0 obligatoire post-Round 3 candidate. 1er cycle bidirectionnel #4-bis Phase 7 (49ème cumulé))
 
 ---
 
@@ -207,7 +207,9 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 6+ close tag** | tag `v1.3.0-phase-6-thread-safe-aligned` → `7323477` | Jean-Yves | ✅ pushé sur GitHub 2026-05-14 |
 | **Phase 7 ouverture** | Plan Phase 7 univers étendu (IDEA-025) + décision propriétaire Jean-Yves amend décision #1 CLAUDE.md (SP500+Nasdaq100 → +Russell 2000 +IBD 50 optionnel) | Strategist + Jean-Yves | ✅ `docs/phase_7_plan.md` posé |
 | **Phase 7 N+1** | module 29 `data/universe.py` extension multi-source Russell 2000 + IBD 50 optionnel brief Round 1 | Strategist | ✅ `docs/briefs/brief_universe_extension_v1_0.md` posé — M-L 8-15h |
-| **Phase 7 N+1 Round 2** | module 29 pre-code review | Trader | ⏳ pending |
+| **Phase 7 N+1 Round 2** | module 29 pre-code review | Trader | ✅ READY ✅ (`73271ee`) — 5/5 grep #4-bis + bonus fetch live iShares URL confirmé empiriquement + 8/8 UE-Q AGREE strict, 1 mineur §6.1 (nom dataclass `Universe` vs brief `UniverseSnapshot`) + 1 confirmation §6.2 (pipeline/live.py NON caller, 0 lock v1.1 DEC-020) |
+| **Phase 7 N+1 GO Round 3 direct** | module 29 + R3-D1 préserver nom `Universe` + étendre fields russell2000/ibd50 defaults `()` (backward compat 100 %) + R3-D2 confirmation 0 lock v1.1 DEC-020 + mandate validation UE10 backtest 5y trades > 0 | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, pas de Round 2-bis |
+| **Phase 7 N+1 Round 3** | module 29 implémentation `Universe` extension + Russell 2000 source + 3 YAML configs + tests UE1-UE10 + validation UE10 backtest 5y | Trader | ⏳ pending (effort M-L 9-12h anticipé, cible ≥ 95 % universe.py + UE10 obligatoire) |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 

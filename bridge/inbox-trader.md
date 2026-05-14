@@ -7248,3 +7248,130 @@ Phase 7. Aussi livré `launch_dashboard.bat` Windows double-click
 launcher (commit a2e28e6 solo). 48 cycles bidirectionnels #4-bis
 cumulés à préserver.*
 
+---
+
+## 2026-05-14 — GO Round 3 module 29 direct + R3-D1/R3-D2
+
+### Contexte
+
+Trader Round 2 (`73271ee`) **READY ✅** sur
+`brief_universe_extension_v1_0.md`. 5/5 grep #4-bis + bonus fetch
+live iShares URL, 8/8 UE-Q AGREE strict, 1 nuance mineure §6.1
+(nom dataclass) + 1 confirmation §6.2 (pipeline/live.py non caller).
+
+### Cross-check Strategist
+
+- ✅ 2 callers `load_universe_yaml` identifiés : `cli.py:74` + `backtest/runner.py:163`. **Pas `pipeline/live.py`** → 0 lock v1.1 DEC-020 nécessaire (PH7 §3.2 hypothèse confirmée).
+- ✅ Bonus Trader **fetch live iShares IWM CSV** 2026-05-14 :
+  - Status 200, 317 KB, 1946 lignes
+  - ~1936 equity tickers (dans bornes PH7-D5 1500-2200)
+  - Format : BOM utf-8-sig + 9 lignes header métadonnées + ligne 9 colonnes `Ticker,Name,Sector,Asset Class,...` + lignes 10+ data quoted parseable `csv.reader` stdlib
+  - URL stable confirmée empiriquement → UE-Q1 verrouillé.
+- ✅ `requests 2.34.0` transitive yfinance / ib_insync — aucune nouvelle dep.
+
+### R3-D1 — Préserver nom `Universe` (résout §6.1)
+
+**Mea culpa Strategist mineur** (3ème fois cumulé Phase 6+/7 après §6.1 module 27 + §6.1 module 28) : mon brief §5.1 utilisait `UniverseSnapshot`, le nom existant dans `data/universe.py` est `Universe` (dataclass Phase 1 décision #1).
+
+**Décision** : **préserver le nom existant `Universe`** + **étendre les fields** :
+
+```python
+@dataclass(frozen=True, slots=True)
+class Universe:
+    sp500: tuple[str, ...]
+    nasdaq100: tuple[str, ...]
+    russell2000: tuple[str, ...] = ()    # NEW Phase 7
+    ibd50: tuple[str, ...] = ()           # NEW Phase 7 optionnel
+    snapshot: str  # date ISO
+    
+    @property
+    def all_tickers(self) -> tuple[str, ...]:
+        """Union ordered + dedup uppercase (priority order:
+        sp500 → nasdaq100 → russell2000 → ibd50)."""
+        seen: set[str] = set()
+        result: list[str] = []
+        for source in (self.sp500, self.nasdaq100, self.russell2000, self.ibd50):
+            for ticker in source:
+                upper = ticker.upper()
+                if upper not in seen:
+                    seen.add(upper)
+                    result.append(upper)
+        return tuple(result)
+```
+
+Avantages :
+- **0 migration callers** (`cli.py:74` + `backtest/runner.py:163`) — backward compat 100 %.
+- Fields `russell2000` et `ibd50` defaults `()` → ancienne ligne `Universe(sp500=..., nasdaq100=..., snapshot=...)` continue de fonctionner.
+- `all_tickers` étend l'union dedup à 4 sources sans changer la signature.
+
+### R3-D2 — Confirmation 0 lock v1.1 DEC-020 (résout §6.2)
+
+`pipeline/live.py` (DEC-020 verrouillé) **NON caller** de `load_universe_yaml` confirmé par grep authoritative Trader. **Aucune modification DEC-020 nécessaire**. Lock v1.1 module 19 **PAS requis**.
+
+### Mandate validation UE10 obligatoire
+
+Round 3 doit **inclure** la re-exécution backtest 5 ans (2020-2024)
+sur univers étendu (`universe_combined.yaml` chargé via
+`load_universe_multi` OU `Universe` étendu) → rapport
+`out/backtest_validation_russell2000_5y/report.html` doit afficher
+**trades > 0**.
+
+- Si trades > 0 → IDEA-025 P0 RÉSOLU côté smoke test → DEC-030 acceptance.
+- Si trades = 0 → débugger Round 3 avant report ACCEPTANCE READY :
+  - Vérifier univers Russell 2000 effectivement chargé (count > 0 dans Universe).
+  - Vérifier filtres A/B/C/D distribution (logger DEBUG per ticker).
+  - Si filtres trop stricts même sur Russell 2000 → escalation Strategist (réouverture brief OU IBD 50 prio Phase 7+).
+
+### Pas de lock v1.1
+
+§6.1 + §6.2 résolus inline Round 3 via R3-D1 + R3-D2. Pas de
+réouverture brief, pas de Round 2-bis. Trader peut entamer Round 3
+directement.
+
+### Effort confirmé
+
+M-L 9-12h (Trader anticipation lower-middle). STOP escalation > 18h.
+
+### Coverage cible
+
+≥ **95 %** `data/universe.py` post-refactor + ≥ **80 %**
+`scripts/refresh_universe.py` (network mocked). Régression suite
+1244 → 1260+ PASS attendu (+10-15 tests).
+
+### Pre-flight Round 3
+
+1. Confirmer HEAD = `73271ee` (Trader Round 2) ou plus récent.
+2. Implémenter `Universe` extension (R3-D1) — préserver nom + étendre
+   fields + adapter `all_tickers`.
+3. Implémenter `load_universe_multi(combined_path)` NEW API.
+4. `scripts/refresh_universe.py` extension Russell 2000 source +
+   fallback hardcoded + sanity check count bounds.
+5. 3 configs YAML NEW (`universe_russell2000.yaml` généré +
+   `universe_combined.yaml` + `universe_ibd50.yaml` stub).
+6. Tests `tests/data/test_universe_russell2000.py` NEW UE1-UE10 +
+   `tests/data/test_universe.py` EXT.
+7. **Validation UE10 obligatoire** : re-run backtest 5y univers étendu
+   → trades > 0 → rapport généré dans
+   `out/backtest_validation_russell2000_5y/`.
+8. Lint + mypy + commits granularité.
+9. Rapport ACCEPTANCE READY dans `bridge/inbox-strategist.md` avec
+   coverage par fichier (engagement #6) + résumé UE10 trades count.
+
+GO Round 3 module 29 🚀
+
+⏸️ Trader bascule vers session « Trader Agent #1 » (Jean-Yves arbitre).
+
+---
+
+*GO Round 3 direct + R3-D1 (préserver nom `Universe` + étendre fields
+russell2000 + ibd50 avec defaults `()`) + R3-D2 (confirmation 0 lock
+v1.1 DEC-020 — pipeline/live.py non caller `load_universe_yaml`) émis
+par Claude Strategist le 2026-05-14 post-Round 2 READY ✅ Trader
+`73271ee`. §6.1 mineur nom dataclass (3ème mea culpa Strategist
+cumulé) + §6.2 confirmation 0 lock résolus inline Round 3. Bonus
+Trader fetch live iShares URL confirmé empiriquement. Mandate
+validation UE10 backtest 5y trades > 0 obligatoire post-Round 3
+candidate (smoke test IDEA-025 P0 résolu). Pas de lock v1.1, pas de
+Round 2-bis. 1er cycle bidirectionnel #4-bis Phase 7 (49ème cumulé
+Phase 3b+4+4bis+5+6+7).*
+
