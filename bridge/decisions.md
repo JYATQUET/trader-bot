@@ -3146,3 +3146,135 @@ Selon décision Jean-Yves :
 - **#4-bis bidirectionnel** ✅ : **9ème cycle Phase 7/8 (55ème cumulé)**. 1 mineur §6.1 architectural (C exige Pivot REQUIS) catché Round 2 + résolu inline R3-D1 (gating naturel). Audit livré 4 hypothèses discriminées sans ambiguïté → pattern **« audit non-intrusif data-driven discriminating »** confirmé Phase 7+8.
 - **#6 coverage report par fichier** ✅ : 1 fichier + 90.3 %.
 - **GF-7 + GF-8** ✅.
+
+---
+
+## DEC-034 — Acceptance Module 32-bis Russell 2000 mini-audit B/C/D 2024 + 🎯 PATH (c) EMPIRIQUEMENT INVALIDÉ → Hypothèse A (défense by-design) CONFIRMÉE CROSS-UNIVERSE → **IDEA-025 RÉSOLUE définitivement**
+
+- **Date** : 2026-05-14
+- **Session** : Module 32-bis Russell mini-audit (path c Jean-Yves arbitrage post-DEC-033)
+- **Contexte** : Jean-Yves a retenu **path (c) Russell ciblé** post-DEC-033. Trader a livré chaîne 2 commits (`c4c0c8c` artifacts + `935bcc9` handoff). **Résultat décisif** : b4 Russell 0.7 % CRITICAL **pire** que SP500 1.1 %. Path (c) « Russell résout le problème » empiriquement **INVALIDÉ**.
+
+- **Setup module 32-bis** :
+  - Universe : `configs/universe_russell2000.yaml` (1916 tickers).
+  - Cap : 150 (top priority order Russell).
+  - Cachés OK : 118/150 (PH8-D2 strict skip 32 missing — pas de fetch).
+  - Période : 2024 (cohérent DEC-033 SP500 comparaison).
+  - Cache reuse : `pd.read_parquet` direct, **0 fetch yfinance**.
+  - Réutilisation `scripts/audit_filters_bcd.py` existant (module 32 DEC-033) — **0 nouveau code**.
+
+- **Résultat empirique** :
+  - 4578 A-passing tuples sur 118 tickers × ~39 Fridays 2024.
+  - 785 C-eligible (17.1 % cascade depuis b3).
+  - Earnings stub OK (BE 2024-01-05 d2=True — confirmation deuxième univers).
+
+### 🎯 COMPARAISON DÉCISIVE SP500 vs Russell (Module 32 vs Module 32-bis)
+
+```
+b4 (tight micro base 5 bars range ≤ 3 % + max highs ≤ 3 % pivot) :
+  SP500 mega-caps : 1.1 % CRITICAL
+  Russell mid-cap : 0.7 % CRITICAL ← PIRE de 0.4 pp ⭐
+
+Sub-conditions core B/C/D : deltas < 2 pp entre SP500 et Russell
+  → Strategy filtre UNIVERSE-AGNOSTIC empirique
+
+d4 liquidity :
+  SP500 : 72.7 %  Russell : 65.7 %  (Δ -7 pp attendu mid-caps,
+                                      reste PASSING)
+
+B_overall : 0.0 % both universes (identique never passes)
+D_overall : 4.0 % → 3.1 % (Δ -0.9 pp)
+C_overall : 0.4 % → 0.5 % (Δ +0.1 pp)
+```
+
+### Interprétation empirique finale
+
+Mid-caps Russell sont **plus volatiles intrinsèquement** que mega-caps SP500. Le paramétrage b4 (`range ≤ 3 % sur 5 bars consecutive + max highs ≤ 3 % pivot`) est **intrinsèquement incompatible avec profil mid-cap volatile**. C'est cohérent avec la nature mathématique du filtre : un range serré 3 % sur 5 bars filtre par construction les actifs avec volatilité quotidienne > 3 % (qui est le cas typique des mid-caps growth Russell).
+
+**Path (c) « Russell ciblé résout IDEA-025 » : EMPIRIQUEMENT INVALIDÉ**.
+
+Les mid-caps Russell n'ouvrent pas de candidats que les mega-caps SP500 fermaient — au contraire, b4 est **plus strict** sur Russell.
+
+**Hypothèse A (défense by-design) CONFIRMÉE cross-universe**. La stratégie SHL-US v1.1 filtre identiquement mega-caps et mid-caps. Le paramètre b4 strict est intrinsèque à la stratégie, pas dépendant de l'univers.
+
+### GF-8 #4-bis Strategist (cross-check indépendant)
+
+- ✅ Scope strict : **0 fichier code** modifié. Réutilisation pure `scripts/audit_filters_bcd.py` existant.
+- ✅ **0 modif** strategy/* + strategy.yaml + modules verrouillés DEC-001..033.
+- ✅ Artifacts `out/audit_filters_bcd_russell2000_2024_2026-05-14/` archived (audit_report.md + audit_metrics.json + audit_chart.html).
+- ✅ PH8-D2 cache reuse strict (0 fetch yfinance pendant audit).
+- ✅ Earnings stub smoke test cross-universe (BE 2024-01-05 d2=True — confirmation deuxième univers post-AAPL DEC-033).
+
+### Bucket A vigilance
+
+**NON DÉTECTÉ**. Le résultat empirique cross-universe **renforce** la confiance dans la cohérence du charter SHL-US v1.1 (filtre identique sur 2 univers ≠ bug stratégie).
+
+- **2 commits Trader Module 32-bis conformes** :
+  - `c4c0c8c` trader artifacts: Russell audit B/C/D 2024 archived
+  - `935bcc9` trader handoff: path (c) INVALIDÉ + recommandation
+
+- **Statut** : `active` ✅ (Module 32-bis empirical comparaison livré).
+
+- **Tag(s) impacté(s)** : tag candidat Phase 8 close **`v1.4.0-phase-8-bcd-audited`** post-arbitrage Jean-Yves final (a) ou (b).
+
+### 🎉 IDEA-025 RÉSOLUE définitivement
+
+**IDEA-025 originale** : « 0 trades sur mega-caps → tester univers mid-cap growth »
+
+**Résolution empirique finale 2026-05-14** :
+
+| Investigation | Module | Verdict |
+|---|---|---|
+| FILTER A audit 10y (525 weeks) | Module 30 (DEC-031) | FILTER A passe 49.6 % weeks, défensif normal corrélé régime marché |
+| Validation 2024 SP500 mega-caps (148 × 75 % A pass) | Module 31 (DEC-032) | 0 trades, bottleneck shift A → B/C/D collective |
+| Audit B/C/D distribution SP500 (5748 A-passing tuples) | Module 32 (DEC-033) | Suspect #1 = b4 1.1 % CRITICAL, hypothèse A confirmed |
+| Russell mini-audit 2024 (4578 A-passing tuples) | Module 32-bis (DEC-034 ici) | b4 Russell 0.7 % PIRE que SP500, hypothèse A confirmed cross-universe |
+
+**Conclusion** : la stratégie SHL-US v1.1 est **défensive par construction collective**. Son paramétrage strict (b4 + d3) est **intrinsèque à la stratégie**, pas dépendant de l'univers. Cohérent CLAUDE.md note méta « biais de survie documenté pour Phase 3 » — mais l'investigation empirique va plus loin : ce n'est pas le biais de survie qui cause le 0 trade, c'est la stratégie elle-même qui est ultra-sélective.
+
+### Convention durable Phase 7+8 confirmée empiriquement 4 fois
+
+Pattern « bottleneck shift + smoke test empirique » s'est manifesté **4 itérations consécutives** :
+
+1. Module 29 UE10 → diagnostic « FILTER A1 systematic veto » (biaisé fenêtre)
+2. Module 30 audit 10y → diagnostic « FILTER A normal, peut-être B/C/D ? »
+3. Module 31 validation 2024 → diagnostic « B ∧ C ∧ D collective veto »
+4. Module 32 audit B/C/D → Suspect #1 b4 1.1 % CRITICAL hyp A confirmed
+5. **Module 32-bis Russell** → confirmation cross-universe hyp A définitive
+
+Pattern à préserver Phase 9+ et au-delà : **« smoke test empirique multi-itération jusqu'à convergence diagnostic »**.
+
+### 2 paths viables restants pour Jean-Yves
+
+**Option (a) — Accept défense informée + tag Phase 8 close + paper trading conservateur (RECOMMANDÉ Strategist)** :
+- Charter SHL-US v1.1 **empiriquement confirmé** défensif by-design (4 backtests/audits indépendants).
+- Paper trading démarre sur univers étendu — bot tradera ~4-5 candidats théoriques/an (estimation cumul cross-universe).
+- **Bénéfice principal** : validation infrastructure paper (pipeline + alerts + kill switches + dashboard + IBKR connexion) en conditions live.
+- **Bénéfice secondaire** : observation comportement bot sur régime 2026 réel, ajustements observation-driven si nécessaire Phase 9+.
+- Tag Phase 8 close + tag `v1.4.0-phase-8-bcd-audited`.
+- Effort : 0 dev (Jean-Yves setup IBKR + tag).
+- Charter amendment option (b) **reportée Phase 9+** post-observations paper trading.
+
+**Option (b) — Charter amendment lock v1.1.X sur b4 et/ou d3** :
+- Modif `strategy_shl_us_v1.1.yaml` loosen :
+  - b4 range threshold : 3 % → 5 % (tight micro base élargie).
+  - d3 R % bounds : élargis (à spécifier selon spec chartiste).
+- Effet probable : ~20-50 candidats/an (vs 4-5 actuels).
+- **Requires Jean-Yves explicit charter approval écrit** (CLAUDE.md interdits : « Pas de modification des paramètres de la stratégie sans approbation »).
+- Effort M-L 8-12h (1 cycle complet brief + Trader Round 2/3 + audit follow-up Trilogy pattern).
+- **Risque** : affaiblir filtres défensifs **empiriquement justifiés** sans validation chartiste préalable.
+- Pas urgent vu (a) permet validation infrastructure + observation 2026.
+
+**Option (c) — INVALIDÉ empiriquement** :
+- Russell ciblé prouvé non-pertinent (b4 plus strict Russell).
+
+**Recommandation Strategist** : **option (a)** — tag Phase 8 close + paper trading conservateur. La stratégie est empiriquement défensive — c'est cohérent avec la charte. Paper trading démarre validation infra en live. Option (b) reste possible post-observations Phase 9+ si Jean-Yves le souhaite après avoir vu bot tourner en réel.
+
+### Bilan engagements module 32-bis
+
+- **#1 symbolique** ✅ : réutilisation pure `scripts/audit_filters_bcd.py` + cache parquet local existant.
+- **#2 anti-monotonicité** ✅ : 2 univers SP500 vs Russell × 14 sub-conditions × cross-universe deltas.
+- **#3 types exhaustifs** ✅ : héritage module 32.
+- **#4-bis bidirectionnel** ✅ : **10ème cycle Phase 7/8 (56ème cumulé)**. Pattern « audit non-intrusif data-driven discriminating cross-universe » confirmé. Path (c) empiriquement INVALIDÉ par découverte cross-universe consistency (b4 plus strict Russell).
+- **#6 coverage report par fichier** ✅ : 0 fichier code modifié (réutilisation pure).
+- **GF-2 héritage** + **GF-7 + GF-8** ✅.

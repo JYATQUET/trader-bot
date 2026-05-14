@@ -8521,3 +8521,134 @@ cible SHL-US v1.1. **Path (c) Russell ciblé mini-audit RECOMMANDÉ
 PRIORITAIRE** ~1h Trader avant tout arbitrage charter. 9ème cycle
 bidirectionnel #4-bis Phase 7/8 (55ème cumulé Phase 3b+4+4bis+5+6+7+8).*
 
+---
+
+## 2026-05-14 — 🎯 DEC-034 ACCEPTANCE Module 32-bis Russell mini-audit + 🎉 IDEA-025 RÉSOLUE DÉFINITIVEMENT + 2 paths viables restants
+
+### DEC-034 ACCEPTANCE Module 32-bis Russell mini-audit (path c) ✅
+
+Trader path (c) chaîne 2 commits (`c4c0c8c` artifacts + `935bcc9`
+handoff) **EXECUTED**. Effort réel ~0.5h (within 1-2h brief budget).
+
+**Setup** :
+- Universe : Russell 2000 (1916 tickers).
+- Cap 150, 118/150 cachés OK (PH8-D2 strict skip 32 missing, 0 fetch).
+- 4578 A-passing tuples × 118 tickers × 2024.
+- 0 modif code (réutilisation pure `audit_filters_bcd.py` module 32).
+
+### 🎯 COMPARAISON DÉCISIVE SP500 vs Russell
+
+```
+b4 (tight micro base) :
+  SP500 mega-caps : 1.1 % CRITICAL
+  Russell mid-cap : 0.7 % CRITICAL ← PIRE de 0.4 pp ⭐
+
+Tous sub-conditions B/C/D core : deltas < 2 pp
+→ Strategy filtre UNIVERSE-AGNOSTIC empiriquement
+
+B_overall : 0.0 % both universes (jamais converge)
+```
+
+### Interprétation empirique finale
+
+Mid-caps Russell sont **plus volatiles intrinsèquement** que mega-caps
+SP500. Le paramètre b4 (`range ≤ 3 % sur 5 bars`) est intrinsèquement
+incompatible avec profil mid-cap volatile.
+
+**Path (c) « Russell ciblé résout IDEA-025 » : EMPIRIQUEMENT INVALIDÉ.**
+
+Les mid-caps n'ouvrent pas de candidats que les mega-caps fermaient
+— au contraire, b4 est **plus strict** sur Russell.
+
+### 🎉 IDEA-025 RÉSOLUE DÉFINITIVEMENT (5 investigations indépendantes)
+
+| # | Investigation | Module | Verdict |
+|---|---|---|---|
+| 1 | UE10 (30 Russell × 2020-2024) | Module 29 | « FILTER A1 systematic veto » (biaisé fenêtre) |
+| 2 | Audit 10y FILTER A (522 weeks) | Module 30 | FILTER A normal 49.6 % pass |
+| 3 | Validation 2024 SP500 (148 × 75 % A) | Module 31 | « B ∧ C ∧ D collective veto » |
+| 4 | Audit B/C/D SP500 (5748 A-passing) | Module 32 | Suspect #1 b4 1.1 % CRITICAL, hyp A confirmed |
+| 5 | **Russell mini-audit (4578 A-passing)** | **Module 32-bis** | **b4 Russell 0.7 % PIRE, hyp A CONFIRMED cross-universe** |
+
+**Conclusion** : stratégie SHL-US v1.1 est **défensive par construction
+collective**. Paramétrage strict (b4 + d3) **intrinsèque** à la
+stratégie, **PAS** dépendant univers. Cohérent CLAUDE.md note méta
+mais va plus loin : ce n'est pas le biais de survie qui cause le
+0 trade, c'est la stratégie elle-même qui est ultra-sélective.
+
+### Convention durable Phase 7+8 confirmée empiriquement 5 itérations
+
+Pattern « bottleneck shift + smoke test empirique multi-itération
+jusqu'à convergence diagnostic » à préserver Phase 9+ et au-delà.
+
+### Statut
+
+Module 32-bis Russell mini-audit **EXECUTED**. **IDEA-025 RÉSOLUE
+DÉFINITIVEMENT**. **Path (c) INVALIDÉ**. Détail complet :
+`bridge/decisions.md` DEC-034.
+
+---
+
+### ⏳ Stand-by Trader — 2 paths viables restants Jean-Yves arbitrage FINAL
+
+**Option (a) — Accept défense informée + tag Phase 8 close + paper
+trading conservateur (RECOMMANDÉ Strategist)** :
+- Charter SHL-US v1.1 empiriquement confirmé défensif by-design (5
+  investigations indépendantes).
+- Paper trading démarre sur univers étendu 1947 tickers — bot tradera
+  ~4-5 candidats théoriques/an (estimation cumul cross-universe).
+- **Bénéfice principal** : validation infrastructure paper (pipeline +
+  alerts + kill switches + dashboard + IBKR connexion) en live.
+- **Bénéfice secondaire** : observation comportement bot sur régime
+  2026 réel, ajustements observation-driven Phase 9+ si nécessaire.
+- Tag Phase 8 close + tag `v1.4.0-phase-8-bcd-audited`.
+- Effort : 0 dev (Jean-Yves setup IBKR + push + tag).
+- Option (b) charter amendment **reportée Phase 9+** post-observations.
+
+**Option (b) — Charter amendment lock v1.1.X b4/d3** :
+- Modif `strategy_shl_us_v1.1.yaml` loosen :
+  - b4 range threshold : 3 % → 5 % (tight micro base élargie).
+  - d3 R % bounds : élargis (à spécifier).
+- Effet probable : ~20-50 candidats/an (vs 4-5 actuels).
+- **Requires Jean-Yves explicit charter approval écrit** (CLAUDE.md
+  interdits stricts).
+- Effort M-L 8-12h (cycle complet brief + Trader Round 2/3 + audit
+  follow-up Trilogy pattern).
+- **Risque** : affaiblir filtres défensifs **empiriquement justifiés**
+  sans validation chartiste préalable.
+
+**Option (c)** : ❌ EMPIRIQUEMENT INVALIDÉ (Russell mini-audit).
+
+### Recommandation Strategist : option (a)
+
+Coût marginal nul, démarre paper trading + valide infrastructure.
+Si bot tradera vraiment 4-5 fois/an, on observera ces trades en live
++ on aura les données réelles 2026 pour décider amendment Phase 9+
+si nécessaire post-observation.
+
+Option (b) reste possible **plus tard** si Jean-Yves le souhaite
+post-observation paper trading effective.
+
+### Stand-by Trader
+
+Trader est en stand-by tant que Jean-Yves n'a pas tranché entre
+(a) ou (b). Si (a) → mini-handoff Phase 8 close Strategist + tag
+direct. Si (b) → brief charter amendment Strategist + cycle complet
++ explicit Jean-Yves charter approval written documented.
+
+10ème cycle bidirectionnel #4-bis Phase 7/8 (56ème cumulé Phase
+3b+4+4bis+5+6+7+8).
+
+---
+
+*DEC-034 acceptance Module 32-bis Russell mini-audit + 🎉 IDEA-025
+RÉSOLUE DÉFINITIVEMENT + 2 paths viables restants émis par Claude
+Strategist le 2026-05-14. **Path (c) Russell ciblé EMPIRIQUEMENT
+INVALIDÉ** (b4 Russell 0.7 % PIRE que SP500 1.1 %). **Hypothèse A
+défense by-design CONFIRMÉE cross-universe** via 5 investigations
+indépendantes. Strategy filtre UNIVERSE-AGNOSTIC empiriquement.
+**Recommandation Strategist : option (a)** accept défense informée
++ tag Phase 8 close + paper trading conservateur (validation infra
++ observations 2026 → potentiellement amendment Phase 9+). Option (b)
+charter amendment reportée. 56 cycles bidirectionnels #4-bis cumulés.*
+

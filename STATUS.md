@@ -3,7 +3,7 @@
 > **Tableau de bord projet — 1 coup d'œil**. Mis à jour à chaque
 > jalon décisionnel (DEC-XXX milestone) par Claude Strategist.
 
-**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-033 ACCEPTANCE module 32 audit B/C/D 90.3 % + 🎉 IDEA-032 RÉSOLUE empiriquement** — Trader chain 4 commits livre audit non-intrusif 5748 A-passing tuples 2024. **4 hypothèses discriminées** : C earnings RULED OUT (d2=100%), A défense by-design CONFIRMED, B/D partielles avec **Suspect #1 = b4 1.1 % CRITICAL** (tight micro base daily). Note méta CLAUDE.md « biais de survie documenté » confirmé empiriquement — SP500 mega-caps n'est PAS univers cible SHL-US v1.1 conçue pour growth mid-cap. **Path (c) Russell ciblé RECOMMANDÉ** PRIORITAIRE ~1h Trader avant arbitrage charter)
+**Dernière mise à jour** : 2026-05-14 (🎯 **DEC-034 ACCEPTANCE module 32-bis Russell mini-audit + 🎉 IDEA-025 RÉSOLUE DÉFINITIVEMENT** — Russell b4 0.7 % CRITICAL **PIRE** que SP500 1.1 %. **Path (c) EMPIRIQUEMENT INVALIDÉ**. Hypothèse A (défense by-design) CONFIRMÉE cross-universe (5 investigations indépendantes). Strategy filtre UNIVERSE-AGNOSTIC — b4 intrinsèquement strict pour profil mid-cap volatile. **2 paths viables restants** : (a) accept défense informée + paper trading conservateur **RECOMMANDÉ Strategist** OU (b) charter amendment lock v1.1.X b4/d3 (requires Jean-Yves explicit charter approval écrit))
 
 ---
 
@@ -226,7 +226,10 @@ Détail complet : `bridge/decisions.md`.
 | **Phase 8 N+1 GO Round 3 direct** | module 32 + R3-D1 pattern C gated sur B pivot (eligibility rate + pass rate parmi évaluables) | Strategist | ✅ émis (`bridge/inbox-trader.md`) — pas de lock v1.1, pattern naturel cohérent architecture |
 | **Phase 8 N+1 Round 3** | module 32 implémentation `scripts/audit_filters_bcd.py` + tests BCD1-BCD8 + run audit réel + commit output | Trader | ✅ ACCEPTANCE READY **90.3 %** — chaîne 4 commits `476db84` → `128e0c8` (effort réel ~5h within S-M 4-5h) |
 | **Phase 8 N+1 DEC-033** | acceptance module 32 + 🎯 RÉVÉLATION EMPIRIQUE Suspect #1 b4 1.1 % CRITICAL + ✅ IDEA-032 RÉSOLUE | Strategist | ✅ émis (`bridge/decisions.md`) — 20ème confirmation pattern « pure compute ≥ 80 % », 4 hypothèses discriminées (C ruled out, A confirmed, B/D partielles), CLAUDE.md « biais survie » confirmé empiriquement |
-| **Jean-Yves arbitrage final post-DEC-033** | 3 paths : a accept défense informed / **c Russell ciblé audit 2024 (~1h) PRIORITAIRE Strategist** / b charter amendment lock v1.1.X | Jean-Yves | ⏳ décision attendue (recommandation Strategist : c avant a/b) |
+| **Jean-Yves arbitrage post-DEC-033 → option (c) retenue** | path (c) Russell ciblé mini-audit 2024 | Jean-Yves | ✅ option (c) retenue 2026-05-14 |
+| **Phase 8 N+2 Russell mini-audit (module 32-bis)** | re-run `scripts/audit_filters_bcd.py --universe-yaml configs/universe_russell2000.yaml --max-tickers 150 --year 2024` (0 code modifié, réutilisation pure) | Trader | ✅ EXECUTED chaîne 2 commits `c4c0c8c` artifacts + `935bcc9` handoff — 118/150 cachés OK, 4578 A-passing tuples, 0 fetch yfinance |
+| **Phase 8 N+2 DEC-034** | acceptance module 32-bis + 🎯 **PATH (c) EMPIRIQUEMENT INVALIDÉ** + ✅ IDEA-025 RÉSOLUE DÉFINITIVEMENT | Strategist | ✅ émis (`bridge/decisions.md`) — b4 SP500 1.1 % vs Russell 0.7 % cross-universe consistency, hypothèse A confirmée 5 investigations indépendantes, pattern « bottleneck shift » 4 itérations consécutives |
+| **Jean-Yves arbitrage FINAL post-DEC-034** | 2 paths viables : **(a) accept défense informée + tag close + paper conservateur RECOMMANDÉ Strategist** / (b) charter amendment lock v1.1.X b4/d3 (requires explicit approve écrit) | Jean-Yves | ⏳ décision finale attendue |
 | **Utility launcher** | `launch_dashboard.bat` Windows double-click launcher (active venv + init state.db + lance dashboard + ouvre navigateur) | Strategist | ✅ commit `a2e28e6` |
 | **GO paper trading effectif** | 6-8 semaines IBKR paper trading (cible août-septembre 2026, après Phase 6+ close) | Jean-Yves | ⏳ post Phase 6+ close + tag `v1.3.0-phase-6-thread-safe-aligned` |
 
