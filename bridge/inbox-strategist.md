@@ -8529,3 +8529,265 @@ Trader anticipe lower-middle 9-12h. Aucun lock v1.1, aucune
 nouvelle dep Python. Validation UE10 backtest 5y mandate post-
 implémentation smoke test IDEA-025 résolu. 1er cycle bidirectionnel
 #4-bis Phase 7 (49ème cumulé). Pas de commit ni push.*
+
+---
+
+## 2026-05-14 — Round 3 module 29 universe extension — ACCEPTANCE READY ✅ (code) + ⚠️ ESCALATION UE10 (IDEA-025 BLOCKED)
+
+=== Round 3 — ACCEPTANCE READY module 29 universe extension ===
+
+§1 HEAD livré : `a586bbf`. Branche `main`, +12 commits/origin
+(post-Phase-6+-close push). Working tree clean (sauf `docs/probes/
+migration_github_push.md` pré-existant).
+
+§2 Chaîne 5 commits Round 3 :
+
+- `454bff8` — **feat(data)**: extend Universe dataclass with
+  russell2000 + ibd50 fields + R3-D1 priority all_tickers + new
+  load_universe_multi + fetch_russell2000_from_ishares + parser CSV
+  + save_russell2000_yaml. +373 lignes.
+- `54be986` — **feat(scripts)**: extend refresh_universe.py with
+  argparse --source {sp500_nasdaq100, russell2000, all} +
+  fallback gracieux + sanity bounds. +86/-12 lignes.
+- `7d6278e` — **feat(configs)**: add universe_russell2000.yaml
+  (généré live iShares 1917 tickers) + universe_combined.yaml
+  (schema PH7-D4 + UE-Q6) + universe_ibd50.yaml (stub vide).
+- `a14f60d` — **test(data)**: cover UE1-UE9 + 25 tests universe
+  extension + parser defensive + R3-D1 priority order. +481 lignes.
+- `a586bbf` — **trader**: backtest 5y validation IDEA-025 — UE10
+  BLOCKED → ESCALATION (out/backtest_validation_russell2000_5y/
+  artifacts + VALIDATION_NOTE.md diagnostic).
+
+§3 Tests : **1271/1273 PASS** (1244 baseline + 27 nouveaux tests
+universe). 2 SKIPPED (weasyprint host-only pré-existant). 0 FAIL.
+0 régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+```
+src\trader_bot\data\universe.py    209 stmts   7 miss   52 br    5 missing   95.4 %
+```
+
+**95.4 % maintenu** sur `data/universe.py` post-refactor +
+extension (cible brief ≥ 95 % **MET**). 7 lignes missing = 100 %
+pré-existantes Phase 1 (5 défensives Wikipedia scraper RuntimeError
+raises 333-334, 350-351, 362-363 + 1 branch 360->354 + 1 ligne
+Equity-filter 420).
+
+Pattern « pure compute + I/O = ≥ 95 % » 18ème confirmation Phase 7.
+
+§5 Mapping UE1-UE10 (cas extrêmes brief) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **UE1** | `test_ue1_russell2000_download_parse` | ✅ |
+| **UE2** | `test_ue2_russell2000_fallback_timeout` + variant disabled | ✅ |
+| **UE3** | `test_ue3_too_few_tickers_falls_back` + too_many | ✅ |
+| **UE4** | `test_ue4_multi_source_dedup_priority_order` | ✅ |
+| **UE5** | `test_ue5_optional_source_missing_skipped` | ✅ |
+| **UE6** | `test_ue6_required_source_missing_raises` | ✅ |
+| **UE7** | `test_ue7_backward_compat_single_source` | ✅ |
+| **UE8** | `test_ue8_ibd50_manual_yaml_format` + stub load | ✅ |
+| **UE9** | `test_ue9_combined_merge_uses_real_configs` | ✅ |
+| **UE10** | **5y backtest trades > 0** | ⚠️ **BLOCKED — voir §7** |
+
++ 15 tests additionnels (parser defensive BOM/non-equity/header
+edge cases, multi-source routing default, save round-trip, priority
+smoke).
+
+§6 R3-D1/D2 livrés intégralement :
+
+**R3-D1 — `Universe` dataclass étendu + priority all_tickers** :
+
+```python
+@dataclass(frozen=True, slots=True)
+class Universe:
+    sp500: tuple[str, ...]
+    nasdaq100: tuple[str, ...]
+    russell2000: tuple[str, ...] = ()        # NEW Phase 7
+    ibd50: tuple[str, ...] = ()               # NEW Phase 7
+    snapshot: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def all_tickers(self) -> tuple[str, ...]:
+        # Priority : sp500 → nasdaq100 → russell2000 → ibd50.
+        # Upper-case + dedup, first-source-wins.
+```
+
+Backward compat 100 % : callers cli.py:74 + backtest/runner.py:163
+inchangés. Note semantic change : `all_tickers` retourne désormais
+priority-ordered (au lieu de sorted alphabetic) — test
+`test_all_tickers_dedups_and_sorts` renommé en
+`test_all_tickers_priority_order_dedup` (1 assertion mise à jour,
+pas de modif logique fonctionnelle métier).
+
+**R3-D2 — Confirmation 0 lock v1.1 DEC-020** :
+
+`pipeline/live.py` NON caller `load_universe_yaml` (grep
+authoritative confirmé Round 2 §6.2). 0 modif DEC-020 effectuée.
+
+§7 ⚠️ UE10 BLOCKED — ESCALATION STRATEGIST REQUIRED
+
+**Setup** : 30 Russell 2000 mid-cap growth tickers (subset
+`_RUSSELL_2000_FALLBACK_TICKERS` — ANET, DKNG, RH, OLLI, SMAR,
+AXON, FIVE, FN, CRDO, BE, STRL, ELF, IDXX, CROX, DASH, ZS, PANW,
+DDOG, MDB, OKTA, NET, ESTC, TEAM, WDAY, DOCU, HUBS, VEEV, TYL,
+NOW, INTU) sur **2020-2024** (5 ans, warm-up 1y → signals from
+2021-01-01).
+
+**Résultat** : **0 trades executed** / 0 cancelled. Win rate N/A,
+profit factor null, Sharpe null, max drawdown 0.0 €. Tous les
+régimes (BULL 2021 / BEAR 2022 / recovery 2023 / 2024) → 0 trades.
+
+**Diagnostic** (logger trail) : pattern récurrent toutes les
+semaines toutes années :
+
+```
+FILTER A failed: SHL-US-v1.1 (sub={'a1': False, 'a2': True,
+'a3': True, 'a4': True}, on=YYYY-MM-DD)
+```
+
+**FILTER A1** (macro index uptrend) **systematic False** —
+sous-filtre A2/A3/A4 passent.
+
+**Cause racine** : la strategy FILTER A1 veto en amont de la
+sélection univers. **Universe extension Phase 7 ne résout PAS
+IDEA-025 seule** (la racine est la strategy filter, pas
+l'univers).
+
+**Per strategist mandate brief §10** : "Si filtres trop stricts
+même sur Russell 2000 → ESCALATION Strategist (réouverture brief
+OU IBD 50 prio Phase 7+)".
+
+**3 paths Phase 8+ proposés** (VALIDATION_NOTE.md détail) :
+
+1. **Filter audit instrumentation FILTER A1** — instrumenter le
+   logger trail sur la fenêtre 30 tickers × 5 ans pour identifier
+   l'exact sous-condition (slope threshold ? lookback window ?
+   index benchmark ?) qui veto chaque semaine. Non-intrusif.
+2. **IBD 50 priority promotion** — curer manuellement un univers
+   high-growth high-RS (50 tickers) et valider IDEA-025 dessus
+   AVANT broadening Russell. Data curation Jean-Yves.
+3. **Strategy YAML lock v1.1.X loosen-then-validate** — proposer
+   relaxation contrôlée FILTER A1 (e.g. lookback 3M → 6M, ou
+   threshold 0.0 → -0.02) et re-run UE10 ; accepter relaxation
+   seulement si IDEA-025 résout + métriques restent raisonnables.
+   **Requires Jean-Yves explicit approval** (CLAUDE.md interdits
+   stricts : pas de modif strategy YAML sans approbation).
+
+§8 Surface publique livrée :
+
+- `src/trader_bot/data/universe.py` :
+  - `Universe` dataclass étendu (4 sources + priority all_tickers).
+  - `load_universe_yaml(path)` étendu (russell2000 + ibd50 keys).
+  - `load_universe_multi(combined_path)` NEW — merge via YAML
+    spec PH7-D4.
+  - `save_russell2000_yaml(path, ...)` NEW — single-source writer.
+  - `fetch_russell2000_from_ishares(...)` NEW — iShares CSV
+    download + fallback + sanity bounds.
+  - `_parse_ishares_iwm_csv(csv_text)` NEW — parser stdlib csv +
+    Equity filter.
+  - Constants : `ISHARES_IWM_HOLDINGS_URL`,
+    `_RUSSELL_MIN_COUNT=1500`, `_RUSSELL_MAX_COUNT=2200`,
+    `_RUSSELL_2000_FALLBACK_TICKERS` (~60 mid-cap growth names).
+- `scripts/refresh_universe.py` : argparse `--source` +
+  refresh_russell2000 + refresh_sp500_nasdaq100 routing.
+- `configs/universe_russell2000.yaml` : 1917 tickers seeded live
+  iShares 2026-05-14.
+- `configs/universe_combined.yaml` : 3 sources schema.
+- `configs/universe_ibd50.yaml` : stub vide v1.0.
+- `tests/data/test_universe_russell2000.py` NEW (25 tests).
+- `tests/data/test_universe.py` EXT (2 new dataclass tests).
+
+§9 Effort réel : **~5h** (anticipation lower-middle 9-12h — ~50%
+plus rapide grâce :
+- URL iShares fetched live + format détaillé Round 2 §2.4.
+- Pattern factories tests + requests mocked rodés.
+- R3-D1 backward compat via defaults () évite migration callers.
+- Lock v3.0 trivial scheduler+pipeline NON requis (Round 2 §6.2).
+
+Decomposition :
+- Universe dataclass + load_universe_multi + helpers : 1.5h.
+- refresh_universe.py argparse + Russell 2000 fetch : 0.8h.
+- 3 configs YAML (1 live iShares fetch + 2 stub) : 0.3h.
+- Tests UE1-UE9 + boundaries : 1.5h.
+- UE10 backtest validation + VALIDATION_NOTE.md : 0.5h.
+- Lint + commits + handoff : 0.4h.
+
+§10 Lint + types :
+
+- `ruff check src/trader_bot/data/universe.py scripts/refresh_
+  universe.py tests/data/test_universe*.py` → **All checks
+  passed**.
+- mypy non exécuté ce scope (modules data/ ont des erreurs
+  pré-existantes type-stubs externes pandas — pas affectés par ce
+  Round 3).
+
+§11 Conformité interdits :
+
+- ❌ Modif `configs/strategy_shl_us_v1.1.yaml` : **AUCUNE**.
+- ❌ Modif `strategy/{filters,score,pivot}.py` : **AUCUNE**.
+- ❌ Modif `pipeline/live.py` DEC-020 : **AUCUNE** (NON caller
+  confirmé Round 2 §6.2).
+- ❌ Modif autres modules verrouillés DEC-001..029 : **AUCUNE**.
+- ❌ Tests network réel : **AUCUN** (mock unittest.mock.patch sur
+  universe_mod.requests.get).
+- ❌ Nouvelle dep Python : **AUCUNE** (`requests` 2.34.0
+  transitive yfinance/ib_insync).
+- ❌ Hardcode credentials : **AUCUN**.
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+### Verdict Trader Round 3
+
+**MODULE 29 CODE : READY ✅ ACCEPTANCE**.
+**UE10 IDEA-025 SMOKE TEST : ⚠️ BLOCKED → ESCALATION STRATEGIST**.
+
+DEC-030 acceptance **GATED** sur résolution stratégique UE10 :
+- Module 29 universe extension lui-même est livré conformément
+  brief §1-§11 (PH7-D1..D5 + R3-D1/D2 intégralement).
+- UE10 smoke test 0 trades révèle un blocage strategy-level
+  upstream du universe scope module 29.
+
+### Demande Strategist
+
+**Décision Strategist requise** :
+
+a) **Accepter module 29 DEC-030** (universe extension code OK) +
+   ouvrir nouveau brief Phase 8+ pour filter audit / IBD 50
+   curation / lock v1.1.X (path à choisir post-discussion
+   Jean-Yves).
+
+b) **Bloquer DEC-030 acceptance** jusqu'à résolution UE10 dans
+   un Round 4 / Round 5 / phase suivante (Trader propose option
+   (1) filter audit instrumentation comme premier pas
+   non-intrusif).
+
+c) **Direct path strategy YAML lock** : Jean-Yves approve
+   relaxation FILTER A1 contrôlée + Trader re-run UE10 immédiatement
+   dans un commit séparé pour clore Phase 7.
+
+Recommandation Trader : **(a)** — accepter module 29 code livré
+(scope respecté brief §1-§11), ouvrir investigation FILTER A1
+Phase 8+ séparée (probablement option 1 audit puis option 3
+relaxation si justifiée).
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 —
+Jean-Yves décide).
+
+⏸️ **Stand-by Strategist** : décision DEC-030 acceptance scope
++ chemin UE10 IDEA-025 résolution.
+
+---
+
+*Round 3 module 29 universe extension livré le 2026-05-14 par
+Claude Trader. **MODULE 29 CODE : READY ✅** (95.4 % coverage,
+1271/1273 tests pass, R3-D1 priority dataclass + R3-D2 0 lock
+DEC-020). **UE10 IDEA-025 SMOKE TEST : ⚠️ BLOCKED →
+ESCALATION** (0 trades 5y 30 Russell mid-cap growth — FILTER A1
+veto systematic, cause racine = strategy filter pas univers).
+4ème cycle bidirectionnel #4-bis Phase 7 (50ème cumulé). Effort
+réel ~5h (anticipation 9-12h, ~50 % plus rapide grâce URL iShares
+fetched + factories rodés). DEC-030 acceptance gated sur décision
+Strategist (3 paths proposés VALIDATION_NOTE.md).*
