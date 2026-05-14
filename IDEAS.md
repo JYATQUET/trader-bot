@@ -652,7 +652,21 @@ Probe d'investigation réalisée le 4 mai 2026 dans un worktree détaché sur HE
   - **Tests anti-régression nécessaires** : verifier GF-2 refus dur strict aux 5 modules consommateurs.
 - **Phase de validation** : Phase 6 (bascule PILOT). Idéalement octobre 2026 pré-Go/No-Go (cf. CLAUDE.md calendrier).
 - **Workaround actuel** : type local module 21 (Round 3 acceptable pour Phase 5 paper trading où seul PAPER_TRADING est instancié).
-- **Décision** : `pending` Phase 6+. Test Round 3 module 21 `test_caller_with_existing_operating_mode_literal_2_assignable` ancre la subset compatibility pour éviter régression silencieuse.
+- **Décision** : ~~`pending` Phase 6+~~ → **✅ RÉSOLUE 2026-05-14 (DEC-029)**. Refactor module 28 livré : `state/types.py` NEW avec `OperatingMode: TypeAlias = Literal[...]` central + 4 frozensets refused sets (`OPERATING_MODES`, `OPERATING_MODES_REFUSED_BY_PERSISTENCE`, `_BY_DASHBOARD`, `_BY_BROKER`). 7 modules migrés (state/persistence + dashboard/{app,main} + safety/kill_switches + broker/ib_paper + scheduler/jobs + pipeline/live). R3-D2 `DashboardOperatingMode` backward compat alias 1-ligne. 14 tests OM1-OM6 + introspection. 100 % coverage maintenu sur tous les modules touchés. Convention durable « TypeAlias central + frozenset refused sets » documentée. Lock v3.0 acceptée scheduler+pipeline verrouillés pour migration typing uniquement. Effort réel ~2.5h vs anticipation 3-4h.
+
+### IDEA-030 — 9 erreurs mypy pré-existantes Phase 4-5 (cleanup Phase 7+ pré-PILOT)
+- **Statut** : Open P3 Phase 7+
+- **Priorité** : **P3** — non bloquant paper trading. Cleanup avant PILOT si désiré.
+- **Origine** : Round 3 module 28 (DEC-029) — Trader a documenté honnêtement 9 erreurs mypy pré-existantes Phase 4-5 révélées par scope mypy élargi Phase 6+ (`from trader_bot.state.types import OperatingMode` cross-modules force mypy à analyser plus de fichiers).
+- **Modules concernés** :
+  - `safety/alerts.py` Protocol assignments
+  - `broker/ib_paper.py` `side: str | Literal` mismatches
+  - `pipeline/live.py` divers typing mismatches
+- **Pourquoi pré-existantes** : ces erreurs existaient déjà Phase 4-5 mais étaient hors scope mypy strict run par CI (scope ciblé `state/*` + `dashboard/*` historiquement). La migration Phase 6+ ne les a pas causées.
+- **Solution proposée** : sweep mypy strict cross-codebase (`mypy src/trader_bot/`) avec corrections type annotations / Protocol implementations. Pas de changement comportemental runtime.
+- **Effort estimé** : S (2-4h) — pure typing cleanup.
+- **Phase de validation** : Phase 7+ pré-PILOT (octobre-novembre 2026 tentatif). Optionnel — peut être livré post-tag Phase 6+ avant paper trading effectif si Jean-Yves désire mypy strict clean cross-codebase.
+- **Décision** : `pending` Phase 7+. À arbitrer post-paper-trading observations OU avant si volonté de clean.
 
 ### IDEA-028 — Thread-safety SQLite `PersistenceStore` Phase 6+ (multi-thread production) — ✅ RÉSOLUE 2026-05-14 (DEC-028)
 - **Statut** : **✅ RÉSOLUE** (DEC-028 acceptance 2026-05-14) — refactor connection-per-thread via `threading.local` + `collections.deque` atomic CPython livré Round 3 Trader (chaîne 5 commits `c0e8ad8` → `b71e67f`). Audit follow-up sweep 4 axes **CLEAN Bucket A=0** (`docs/audits/audit_persistence_thread_safety.md`). 19 tests multi-thread ajoutés, 1211 → 1230 PASS sans régression. 100 % coverage maintenu sur `state/persistence.py`. PersistenceStore désormais thread-safe pour paper trading multi-thread + PILOT.

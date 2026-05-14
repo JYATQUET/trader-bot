@@ -2350,3 +2350,180 @@ après.
 - **#6 coverage report par fichier** ✅ : 7 fichiers + 7 coverage % (100/100/100/100/100/100/100).
 - **GF-2 héritage** ✅ : refus dur PILOT/AUTONOMOUS PR1 + DA-Q7 préservés.
 - **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff exhaustif + R3-D1/R3-D2 spec exact + audit doc CLEAN.
+
+---
+
+## DEC-029 — Acceptance Round 3 module 28 `OperatingMode` Literal alignment cross-modules (100 % maintenu, 2ème et DERNIER livrable Phase 6+ ✅, IDEA-027 P2 RÉSOLU) — 🎉 PHASE 6+ CLOSE STRUCTURELLE
+
+- **Date** : 2026-05-14
+- **Session** : Round 3 module 28 (post GO Round 3 direct + R3-D1/R3-D2 Strategist `73da97e` post Round 2 READY ✅ Trader `0a821eb`, brief v1.0 `2d5b51e`)
+- **Contexte** : Trader Round 3 (chaîne 10 commits `c45008e` → `0d12324`) a livré le refactor typing OperatingMode central conformément brief v1.0 + R3-D1 scope 7 modules + R3-D2 `DashboardOperatingMode` backward compat alias. **Coverage 100 % combined state + dashboard** (701 stmts, 88 br, 0 miss, 9 fichiers). 14 tests type alias ajoutés, 0 régression sur 1230 tests cumulés. **🎉 IDEA-027 P2 RÉSOLU — OperatingMode Literal central + 4 frozenset constants documentent les charters runtime cross-modules.**
+
+- **Métriques (vérifiées indépendamment Strategist via diff + git show)** :
+  - `state/types.py` : **100.0 %** (8 stmts) — NEW module, **17ème confirmation pattern « pure compute = 100 % »** attendue
+  - `state/__init__.py` : **100.0 %** (4 stmts) — extension re-exports
+  - `state/persistence.py` : **100.0 %** (312 stmts, 58 br) — DEC-017 + DEC-025 + DEC-028 maintenus
+  - `dashboard/__init__.py` : **100.0 %** (2 stmts)
+  - `dashboard/app.py` : **100.0 %** (70 stmts, 4 br) — DEC-024 + DEC-028 maintenus + R3-D2 alias
+  - `dashboard/endpoints/__init__.py` : **100.0 %** (3 stmts)
+  - `dashboard/endpoints/audit.py` : **100.0 %** (125 stmts, 4 br) — DEC-025 maintenu
+  - `dashboard/endpoints/web.py` : **100.0 %** (142 stmts, 20 br) — DEC-026 maintenu
+  - `dashboard/main.py` : **100.0 %** (35 stmts, 2 br) — DEC-027 maintenu
+  - **Coverage combined state + dashboard** : **100.0 %** ✅ (701 stmts, 88 br, 0 miss)
+  - Suite cumul : 1230 → **1244 PASS / 2 SKIP / 0 FAIL** ✅ exact (+14 type tests, 0 régression)
+  - Ruff All checks passed ✅
+  - **mypy strict scope state + dashboard** : 0 issues sur 9 source files ✅
+  - Effort réel **~2.5h** vs estimation brief S (3-5h) + Trader anticipation 3-4h. **~30 % plus rapide** grâce pattern Phase 6+ rodé + API préservée + lock v3.0 explicite scheduler+pipeline non-blocking.
+
+- **🎉 Pattern « pure compute = 100 % » 17ème confirmation** (`state/types.py` pure compute frozensets + Literal introspection — pattern parfaitement stable).
+
+- **GF-8 #4-bis Strategist (cross-check indépendant `git diff 73da97e..0d12324`)** :
+  - ✅ Scope strict : 11 fichiers (1 NEW `state/types.py` + 7 refactor typing src/ + 1 extension `state/__init__.py` + 1 test NEW + 1 test update mineur `test_app.py`).
+  - ✅ **0 modif** `dashboard/endpoints/{audit,web}.py` (DEC-025/026) + `cli.py` (DEC-027) + templates Jinja2 + `pyproject.toml` + schema SQL + dataclasses.
+  - ✅ `state/types.py` content conforme spec brief §5.1 :
+    - `OperatingMode: TypeAlias = Literal[...]` 4 valeurs
+    - `OPERATING_MODES` introspecté via `get_args(OperatingMode)`
+    - 3 frozensets refused (`_BY_PERSISTENCE`, `_BY_DASHBOARD`, `_BY_BROKER`)
+    - `__all__` exhaustif, leaf-importable (typing stdlib only)
+    - Docstring référence IDEA-027 P2 + R3-D1 + R3-D2 explicites
+  - ✅ **R3-D1 scope 7 modules confirmé** :
+    1. `state/persistence.py` PR1 (DEC-017 + DEC-025 + DEC-028)
+    2. `dashboard/app.py` DA-Q7 (DEC-024 + DEC-028)
+    3. `dashboard/main.py` DM-Q5 (DEC-027)
+    4. `safety/kill_switches.py` mode-aware severity (DEC-022)
+    5. `broker/ib_paper.py` GF-2 (DEC-016)
+    6. **`scheduler/jobs.py`** (DEC-019) — **lock v3.0 acceptée**
+    7. **`pipeline/live.py`** (DEC-020) — **lock v3.0 acceptée**
+  - ✅ **R3-D2 backward compat alias** `dashboard/app.py:56` :
+    - `DashboardOperatingMode = OperatingMode` (1 ligne)
+    - Commentaire « legacy alias » l.53-55
+    - Préservé dans signatures publiques `create_app()` + `DashboardConfig` + `__all__` (l.340)
+    - Pre-DEC-029 callers utilisant `DashboardOperatingMode` continuent de fonctionner sans changement
+  - ✅ Test update mineur `tests/dashboard/test_app.py` (Trader note : « assertion against a value outside `OPERATING_MODES` ») — cohérent ajout `OPERATING_MODES` frozenset à utiliser dans tests.
+
+- **OM1-OM6 mapping complet** ✅ :
+  - OM1 `OperatingMode` 4 valeurs Literal ✅
+  - OM2 `OPERATING_MODES` frozenset 4 ✅
+  - OM3 `OPERATING_MODES_REFUSED_BY_PERSISTENCE` = `{PILOT, AUTONOMOUS}` ✅
+  - OM4 `OPERATING_MODES_REFUSED_BY_DASHBOARD` = `{PILOT, AUTONOMOUS}` ✅
+  - OM5 `OPERATING_MODES_REFUSED_BY_BROKER` = `{BACKTEST, PILOT, AUTONOMOUS}` ✅
+  - OM6 runtime guards match refused sets (régression suite verte) ✅
+  - + 8 tests additionnels (introspection get_args, subset, frozen immutability, imports valides, R3-D2 backward compat alias resolves to OperatingMode).
+
+- **R3-D1/R3-D2 acquittés intégralement** :
+  - R3-D1 scope 7 modules avec lock v3.0 explicite scheduler (DEC-019) + pipeline (DEC-020) verrouillés autorisé migration typing uniquement.
+  - R3-D2 `DashboardOperatingMode = OperatingMode` alias 1-ligne backward compat avec commentaire « legacy alias ».
+
+- **Préservation comportement runtime** : Trader a noté correctement que test `test_pr1_refuses_live_mode_at_init` exigeait raise sur valeur inconnue "LIVE". Implémentation Round 3 préserve ce comportement (check `if mode not in OPERATING_MODES: raise ValueError` + `if mode in OPERATING_MODES_REFUSED_BY_PERSISTENCE: raise ValueError`). Pattern cohérent autres modules refused sets.
+
+- **Conformité interdits brief v1.0 + lock v3.0** :
+  - ❌ Modif comportement runtime : AUCUNE ✅ (raise messages identiques, validations runtime inchangées sémantiquement).
+  - ❌ Modif signatures publiques : AUCUNE ✅ (juste annotations type Literal locales → import central).
+  - ❌ Modif schema SQL / dataclasses : AUCUNE ✅.
+  - ❌ Modif `dashboard/endpoints/*` (DEC-025/026) sauf imports : AUCUNE ✅.
+  - ❌ Modif `cli.py` (DEC-027) : AUCUNE ✅.
+  - ❌ Modif templates Jinja2 (DEC-026) : AUCUNE ✅.
+  - ❌ Nouvelle dépendance Python : AUCUNE ✅ (typing stdlib).
+  - ❌ git push : AUCUN ✅ (GF-1).
+
+- **GF-7 respecté** + **GF-8 respecté** : `git status --short` clean post-commit Trader.
+
+- **Bucket A vigilance (3ème cycle bidirectionnel #4-bis Phase 6+, 48ème cumulé)** : **NON DÉTECTÉ**. Pure typing refactor cosmetic — pas de chemin business modifié. Validations runtime préservées.
+
+- **9 erreurs mypy pré-existantes documentées Trader (IDEA-030 P3 Phase 7+)** :
+  - mypy scope élargi post-import `from trader_bot.state.types import OperatingMode` cross-modules révèle 9 erreurs pré-existantes (Protocol assignments + `side: str | Literal` etc.) dans `safety/alerts` + `ib_paper` + `pipeline/live`.
+  - **NON causées par migration module 28** — pré-existantes Phase 4-5.
+  - Documenté `IDEAS.md` IDEA-030 P3 Phase 7+ cleanup mypy.
+
+- **🎉 IDEA-027 RÉSOLUE — Convention durable Phase 6+ documentée** :
+  - Pattern « TypeAlias central + frozenset refused sets nommés » pour types Literal partagés cross-modules.
+  - Documentation runtime charters (PR1, DA-Q7, GF-2) en code statiquement vérifiable (mypy + tests OM3-OM5).
+  - Pattern réutilisable Phase 7+ pour autres types Literal partagés (KillSeverity, AlertChannel, etc. — si refactor désiré).
+
+- **10 commits Trader Round 3 conformes convention granularité review** :
+  - `c45008e` feat(state): add OperatingMode TypeAlias central + 4 frozenset constants
+  - `ca4a257` refactor(state): use central OperatingMode in persistence.py
+  - `b587118` refactor(dashboard): use central OperatingMode in app.py + main.py + backward compat alias
+  - `6d95884` refactor(safety): use central OperatingMode in kill_switches.py
+  - `f62a884` refactor(broker): use central OperatingMode in ib_paper.py
+  - `e2f93a1` refactor(scheduler): use central OperatingMode in jobs.py
+  - `6429ef6` refactor(pipeline): use central OperatingMode in live.py
+  - `091103a` refactor(state): re-export OperatingMode + 4 frozensets from state.types
+  - `e281e99` test(state): cover OM1-OM6 + 14 type alias tests
+  - `0d12324` trader: Round 3 module 28 OperatingMode alignment — ACCEPTANCE READY
+
+- **Statut** : `active` ✅ (module 28 production-ready, **2ème et DERNIER livrable core Phase 6+ pré-PILOT ✅**). **🎉 PHASE 6+ CORE 2/2 LIVRÉS 100 % COVERAGE.**
+
+- **Références commits** :
+  - `2d5b51e` (Strategist DEC-028 + brief module 28 Round 1)
+  - `0a821eb` (Trader Round 2 READY ✅ avec §6.1 Bucket B)
+  - `73da97e` (Strategist GO Round 3 + R3-D1/R3-D2)
+  - `c45008e` + `ca4a257` + `b587118` + `6d95884` + `f62a884` + `e2f93a1` + `6429ef6` + `091103a` + `e281e99` (Trader Round 3 impl + tests)
+  - `0d12324` (Trader Round 3 report)
+  - `<DEC-029 commit Strategist>` (cette décision + mini-handoff Phase 6+ close)
+
+- **Tag(s) impacté(s)** : tag candidat **`v1.3.0-phase-6-thread-safe-aligned`** post-DEC-029 (Jean-Yves push + tag, terminal local GF-1). Mini-handoff Phase 6+ close préparé.
+
+### Bilan engagements module 28
+
+- **#1 symbolique** ✅ : tests `tests/state/test_types.py` introspection `get_args` + assertions frozensets immuables.
+- **#2 anti-monotonicité** ✅ : 4 valeurs Literal × 3 frozensets refused × backward compat alias × imports valides cross-modules.
+- **#3 types exhaustifs** ✅ : TypeAlias central + 4 frozensets typed `frozenset[OperatingMode]`.
+- **#4-bis bidirectionnel** ✅ : **3ème cycle Phase 6+ (48ème cumulé** Phase 3b+4+4bis+5+6). 1 mineur §6.1 Bucket B (scope brief incomplet) catché légitimement par Trader Round 2 grep authoritative + résolu inline R3-D1 (scope 7 modules) avec lock v3.0 explicite scheduler+pipeline. §6.2 mineur backward compat alias résolu inline R3-D2. **Mea culpa Strategist mineur** 2ème fois Phase 6+ (après §6.1 module 27 PersistenceStore signature) — pattern récurrent #4-bis catches Strategist omissions, documenté.
+- **#6 coverage report par fichier** ✅ : 9 fichiers + 9 coverage % (8 × 100 % + state/__init__ 100 %).
+- **GF-2 héritage** ✅ : refus dur PILOT/AUTONOMOUS PR1 + DA-Q7 + GF-2 broker préservés via frozensets.
+- **GF-7 + GF-8** ✅. GF-8 cross-check Strategist scope diff exhaustif + R3-D1/R3-D2 spec exact.
+
+---
+
+## 🎉 PHASE 6+ CLOSE STRUCTURELLE — Bilan final
+
+**2/2 modules core livrés** + 2 DEC verrouillées (DEC-028 + DEC-029).
+
+**Coverage Phase 6+** :
+- `state/types.py` : 100 % NEW (17ème confirmation pattern)
+- `state/persistence.py` : 100 % maintenu post-refactor thread-safety + typing alignment
+- `dashboard/*` : 100 % maintenu (6 fichiers, dont app.py post-retrait DEC-024 workaround + R3-D2 alias)
+- `safety/{kill_switches,alerts}` : 100 % / 99.7 % maintenus
+- `broker/ib_paper.py` + `scheduler/jobs.py` + `pipeline/live.py` : 100 % maintenus post-migration typing
+
+**Tests cumulés Phase 6+** : 1211 (entrée Phase 6+) → **1244 PASS / 2 SKIP / 0 FAIL** (+33 tests Phase 6+).
+
+**Effort réel Phase 6+** : ~7.5h (module 27 ~5h + module 28 ~2.5h) vs estimation plan 13-20h — **~40 % plus rapide**.
+
+**IDEAs résolues Phase 6+** :
+- ✅ **IDEA-028** P0 BLOCKER thread-safety SQLite (DEC-028)
+- ✅ **IDEA-027** P2 OperatingMode alignment (DEC-029)
+
+**IDEAs nouvelles ouvertes Phase 6+** :
+- 🆕 **IDEA-030** P3 — 9 erreurs mypy pré-existantes Phase 4-5 révélées par scope mypy élargi Phase 6+ (`safety/alerts` + `ib_paper` + `pipeline/live` Protocol assignments + `side: str | Literal`). NON causées par migration module 28. Cleanup Phase 7+ pré-PILOT si désiré (S 2-4h).
+
+**Patterns durables Phase 6+ (à préserver Phase 7+)** :
+1. **« refactor structurant lock v2.0/v3.0 + audit follow-up CLEAN »** — pattern Phase 4 N+10 + Phase 5 DEC-025 lock v1.1 Path A reproduits Phase 6+ (lock v2.0 module 27 thread-safety + lock v3.0 module 28 scheduler+pipeline typing).
+2. **« TypeAlias central + frozenset refused sets »** — documentation runtime charters statiquement vérifiable (OM3-OM5 tests).
+3. **« mini-directive R3-D inline vs lock v1.1 »** — pattern Phase 5 généralisé Phase 6+ (3 cycles : module 27 R3-D1/D2, module 28 R3-D1/D2).
+4. **Mea culpa Strategist mineur brief incomplet** : pattern récurrent #4-bis catches Strategist omissions. Trader grep authoritative > Strategist inventaire mémoire. Convention « brief §X.X scope listings = best effort, Trader Round 2 grep authoritative » documentée.
+
+**Conventions PH6-D1..D8 verrouillées** :
+- PH6-D1 connection-per-thread via threading.local (DEC-028)
+- PH6-D2 SQLite WAL mode héritage DEC-017 PR2 (DEC-028)
+- PH6-D3 API publique DEC-017 + lock v1.1 préservée signature à signature (DEC-028)
+- PH6-D4 retrait workaround DEC-024 lifespan post-refactor (DEC-028)
+- PH6-D5 tests multi-thread via ThreadPoolExecutor + Barrier/Event/Future (DEC-028)
+- PH6-D6 OperatingMode TypeAlias dans state/types.py (DEC-029)
+- PH6-D7 strict superset 4 valeurs partout + validations runtime inchangées (DEC-029)
+- PH6-D8 0 changement comportemental — pure refactor typing (DEC-029)
+
+**Garde-fous Phase 6+ acquis** :
+- GF-1 → GF-8 actifs (48 cycles bidirectionnels cumulés).
+- Aucun nouveau GF spécifique Phase 6+.
+
+**Path post-DEC-029 — Phase 6+ close → paper trading effectif** :
+1. Mini-handoff Strategist `docs/phase_6_session_handoff_2026-05-14_phase_6_close.md` ← émis avec cette DEC-029
+2. Jean-Yves : `git push origin main` (GF-1 terminal local)
+3. Jean-Yves : tag annoté `v1.3.0-phase-6-thread-safe-aligned` (GF-1 terminal local)
+4. (Optionnel) module 20 reporting/daily_summary.py post-tag — non bloquant paper trading
+5. **🚀 GO paper trading effectif 6-8 sem (août-septembre 2026)** — bot désormais thread-safe + types alignés
+6. (Optionnel post-paper-trading observations) IDEA-025 univers mid-cap growth si Jean-Yves observe sélection insuffisante
+7. (Optionnel Phase 7+) IDEA-030 cleanup mypy pré-existantes
+8. **Possible bascule réel (Go/No-Go)** → oct-novembre 2026 tentatif

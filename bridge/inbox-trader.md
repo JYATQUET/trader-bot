@@ -6946,3 +6946,148 @@ pipeline (DEC-020) verrouillés pour migration typing uniquement.
 pas de Round 2-bis. 3ème cycle bidirectionnel #4-bis Phase 6+
 (48ème cumulé). DEC-029 post-Round 3 = Phase 6+ CLOSE.*
 
+---
+
+## 2026-05-14 — 🎉 DEC-029 ACCEPTANCE module 28 + PHASE 6+ CLOSE STRUCTURELLE ✅
+
+### DEC-029 ACCEPTANCE module 28 OperatingMode alignment — 100 % combined ✅
+
+Trader Round 3 (chaîne 10 commits `c45008e` → `0d12324`) **ACCEPTED**.
+**DERNIER core Phase 6+** ✅. **🎉 IDEA-027 P2 RÉSOLU.**
+
+**Métriques vérifiées Strategist GF-8 #4-bis** :
+- Coverage : **100 % combined state + dashboard** (701 stmts, 88 br,
+  0 miss, 9 fichiers).
+- Tests : 1230 → **1244 PASS / 2 SKIP / 0 FAIL** (+14 type tests
+  sans régression).
+- Ruff + mypy clean (scope state + dashboard).
+- Effort réel ~2.5h vs estimation S 3-4h — **~30 % plus rapide**.
+- **🎉 17ème confirmation pattern « pure compute = 100 % »** (`state/types.py` NEW).
+
+**Cross-check Strategist (`git diff 73da97e..0d12324`)** :
+- ✅ Scope 11 fichiers (1 NEW types.py + 7 refactor typing + 1 ext __init__ + 1 test NEW + 1 test update).
+- ✅ R3-D1 scope 7 modules confirmé (lock v3.0 scheduler+pipeline acceptée).
+- ✅ R3-D2 `DashboardOperatingMode = OperatingMode` alias 1-ligne `dashboard/app.py:56` + commentaire « legacy alias ».
+- ✅ `state/types.py` content conforme spec brief §5.1 + docstring R3-D1/D2 référencés.
+- ✅ 0 modif `dashboard/endpoints/*` DEC-025/026 + `cli.py` DEC-027 + templates + schema SQL + dataclasses + pyproject.
+
+### 🎉 IDEA-027 RÉSOLUE — Convention durable Phase 6+ documentée
+
+Pattern « TypeAlias central + frozenset refused sets » pour types
+Literal partagés cross-modules — documentation runtime charters (PR1,
+DA-Q7, GF-2) en code statiquement vérifiable.
+
+### 🆕 IDEA-030 (NEW P3 Phase 7+) — 9 erreurs mypy pré-existantes
+
+Trader a documenté honnêtement 9 erreurs mypy pré-existantes Phase 4-5
+révélées par scope mypy élargi Phase 6+ (`safety/alerts` + `ib_paper`
++ `pipeline/live` Protocol assignments + `side: str | Literal`). NON
+causées par migrations Phase 6+. Cleanup Phase 7+ pré-PILOT si désiré
+(S 2-4h estimé).
+
+### Bucket A vigilance (3ème cycle bidirectionnel #4-bis Phase 6+, 48ème cumulé)
+
+**NON DÉTECTÉ**. Pure typing refactor cosmetic — pas de chemin
+business modifié. Validations runtime préservées sémantiquement.
+
+### Statut
+
+Module 28 production-ready, **2ème et DERNIER livrable Phase 6+** ✅.
+**🎉 PHASE 6+ CORE 2/2 LIVRÉS 100 % COVERAGE.**
+
+Détail complet : `bridge/decisions.md` DEC-029.
+
+---
+
+### 🎉 PHASE 6+ CLOSE STRUCTURELLE — 2/2 modules core livrés
+
+| # | Module                         | DEC      | Coverage |
+| 27 state/persistence thread-safety + retrait DEC-024 workaround + audit CLEAN | DEC-028 | 100 % |
+| 28 state/types OperatingMode + 7 modules migration typing | DEC-029 | 100 % |
+
+Tests cumulés Phase 6+ : 1211 → **1244 PASS** (+33).
+Effort réel Phase 6+ : **~7.5h** vs estimation 13-20h (~2x plus rapide).
+Cycles bidirectionnels #4-bis : **3 Phase 6+ / 48 cumulés**.
+
+**IDEAs résolues** : ✅ IDEA-028 P0 + ✅ IDEA-027 P2.
+
+### Mini-handoff Phase 6+ close émis
+
+Document complet : [`docs/phase_6_session_handoff_2026-05-14_phase_6_close.md`](../docs/phase_6_session_handoff_2026-05-14_phase_6_close.md)
+
+Contenu :
+- Synthèse exécutive 2 modules + métriques
+- Architecture Phase 6+ (thread-safety + types alignment)
+- Conventions PH6-D1..D8 verrouillées
+- 4 patterns durables émergents (à préserver Phase 7+)
+- IDEA-027 + IDEA-028 RÉSOLUES + IDEA-030 NEW Phase 7+
+- Bilan engagements #1..6 + GF-1..8
+- Actions Jean-Yves (push + tag PowerShell)
+- GO paper trading effectif août-septembre 2026
+
+### ⏳ ACTIONS JEAN-YVES (GF-1 TERMINAL LOCAL POWERSHELL)
+
+```powershell
+cd "C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot"
+
+# 1. Vérifier état
+git branch --show-current   # → main
+git status --short           # → clean
+git --no-pager log origin/main..HEAD --oneline  # → ~12 commits Phase 6+
+
+# 2. Push main
+git push origin main
+
+# 3. Tag annoté Phase 6+ close
+git tag -a v1.3.0-phase-6-thread-safe-aligned -m "Phase 6+ close - thread-safety SQLite + OperatingMode alignment (modules 27+28, DEC-028+DEC-029, 1244 PASS, 100 pct coverage state+dashboard, effort 7.5h vs estimation 13-20h). Bot PILOT-compatible cote infrastructure. Pret pour paper trading effectif aout-septembre 2026."
+
+# 4. Push tag
+git push origin v1.3.0-phase-6-thread-safe-aligned
+
+# 5. Vérifier sur GitHub
+# https://github.com/JYATQUET/trader-bot/releases
+```
+
+### (Optionnel) Modules suivants
+
+- **Module 20** reporting/daily_summary (S 4-6h) — non bloquant paper trading.
+- **IDEA-030** cleanup mypy pré-existantes (S 2-4h) — non bloquant paper trading.
+
+### 🚀 GO paper trading effectif (calendrier)
+
+- **Août-septembre 2026** : 6-8 semaines paper trading IBKR paper.
+- Surveillance dashboard `trader-bot dashboard run`.
+- Alertes severity HIGH/CRITICAL via Email/Slack/Telegram (ENV vars).
+- Kill switches mode-aware PAPER WARN.
+- Bot **désormais thread-safe** (IDEA-028) + **types alignés** (IDEA-027).
+- **Possible bascule réel (Go/No-Go)** : octobre-novembre 2026 tentatif.
+
+### Stand-by Trader
+
+Phase 6+ core complet. Plus rien à implémenter avant :
+- (a) Module 20 reporting/daily_summary optionnel si Jean-Yves désire.
+- (b) IDEA-030 cleanup mypy optionnel si Jean-Yves désire.
+- (c) Retour Jean-Yves post-paper-trading août-septembre 2026 →
+  Phase 7+ bascule PILOT préparation (refus dur PILOT levé proprement
+  + audit trail real + kill switch stop dur + sizing strict capital).
+
+🎉 **Bravo Trader Agent #1 — Phase 6+ chirurgicale, 2/2 modules à
+100 % en ~7.5h effort réel (2x plus rapide que plan).** 48 cycles
+bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6 sans drift
+structurel.
+
+⏸️ **Phase 6+ close — stand-by Trader.** Bascule Jean-Yves arbitrage
+push + tag terminal local PowerShell.
+
+---
+
+*DEC-029 acceptance + Phase 6+ close émis par Claude Strategist le
+2026-05-14. **2/2 modules core Phase 6+ livrés à 100 % coverage**
+(701 stmts state + dashboard, 88 br, 0 miss). 1244 PASS, 0
+régression. Mini-handoff complet rédigé. **IDEA-027 + IDEA-028
+RÉSOLUES**. **IDEA-030 NEW** P3 Phase 7+ (9 erreurs mypy pré-existantes
+documentées). Bot PILOT-compatible côté infrastructure. Tag candidat
+`v1.3.0-phase-6-thread-safe-aligned` attend Jean-Yves push + tag
+terminal local PowerShell (GF-1). 48 cycles bidirectionnels #4-bis
+cumulés Phase 3b+4+4bis+5+6.*
+
