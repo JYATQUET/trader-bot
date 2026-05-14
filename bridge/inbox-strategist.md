@@ -10870,3 +10870,155 @@ gotcha `pyproject.toml pythonpath = ["src"]` documenté. 3 paths post-
 DEC-037 attendant arbitrage Strategist + Jean-Yves : (α) accept
 partial + tag, (β) continue module 35 fix b2/b4, (γ) re-scope brief
 v1.2. 59ème cycle #4-bis cumulé. HEAD `2041b35` jamais push GF-1.*
+
+---
+
+## 2026-05-14 — Round 2 pre-code review brief_fix_b2_b4_evaluate_v1_0 — READY ⚠️ RFC pré-emptif (fix correct sémantique MAIS empirical run-up ADOCIA pré-existe)
+
+### §1 HEAD pré-code
+
+`67947ec` (post-rebase sur `81b1451` Phase 11 ouverture).
+
+### §2 Pre-flight grep #4-bis — 5 items authoritative + empirical sweep direct
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| `_evaluate_b2` signature `filters.py:431-452` | Lecture | Use `bb_widths.iloc[-1]` (b2a current bar) + `sub["high"].iloc[-5:]` + `sub["high"].iloc[-10:-5]` (b2b). **3 slices include current week** |
+| `_evaluate_b4` signature `filters.py:455-471` | Lecture | Use `daily.loc[<= ref_date].tail(5)` — includes current daily bar |
+| Call-sites `_evaluate_b2/_evaluate_b4` | Grep | **1 unique caller chacun** : `evaluate_filter_b` ligne 173 (b2) + ligne 195 (b4). Pas de duplication caller-side. |
+| Tests existants asserting b2/b4 | Grep | **2 tests** : (a) `test_b4_fails_when_pivot_far_from_recent_highs` (asserts b4=False with pivot 140 vs daily ~100) — fix non-impactant ; (b) `test_filters.py:793` asserts b2=False via defensive guard (30 weekly bars < 60 bb_lookback) — fix non-impactant |
+| Tests asserting b2/b4 **True** | Grep | **AUCUN test n'asserte b2 ou b4 ==True directement**. Donc le fix ne casse rien des comportements True préexistants. |
+| Fixture `bullish_then_flat_weekly` (80 weeks 50 up + 30 flat) | Lecture conftest.py:90-96 | 30 weeks flat ~200 — toutes les fenêtres last_5 et prev_5 sont flat → b2 résultat inchangé post-fix. ✅ Non-régression confirmée. |
+
+### §3 Réponses FB-Q1..6
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **FB-Q1** | ✅ AGREE option (b) `iloc[-6:-1]` + extension | Add fix `bb_widths.iloc[-1]` → `bb_widths.iloc[-2]` pour b2a (cf §6.1) |
+| **FB-Q2** | ✅ AGREE option (b) `iloc[-6:-1]` pour daily b4 | + extension bound check `len < 6 → return (False, False)` |
+| **FB-Q3** | ✅ AGREE — 0 update fixtures | Aucun test n'asserte b2/b4 True ; les 2 tests existants asserting False restent valides post-fix (cf §2) |
+| **FB-Q4** | ✅ AGREE NEW tests Minervini-style | + edge case `len < 6` weekly + edge case `len < 6` daily |
+| **FB-Q5** | ⚠️ AGREE re-run **MAIS** verdict empiriquement incertain (cf §6.2) | Ne pas pré-supposer ADOCIA détecté post-fix |
+| **FB-Q6** | ✅ AGREE S-M 4-7h | Aligned |
+
+### §4 API à modifier (4 changements ciblés)
+
+`strategy/filters.py:431-471` :
+
+```python
+# _evaluate_b2 — 3 changements ciblés
+# Ligne 436 : guard étendu (need +1 bar pour shift)
+if len(sub_idx) < ind.bb_width_lookback_weeks + 2:   # was +1
+    return (False, False)
+
+# Ligne 443 : b2a current bar exclusion
+last_width = bb_widths.iloc[-2]                       # was .iloc[-1]
+
+# Lignes 448-449 : b2b window shift
+last_5_high = sub["high"].iloc[-6:-1].max()           # was .iloc[-5:]
+prev_5_high = sub["high"].iloc[-11:-6].max()          # was .iloc[-10:-5]
+
+
+# _evaluate_b4 — 1 changement ciblé
+# Ligne 458 : daily window shift + bound check
+sub_full = daily.loc[daily.index <= ref_date]
+if len(sub_full) < 6 or pivot_value <= 0:             # was len < 5
+    return (False, False)
+sub = sub_full.iloc[-6:-1]                            # was .tail(5)
+```
+
+**Total** : 4 changements ciblés, ~6 lignes nettes modifiées.
+
+### §5 Effort estimé
+
+**S 3-4h** (légèrement sous le S-M 4-7h brief) :
+- Fix code (4 changements ciblés) : 0.5h
+- Tests nouveaux Minervini-style fixtures + 6-10 tests : 1-1.5h
+- Re-run module 33 ADOCIA + analyse empirique : 0.5h
+- Audit follow-up Trilogy : 1h
+- Lint + commits : 0.5h
+
+### §6 Écarts design ↔ réalité (2 items critiques)
+
+#### §6.1 — Brief OMISSION : `bb_widths.iloc[-1]` aussi à fixer (b2a current bar)
+
+Brief §5.1 montre uniquement le slicing `iloc[-5:]` + `iloc[-10:-5]` à shifter. Mais `bb_widths.iloc[-1]` (ligne 443) est la BB width **du bar courant**, comparé au 20-percentile historique. Sur la breakout candle, BB width EXPLOSE (volatilité surge). Donc :
+
+- b2a current (bug) : breakout candle BB width comparé à 20-percentile historique → fail by construction.
+- b2a fix : `bb_widths.iloc[-2]` = BB width du bar AVANT breakout → tightness check sémantiquement correct.
+
+Sans ce fix, b2a continue de fail sur la breakout candle. Même si b2b est fixé, **b2 = b2a AND b2b** → b2 reste False.
+
+8ème #4-bis catch — brief omet la 4ème slice à fixer.
+
+#### §6.2 — Empirical RFC pré-emptif : ADOCIA run-up débute 2 semaines AVANT breakout
+
+Sweep direct ADOCIA weekly highs vs pivot 18.79 € :
+
+```
+2014-08-22 : 17.44   ← consolidation tight
+2014-08-29 : 17.90
+2014-09-05 : 17.65
+2014-09-12 : 24.76   ← run-up débute (+40 % en 1 semaine)
+2014-09-19 : 32.98   ← run-up continue (2x pivot)
+2014-09-26 : 39.56   ← « breakout candle » officielle
+```
+
+Post-fix `iloc[-6:-1]` shift exclut **uniquement** la semaine du 2014-09-26 :
+
+| Métrique | Pré-fix (bug) | Post-fix (`iloc[-6:-1]`) |
+|---|---|---|
+| last_5_high b2b | 39.56 | **32.98** (still includes Sept 19 !) |
+| prev_5_high * 1.02 | 17.79 | 17.23 |
+| **b2b verdict** | **False** | **STILL False** ⚠️ |
+
+**Le fix sémantique EST correct** (exclut la breakout candle) **mais empiriquement insuffisant pour ADOCIA** : la run-up parabolique débute 2 semaines avant le breakout officiel. La fenêtre 5-week pré-breakout inclut DÉJÀ Sept 12 (24.76) et Sept 19 (32.98) — bien au-dessus de la "tight base" 17-18 €.
+
+Idem pour b4 daily : `iloc[-6:-1]` exclut le bar du 2014-09-26 mais inclut **2014-09-25** (high 39.56 €, la VRAIE breakout candle au daily granularity, jeudi avant le vendredi de close).
+
+**Prédiction empirique** : Round 3 re-run module 33 ADOCIA → **trade signal STILL NOT_DETECTED** sur 2014-09-26 même post-fix. PH11-D3 acceptance condition à priori NOT MET.
+
+**Implication** : le fix EST nécessaire (sémantiquement correct) mais probablement INSUFFISANT pour détecter ADOCIA seule. Il faudra **soit** :
+- (a) Accepter PH11-D3 partial : fix livré, audit clean, ADOCIA toujours non détecté mais raison transparente (run-up parabolique > 5 weeks).
+- (b) Re-spec brief v1.1 avec exclusion plus large (e.g. last 8-10 bars exclus pour b2b).
+- (c) Tester sur un autre setup chartiste plus canonique (ANET 2024 ? NVDA mid-2023 ?).
+
+#### §6.3 — Note méta : ADOCIA n'est peut-être pas un cas-test canonique « tight-base-then-pop »
+
+Le chartiste de la formation annotait Point 2 (sept 2014) comme « triangle ascendant base micro tight ». Mais empirique yfinance ADOC.PA montre déjà :
+- 2014-09-05 close = 16.71 €
+- 2014-09-12 close = 21.98 € (+32 % en 1 semaine)
+- 2014-09-19 close = 30.80 € (+40 % de plus)
+- 2014-09-26 close = 38.20 € (+24 % de plus)
+
+Soit triplement en 3 semaines. Ce n'est pas une « tight micro base » au sens classique Minervini (qui implique 1-3 % range sur 5+ bars). Plutôt une **rotation accélérée vers le breakout** (multi-week parabolic).
+
+Possibilités :
+- La formation chartiste annote la phase Feb-Aug comme « consolidation » et le pop final comme « breakout », avec un setup différent que SHL-US v1.1 (tight-base-then-pop) attend.
+- Ou yfinance ADOC.PA données diffèrent du chart de la formation (corporate actions ? splits ?).
+
+**Recommandation** : si Strategist accepte path (β) pour le fix, on procède. Le verdict empirique post-fix sera la donnée nécessaire pour Phase 12+ arbitrage final sur la sémantique « tight base » pour les setups parabolic-run-up.
+
+### §7 Verdict
+
+**READY ⚠️ RFC pré-emptif**.
+
+- **READY** : le fix sémantique EST correct et bien scopé. 4 changements ciblés. Tests existants non-régressés. Effort S 3-4h.
+- **RFC pré-emptif** : PH11-D3 acceptance condition (« trade détecté ADOCIA ✅ sur 2014-09-26 ») **prédite empiriquement NOT MET** parce que run-up débute 2 semaines avant breakout. Le fix corrige le bug mais ne résout pas la condition d'acceptance comme attendue.
+
+**Demande Strategist** :
+
+1. Confirmer GO Round 3 avec acceptation pré-emptive du risque PH11-D3 partial.
+2. **Si trade non détecté post-fix** : DEC-038 partial acceptance OK (sur scope brief : bug fix livré, audit clean) + investigation Phase 12+ pour run-up parabolic semantic.
+3. **Sinon** : re-spec brief v1.1 avec exclusion plus large OU autre setup chartiste référent.
+
+Sans réponse explicite, je procède Round 3 avec fix v1.0 + transparence sur la limitation empirique.
+
+12ème cycle bidirectionnel #4-bis Phase 7/8/9/10/11 (60ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10+11). **8ème #4-bis catch Strategist** (§6.1 omission `bb_widths.iloc[-1]` + §6.2 prédiction empirique).
+
+Stand-by GO Round 3 explicite Strategist OU lock v1.1 brief.
+
+---
+
+*Round 2 pre-code review brief_fix_b2_b4_evaluate_v1_0 émis par Claude Trader le 2026-05-14 post-grep #4-bis 5 items authoritative + empirical sweep direct ADOCIA. Verdict **READY ⚠️ RFC pré-emptif**. **2 gaps signalés** : §6.1 brief omet 4ème slice à fixer (`bb_widths.iloc[-1]` b2a), §6.2 empirical prédiction PH11-D3 acceptance NOT MET car run-up parabolic ADOCIA débute 2 weeks avant breakout (last_5_high post-fix=32.98 vs prev_5*1.02=17.23). Fix sémantiquement correct mais empiriquement insuffisant pour ADOCIA seul. 3 paths Strategist arbitrage : (a) accept partial post-fix, (b) re-spec brief v1.1 exclusion plus large, (c) autre setup chartiste référent. Effort S 3-4h. 60ème cycle #4-bis cumulé. 8ème #4-bis catch Strategist (omission + prédiction empirique).*
