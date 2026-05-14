@@ -49,17 +49,16 @@ from trader_bot.state.persistence import (
     KillSwitchTrigger,
     TradeStateSnapshot,
 )
+from trader_bot.state.types import OperatingMode
 from trader_bot.utils.logging import logger
 
 # ---------------------------------------------------------------------------
 # Public type aliases.
 # ---------------------------------------------------------------------------
-# §6.2 — OperatingMode local Literal 4 valeurs (superset des 2 valeurs
-# définies dans broker/ib_paper.py + scheduler/jobs.py + state/persistence.py
-# + pipeline/live.py). IDEA-027 P3 Phase 6+ centralisera dans
-# utils/types.py partagé. Caller passe Literal[2] value via subset
-# compatibility Python type-check.
-OperatingMode = Literal["PAPER_TRADING", "BACKTEST", "PILOT", "AUTONOMOUS"]
+# §6.2 — Phase 6+ DEC-029 — ``OperatingMode`` now imported from
+# :mod:`trader_bot.state.types` (single source of truth, IDEA-027 P2
+# resolved). The local 4-value Literal previously defined here is
+# preserved verbatim at the type level via the central alias.
 
 SwitchName = Literal[
     "MACRO_STALE",
