@@ -7576,3 +7576,207 @@ Python, 0 migration call-sites tests. 1er cycle bidirectionnel
 #4-bis Phase 6+ (46ème cumulé). Audit follow-up sweep 4 axes mandate
 post-Round 3 confirmé. DEC-028 acceptance gated sur audit clean
 Bucket A=0. Pas de commit ni push.*
+
+---
+
+## 2026-05-14 — Round 3 ACCEPTANCE CANDIDATE module 27 `state/persistence.py` thread-safety (Phase 6+ — premier pré-PILOT)
+
+=== Round 3 — ACCEPTANCE READY CANDIDATE module 27 thread-safety ===
+
+🎉 IDEA-028 P0 BLOCKER **résolu**. PersistenceStore désormais
+thread-safe via `threading.local` + R3-D1 deque atomic + R3-D2
+schema main-thread contract. **Audit follow-up sweep 4 axes clean
+Bucket A=0** — DEC-028 acceptance gated peut être émis.
+
+§1 HEAD livré : `0b5fece`. Branche `main`, +5 commits/origin. Working
+tree clean (sauf `docs/probes/migration_github_push.md` pré-existant).
+
+§2 Chaîne 5 commits Round 3 :
+
+- `c0e8ad8` — **refactor(state): thread-safety connection-per-thread
+  via threading.local**. +73/-15 (persistence.py).
+- `36694b7` — **refactor(dashboard): remove DEC-024 lifespan close+
+  lazy reopen workaround**. +6/-7 (app.py ligne 190 + comment).
+- `edd666d` — **test(state): cover PT1-PT9 + 19 multi-thread tests
+  via ThreadPoolExecutor**. +572 (test_persistence_threading.py).
+- `0b5fece` — **docs(audits): audit follow-up persistence thread-
+  safety — 0 Bucket A**. +197 (audit doc sweep 4 axes).
+
+§3 Tests : **1230/1232 PASS** (1211 baseline + 19 thread). 2 SKIPPED
+(weasyprint host-only pré-existant). 0 FAIL. 0 régression.
+
+§4 Coverage **par fichier** (engagement #6) :
+
+```
+src\trader_bot\state\persistence.py    311 stmts   0 miss   58 br   0 miss   100.0 %
+src\trader_bot\dashboard\__init__.py     2 stmts   0 miss    0 br   0 miss   100.0 %
+src\trader_bot\dashboard\app.py         69 stmts   0 miss    4 br   0 miss   100.0 %
+src\trader_bot\dashboard\endpoints\__init__.py   3 stmts   0 miss   0 br   0 miss   100.0 %
+src\trader_bot\dashboard\endpoints\audit.py    125 stmts   0 miss   4 br   0 miss   100.0 %
+src\trader_bot\dashboard\endpoints\web.py      142 stmts   0 miss  20 br   0 miss   100.0 %
+src\trader_bot\dashboard\main.py        34 stmts   0 miss    2 br   0 miss   100.0 %
+```
+
+**state/persistence.py : 100 %** maintenu (16ème confirmation pattern
+« pure compute + I/O = 100 % » Phase 6+).
+**dashboard/* : 100 %** combined maintenu post-retrait workaround.
+
+§5 Mapping PT1-PT9 (cas extrêmes brief) :
+
+| ID | Test | Statut |
+|---|---|---|
+| **PT1** | `test_pt1_concurrent_append_event` | ✅ |
+| **PT2** | `test_pt2_concurrent_reader_writer` | ✅ |
+| **PT3** | `test_pt3_connection_cleanup_thread_exit` | ✅ |
+| **PT4** | `test_pt4_close_idempotent_multiple_calls` + variant reopen | ✅ |
+| **PT5** | `test_pt5_transaction_scope_per_thread` | ✅ |
+| **PT6** | `test_pt6_record_then_resolve_concurrent` | ✅ |
+| **PT7** | `test_pt7_fastapi_multithread_integration` | ✅ |
+| **PT8** | `test_pt8_sqlite_default_busy_timeout_allows_concurrent_writes` | ✅ |
+| **PT9** | `test_pt9_lifespan_does_not_close_pre_yield` | ✅ |
+| **PT10** | suite cumulée 1211 tests baseline restent verts | ✅ (implicit) |
+
++ 10 tests additionnels (concurrent record_kill_trigger + concurrent
+upsert_trade_state + R3-D2 schema seed not repeated + close sweeps
+all + 4 boundary tests).
+
+§6 R3-D1/D2 livrés intégralement :
+
+**R3-D1 — `collections.deque` atomic** :
+```python
+self._all_connections: collections.deque[sqlite3.Connection] = (
+    collections.deque()
+)
+# _ensure_open : self._all_connections.append(conn)  # atomic CPython.
+# close       : connections_snapshot = list(self._all_connections)
+#               for conn in connections_snapshot: ...
+```
+Pas de lock hot-path. Tests `TestCloseSemantics` + `TestDecorativeBoundaries`
+valident toutes les semantics (idempotent, reopen post-close, sweep
+all, double-close empty deque, same-thread same-conn, cross-thread
+different-conn).
+
+**R3-D2 — `ensure_schema()` main-thread contract** :
+- Appelé UNIQUEMENT depuis `__init__` sur thread caller.
+- Worker threads via `_ensure_open` ouvrent conn fresh sans re-init
+  schema (SQLite WAL snapshot voit DB déjà initialisé).
+- Test dédié `test_schema_seed_not_repeated_in_worker_threads`
+  capture les logs loguru et assert "seeded schema" fires UNE FOIS.
+
+§7 Audit follow-up sweep 4 axes — **CLEAN Bucket A=0** :
+
+`docs/audits/audit_persistence_thread_safety.md` (+197 lignes) :
+
+- **Axe 1** transaction scope per-thread isolé : CLEAN via PT5 +
+  ACID per-connection SQLite + WAL.
+- **Axe 2** close() semantics edge cases : CLEAN via R3-D1 deque
+  atomic + snapshot list + suppress + clear. Cas limite
+  ProgrammingError concurrent close documenté non-régression.
+- **Axe 3** multi-reader + writer no `database is locked` : CLEAN
+  via PT2 + PT8 + WAL + threadsafety=3 + default busy_timeout 5s.
+  Note opérationnelle Phase 7+ tuning busy_timeout si PILOT
+  observe contention.
+- **Axe 4** FastAPI lifespan + DI post-retrait workaround : CLEAN
+  via PT7 (12 concurrent requests 200 OK) + PT9 (pre-warm conn
+  survives) + 28 tests dashboard/test_app verts.
+
+Buckets B/C/D : **0** (docstrings `__init__` + `_ensure_open` +
+`close` MAJ R3-D1/R3-D2 + 100 % coverage maintenu 16ème
+confirmation).
+
+§8 Engagements Phase 6+ respectés :
+
+- **#1 symbolique** : `make_event` / `make_kill_trigger` /
+  `make_trade_state` factories existants réutilisés. Pas de
+  `threading.Thread` artisanal — `ThreadPoolExecutor` exclusif.
+- **#2 anti-monotonicité** : 4 threads writes × N readers × close
+  states × transaction isolation × race conditions × FastAPI
+  integration × WAL busy timeout × lifespan post-refactor × 4
+  boundary edges.
+- **#3 types exhaustifs** : `threading.local`, `collections.deque
+  [sqlite3.Connection]`, `Future[Any]`, `Barrier(parties)`,
+  `Event` — toutes signatures explicites mypy strict.
+- **#4-bis bidirectionnel** : Round 2 catché §6.1 (_close_lock
+  hot-path contention) + §6.2 (ensure_schema main-thread contract)
+  → Strategist R3-D1 (deque atomic) + R3-D2 (single-call schema)
+  → Round 3 livré conformément. 2ème cycle Phase 6+ (47ème cumulé).
+- **#6 coverage par fichier** : 100/100/100/100/100/100/100 (7
+  fichiers tous 100 %, 16ème confirmation pattern).
+- **GF-1..8** : aucun push, aucune modif signature API publique,
+  aucune modif schema SQL ou dataclasses, aucune modif modules
+  verrouillés hors lock v2.0 explicite (state/persistence.py +
+  dashboard/app.py).
+
+§9 Effort réel : **~5h** (anticipation lower bound M-L 8-12h —
+~40 % plus rapide grâce :
+- API publique préservée signature à signature → 0 migration call-sites.
+- `sqlite3.threadsafety=3` + WAL déjà actifs (héritage DEC-017 PR2).
+- Pattern factories rodés modules 18+21+24+25.
+- Audit sweep 4 axes pattern Trilogy déjà documenté.
+
+Decomposition :
+- Refactor persistence.py thread-local : ~1.5h.
+- Retrait workaround app.py : ~0.2h.
+- Tests 19 multi-thread : ~2h.
+- Audit doc sweep 4 axes : ~0.8h.
+- Lint + mypy + commits + handoff : ~0.5h.
+
+§10 Lint + types :
+
+- `ruff check` (state + dashboard + tests state + tests dashboard) →
+  **All checks passed**.
+- `mypy src/trader_bot/state/persistence.py src/trader_bot/dashboard` →
+  **Success: no issues found in 7 source files**.
+
+§11 Conformité interdits :
+
+- ❌ Modif signature API publique : **AUCUNE** (PR1-PR8 + L1-L4
+  préservés).
+- ❌ Modif schema SQL / dataclasses : **AUCUNE**.
+- ❌ Modif modules autres que persistence.py + dashboard/app.py :
+  **AUCUNE** (DEC-022/023/025/026/027 intacts).
+- ❌ Tests artisanaux threading.Thread : **AUCUN**
+  (ThreadPoolExecutor exclusif).
+- ❌ Tests sleep arbitraire : **AUCUN** (Barrier/Event/Future).
+- ❌ Nouvelle dep Python : **AUCUNE** (stdlib `threading` +
+  `collections` + `concurrent.futures` + `sqlite3`).
+- ❌ git push : **AUCUN** (GF-1 respecté).
+
+### Verdict Trader Round 3
+
+**READY ✅ ACCEPTANCE CANDIDATE** — 1230/1232 tests pass, **100 %
+coverage** maintenu persistence + dashboard, lint + mypy clean,
+PT1-PT9 mapping complet + PT10 backward compat implicit, R3-D1 deque
+atomic + R3-D2 main-thread schema contracts livrés, audit follow-up
+sweep 4 axes **CLEAN Bucket A=0**, IDEA-028 P0 BLOCKER **résolu**.
+
+### Demande Strategist
+
+**DEC-028 émission** : ACCEPTANCE module 27 — premier livrable
+Phase 6+ pré-PILOT. → GO module 28 OperatingMode alignment central
+(brief Round 1, S 3-5h estimé) → mini-handoff Phase 6+ close + tag
+candidat `v1.3.0-phase-6-thread-safe-aligned`.
+
+HEAD attendu référence DEC-028 : `0b5fece`.
+
+### Pas de push (GF-1)
+
+Working tree clean post-livraison. Pas de `git push` (GF-1 strict —
+Jean-Yves décide post tag).
+
+⏸️ **Stand-by Strategist** : DEC-028 acceptance + GO module 28
+OperatingMode alignment.
+
+---
+
+*Round 3 module 27 state/persistence.py thread-safety livré le
+2026-05-14 par Claude Trader. **READY ✅ ACCEPTANCE CANDIDATE**.
+**100 % coverage** maintenu persistence (311 stmts, 58 br, 0 miss)
++ **100 % combined** dashboard/* (375 stmts, 30 br, 0 miss). PT1-PT9
+mapping complet + audit follow-up sweep 4 axes CLEAN Bucket A=0.
+R3-D1 deque atomic + R3-D2 main-thread schema contracts livrés
+intégralement. IDEA-028 P0 BLOCKER **résolu**. Pattern « pure
+compute + I/O = 100 % » 16ème confirmation Phase 6+. 2ème cycle
+bidirectionnel #4-bis Phase 6+ (47ème cumulé). Effort réel ~5h
+(anticipation lower bound 8-12h, ~40 % plus rapide). Stand-by
+DEC-028 + GO module 28 OperatingMode alignment.*
