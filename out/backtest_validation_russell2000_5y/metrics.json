@@ -1,0 +1,159 @@
+{
+  "schema_version": "1.0",
+  "global": {
+    "name": "Global",
+    "metrics": {
+      "n_trades_executed": 0,
+      "n_trades_cancelled": 0,
+      "n_wins": 0,
+      "n_losses": 0,
+      "n_breakeven": 0,
+      "winrate": 0.0,
+      "expectancy_r": 0.0,
+      "expectancy_eur": 0.0,
+      "profit_factor": null,
+      "avg_win_r": null,
+      "avg_loss_r": null,
+      "largest_win_r": 0.0,
+      "largest_loss_r": 0.0,
+      "sharpe_annualized": null,
+      "max_drawdown_eur": 0.0,
+      "max_drawdown_pct": 0.0,
+      "max_drawdown_duration_days": 0,
+      "avg_duration_days": 0.0,
+      "median_duration_days": 0.0
+    },
+    "phase_reaches": {
+      "pct_reached_r1": 0.0,
+      "pct_reached_be_traversed": 0.0,
+      "pct_reached_r2": 0.0,
+      "pct_reached_p4": 0.0,
+      "pct_p4_stairs": 0.0,
+      "pct_p4_climax": 0.0,
+      "pct_p4_hyper": 0.0
+    },
+    "n_trades": 0,
+    "period_start": null,
+    "period_end": null
+  },
+  "yearly": [],
+  "regime": [
+    {
+      "regime": "BULL",
+      "section": {
+        "name": "BULL",
+        "metrics": {
+          "n_trades_executed": 0,
+          "n_trades_cancelled": 0,
+          "n_wins": 0,
+          "n_losses": 0,
+          "n_breakeven": 0,
+          "winrate": 0.0,
+          "expectancy_r": 0.0,
+          "expectancy_eur": 0.0,
+          "profit_factor": null,
+          "avg_win_r": null,
+          "avg_loss_r": null,
+          "largest_win_r": 0.0,
+          "largest_loss_r": 0.0,
+          "sharpe_annualized": null,
+          "max_drawdown_eur": 0.0,
+          "max_drawdown_pct": 0.0,
+          "max_drawdown_duration_days": 0,
+          "avg_duration_days": 0.0,
+          "median_duration_days": 0.0
+        },
+        "phase_reaches": {
+          "pct_reached_r1": 0.0,
+          "pct_reached_be_traversed": 0.0,
+          "pct_reached_r2": 0.0,
+          "pct_reached_p4": 0.0,
+          "pct_p4_stairs": 0.0,
+          "pct_p4_climax": 0.0,
+          "pct_p4_hyper": 0.0
+        },
+        "n_trades": 0,
+        "period_start": null,
+        "period_end": null
+      }
+    },
+    {
+      "regime": "BEAR",
+      "section": {
+        "name": "BEAR",
+        "metrics": {
+          "n_trades_executed": 0,
+          "n_trades_cancelled": 0,
+          "n_wins": 0,
+          "n_losses": 0,
+          "n_breakeven": 0,
+          "winrate": 0.0,
+          "expectancy_r": 0.0,
+          "expectancy_eur": 0.0,
+          "profit_factor": null,
+          "avg_win_r": null,
+          "avg_loss_r": null,
+          "largest_win_r": 0.0,
+          "largest_loss_r": 0.0,
+          "sharpe_annualized": null,
+          "max_drawdown_eur": 0.0,
+          "max_drawdown_pct": 0.0,
+          "max_drawdown_duration_days": 0,
+          "avg_duration_days": 0.0,
+          "median_duration_days": 0.0
+        },
+        "phase_reaches": {
+          "pct_reached_r1": 0.0,
+          "pct_reached_be_traversed": 0.0,
+          "pct_reached_r2": 0.0,
+          "pct_reached_p4": 0.0,
+          "pct_p4_stairs": 0.0,
+          "pct_p4_climax": 0.0,
+          "pct_p4_hyper": 0.0
+        },
+        "n_trades": 0,
+        "period_start": null,
+        "period_end": null
+      }
+    },
+    {
+      "regime": "UNKNOWN",
+      "section": {
+        "name": "UNKNOWN",
+        "metrics": {
+          "n_trades_executed": 0,
+          "n_trades_cancelled": 0,
+          "n_wins": 0,
+          "n_losses": 0,
+          "n_breakeven": 0,
+          "winrate": 0.0,
+          "expectancy_r": 0.0,
+          "expectancy_eur": 0.0,
+          "profit_factor": null,
+          "avg_win_r": null,
+          "avg_loss_r": null,
+          "largest_win_r": 0.0,
+          "largest_loss_r": 0.0,
+          "sharpe_annualized": null,
+          "max_drawdown_eur": 0.0,
+          "max_drawdown_pct": 0.0,
+          "max_drawdown_duration_days": 0,
+          "avg_duration_days": 0.0,
+          "median_duration_days": 0.0
+        },
+        "phase_reaches": {
+          "pct_reached_r1": 0.0,
+          "pct_reached_be_traversed": 0.0,
+          "pct_reached_r2": 0.0,
+          "pct_reached_p4": 0.0,
+          "pct_p4_stairs": 0.0,
+          "pct_p4_climax": 0.0,
+          "pct_p4_hyper": 0.0
+        },
+        "n_trades": 0,
+        "period_start": null,
+        "period_end": null
+      }
+    }
+  ]
+}

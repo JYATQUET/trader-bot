@@ -1,0 +1,15 @@
+{
+  "run_id": "45391f85-3265-4e1c-966a-4f7280d0c8be",
+  "config_hash": "751cc601df481c21f6beb09208fbc410d10635421f06f67467f6744fc389cc81",
+  "universe_snapshot_date": "2020-01-01",
+  "universe_size": 29,
+  "start_date": "2020-01-01",
+  "end_date": "2024-12-31",
+  "started_at": "2026-05-14T10:59:39.839480+00:00",
+  "completed_at": "2026-05-14T11:00:07.439990+00:00",
+  "duration_seconds": 27.600309699992067,
+  "n_trades_total": 0,
+  "n_trades_executed": 0,
+  "n_trades_cancelled": 0,
+  "n_trades_end_of_backtest": 0
+}

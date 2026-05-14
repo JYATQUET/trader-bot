@@ -1,0 +1,144 @@
+start_date: '2020-01-01'
+end_date: '2024-12-31'
+warm_up_years: 1
+universe_source: <inline>
+strategy:
+  strategy_id: SHL-US-v1.1
+  description: Swing Hebdo Long sur Breakouts (Actions US)
+  horizon: swing 2-12 weeks
+  timeframe_signal: weekly
+  timeframe_execution: daily
+  filter_a_macro:
+    a3_no_major_pivot_break_down:
+      pivot_definition:
+        type: low
+        lookback_weeks: 26
+        min_touches: 2
+        max_spread_pct: 0.02
+        min_separation_weeks: 3
+    a4_vix_below_threshold:
+      ticker: ^VIX
+  filter_b_pattern:
+    b1_strong_bull_trend:
+      b1c_gain_26w_min_pct: 0.3
+      b1d_higher_lows_min: 6
+      b1d_lookback_weeks: 9
+  filter_c_breakout:
+    c4_distance_check:
+      threshold_low_pct: 0.05
+      threshold_high_pct: 0.08
+      last_2d_range_max_pct: 0.02
+  filter_d_exclusions:
+    d1_no_climax_run:
+      consecutive_up_weeks: 6
+      gain_max_pct: 0.5
+    d2_no_earnings_imminent:
+      days_buffer: 7
+      fail_closed_if_unknown: true
+    d3_distance_in_range:
+      min_pct: 0.02
+      max_pct: 0.08
+    d4_min_liquidity:
+      min_avg_volume_20d: 500000
+    d5_min_price:
+      min_close_usd: 10.0
+    d6_no_macro_blackout:
+      fomc_buffer_hours: 48
+      nfp_buffer_hours: 24
+      election_buffer_days: 14
+  indicators:
+    sma_weekly_short: 20
+    sma_weekly_long: 50
+    sma_daily_short: 20
+    sma_daily_long: 50
+    bb_period: 20
+    bb_num_std: 2.0
+    bb_width_lookback_weeks: 60
+    bb_width_percentile: 0.2
+  sizing:
+    risk_per_trade_pct: 0.007
+    no_fallback_eurusd: true
+  trade_levels:
+    entry:
+      reference_pct_above_close: 0.005
+    entry_max:
+      lookback_daily_bars: 10
+    stop_loss:
+      if_close_to_pivot:
+        formula: min(low_d[-5..0]) - 0.25 * R_estimated
+        r_buffer_factor: 0.25
+      if_far_from_pivot:
+        pivot_factor: 0.985
+    take_profit:
+      r1:
+        r_multiple: 1.0
+        action: sell 50%
+        sell_fraction: 0.5
+      r2:
+        r_multiple: 2.0
+        action: move stop to BE
+        sell_fraction: null
+      r3_plus:
+        method: weekly_stairs
+  score:
+    volume_ratio_ceiling: 4.0
+    momentum_gain_ceiling: 1.0
+    mm_align_range_ceiling_pct: 0.03
+  exit_engine:
+    swing_low_k_max: 5
+    hyper_climax_amp_3w: 4.5
+    hyper_climax_bar_threshold_r: 3.0
+    hyper_climax_gain_2w: 4.5
+    climax_amp_4w: 3.5
+    gap_open_threshold_r: 0.5
+    stop_physical_r_offset: 0.25
+    dormant_window_recent_weeks: 12
+    dormant_window_previous_weeks: 12
+    dormant_progression_r: 0.5
+    dormant_min_phase: P3
+  portfolio:
+    initial_capital_eur: 10000.0
+    max_positions: 6
+    max_exposure_pct: 30.0
+    risk_per_trade_pct: 1.0
+    selection_seed: 42
+    exposure_buffer_pct: 0.0
+  portfolio_rules:
+    max_positions_at_risk: 6
+    max_total_exposure_pct: 0.85
+    max_per_sector: 3
+    drawdown_alerts:
+      monthly_alert_pct: -0.08
+      monthly_stop_pct: -0.12
+      global_killswitch_pct: -0.2
+  exit_logic:
+    states:
+    - PENDING
+    - OPEN_RISK
+    - OPEN_FREE
+    - TRAILING
+    - CLOSED
+    r1_hit:
+      sell_fraction: 0.5
+      new_mental_stop: BE
+    r2_hit:
+      transition_to: TRAILING
+    trailing_method: weekly_stairs
+    belle_au_bois_dormant:
+      condition: 2 consecutive weekly closes below SMA20_w (Friday close only)
+      action: place physical stop 0.25R below weekly low
+      r_buffer_factor: 0.25
+      eval_on: friday_close
+    cut_strategy:
+      condition: mental stop touched, before physical fill
+      action: place limit sell at entry price (BE attempt)
+portfolio:
+  initial_capital_eur: 10000.0
+  max_positions: 6
+  max_exposure_pct: 30.0
+  risk_per_trade_pct: 1.0
+  selection_seed: 42
+  exposure_buffer_pct: 0.0
+log_level: INFO
+selection_seed: 42
+output_dir: null
