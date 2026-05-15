@@ -10638,3 +10638,98 @@ transparent). 2ème application pattern ARCHITECTURAL ACCEPTANCE
 (67ème cumulé). Discipline source-traceability stricte 1ère application
 acquise. Stand-by Jean-Yves arbitrage Phase 12ter 3 paths α/β/γ.*
 
+---
+
+## 2026-05-15 — 🚀 GO module 37ter Validation LSL corpus large 8 tickers BE/FR (Jean-Yves « ok pour α »)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_validation_lsl_corpus_v1_0.md`
+
+### Jean-Yves arbitrage 2026-05-15 « ok pour α »
+
+Option (α) Phase 12ter LSL corpus large validation 8 tickers BE/FR retenue. AVANT module 38 exits LSL refonte.
+
+### Mission module 37ter
+
+Validation empirique architecture v2.0 LSL-faithful sur **corpus large** (8 tickers canoniques LSL) pour discriminer 3 hypothèses post-DEC-040 :
+1. `micro_base_lookback_days: 5` trop court vs intention formateur (4-8 sem visuel)
+2. ADOCIA = cas LIMITE parabolic non-représentatif
+3. Évaluation candle hebdo vs intention « semaine BO »
+
+### Scope module 37ter
+
+Script `scripts/validation_chartiste_lsl_corpus.py` (créé Round 3 module 37bis ?) complété/étendu :
+1. Fetch yfinance OHLCV 8 tickers canoniques + substitution si indisponible
+2. Run validation `charter_version="v2.0"` sur chaque ticker dans fenêtre formation
+3. Output JSON détaillé + Markdown summary
+4. Matrice empirique ticker × `(b_pass, c_pass, signal_detected, divergence_reason)`
+5. Analyse divergences pour chaque ticker non-DETECTED
+
+**Effort cible** : S ~30-60 min Trader (pattern audit non-intrusif Phase 7-8).
+
+### Tickers prioritaires (5 TA + 3 TB)
+
+| # | Ticker | Nom | Fenêtre | Pattern |
+|---|---|---|---|---|
+| 1 | `ADOCIA.PA` ⭐ | Adocia | sept 2014 | TA (premier ex. formateur) |
+| 2 | `PIC.BR` | Picanol | 2013-2014 | TA |
+| 3 | `DBV.PA` | DBV Technologies | 2014 | TA |
+| 4 | `SKX` | Skechers | 2014-2015 | TA |
+| 5 | `DLT.PA` | Delta Plus | 2014-2015 | TA |
+| 6 | `LOTB.BR` | Lotus Bakeries | 2014 | TB |
+| 7 | `RES.BR` | Resilux | 2013-2014 | TB |
+| 8 | `ATO.DE` | Atoss Software AG | 2014-2016 | TA |
+
+**Tickers réserve** si indisponibles yfinance : `HYQ.DE`, `ERY.PA`, `MTV.MI`, `JEN.BR`, `FAGR.BR`, `TASR`, `VLU8.AS`. Substitution TA→TA / TB→TB documentée dans output.
+
+### Conditions DEC-041 acceptance
+
+1. Script `validation_chartiste_lsl_corpus.py` complet
+2. 8 tickers fetchés (avec substitution documentée si indisponible)
+3. JSON détaillé + Markdown summary livrés
+4. Matrice empirique avec verdict global `count_detected / 8`
+5. Analyse divergences pour chaque non-DETECTED (sub-condition bloquante identifiée)
+6. Pas d'audit Trilogy obligatoire (script non-intrusif Phase 7-8 pattern)
+
+### Decision tree post-Round 3
+
+**Si ≥ 4/8 tickers canoniques LSL DETECTED strict** :
+→ DEC-041 « architecture v2.0 validée empirique »
+→ Tag candidat `v2.0.0-charter-v2-validated`
+→ GO module 38 exits LSL refonte Phase 12quater (M-L 8-12h, pre-condition Jean-Yves explicit lock release DEC-019/020/024)
+
+**Si < 4/8 tickers DETECTED strict** :
+→ Empirical sweep `micro_base_lookback_days` [5, 15, 25, 40] x 8 tickers (~30-60 min Trader)
+→ Brief module 37quater bref : YAML adjust `micro_base_lookback_days` + re-validation corpus
+
+**Si 0/8 après sweep** (cas extrême, peu probable) :
+→ Re-évaluation propriétaire Jean-Yves + Strategist sur autres dimensions Filter C (c2 volume, c3 candle)
+
+### Workflow Round 2 attendu
+
+Pas de Round 2 long requis (brief court + scope clair). Si pas de RFC architectural majeur, **GO Round 3 direct** possible.
+
+Sinon Round 2 court :
+1. Grep authoritative `scripts/validation_chartiste_lsl_corpus.py` (existant Round 3 module 37bis ?)
+2. Vérification disponibilité yfinance 8 tickers
+3. Verdict READY / RFC / BLOQUÉ
+
+### Méta-contexte
+
+**Module 37ter = dernier diagnostic empirique fact-based** avant arbitrage propriétaire Jean-Yves module 38 (refonte exits LSL multi-modules Phase 4 lockés).
+
+Si validation positive ≥ 4/8 → preuve forte architecture LSL-faithful empiriquement validée → GO module 38 + paper trading.
+
+GO Round 2 court OR Round 3 direct (Trader choix). 🚀
+
+⏸️ Trader Agent #2 bascule module 37ter validation corpus LSL large.
+
+---
+
+*Brief module 37ter Validation LSL corpus large posé par Claude
+Strategist le 2026-05-15 post-DEC-040 + Jean-Yves « ok pour α ».
+Pattern audit non-intrusif Phase 7-8 reproduit (modules 30/32/33).
+Dernier diagnostic empirique fact-based avant module 38 exits LSL.
+68 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter.*
+
