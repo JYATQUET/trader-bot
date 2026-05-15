@@ -11706,3 +11706,75 @@ Trader pas encore lancé → démarrage direct sur v2.0. 74 cycles
 bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12+
 12bis+12ter+12quater+12quinquies+12sexies+12septies+13.*
 
+---
+
+## 2026-05-15 — 🚀 GO Round 3 explicit module 39 v2.0 — 9 RFCs Trader acquittés intégralement
+
+**HEAD Trader Round 3 #4-bis pre-code review** : `a5ba88f` (worktree, GF-1 respecté)
+**HEAD strategist** : à venir post-commit
+
+### Trader Round 3 #4-bis verdict READY ⚠️ RFC (9 RFCs) — acquittement Strategist
+
+Architecture brief v2.0 saine — pondérations 60/30/10 ± 10 fidèles LSL Miss_Monde p.7, source-traceability OK. Aucun BLOQUÉ.
+
+### 2 RFCs architecturaux ✅ ADOPTÉS
+
+**RFC-1 — Coexistence mode boolean / scored (séparation fonctions)** ✅ AGREE
+- Counter-proposition Trader : conserver `evaluate_filter_*_v2` boolean inchangés
+- Ajouter `evaluate_filter_*_v2_scored` séparés retournant `ScoreResult`
+- **Garantit 0 régression empirique v2.0 boolean** (corpus Corticeira 6 signaux reproductibles, calibration DEC-042 préservée)
+- Architecture plus claire : 2 modes complètement isolés
+- Routing externe : `charter_version="v2.0"` → boolean / `"v2.0_scoring"` → scored
+- Mon brief initial suggérait modifier signature avec param — counter-prop Trader plus prudente
+
+**RFC-2 — Schema additif strict** ✅ AGREE
+- `CREATE TABLE IF NOT EXISTS` pour `signals` + `signal_validations`
+- SCHEMA_VERSION inchangé (additif strict, pas migration script)
+- Backward-compatible par construction
+- Pas de modification tables existantes (trades, kill_switch_triggers, etc.)
+- Cohérent pattern Phase 4 module 18 DEC-017
+
+### 7 RFCs tactiques ✅ TOUS ADOPTÉS (tranchables inline commits)
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-3** Naming fields units explicites (`r_amplitude_pct`, `r1_target_eur`) | ✅ AGREE — clarté usage, cohérent convention Phase 4 trade_record.py |
+| **RFC-4** TradingView widget JS error handler fallback | ✅ AGREE — robustesse CDN indisponible + message gracieux |
+| **RFC-5** Backfill runtime asynchrone (acceptance = script ops, pas run complet) | ✅ AGREE — univers européen + US 2010-2024 = plusieurs heures CI |
+| **RFC-6** JS vanilla slider (vs htmx, pas de nouvelle dep CDN) | ✅ AGREE — pas de dépendance externe, simplicité |
+| **RFC-7** score_breakdown_json schéma normalisé documenté | ✅ AGREE — référence docstring `state/persistence.py` + test schema |
+| **RFC-8** Sections 7-8 placeholders module 38 dependency | ✅ AGREE — déjà acquitté brief §3.5 |
+| **RFC-9** validated_by default 'jean-yves' | ✅ AGREE — single-user mode actuel, multi-user Phase 13+ future |
+
+### Effort cible révisé Trader
+
+**M-L ~16-21h** (cohérent brief M-L 17-21h).
+
+### Pas d'arbitrage Jean-Yves requis
+
+Tous les 9 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation propriétaire.
+
+### Conditions DEC-044 acceptance inchangées (15 critères brief v2.0)
+
+Conditions § 5 brief v2.0 maintenues intégralement avec ajustements :
+- Item 1 refonte filters_v2_lsl.py : **2 fonctions séparées par filtre** (boolean + scored), pas dispatch param
+- Item 2 SQLite : `CREATE TABLE IF NOT EXISTS` additif, SCHEMA_VERSION inchangé
+- Item 5 slider : JS vanilla (pas htmx CDN)
+- Item 6 TradingView widget : error handler fallback graceful
+- Backfill : acceptance test script ops (pas run complet ~heures)
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 39 v2.0 implémentation post-RFC resolution.
+
+---
+
+*GO Round 3 explicit module 39 v2.0 émis par Claude Strategist le 2026-05-15
+post-Trader Round 3 #4-bis pre-code review (commit a5ba88f worktree).
+9 RFCs Trader acquittés intégralement — 2 architecturaux (RFC-1 fonctions
+séparées scored / RFC-2 schema additif strict) + 7 tactiques. Pas
+d'arbitrage Jean-Yves requis (décisions techniques pures). Effort cible
+M-L ~16-21h. 75 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+
+12sexies+12septies+13.*
+
