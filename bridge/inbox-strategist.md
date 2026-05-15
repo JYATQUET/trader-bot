@@ -11546,3 +11546,132 @@ Stand-by GO Round 3 explicit Strategist.
 ---
 
 *Round 2 pre-code review brief_sweep_params_multi_filter_v1_0 émis par Claude Trader le 2026-05-14 post-grep authoritative 5 items. Verdict **READY ⚠️ RFC architecture FB-Q5**. **§6.1** : 5/6 magic numbers (b2b 1.02 + c1b 0.005 + c1c 0.70 + c3b 0.60 + c3c 1.2) sont LITERAL inline dans `filters.py:244-261/467`, PAS exposés via dataclass/YAML. Seul `b4a_range_pct` (DEC-039 module 36) est paramétrable via `FilterBB4Params`. Brief §4 FB-Q5 reco « dataclass replace » techniquement infaisable pour les 5 autres. Counter-proposition : option (A) inline replication dans `scripts/sweep_params_multi_filter.py` (~50-80 lignes paramétriques + max réutilisation helpers non-paramétrables `_build_breakout_candle` / `_to_weekly` / `evaluate_filter_a` / `evaluate_filter_d` / `compute_trade_levels`). Préserve scope brief 100 % (0 modif filters.py ni YAML). Effort M 5-6h confirmable. 10ème #4-bis catch Strategist (paramétrisation hypothèse vs empirique). 64ème cycle #4-bis cumulé.*
+
+---
+
+## 2026-05-15 — Round 2 pre-code review brief_charter_v2_lsl_faithful_v1_0 — READY ⚠️ RFC architecture CRITIQUE (2 gaps brief + effort sous-estimé)
+
+### §1 HEAD pré-code
+
+`4dc163b` (post-rebase sur `bb61179` Phase 12bis ouverture + rapport comparatif `a655f66`).
+
+### §2 Pre-flight grep #4-bis — 5 items authoritative
+
+| Item | Vérif | Résultat |
+|---|---|---|
+| `strategy/filters.py` signatures actuelles | Lecture | 707 lignes, 4 entrées publiques `evaluate_filter_a/b/c/d` + helpers privés `_evaluate_b1/b2/b4/c4` + `_build_breakout_candle` + 10+ utilitaires |
+| `strategy/exits.py` actuel (brief §3.1) | `ls src/trader_bot/strategy/` | **⛔ N'EXISTE PAS**. Brief assumption incorrecte. La logique exits vit dans `exit_engine.py` (553 lignes) + `regimes.py` + `state_machine.py` + `swing_lows.py` |
+| `strategy/config.py` dataclasses existantes | Lecture | 464 lignes — `FilterAConfig` / `FilterBPatternConfig` (avec `b1_strong_bull_trend` + `b3_clean_pivot` + `b4_tight_micro_base`) / `FilterCBreakoutConfig` / `FilterDExclusionsConfig` + 8 autres typed configs |
+| Call-sites `evaluate_filter_a/b/c/d` cross-codebase production | Grep `src/` | **5 sites production cross-codebase** : `backtest/runner.py:665/724/740/770` + `pipeline/live.py:711/747-749` + `pipeline/signal_eval_production.py` (DEC-021) + tests `tests/strategy/test_filters.py` (~660+ assertions Phase 2-3) + scripts (`audit_filters_bcd`, `audit_filter_a1`, `validation_chartiste`) |
+| `exit_engine.py` lock status | `grep DEC-024` | **Verrouillé Phase 4** DEC-019/020/024 — `update_position_daily/weekly` + `_apply_gap_down_p4` + 4 modes regime (stairs/climax/hyper/dormant) + `_compute_mental_stop_for_regime` + `_check_dormant`. **HORS scope « modif strategy/exits.py »** ; ce sont MULTIPLE modules à toucher (regimes + state_machine + exit_engine + swing_lows) |
+
+### §3 Réponses 10 FB-Q
+
+| Q | Réponse | Détail |
+|---|---|---|
+| **FB-Q1** Filter A soft warning OFF | ✅ AGREE OFF default | Cohérent LSL qualitatif + garde-fou PILOT optionnel |
+| **FB-Q2** b1 trend gain 0.40 vs 0.30 | ⚠️ RFC empirical | Sweep Round 3 sur 8 tickers TA recommandé brief — AGREE |
+| **FB-Q3** b2 strong_bar_gain 0.05 | ⚠️ RFC empirical | Sweep `[0.03, 0.05, 0.08, 0.10]` Round 3 |
+| **FB-Q4** TA/TB drawdown 0.15/0.10 | ⚠️ RFC empirical décisif | **Sweep préliminaire Round 2 recommandé** — observer max_drawdown actuel sur 5-8 tickers PDF |
+| **FB-Q5** b4 pivot min_touches 3 vs 2 | ⚠️ ATTENTION REGRESSION | DEC-037 Phase 10 fixé à `min_touches: 2` pour permettre détection ADOCIA. Augmenter à 3 risque de **casser la détection ADOCIA** = condition non-négociable DEC-040 ! Vérifier empiriquement Round 3 que 3 ne re-bloque pas ADOCIA |
+| **FB-Q6** BB stables slope 0.01 + cv 0.20 | ⚠️ RFC empirical | Sweep 23 tickers Round 3 |
+| **FB-Q7** b6 micro base amplitude 0.05 | ⚠️ RFC empirical | Sweep `[0.03, 0.05, 0.08]` Round 3 |
+| **FB-Q8** c3 body 0.40 ou supprimer | ⚠️ RFC | Lean toward 0.40 assoupli (préserver "belle chandelle" qualitatif LSL via seuil simple) ; suppression complète = perte signal |
+| **FB-Q9** c4 règle 1/1 implémentation | ✅ AGREE faisable | Réutiliser amplitude calculée pour b6 (single source of truth) ; impl ~30-40 lignes |
+| **FB-Q10** Exits 6 tactiques audit gaps | ⚠️ **RFC CRITIQUE** (cf. §6.1) | exits.py n'existe pas → `exit_engine.py` 553 lignes DEC-024+ verrouillé Phase 4 |
+
+### §4 API à créer (post-RFC architecture résolu)
+
+`configs/strategy_shl_us_v2.0.yaml` NEW + `strategy/filters.py` REFONTE + `strategy/config.py` extension v2.0 + `strategy/exit_engine.py` AUDIT et POSSIBLE refonte (sous-question DEC-024 lock status) + tests `tests/strategy/test_filters_lsl_v2.py` NEW + `scripts/validation_chartiste_lsl_corpus.py` NEW.
+
+**Migration callers production** :
+- Option (A) — Renommer `evaluate_filter_b` → `evaluate_filter_b_lsl` + casser callers : **5 callers production cross-codebase à migrer** (runner, live, signal_eval, audit_filters_bcd, validation_chartiste).
+- Option (B) — Conserver signatures `evaluate_filter_*` + ajouter param `charter_version: Literal["v1.1", "v2.0"]` : moins disruptif, tests v1.1 préservent comportement actuel par default.
+
+### §5 Effort estimé — **RFC RÉVISION CRITIQUE**
+
+Brief : M-L **10-15h**. Mon estimation post-grep : **XL 20-30h+** :
+
+| Item | Brief | Réel anticipé |
+|---|---|---|
+| Refonte filters TA/TB + règle 1/1 + B + C | 4-6h | **6-9h** (callers production migration cascade incluse) |
+| Refonte exits 6 tactiques | 3-5h | **6-10h** (exit_engine.py 553L + regimes + state_machine — 4 modules) |
+| Tests v2.0 (30+ tests) | 2-3h | **3-5h** |
+| Script validation LSL corpus (8 tickers + fetch BE/FR yfinance) | 1-2h | **2-3h** (fetch BR/PA suffixes + cache + run) |
+| Audit Trilogy | 1-2h | **1-2h** |
+| Handoff + commit | 30 min | **30 min** |
+| **TOTAL** | **10-15h** | **18-30h** |
+
+### §6 Écarts design ↔ réalité (3 items critiques)
+
+#### §6.1 — Brief assume `strategy/exits.py` qui N'EXISTE PAS (10ème #4-bis catch)
+
+Listing `src/trader_bot/strategy/` :
+
+```
+config.py  corporate_actions.py  exit_engine.py  filters.py  levels.py
+order_engine.py  pivot.py  portfolio_engine.py  regimes.py  score.py
+state_machine.py  swing_lows.py  trade_log.py  types.py
+```
+
+Pas de `exits.py`. Le brief mention répétée « strategy/exits.py » est **incorrecte**. La logique exits est répartie sur :
+- `exit_engine.py` (553L) — `update_position_daily/weekly` + 4 modes regime (stairs, climax, hyper, dormant)
+- `regimes.py` — détection regime
+- `state_machine.py` — transitions état trade
+- `swing_lows.py` — calcul niveaux exits
+
+**Tous verrouillés Phase 4 DEC-019/020/024**. Refonte exits = **modification multi-modules + verrouillage charter à lever explicitement Jean-Yves**.
+
+Counter-proposition : remplacer dans brief « `strategy/exits.py` » par « `strategy/exit_engine.py` + `regimes.py` + `state_machine.py` + `swing_lows.py` (4 modules Phase 4 DEC-024 lock) ».
+
+#### §6.2 — Cascade callers production massive (out-of-scope brief §3.2)
+
+Brief §3.2 « Préservation intégrale infrastructure Phase 1-11 ». Mais 5 callers production `evaluate_filter_*` :
+
+- `src/trader_bot/backtest/runner.py:665/724/740/770` — orchestrateur backtest
+- `src/trader_bot/pipeline/live.py:711/747-749` — pipeline live (DEC-020 lock)
+- `src/trader_bot/pipeline/signal_eval_production.py` — DEC-021 lock
+- `scripts/audit_filters_bcd.py:283/318/356/383` — audit Phase 8 DEC-033 lock
+- `scripts/audit_filter_a1.py` — audit Phase 7
+- `scripts/validation_chartiste.py` — DEC-036 lock
+
+Si signatures `evaluate_filter_b/c/d` changent (params TA/TB ajoutés), **tous ces callers sont impactés** — c'est cascade refactor cross-modules malgré brief §3.2 prétention « préservation infrastructure ».
+
+Counter-proposition : **Option (B) signatures préservées + nouveau param `charter_version: Literal["v1.1", "v2.0"]` default "v1.1"** pour préserver comportement actuel cross-codebase. Tests v1.1 restent verts. Module 37bis fournit `evaluate_filter_*_v2_lsl` wrappers OU comportement gated par `charter_version`.
+
+#### §6.3 — Tests v1.1 strategy (1349 cumulés) : `xfail` = perte coverage massive
+
+Brief §6 condition 4 : « Tests v1.1 strategy peuvent être désactivés mais documentés (xfail). »
+
+Mais **1349 tests Phase 2-3** dont ~660 dans `tests/strategy/test_filters.py` couvrent comportement v1.1. xfail = perte coverage massive (Phase 2-3 lock).
+
+Counter-proposition : **conservation tests v1.1 verts (préservation comportement par défaut via `charter_version="v1.1"`) + extension tests v2.0 séparés (gated `charter_version="v2.0"`)**. Permet régression 0 sur Phase 2-3 + validation v2.0 isolée.
+
+### §7 Verdict
+
+**READY ⚠️ RFC architecture CRITIQUE — Round 2-bis brief recommandé**.
+
+3 clarifications structurelles requises Strategist avant Round 3 :
+
+1. **Identifier précisément les modules exits** (`exit_engine.py` + 3 autres, pas `exits.py`). Confirmer scope refonte multi-modules Phase 4 lock DEC-024 à lever Jean-Yves explicit.
+2. **Stratégie callers production** : Option (B) `charter_version` param recommandée (préserve cascade callers + tests Phase 2-3). Confirmer.
+3. **Effort révisé** : brief 10-15h → réel anticipé **XL 18-30h**. Recadrage Jean-Yves nécessaire ?
+
+**Bullets accompagnateurs (à valider Round 2-bis brief)** :
+- 4. ADOCIA detection condition non-négociable — vérifier `min_touches: 3` (FB-Q5) ne re-bloque pas pivot ADOCIA (DEC-037 Phase 10 avait set 2 spécifiquement pour ADOCIA detection).
+- 5. 8 tickers canoniques LSL : 5 europ. (Picanol BE, DBV FR, Lotus BE, Resilux BE, Direct Energie FR, Delta Plus FR). yfinance suffixes (`.BR` Bruxelles, `.PA` Paris). Validation fetch pré-emptive recommandée Round 3 (~10 min).
+- 6. Source-traceability discipline strict — pattern nouveau Phase 12bis durable préservé (annotation `# source: <PDF> p.<N>` chaque ligne YAML).
+
+**Sans réponse explicite**, je procède Round 3 avec :
+- Option (B) `charter_version` param (préserve cascade callers + tests Phase 2-3 verts)
+- Scope strict `strategy/filters.py` + `strategy/config.py` + nouveau YAML v2.0 + tests v2.0 + script validation LSL corpus
+- **HORS scope** `exit_engine.py` + 3 autres modules exits (Round 3-bis ou module 38 séparé)
+- Effort cible 8-12h Round 3 (sous-périmètre filtres) + 8-12h Round 3-bis (exits multi-modules)
+
+16ème cycle bidirectionnel #4-bis Phase 7-12 (65ème cumulé). **10ème #4-bis catch Strategist confirmé** (gaps : `exits.py` inexistant + cascade callers production + effort sous-estimé).
+
+Stand-by Round 2-bis Strategist OU GO Round 3 explicit avec scope clarifié.
+
+---
+
+*Round 2 pre-code review brief_charter_v2_lsl_faithful_v1_0 émis par Claude Trader le 2026-05-15 post-grep authoritative 5 items + lecture intégrale rapport comparatif `a655f66`. Verdict **READY ⚠️ RFC architecture CRITIQUE**. **3 gaps brief signalés** : §6.1 `strategy/exits.py` N'EXISTE PAS (logique exits dans `exit_engine.py` 553L + 3 autres modules Phase 4 DEC-024 lock), §6.2 cascade callers production 5 sites runner/live/signal_eval/scripts cross-codebase (contredit §3.2 préservation), §6.3 tests v1.1 strategy 1349 cumulés xfail = perte coverage massive Phase 2-3. **Effort révisé** XL 18-30h vs brief 10-15h. Counter-propositions : Option (B) `charter_version: Literal["v1.1", "v2.0"]` param préservant signatures + scope strict Round 3 (filtres + YAML + tests + validation LSL) + scope Round 3-bis ou module 38 séparé (exits multi-modules). 10 FB-Q : FB-Q1+5+9 AGREE strict, FB-Q2/3/6/7/8 RFC empirical Round 3, FB-Q4 sweep préliminaire Round 2 optionnel, FB-Q5 ATTENTION min_touches 3 risque re-bloquer ADOCIA (DEC-037 Phase 10 set 2 spécifiquement), FB-Q10 RFC critique. 10ème #4-bis catch Strategist confirmé. 65ème cycle #4-bis cumulé.*
