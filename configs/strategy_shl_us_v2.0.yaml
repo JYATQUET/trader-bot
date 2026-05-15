@@ -183,6 +183,62 @@ charter_v2_lsl:
     # Note : meme titres peu liquides peuvent generer signaux. Jean-Yves
     # arbitrera manuellement la viabilite trade post-detection.
 
+  # ---------------------------------------------------------------------------
+  # SCORING 0-100 (module 39 v2.0 — DEC-044)
+  # ---------------------------------------------------------------------------
+  # source: Jean-Yves mandat scoring 2026-05-15 + LSL Miss_Monde p.7
+  # "Il faut donc selectionner les actions qui ont, certes, ces 4
+  # criteres, mais sans pour autant en exiger une forme parfaite."
+  # 11eme mea culpa Strategist STRUCTUREL — AND collective stricte v2.0
+  # remplacee par scoring 0-100 fidele pedagogie multi-criteres.
+  # charter_version="v2.0_scoring" coexiste v2.0 boolean (RFC-1 GO).
+  scoring:
+    enabled: true  # source: brief module 39 v2.0 §3.7
+    total_max: 100
+
+    # Filter B pattern Miss Monde (60 pts) — 6 criteres x 10 pts.
+    # source: brief module 39 v2.0 §3.2 + 5_elements element 1-3.
+    filter_b_weights:
+      b1_trend: 10           # source: Miss_Monde p.6 + Boik p.311
+      b2_personnalite: 10    # source: Miss_Monde p.3 critere 1
+      b3_pattern_type: 10    # source: Miss_Monde p.2 + p.23 TA/TB
+      b4_pivot: 10           # source: 5_elements p.2 + Miss_Monde
+      b5_bb_stables: 10      # source: Miss_Monde p.5 critere 3
+      b6_micro_base: 10      # source: Miss_Monde p.4 critere 2
+
+    # Filter C breakout validation (30 pts) — 4 criteres variables.
+    # source: brief module 39 v2.0 §3.3.
+    filter_c_weights:
+      c1_close_above: 10     # source: Breakouts p.27
+      c2_volume: 10          # source: Miss_Monde p.5 + Breakouts p.6
+      c3_candle: 5           # source: Breakouts p.27/53
+      c4_distance_pivot: 5   # source: Sizer_le_R p.4 regle 1/1
+
+    # Filter D defensive minimal (10 pts) — liquidite.
+    # source: brief module 39 v2.0 §3.4.
+    filter_d_weights:
+      d6_liquidity: 10       # source: LSL liquidite pratique
+
+    # Bonus / Malus (+/-10 pts).
+    # source: brief module 39 v2.0 §3.5 + module 37septies cluster C
+    # Corticeira faux positif point haut (malus parabolic).
+    bonus_malus:
+      bonus_ta_1bis: 5       # source: Miss_Monde p.3 "1bis"
+      bonus_tb_compression: 5  # source: Miss_Monde p.6 BB CV serres
+      malus_parabolic: 10    # source: Sortir_de_position p.428 climax
+      parabolic_pre_base_gain_pct: 0.30
+      parabolic_pre_base_window_weeks: 24
+      tb_compression_cv_max: 0.20
+      ta_1bis_strong_bars_min: 1
+      ta_1bis_lookback_weeks: 4
+
+    # Niveaux d'opportunite — interpretation badges UI.
+    # source: brief module 39 v2.0 §3.6.
+    levels:
+      miss_monde_quasi_parfaite: 90  # >= 90 priorite haute
+      bonne_opportunite: 75          # 75-89 a examiner serieusement
+      partielle: 60                  # 60-74 a examiner si peu meilleurs
+
 # =============================================================================
 # NOTE : raw payload preserved for backward-compat read by
 # load_strategy_config. Sections non-modelisees ci-dessus (sizing,

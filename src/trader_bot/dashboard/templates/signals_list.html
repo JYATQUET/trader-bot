@@ -1,0 +1,153 @@
+{# /signals — list page with score slider + filters (module 39 v2.0).
+
+   Brief §4 Item 5 + RFC-6 : vanilla JS slider (no htmx CDN).
+
+   Context :
+     - signals : list[{signal, level_badge_class, level_label, status}]
+     - total : total count matching filters
+     - min_score : current slider value
+     - ticker_filter / pattern_filter / status_filter : input echoes
+#}
+{% extends "base.html" %}
+{% block title %}Signals — Trader-Bot{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <h2>Signals (v2.0 scoring)</h2>
+
+  <form id="signals_filters" method="get" action="/signals"
+        class="row gy-2 gx-3 align-items-end mb-3">
+
+    <div class="col-12 col-lg-4">
+      <label for="score_slider" class="form-label small mb-1">
+        Score min : <span id="score_value">{{ min_score }}</span>/100
+      </label>
+      <input type="range" class="form-range" id="score_slider"
+             name="min_score" min="0" max="110" step="1"
+             value="{{ min_score }}">
+    </div>
+
+    <div class="col-12 col-sm-6 col-lg-2">
+      <label for="ticker_input" class="form-label small mb-1">Ticker</label>
+      <input type="text" class="form-control form-control-sm"
+             id="ticker_input" name="ticker"
+             value="{{ ticker_filter }}" placeholder="COR.LS">
+    </div>
+
+    <div class="col-12 col-sm-6 col-lg-2">
+      <label for="pattern_select" class="form-label small mb-1">
+        Pattern
+      </label>
+      <select class="form-select form-select-sm" id="pattern_select"
+              name="pattern_type">
+        <option value=""
+                {% if not pattern_filter %}selected{% endif %}>—</option>
+        <option value="TA"
+                {% if pattern_filter == 'TA' %}selected{% endif %}>
+          TA (Tasse & Anse)</option>
+        <option value="TB"
+                {% if pattern_filter == 'TB' %}selected{% endif %}>
+          TB (Tight Base)</option>
+      </select>
+    </div>
+
+    <div class="col-12 col-sm-6 col-lg-2">
+      <label for="status_select" class="form-label small mb-1">
+        Status
+      </label>
+      <select class="form-select form-select-sm" id="status_select"
+              name="status">
+        <option value=""
+                {% if not status_filter %}selected{% endif %}>—</option>
+        <option value="pending"
+                {% if status_filter == 'pending' %}selected{% endif %}>
+          Pending</option>
+        <option value="validated"
+                {% if status_filter == 'validated' %}selected{% endif %}>
+          Validated</option>
+        <option value="rejected"
+                {% if status_filter == 'rejected' %}selected{% endif %}>
+          Rejected</option>
+        <option value="traded"
+                {% if status_filter == 'traded' %}selected{% endif %}>
+          Traded</option>
+      </select>
+    </div>
+
+    <div class="col-12 col-sm-6 col-lg-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">
+        Apply
+      </button>
+    </div>
+  </form>
+
+  <p class="text-muted small mb-2">
+    {{ total }} signal{{ '' if total == 1 else 's' }} matching filters
+    {% if min_score > 0 %}(score &ge; {{ min_score }}){% endif %}.
+  </p>
+
+  {% if signals %}
+  <div class="table-responsive">
+    <table class="audit">
+      <thead>
+        <tr>
+          <th>Score</th>
+          <th>Level</th>
+          <th>Ticker</th>
+          <th>Market</th>
+          <th>Pattern</th>
+          <th>BO week</th>
+          <th>Pivot</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in signals %}
+        <tr>
+          <td><strong>{{ row.signal.score_total }}</strong>/100</td>
+          <td>
+            <span class="badge {{ row.level_badge_class }}">
+              {{ row.level_label }}
+            </span>
+          </td>
+          <td>{{ row.signal.ticker }}</td>
+          <td>{{ row.signal.market or '-' }}</td>
+          <td>{{ row.signal.pattern_type or '-' }}</td>
+          <td>{{ row.signal.date_bo_weekly }}</td>
+          <td>
+            {% if row.signal.pivot_eur is not none %}
+              {{ '%.3f'|format(row.signal.pivot_eur) }}
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            <span class="badge bg-light text-dark">{{ row.status }}</span>
+          </td>
+          <td>
+            <a class="btn btn-sm btn-outline-primary"
+               href="/signals/{{ row.signal.signal_id }}">Details</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-msg">
+    Aucun signal correspond aux filtres actuels.
+  </p>
+  {% endif %}
+</section>
+
+<script>
+// Vanilla JS slider (RFC-6 — pas de htmx CDN).
+(function() {
+  var slider = document.getElementById("score_slider");
+  var label = document.getElementById("score_value");
+  if (!slider || !label) return;
+  slider.addEventListener("input", function() {
+    label.textContent = slider.value;
+  });
+})();
+</script>
+{% endblock %}

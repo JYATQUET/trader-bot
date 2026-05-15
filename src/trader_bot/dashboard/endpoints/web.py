@@ -119,6 +119,44 @@ def _today_us_market(now: datetime | None = None) -> date:
     return today
 
 
+def _build_signals_summary(
+    persistence: PersistenceStore,
+) -> dict[str, object] | None:
+    """DEC-044 Item 8 — aggregates for the /history signals section.
+
+    Returns ``None`` when there are zero signals (template shows
+    fallback "backfill" message). Otherwise returns dict with keys
+    ``total``, ``validated``, ``above_75``, ``avg_score``.
+    """
+    try:
+        total = persistence.count_signals()
+    except Exception as exc:
+        logger.warning("count_signals() raised: {}", exc)
+        return None
+    if total == 0:
+        return None
+    try:
+        _validated_rows, validated_total = persistence.list_signals(
+            status="validated", limit=1,
+        )
+        _above_rows, above_total = persistence.list_signals(
+            min_score=75, limit=1,
+        )
+        all_rows, _ = persistence.list_signals(limit=10_000)
+    except Exception as exc:
+        logger.warning("list_signals() raised: {}", exc)
+        return None
+    avg_score: float | None = None
+    if all_rows:
+        avg_score = sum(r.score_total for r in all_rows) / len(all_rows)
+    return {
+        "total": total,
+        "validated": validated_total,
+        "above_75": above_total,
+        "avg_score": avg_score,
+    }
+
+
 def _base_context(
     request: Request,
     persistence: PersistenceStore,
@@ -447,6 +485,11 @@ def history_30d(
         since=window_start_dt, limit=_MAX_LIMIT,
     )
     equity_plot_html, has_plot = _build_equity_plot(all_window_trades)
+    # DEC-044 module 39 v2.0 Item 8 — signals summary section at the
+    # bottom of /history/30d. Fails open : if the signals tables are
+    # empty or queries fail, summary is None and the template renders
+    # a fallback message.
+    signals_summary = _build_signals_summary(persistence)
     ctx = _base_context(request, persistence, active_page="history_30d")
     ctx.update(
         trades=list(trades), total=total,
@@ -454,6 +497,7 @@ def history_30d(
         equity_plot_html=equity_plot_html, has_plot=has_plot,
         today=today, window_start=window_start,
         base_path="/history/30d", extra_qs="",
+        signals_summary=signals_summary,
     )
     logger.bind(
         event="web_history_30d", endpoint="/history/30d",

@@ -278,6 +278,87 @@ class FilterDV2LslConfig(_BaseModel):
     d6_min_avg_volume_20d_eur: int = 50000
 
 
+class ScoringWeightsBConfig(_BaseModel):
+    """v2.0_scoring — Filter B weights (60 pts max).
+
+    source: brief module 39 v2.0 §3.2 + Miss_Monde p.7 LSL qualitatif
+    multi-criteres "sans pour autant en exiger une forme parfaite".
+    """
+
+    b1_trend: int = 10
+    b2_personnalite: int = 10
+    b3_pattern_type: int = 10
+    b4_pivot: int = 10
+    b5_bb_stables: int = 10
+    b6_micro_base: int = 10
+
+
+class ScoringWeightsCConfig(_BaseModel):
+    """v2.0_scoring — Filter C weights (30 pts max).
+
+    source: brief module 39 v2.0 §3.3.
+    """
+
+    c1_close_above: int = 10
+    c2_volume: int = 10
+    c3_candle: int = 5
+    c4_distance_pivot: int = 5
+
+
+class ScoringWeightsDConfig(_BaseModel):
+    """v2.0_scoring — Filter D weights (10 pts max).
+
+    source: brief module 39 v2.0 §3.4.
+    """
+
+    d6_liquidity: int = 10
+
+
+class ScoringBonusMalusConfig(_BaseModel):
+    """v2.0_scoring — Bonus/Malus (+/-10 pts).
+
+    source: brief module 39 v2.0 §3.5 + module 37septies cluster C
+    Corticeira faux positif point haut (malus parabolic).
+    """
+
+    bonus_ta_1bis: int = 5
+    bonus_tb_compression: int = 5
+    malus_parabolic: int = 10
+    parabolic_pre_base_gain_pct: float = 0.30
+    parabolic_pre_base_window_weeks: int = 24
+    tb_compression_cv_max: float = 0.20
+    ta_1bis_strong_bars_min: int = 1
+    ta_1bis_lookback_weeks: int = 4
+
+
+class ScoringLevelsConfig(_BaseModel):
+    """v2.0_scoring — Score thresholds for UI badges.
+
+    source: brief module 39 v2.0 §3.6.
+    """
+
+    miss_monde_quasi_parfaite: int = 90
+    bonne_opportunite: int = 75
+    partielle: int = 60
+
+
+class ScoringConfig(_BaseModel):
+    """v2.0_scoring — root scoring config.
+
+    source: brief module 39 v2.0 §3.7 + Jean-Yves mandat scoring
+    2026-05-15. Pondérations 60/30/10 + bonus/malus calibrées sur
+    11 exemples canoniques DEC-042.
+    """
+
+    enabled: bool = True
+    total_max: int = 100
+    filter_b_weights: ScoringWeightsBConfig = ScoringWeightsBConfig()
+    filter_c_weights: ScoringWeightsCConfig = ScoringWeightsCConfig()
+    filter_d_weights: ScoringWeightsDConfig = ScoringWeightsDConfig()
+    bonus_malus: ScoringBonusMalusConfig = ScoringBonusMalusConfig()
+    levels: ScoringLevelsConfig = ScoringLevelsConfig()
+
+
 class CharterV2LslConfig(_BaseModel):
     """v2.0 LSL-faithful charter root config.
 
@@ -289,6 +370,7 @@ class CharterV2LslConfig(_BaseModel):
     filter_b_pattern: FilterBV2LslConfig = FilterBV2LslConfig()
     filter_c_breakout: FilterCV2LslConfig = FilterCV2LslConfig()
     filter_d_exclusions: FilterDV2LslConfig = FilterDV2LslConfig()
+    scoring: ScoringConfig | None = None
 
 
 # --- FILTER C -------------------------------------------------------------
@@ -642,6 +724,12 @@ __all__ = [
     "FilterDV2LslConfig",
     "IndicatorsConfig",
     "ScoreConfig",
+    "ScoringBonusMalusConfig",
+    "ScoringConfig",
+    "ScoringLevelsConfig",
+    "ScoringWeightsBConfig",
+    "ScoringWeightsCConfig",
+    "ScoringWeightsDConfig",
     "SizingConfig",
     "StrategyConfig",
     "TakeProfitTarget",

@@ -215,6 +215,58 @@ class KillSwitchTrigger:
     resolution_note: str | None
 
 
+@dataclass(frozen=True, slots=True)
+class SignalRecord:
+    """One row from ``signals`` — DEC-044 module 39 v2.0 scoring.
+
+    See ``state/persistence.py`` ``_SCHEMA_DDL`` for column units. The
+    ``score_breakdown_json`` field is the canonical RFC-7 schema
+    serialised by :meth:`trader_bot.strategy.scoring.SignalScore.to_json`.
+    """
+
+    signal_id: int | None  # None pre-insert ; AUTOINCREMENT populates
+    ticker: str
+    market: str | None
+    date_bo_weekly: str
+    date_bo_daily: str | None
+    pattern_type: str | None
+    pivot_eur: float | None
+    entry_eur: float | None
+    stop_loss_eur: float | None
+    r_amplitude_pct: float | None
+    r1_target_eur: float | None
+    r2_target_eur: float | None
+    r3_target_eur: float | None
+    r_initial_pct: float | None
+    score_total: int
+    score_filter_b: int
+    score_filter_c: int
+    score_filter_d: int
+    score_bonus: int
+    score_malus: int
+    score_breakdown_json: str
+    level: str
+    charter_version: str
+    detected_at: datetime
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SignalValidationRecord:
+    """One row from ``signal_validations``.
+
+    Status enum : ``'pending'`` (default), ``'validated'`` (Jean-Yves OK),
+    ``'rejected'`` (Jean-Yves not interested), ``'traded'`` (positioned).
+    """
+
+    validation_id: int | None
+    signal_id: int
+    status: str
+    notes: str | None
+    validated_at: datetime | None
+    validated_by: str  # RFC-9 default 'jean-yves'
+
+
 # ---------------------------------------------------------------------------
 # Schema DDL (v1.0).
 # ---------------------------------------------------------------------------
@@ -340,6 +392,56 @@ _SCHEMA_DDL: tuple[str, ...] = (
         resolution_note  TEXT
     )
     """,
+    # ----- DEC-044 / module 39 v2.0 — additive (RFC-2 GO) ----------------
+    # source: brief module 39 v2.0 §4 Item 2 + Trader RFC-2 (additive only,
+    # no SCHEMA_VERSION bump). All columns nullable except score_total and
+    # the timestamps so older code paths can insert minimal rows.
+    """
+    CREATE TABLE IF NOT EXISTS signals (
+        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticker                TEXT NOT NULL,
+        market                TEXT,
+        date_bo_weekly        TEXT NOT NULL,
+        date_bo_daily         TEXT,
+        pattern_type          TEXT,
+        pivot_eur             REAL,
+        entry_eur             REAL,
+        stop_loss_eur         REAL,
+        r_amplitude_pct       REAL,
+        r1_target_eur         REAL,
+        r2_target_eur         REAL,
+        r3_target_eur         REAL,
+        r_initial_pct         REAL,
+        score_total           INTEGER NOT NULL,
+        score_filter_b        INTEGER NOT NULL DEFAULT 0,
+        score_filter_c        INTEGER NOT NULL DEFAULT 0,
+        score_filter_d        INTEGER NOT NULL DEFAULT 0,
+        score_bonus           INTEGER NOT NULL DEFAULT 0,
+        score_malus           INTEGER NOT NULL DEFAULT 0,
+        score_breakdown_json  TEXT NOT NULL DEFAULT '{}',
+        level                 TEXT NOT NULL DEFAULT 'faible',
+        charter_version       TEXT NOT NULL DEFAULT 'v2.0_scoring',
+        detected_at           TEXT NOT NULL,
+        created_at            TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_signals_score ON signals(score_total DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker)",
+    "CREATE INDEX IF NOT EXISTS idx_signals_date ON signals(date_bo_weekly)",
+    """
+    CREATE TABLE IF NOT EXISTS signal_validations (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        signal_id     INTEGER NOT NULL REFERENCES signals(id) ON DELETE CASCADE,
+        status        TEXT NOT NULL CHECK (
+            status IN ('pending','validated','rejected','traded')
+        ),
+        notes         TEXT,
+        validated_at  TEXT,
+        validated_by  TEXT NOT NULL DEFAULT 'jean-yves'
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_validations_signal ON signal_validations(signal_id)",
+    "CREATE INDEX IF NOT EXISTS idx_validations_status ON signal_validations(status)",
 )
 
 
@@ -1043,6 +1145,192 @@ class PersistenceStore:
         )
         return records, total
 
+    # ------------------------------------------------------------------
+    # Signals + validations (DEC-044 module 39 v2.0 — additive RFC-2).
+    # ------------------------------------------------------------------
+    def insert_signal(self, signal: SignalRecord) -> int:
+        """Insert a new ``signals`` row + initial pending validation.
+
+        Returns the auto-assigned ``signal_id``. A companion row is
+        inserted in ``signal_validations`` with ``status='pending'``
+        so downstream code can always rely on exactly one validation
+        row per signal (latest write wins via subsequent INSERTs;
+        :meth:`get_latest_signal_validation` returns the most recent).
+        """
+        conn = self._ensure_open()
+        now = _iso(datetime.now().astimezone())
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO signals(ticker, market, date_bo_weekly, "
+                "date_bo_daily, pattern_type, pivot_eur, entry_eur, "
+                "stop_loss_eur, r_amplitude_pct, r1_target_eur, "
+                "r2_target_eur, r3_target_eur, r_initial_pct, "
+                "score_total, score_filter_b, score_filter_c, "
+                "score_filter_d, score_bonus, score_malus, "
+                "score_breakdown_json, level, charter_version, "
+                "detected_at, created_at) VALUES "
+                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    signal.ticker, signal.market, signal.date_bo_weekly,
+                    signal.date_bo_daily, signal.pattern_type,
+                    signal.pivot_eur, signal.entry_eur, signal.stop_loss_eur,
+                    signal.r_amplitude_pct, signal.r1_target_eur,
+                    signal.r2_target_eur, signal.r3_target_eur,
+                    signal.r_initial_pct,
+                    int(signal.score_total),
+                    int(signal.score_filter_b), int(signal.score_filter_c),
+                    int(signal.score_filter_d), int(signal.score_bonus),
+                    int(signal.score_malus),
+                    signal.score_breakdown_json,
+                    signal.level, signal.charter_version,
+                    _iso(signal.detected_at), now,
+                ),
+            )
+            signal_id = int(cur.lastrowid or 0)
+            conn.execute(
+                "INSERT INTO signal_validations(signal_id, status, "
+                "notes, validated_at, validated_by) VALUES "
+                "(?, 'pending', NULL, NULL, 'jean-yves')",
+                (signal_id,),
+            )
+        return signal_id
+
+    def get_signal_by_id(self, signal_id: int) -> SignalRecord | None:
+        """Return a single signal row (or ``None`` if absent)."""
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT id, ticker, market, date_bo_weekly, date_bo_daily, "
+            "pattern_type, pivot_eur, entry_eur, stop_loss_eur, "
+            "r_amplitude_pct, r1_target_eur, r2_target_eur, r3_target_eur, "
+            "r_initial_pct, score_total, score_filter_b, score_filter_c, "
+            "score_filter_d, score_bonus, score_malus, "
+            "score_breakdown_json, level, charter_version, detected_at, "
+            "created_at FROM signals WHERE id = ?",
+            (signal_id,),
+        ).fetchone()
+        return _row_to_signal(row) if row is not None else None
+
+    def list_signals(
+        self,
+        *,
+        min_score: int = 0,
+        ticker: str | None = None,
+        pattern_type: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        status: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[SignalRecord], int]:
+        """Return ``(rows, total)`` matching the filter criteria.
+
+        The dashboard page ``/signals`` uses ``min_score`` for the
+        slider and the other args for the filter chips. ``status``
+        joins ``signal_validations`` and selects the most recent
+        validation row per signal (latest insert wins).
+        """
+        conn = self._ensure_open()
+        where: list[str] = ["score_total >= ?"]
+        params: list[Any] = [int(min_score)]
+        if ticker:
+            where.append("ticker = ?")
+            params.append(ticker)
+        if pattern_type:
+            where.append("pattern_type = ?")
+            params.append(pattern_type)
+        if since:
+            where.append("date_bo_weekly >= ?")
+            params.append(since)
+        if until:
+            where.append("date_bo_weekly <= ?")
+            params.append(until)
+
+        joined = ""
+        if status:
+            joined = (
+                " AND id IN (SELECT signal_id FROM ("
+                "SELECT signal_id, status, MAX(id) AS mid "
+                "FROM signal_validations GROUP BY signal_id) "
+                "WHERE status = ?)"
+            )
+            params.append(status)
+
+        where_clause = " WHERE " + " AND ".join(where) + joined
+
+        total_row = conn.execute(
+            "SELECT COUNT(*) FROM signals" + where_clause, params,
+        ).fetchone()
+        total = int(total_row[0]) if total_row else 0
+
+        rows = conn.execute(
+            "SELECT id, ticker, market, date_bo_weekly, date_bo_daily, "
+            "pattern_type, pivot_eur, entry_eur, stop_loss_eur, "
+            "r_amplitude_pct, r1_target_eur, r2_target_eur, r3_target_eur, "
+            "r_initial_pct, score_total, score_filter_b, score_filter_c, "
+            "score_filter_d, score_bonus, score_malus, "
+            "score_breakdown_json, level, charter_version, detected_at, "
+            "created_at FROM signals" + where_clause
+            + " ORDER BY score_total DESC, date_bo_weekly DESC LIMIT ? "
+            "OFFSET ?",
+            [*params, int(limit), int(offset)],
+        ).fetchall()
+        return [_row_to_signal(r) for r in rows], total
+
+    def count_signals(self) -> int:
+        """Total count without filters — used by /history summary."""
+        conn = self._ensure_open()
+        row = conn.execute("SELECT COUNT(*) FROM signals").fetchone()
+        return int(row[0]) if row else 0
+
+    def set_signal_validation(
+        self,
+        signal_id: int,
+        status: str,
+        notes: str | None = None,
+        validated_by: str = "jean-yves",
+    ) -> int:
+        """Insert a new ``signal_validations`` row for ``signal_id``.
+
+        Older rows are kept (history). Use
+        :meth:`get_latest_signal_validation` for the current state.
+
+        Returns the newly inserted ``validation_id``.
+        """
+        if status not in {"pending", "validated", "rejected", "traded"}:
+            msg = f"Invalid signal validation status: {status!r}"
+            raise ValueError(msg)
+        conn = self._ensure_open()
+        now = _iso(datetime.now().astimezone())
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO signal_validations(signal_id, status, notes, "
+                "validated_at, validated_by) VALUES (?, ?, ?, ?, ?)",
+                (signal_id, status, notes, now, validated_by),
+            )
+            return int(cur.lastrowid or 0)
+
+    def get_latest_signal_validation(
+        self, signal_id: int,
+    ) -> SignalValidationRecord | None:
+        """Return the most recent validation row for ``signal_id``."""
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT id, signal_id, status, notes, validated_at, "
+            "validated_by FROM signal_validations WHERE signal_id = ? "
+            "ORDER BY id DESC LIMIT 1",
+            (signal_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return SignalValidationRecord(
+            validation_id=int(row[0]),
+            signal_id=int(row[1]),
+            status=row[2],
+            notes=row[3],
+            validated_at=_parse_dt(row[4]),
+            validated_by=row[5],
+        )
+
 
 # ---------------------------------------------------------------------------
 # Row mappers.
@@ -1059,6 +1347,37 @@ def _row_to_run(row: tuple[Any, ...]) -> RunRecord:
         n_orders_placed=int(row[7]),
         status=row[8],
         error_msg=row[9],
+    )
+
+
+def _row_to_signal(row: tuple[Any, ...]) -> SignalRecord:
+    """Map signals SELECT row → SignalRecord (DEC-044)."""
+    return SignalRecord(
+        signal_id=int(row[0]),
+        ticker=row[1],
+        market=row[2],
+        date_bo_weekly=row[3],
+        date_bo_daily=row[4],
+        pattern_type=row[5],
+        pivot_eur=None if row[6] is None else float(row[6]),
+        entry_eur=None if row[7] is None else float(row[7]),
+        stop_loss_eur=None if row[8] is None else float(row[8]),
+        r_amplitude_pct=None if row[9] is None else float(row[9]),
+        r1_target_eur=None if row[10] is None else float(row[10]),
+        r2_target_eur=None if row[11] is None else float(row[11]),
+        r3_target_eur=None if row[12] is None else float(row[12]),
+        r_initial_pct=None if row[13] is None else float(row[13]),
+        score_total=int(row[14]),
+        score_filter_b=int(row[15]),
+        score_filter_c=int(row[16]),
+        score_filter_d=int(row[17]),
+        score_bonus=int(row[18]),
+        score_malus=int(row[19]),
+        score_breakdown_json=row[20],
+        level=row[21],
+        charter_version=row[22],
+        detected_at=_parse_dt(row[23]),  # type: ignore[arg-type]
+        created_at=_parse_dt(row[24]),  # type: ignore[arg-type]
     )
 
 

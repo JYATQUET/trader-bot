@@ -46,6 +46,7 @@ import uvicorn
 from trader_bot.dashboard.app import DashboardConfig, create_app
 from trader_bot.dashboard.endpoints import (
     extend_app_with_audit_router,
+    extend_app_with_signals_router,
     extend_app_with_web_router,
 )
 from trader_bot.state.persistence import PersistenceStore
@@ -115,6 +116,7 @@ def dashboard_run(
         app = create_app(store, config=config)  # DEC-024 DA-Q7 raise.
         extend_app_with_audit_router(app)
         extend_app_with_web_router(app)
+        extend_app_with_signals_router(app)
     except ValueError as exc:
         logger.bind(
             event="dashboard_refused",
