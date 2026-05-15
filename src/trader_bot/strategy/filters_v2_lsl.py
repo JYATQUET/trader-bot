@@ -1,0 +1,711 @@
+"""v2.0 LSL-faithful filter implementations (DEC-040 / module 37bis).
+
+Source : 7 PDFs Le Speculateur Libre (LSL) formation chartiste. Rapport
+comparatif : ``docs/audits/comparison_charter_v1.1_vs_LSL_formation.md``.
+
+This module hosts the v2.0 branch of ``evaluate_filter_a/b/c/d`` —
+called from ``strategy/filters.py`` when ``charter_version="v2.0"``.
+The v1.1 branch stays in ``filters.py`` untouched (preserves 1349
+Phase 2-3 tests + cascade callers via default ``charter_version="v1.1"``).
+
+KEY differences vs v1.1 (cf. rapport comparatif §3) :
+
+* Filter A is **OFF by default** (LSL has no automated macro gate).
+* Filter B uses TA/TB pattern type detection (Miss_Monde p.2 + p.23).
+* B2 long-base BB-percentile + 5-week tightness REMOVED (Strategist
+  invention non-LSL). Replaced by:
+  - B2 personnalite (Miss_Monde p.3 critere 1 — barres fortes hebdo
+    pre-consolidation)
+  - B5 BB stables (Miss_Monde p.5 critere 3 — pente SMA20 + cv BB
+    width, PAS percentile)
+* B6 micro base relative au pivot (TA only, TB exempt per
+  5_elements p.6).
+* C4 regle 1/1 (Sizer_le_R p.4) replaces v1.1 distance check 5-8%.
+* D filter REDUCED : d1 climax (LSL = exit) + d2 earnings (LSL =
+  catalyseur) + d4 + d5 SUPPRESSED. d3 regle -1.5 + d6 liquidity
+  preserved.
+
+ADOCIA detection : min_touches=2 (DEC-037 Phase 10 PRESERVED). 3
+empirically re-blocks ADOCIA per Trader Round 2 FB-Q5 catch.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import pandas as pd
+
+from trader_bot.data.calendars import MacroFreshnessReport
+from trader_bot.strategy.config import (
+    CharterV2LslConfig,
+    StrategyConfig,
+)
+from trader_bot.strategy.types import (
+    FilterAResult,
+    FilterBResult,
+    FilterCResult,
+    FilterDResult,
+    Pivot,
+)
+from trader_bot.utils.logging import logger
+
+
+@dataclass(frozen=True, slots=True)
+class _PatternTypeDetection:
+    """Result of TA vs TB pattern type detection."""
+
+    pattern_type: str  # "TA", "TB", or "AMBIGUOUS"
+    max_drawdown: float
+    pre_consolidation_high: float
+    consolidation_low: float
+
+
+# ---------------------------------------------------------------------------
+# Resolve v2.0 config
+# ---------------------------------------------------------------------------
+def _v2_cfg(config: StrategyConfig) -> CharterV2LslConfig:
+    """Return ``config.charter_v2_lsl`` or a default ``CharterV2LslConfig``.
+
+    Loading ``configs/strategy_shl_us_v2.0.yaml`` populates the field ;
+    loading ``configs/strategy_shl_us_v1.1.yaml`` leaves it ``None`` and
+    we fall back to defaults (still LSL-faithful per typed config
+    dataclasses).
+    """
+    return config.charter_v2_lsl or CharterV2LslConfig()
+
+
+# ===========================================================================
+# FILTER A v2.0 — OFF default (LSL: no automated macro gate)
+# ===========================================================================
+def evaluate_filter_a_v2(
+    sp500_weekly: pd.DataFrame,
+    nasdaq_weekly: pd.DataFrame,
+    vix_daily: pd.DataFrame,
+    *,
+    config: StrategyConfig,
+    ref_date: pd.Timestamp,
+) -> FilterAResult:
+    """v2.0 LSL — Filter A market health (default OFF).
+
+    source: Strategist convention (extra-LSL). LSL does not specify an
+    automated macro gate. Default returns ``passed=True`` ; when
+    ``enabled=True`` and ``warning_only=False`` performs a soft check
+    using SMA200 weekly + VIX threshold.
+    """
+    v2 = _v2_cfg(config)
+    cfg_a = v2.filter_a_market_health
+    if not cfg_a.enabled:
+        return FilterAResult(
+            name="FILTER_A_V2_LSL",
+            passed=True,
+            sub_results={"a_disabled": True},
+            details={"note": "LSL filter A OFF default (extra-LSL annote)"},
+        )
+
+    # When enabled — soft check (SMA200 + VIX)
+    sub: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    if cfg_a.spx_above_sma200:
+        sub["spx_sma200"] = _above_sma_at(sp500_weekly, ref_date, period=200)
+    if cfg_a.nasdaq_above_sma200:
+        sub["nasdaq_sma200"] = _above_sma_at(nasdaq_weekly, ref_date, period=200)
+
+    vix_close = _last_close_at_or_before_v2(vix_daily, ref_date)
+    sub["vix_below_threshold"] = (
+        vix_close is not None and vix_close < cfg_a.vix_threshold
+    )
+    details["vix_close"] = vix_close
+
+    all_ok = all(sub.values())
+    passed = all_ok if not cfg_a.warning_only else True
+    if not all_ok and cfg_a.warning_only:
+        logger.warning(
+            "FILTER A v2.0 warning_only — soft check failed sub={} on={}",
+            sub, ref_date,
+        )
+
+    return FilterAResult(
+        name="FILTER_A_V2_LSL",
+        passed=passed,
+        sub_results=sub,
+        details=details,
+    )
+
+
+# ===========================================================================
+# FILTER B v2.0 — Miss Monde pattern (TA + TB)
+# ===========================================================================
+def evaluate_filter_b_v2(  # noqa: PLR0915
+    weekly: pd.DataFrame,
+    daily: pd.DataFrame,
+    *,
+    config: StrategyConfig,
+    ref_date: pd.Timestamp,
+    pivot_detector: Any = None,
+) -> FilterBResult:
+    """v2.0 LSL — Filter B Miss Monde pattern with TA/TB distinction.
+
+    Sub-criteria (AND, gated by pattern_type):
+        B1 — trend haussiere de fond (Miss_Monde p.2)
+        B2 — personnalite barres fortes (Miss_Monde p.3, conditional)
+        B3 — pattern type (TA vs TB) (Miss_Monde p.2 + p.23)
+        B4 — pivot horizontal (5_elements p.2, min_touches=2 DEC-037)
+        B5 — BB stables (Miss_Monde p.5)
+        B6 — micro base serree (TA only, 5_elements p.6 TB exempt)
+    """
+    v2 = _v2_cfg(config)
+    cfg_b = v2.filter_b_pattern
+    sub: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    # B1 — trend haussiere de fond
+    b1_ok, b1_details = _evaluate_b1_v2(weekly, ref_date, cfg_b.b1_trend)
+    sub["b1"] = b1_ok
+    details["b1"] = b1_details
+
+    # B3 — pattern type detection (TA vs TB) FIRST to gate B2/B5/B6
+    pattern = _detect_pattern_type(
+        weekly, ref_date, cfg_b.b3_pattern_type,
+    )
+    sub["b3_pattern_type"] = pattern.pattern_type in ("TA", "TB")
+    details["b3"] = {
+        "pattern_type": pattern.pattern_type,
+        "max_drawdown": pattern.max_drawdown,
+    }
+
+    # B2 — personnalite (after pattern type known)
+    cfg_b2 = cfg_b.b2_personnalite
+    is_ta = pattern.pattern_type == "TA"
+    is_tb = pattern.pattern_type == "TB"
+    b2_required = (is_ta and cfg_b2.enabled_for_ta) or (
+        is_tb and cfg_b2.enabled_for_tb
+    )
+    if b2_required:
+        b2_ok = _evaluate_b2_personnalite(
+            weekly, ref_date, cfg_b2,
+        )
+        sub["b2"] = b2_ok
+        details["b2"] = {"checked": True, "passed": b2_ok}
+    else:
+        sub["b2"] = True
+        details["b2"] = {"checked": False, "reason": "not required for pattern"}
+
+    # B4 — pivot horizontal
+    pivot: Pivot | None = None
+    if pivot_detector is not None:
+        try:
+            pivot = pivot_detector(weekly)
+        except Exception as err:
+            logger.warning("pivot detector failed: {}", err)
+            pivot = None
+    sub["b4"] = pivot is not None
+    details["b4"] = {"pivot_value": pivot.value if pivot else None}
+
+    # B5 — BB stables
+    cfg_b5 = cfg_b.b5_bb_stables
+    b5_required = (is_ta and cfg_b5.enabled_for_ta) or (
+        is_tb and cfg_b5.enabled_for_tb
+    )
+    if b5_required:
+        b5_ok = _evaluate_b5_bb_stables(
+            weekly, ref_date, cfg_b5, is_tb=is_tb,
+        )
+        sub["b5"] = b5_ok
+        details["b5"] = {"checked": True, "passed": b5_ok}
+    else:
+        sub["b5"] = True
+        details["b5"] = {"checked": False, "reason": "not required for pattern"}
+
+    # B6 — micro base serree (TA only, TB exempt per 5_elements p.6)
+    cfg_b6 = cfg_b.b6_micro_base
+    b6_required = (is_ta and cfg_b6.enabled_for_ta) or (
+        is_tb and cfg_b6.enabled_for_tb
+    )
+    if b6_required and pivot is not None:
+        b6_ok = _evaluate_b6_micro_base(
+            daily, ref_date, pivot.value, cfg_b6,
+        )
+        sub["b6"] = b6_ok
+        details["b6"] = {"checked": True, "passed": b6_ok}
+    elif not b6_required:
+        sub["b6"] = True
+        details["b6"] = {"checked": False, "reason": "TB exempt"}
+    else:
+        sub["b6"] = False
+        details["b6"] = {"checked": False, "reason": "no pivot"}
+
+    passed = all(sub.values())
+    return FilterBResult(
+        name="FILTER_B_V2_LSL",
+        passed=passed,
+        sub_results=sub,
+        details=details,
+    )
+
+
+# ===========================================================================
+# FILTER C v2.0 — Breakout validation + regle 1/1
+# ===========================================================================
+def evaluate_filter_c_v2(
+    daily: pd.DataFrame,
+    pivot: Pivot,
+    *,
+    config: StrategyConfig,
+    breakout_date: pd.Timestamp,
+) -> FilterCResult:
+    """v2.0 LSL — Filter C breakout validation.
+
+    Sub-criteria (AND) :
+        c1 — close > pivot AND distance >= c1_close_above_pivot_min_pct
+        c2 — volume >= c2_volume_min_ratio_vs_ma20 * MA20
+        c3 — body/range >= c3_body_to_range_min (assoupli 0.40)
+             AND body >= c3_body_to_mean_min_ratio * mean_body_20d
+        c4 — regle 1/1 LSL (Sizer_le_R p.4)
+    """
+    from trader_bot.strategy.filters import _build_breakout_candle  # noqa: PLC0415
+
+    v2 = _v2_cfg(config)
+    cfg_c = v2.filter_c_breakout
+    bar = _build_breakout_candle(daily, breakout_date)
+    sub: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    pivot_v = pivot.value
+    distance = (bar.close - pivot_v) / pivot_v
+
+    # c1
+    c1a = bar.close > pivot_v
+    c1b = distance >= cfg_c.c1_close_above_pivot_min_pct
+    sub["c1"] = bool(c1a and c1b)
+    details["c1"] = {"c1a": c1a, "c1b": c1b, "distance_pct": distance}
+
+    # c2 — volume
+    c2 = bar.volume >= cfg_c.c2_volume_min_ratio_vs_ma20 * bar.vol_ma_20d
+    sub["c2"] = bool(c2)
+    details["c2"] = {
+        "vol_ratio": bar.volume / bar.vol_ma_20d if bar.vol_ma_20d else None,
+    }
+
+    # c3 — belle chandelle (assoupli)
+    c3a = bar.close > bar.open
+    c3b = (
+        bar.body / bar.total_range >= cfg_c.c3_body_to_range_min
+        if bar.total_range > 0 else False
+    )
+    c3c = (
+        bar.body >= cfg_c.c3_body_to_mean_min_ratio * bar.mean_body_20d
+        if bar.mean_body_20d > 0 else False
+    )
+    sub["c3"] = bool(c3a and c3b and c3c)
+    details["c3"] = {"c3a": c3a, "c3b": c3b, "c3c": c3c}
+
+    # c4 — regle 1/1 LSL
+    if cfg_c.c4_use_relative_1_1_rule:
+        c4_ok = _evaluate_c4_regle_1_1(
+            daily, breakout_date, pivot_v,
+            lookback_days=cfg_c.c4_micro_base_lookback_days,
+            tolerance_pct=cfg_c.c4_tolerance_pct,
+        )
+        sub["c4"] = c4_ok
+        details["c4"] = {"regle_1_1": c4_ok, "distance_pct": distance}
+    else:
+        sub["c4"] = True
+        details["c4"] = {"checked": False}
+
+    passed = all(sub.values())
+    return FilterCResult(
+        name="FILTER_C_V2_LSL",
+        passed=passed,
+        sub_results=sub,
+        details=details,
+    )
+
+
+# ===========================================================================
+# FILTER D v2.0 — Reduced exclusions (d3 + d6 only)
+# ===========================================================================
+def evaluate_filter_d_v2(
+    daily: pd.DataFrame,
+    *,
+    ticker: str,  # noqa: ARG001 — kept for signature parity with v1.1
+    config: StrategyConfig,
+    breakout_date: pd.Timestamp,
+    macro_report: MacroFreshnessReport,
+    entry_pct_above_close: float | None = None,
+    stop_pct_below_close: float | None = None,
+) -> FilterDResult:
+    """v2.0 LSL — Filter D reduced (d3 regle -1.5 + d6 liquidity).
+
+    SUPPRESSIONS vs v1.1 :
+        - d1 climax (LSL = exit rule, not entry)
+        - d2 earnings (LSL = breakout catalyst possible)
+        - d4 / d5 (Strategist invention extra-LSL)
+    """
+    v2 = _v2_cfg(config)
+    cfg_d = v2.filter_d_exclusions
+    sub: dict[str, bool] = {}
+    details: dict[str, Any] = {}
+
+    # d3 — distance entry-stop reasonable (regle -1.5 LSL relative)
+    if entry_pct_above_close is None or stop_pct_below_close is None:
+        sub["d3"] = False
+        details["d3"] = {"reason": "entry/stop not provided"}
+    else:
+        # Without explicit min/max LSL thresholds, just verify
+        # non-zero/non-negative gap.
+        r_pct = entry_pct_above_close + stop_pct_below_close
+        sub["d3"] = r_pct > 0
+        details["d3"] = {"r_pct": r_pct, "regle_minus_1_5": True}
+
+    # d6 — liquidity minimum
+    avg_vol = _avg_volume_20d_v2(daily, breakout_date)
+    sub["d6"] = (
+        avg_vol is not None
+        and avg_vol >= cfg_d.d6_min_avg_volume_20d_eur
+    )
+    details["d6"] = {
+        "avg_vol_20d": avg_vol,
+        "macro_status": macro_report.status,
+    }
+
+    passed = all(sub.values())
+    return FilterDResult(
+        name="FILTER_D_V2_LSL",
+        passed=passed,
+        sub_results=sub,
+        details=details,
+    )
+
+
+# ===========================================================================
+# Helpers
+# ===========================================================================
+def _above_sma_at(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, *, period: int,
+) -> bool:
+    """Check close > SMA(period) at ref_date."""
+    sub = weekly.loc[weekly.index <= ref_date]
+    if len(sub) < period:
+        return False
+    sma_val = sub["close"].tail(period).mean()
+    last_close = float(sub["close"].iloc[-1])
+    return last_close > sma_val
+
+
+def _last_close_at_or_before_v2(
+    daily: pd.DataFrame, ref_date: pd.Timestamp,
+) -> float | None:
+    sub = daily.loc[daily.index <= ref_date]
+    if sub.empty:
+        return None
+    return float(sub["close"].iloc[-1])
+
+
+def _evaluate_b1_v2(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
+) -> tuple[bool, dict[str, Any]]:
+    """v2.0 B1 — trend haussiere de fond (Miss_Monde + Boik)."""
+    sub = weekly.loc[weekly.index <= ref_date]
+    duration = cfg.trend_duration_min_weeks
+    if len(sub) < duration + 50:  # need SMA50 warmup
+        return False, {"reason": "insufficient history"}
+
+    # SMA20 > SMA50 alignment
+    sma20 = sub["close"].rolling(20).mean()
+    sma50 = sub["close"].rolling(50).mean()
+    sma_ok = bool(sma20.iloc[-1] > sma50.iloc[-1])
+
+    # Gain >= trend_gain_min_pct over duration weeks
+    if len(sub) < duration + 1:
+        return False, {"reason": "insufficient history for gain"}
+    gain = (
+        float(sub["close"].iloc[-1]) - float(sub["close"].iloc[-duration - 1])
+    ) / float(sub["close"].iloc[-duration - 1])
+    gain_ok = gain >= cfg.trend_gain_min_pct
+
+    # max_overlap_ratio — count weekly bars whose high <= prev high
+    # over recent trend
+    recent = sub.tail(duration)
+    if len(recent) >= 2:
+        prev = recent["high"].shift(1)
+        overlap = (recent["high"] <= prev).sum() / len(recent)
+        overlap_ok = float(overlap) <= cfg.max_overlap_ratio
+    else:
+        overlap_ok = True
+
+    passed = sma_ok and gain_ok and overlap_ok
+    return passed, {
+        "sma_ok": sma_ok, "gain": gain, "gain_ok": gain_ok,
+        "overlap_ok": overlap_ok,
+    }
+
+
+def _detect_pattern_type(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
+) -> _PatternTypeDetection:
+    """Detect TA (Tasse & Anse) vs TB (Tight Base) on consolidation window."""
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    if len(sub) < lookback + 5:
+        return _PatternTypeDetection(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=0.0,
+            pre_consolidation_high=0.0,
+            consolidation_low=0.0,
+        )
+
+    window = sub.tail(lookback)
+    pre_high = float(window["high"].iloc[: lookback // 2].max())
+    cons_low = float(window["low"].iloc[lookback // 2:].min())
+    if pre_high <= 0:
+        return _PatternTypeDetection(
+            pattern_type="AMBIGUOUS", max_drawdown=0.0,
+            pre_consolidation_high=0.0, consolidation_low=0.0,
+        )
+    drawdown = (pre_high - cons_low) / pre_high
+
+    if drawdown >= cfg.ta_min_drawdown:
+        pattern = "TA"
+    elif drawdown <= cfg.tb_max_drawdown:
+        pattern = "TB"
+    else:
+        pattern = "TA"  # ambiguous zone → accept as TA (more lenient)
+    return _PatternTypeDetection(
+        pattern_type=pattern,
+        max_drawdown=drawdown,
+        pre_consolidation_high=pre_high,
+        consolidation_low=cons_low,
+    )
+
+
+def _evaluate_b2_personnalite(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
+) -> bool:
+    """v2.0 B2 — count weekly bars with gain >= strong_bar_gain_pct."""
+    sub = weekly.loc[weekly.index <= ref_date]
+    if len(sub) < cfg.lookback_pre_consolidation_weeks + 1:
+        return False
+    window = sub.tail(cfg.lookback_pre_consolidation_weeks)
+    if len(window) < 2:
+        return False
+    pct_changes = (window["close"] / window["close"].shift(1)) - 1.0
+    strong = (pct_changes >= cfg.strong_bar_gain_pct).sum()
+    return int(strong) >= cfg.min_strong_bars
+
+
+def _evaluate_b5_bb_stables(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any, *, is_tb: bool,
+) -> bool:
+    """v2.0 B5 — SMA20 slope flat + BB width CV stable.
+
+    Scans for any ``window``-week sub-window in the last 20 weekly bars
+    (excluding the most recent run-up that often pollutes immediate
+    pre-breakout stats). LSL fidelity : the consolidation may be
+    1-4 weeks before the breakout candle when a parabolic run-up
+    precedes (cf. ADOCIA 2014 — consolidation Apr-Aug, run-up Sept
+    12-26).
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    window = cfg.bb_width_stability_window_weeks
+    if len(sub) < 20 + window:
+        return False
+
+    sma20 = sub["close"].rolling(20).mean()
+    rolling_std = sub["close"].rolling(20).std()
+    bb_width = 4 * rolling_std / sma20
+    cv_max = (
+        cfg.bb_width_stability_cv_max_tb if is_tb
+        else cfg.bb_width_stability_cv_max
+    )
+    slope_max = cfg.sma20_slope_max_abs_pct_per_week
+
+    scan_n = min(20, len(bb_width) - 1)  # last 20 weekly bars
+    # Try sub-windows from oldest to newest within the scan range.
+    # Accept the FIRST window that satisfies both slope and CV checks.
+    for end_offset in range(scan_n - window + 1):
+        # window bars ending at index (-1 - end_offset)
+        end_idx = -1 - end_offset
+        start_idx = end_idx - window + 1
+        sma_slice = sma20.iloc[start_idx: end_idx + 1].dropna()
+        bb_slice = bb_width.iloc[start_idx: end_idx + 1].dropna()
+        if len(sma_slice) < window or len(bb_slice) < window:
+            continue
+        if sma_slice.iloc[0] == 0 or bb_slice.mean() == 0:
+            continue
+        slope_pct = abs(
+            sma_slice.iloc[-1] - sma_slice.iloc[0],
+        ) / abs(sma_slice.iloc[0]) / window
+        cv = float(bb_slice.std() / bb_slice.mean())
+        if slope_pct <= slope_max and cv <= cv_max:
+            return True
+    return False
+
+
+def _evaluate_b6_micro_base(
+    daily: pd.DataFrame, ref_date: pd.Timestamp, pivot_value: float, cfg: Any,
+) -> bool:
+    """v2.0 B6 — amplitude micro base relative au pivot.
+
+    source: Miss_Monde p.4 + Sizer_le_R p.4 — micro base = pivot - low.
+
+    Implementation : scans the last 30 trading days for a 5-day window
+    where every daily high stays below the pivot (with the
+    ``distance_pivot_max_pct`` tolerance). If such a window exists,
+    the amplitude is measured on it (last-found wins, i.e. closest to
+    breakout). LSL micro base may be 1-4 weeks before breakout when a
+    parabolic run-up precedes the breakout candle (e.g. ADOCIA 2014
+    consolidation Aug 22 - Sept 5 then run-up Sept 12-26).
+    """
+    sub = daily.loc[daily.index <= ref_date]
+    if len(sub) < 6 or pivot_value <= 0:
+        return False
+
+    # Scan last 30 days (excluding the breakout day itself) for a 5-day
+    # window where all highs <= pivot * (1 + distance_pivot_max_pct).
+    scan_window = sub.iloc[-31:-1]  # up to 30 days before breakout
+    if len(scan_window) < 5:
+        return False
+
+    pivot_cap = pivot_value * (1 + cfg.distance_pivot_max_pct)
+    # Scan all candidate 5-day windows where every high stays under
+    # ``pivot_cap`` and pick the tightest (smallest pivot - low).
+    best_amplitude: float | None = None
+    for end_idx in range(len(scan_window) - 1, 3, -1):
+        candidate = scan_window.iloc[end_idx - 4: end_idx + 1]
+        if len(candidate) < 5:
+            continue
+        if not (candidate["high"] <= pivot_cap).all():
+            continue
+        cand_low = float(candidate["low"].min())
+        cand_amp = (pivot_value - cand_low) / pivot_value
+        if cand_amp <= 0:
+            continue
+        if best_amplitude is None or cand_amp < best_amplitude:
+            best_amplitude = cand_amp
+
+    if best_amplitude is None:
+        return False
+    return best_amplitude <= cfg.amplitude_micro_base_max_pct
+
+
+def _evaluate_c4_regle_1_1(
+    daily: pd.DataFrame, breakout_date: pd.Timestamp, pivot_value: float,
+    *, lookback_days: int, tolerance_pct: float,
+) -> bool:
+    """LSL Sizer_le_R p.4 — Regle 1/1.
+
+    amplitude_micro_base = pivot - lowest_5d_pre_breakout
+    niveau_entry_max = pivot + amplitude_micro_base
+    close_breakout <= niveau_entry_max (with optional tolerance)
+    """
+    sub = daily.loc[daily.index <= breakout_date]
+    if len(sub) < lookback_days + 1 or pivot_value <= 0:
+        return False
+    pre_breakout = sub.iloc[-(lookback_days + 1):-1]
+    low_n = float(pre_breakout["low"].min())
+    amplitude = pivot_value - low_n
+    if amplitude <= 0:
+        return False
+    niveau_entry_max = pivot_value + amplitude * (1 + tolerance_pct)
+    breakout_close = float(sub["close"].iloc[-1])
+    return breakout_close <= niveau_entry_max
+
+
+def _avg_volume_20d_v2(
+    daily: pd.DataFrame, breakout_date: pd.Timestamp,
+) -> float | None:
+    sub = daily.loc[daily.index <= breakout_date]
+    if len(sub) < 21:
+        return None
+    return float(sub["volume"].iloc[-21:-1].mean())
+
+
+@dataclass(frozen=True, slots=True)
+class LslTradeLevels:
+    """v2.0 LSL trade levels — regle 1/1 + regle -1.5.
+
+    source: Sizer_le_R p.4 (regle 1/1) + p.11-12 (regle -1.5).
+    """
+
+    close: float
+    entry_ref: float
+    entry_max: float
+    stop_loss: float
+    target_1r: float
+    target_2r: float
+    amplitude: float
+
+
+def compute_lsl_trade_levels(
+    daily: pd.DataFrame,
+    pivot_value: float,
+    breakout_date: pd.Timestamp,
+    *,
+    micro_base_lookback_days: int = 30,
+    distance_pivot_max_pct: float = 0.03,
+) -> LslTradeLevels | None:
+    """v2.0 LSL levels via regles 1/1 (entry) and -1.5 (stop).
+
+    source:
+        Sizer_le_R p.4 — entry_max = pivot + amplitude_micro_base
+        Sizer_le_R p.11-12 — stop = entry - 1.5 * amplitude_micro_base
+
+    Scans the last ``micro_base_lookback_days`` for a 5-day window
+    where every daily high stays below ``pivot * (1 + distance_pivot_max_pct)``.
+    Selects the tightest amplitude (smallest pivot - low) found
+    among such windows. Returns ``None`` if no valid micro base is
+    found in the lookback (parabolic run-up patterns may yield None).
+    """
+    sub = daily.loc[daily.index <= breakout_date]
+    if len(sub) < 6 or pivot_value <= 0:
+        return None
+    breakout_close = float(sub["close"].iloc[-1])
+    scan_window = sub.iloc[-(micro_base_lookback_days + 1):-1]
+    if len(scan_window) < 5:
+        return None
+    pivot_cap = pivot_value * (1 + distance_pivot_max_pct)
+
+    best_low = None
+    for end_idx in range(len(scan_window) - 1, 3, -1):
+        cand = scan_window.iloc[end_idx - 4: end_idx + 1]
+        if len(cand) < 5:
+            continue
+        if (cand["high"] <= pivot_cap).all():
+            cand_low = float(cand["low"].min())
+            if best_low is None or cand_low > best_low:
+                # tightest = highest low (smallest amplitude).
+                best_low = cand_low
+    if best_low is None:
+        return None
+
+    amplitude = pivot_value - best_low
+    if amplitude <= 0:
+        return None
+
+    entry_max = pivot_value + amplitude  # regle 1/1
+    entry_ref = pivot_value + amplitude * 0.5  # mid-point reference
+    stop_loss = entry_ref - 1.5 * amplitude  # regle -1.5
+    target_1r = entry_ref + amplitude  # 1R target
+    target_2r = entry_ref + 2 * amplitude
+
+    return LslTradeLevels(
+        close=breakout_close,
+        entry_ref=entry_ref,
+        entry_max=entry_max,
+        stop_loss=stop_loss,
+        target_1r=target_1r,
+        target_2r=target_2r,
+        amplitude=amplitude,
+    )
+
+
+__all__ = [
+    "LslTradeLevels",
+    "compute_lsl_trade_levels",
+    "evaluate_filter_a_v2",
+    "evaluate_filter_b_v2",
+    "evaluate_filter_c_v2",
+    "evaluate_filter_d_v2",
+]

@@ -195,8 +195,14 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
     earnings_lookup: Callable[[str], date | None],
     bullish_detector: Callable[[pd.DataFrame], Pivot | None],
     bearish_detector: Callable[[pd.DataFrame], Pivot | None],
+    charter_version: str = "v1.1",
 ) -> WeekRow:
-    """Evaluate a single Friday slice. Mirrors signal_eval_production."""
+    """Evaluate a single Friday slice. Mirrors signal_eval_production.
+
+    ``charter_version`` (DEC-040 module 37bis) routes to the v2.0
+    LSL-faithful filter branch when "v2.0". Default "v1.1" preserves
+    DEC-036 module 33 behaviour.
+    """
     row = WeekRow(friday=friday.date())
 
     # ---------- FILTER A (macro gate).
@@ -209,6 +215,7 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
             config=config,
             ref_date=friday,
             a3_pivot_detector=bearish_detector,
+            charter_version=charter_version,  # type: ignore[arg-type]
         )
         row.a_passed = bool(a_result.passed)
     except Exception as exc:
@@ -223,6 +230,7 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
         b_result = evaluate_filter_b(
             weekly=weekly, daily=daily, config=config, ref_date=friday,
             pivot_detector=bullish_detector,
+            charter_version=charter_version,  # type: ignore[arg-type]
         )
         row.b1 = bool(b_result.sub_results.get("b1", False))
         row.b2 = bool(b_result.sub_results.get("b2", False))
@@ -240,22 +248,66 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
     # entry/stop levels need a pivot).
     levels = None
     if pivot is not None:
-        try:
-            levels = compute_trade_levels(
-                daily=daily, pivot=pivot, config=config, breakout_date=friday,
+        if charter_version == "v2.0":
+            # DEC-040 v2.0 LSL : compute via regles 1/1 and -1.5
+            # (Sizer_le_R p.4 + p.11-12) instead of v1.1 compute_trade_levels
+            # which has DEC-001 hardcoded "low_micro_base last 5 days"
+            # incompatible with parabolic run-up patterns (e.g. ADOCIA).
+            from trader_bot.strategy.filters_v2_lsl import (
+                compute_lsl_trade_levels,
             )
-            if levels.close > 0:
-                entry_pct = (levels.entry_ref - levels.close) / levels.close
-                stop_pct = (levels.close - levels.stop_loss) / levels.close
-            else:
+            try:
+                lsl_levels = compute_lsl_trade_levels(
+                    daily=daily, pivot_value=pivot.value, breakout_date=friday,
+                )
+                if lsl_levels is not None and lsl_levels.close > 0:
+                    entry_pct = (
+                        lsl_levels.entry_ref - lsl_levels.close
+                    ) / lsl_levels.close
+                    stop_pct = (
+                        lsl_levels.close - lsl_levels.stop_loss
+                    ) / lsl_levels.close
+                    # Re-pack as v1.1 levels for downstream compatibility
+                    # (only the close + entry_ref + stop_loss + targets fields).
+                    from types import SimpleNamespace
+                    levels = SimpleNamespace(
+                        close=lsl_levels.close,
+                        entry_ref=lsl_levels.entry_ref,
+                        stop_loss=lsl_levels.stop_loss,
+                        target_1r=lsl_levels.target_1r,
+                        target_2r=lsl_levels.target_2r,
+                    )
+                else:
+                    entry_pct = stop_pct = None
+            except Exception as exc:
+                logger.debug(
+                    "compute_lsl_trade_levels raised on {}: {}",
+                    friday.date(), exc,
+                )
+                entry_pct = stop_pct = None
+        else:
+            try:
+                levels = compute_trade_levels(
+                    daily=daily, pivot=pivot, config=config,
+                    breakout_date=friday,
+                )
+                if levels.close > 0:
+                    entry_pct = (
+                        levels.entry_ref - levels.close
+                    ) / levels.close
+                    stop_pct = (
+                        levels.close - levels.stop_loss
+                    ) / levels.close
+                else:
+                    entry_pct = stop_pct = None
+                    levels = None
+            except Exception as exc:
+                logger.debug(
+                    "compute_trade_levels raised on {}: {}",
+                    friday.date(), exc,
+                )
                 entry_pct = stop_pct = None
                 levels = None
-        except Exception as exc:
-            logger.debug(
-                "compute_trade_levels raised on {}: {}", friday.date(), exc,
-            )
-            entry_pct = stop_pct = None
-            levels = None
     else:
         entry_pct = stop_pct = None
 
@@ -265,6 +317,7 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
             breakout_date=friday, macro_calendar=None,
             macro_report=macro_report, earnings_lookup=earnings_lookup,
             entry_pct_above_close=entry_pct, stop_pct_below_close=stop_pct,
+            charter_version=charter_version,  # type: ignore[arg-type]
         )
         for i in range(1, 7):
             setattr(row, f"d{i}", bool(d_result.sub_results.get(f"d{i}", False)))
@@ -281,6 +334,7 @@ def _evaluate_week(  # noqa: PLR0912, PLR0915
     try:
         c_result = evaluate_filter_c(
             daily=daily, pivot=pivot, config=config, breakout_date=friday,
+            charter_version=charter_version,  # type: ignore[arg-type]
         )
         row.c1 = bool(c_result.sub_results.get("c1", False))
         row.c2 = bool(c_result.sub_results.get("c2", False))
@@ -661,6 +715,7 @@ def validate_chartiste(
     fetch_if_missing: bool = True,
     strategy_yaml: Path | None = None,
     annotations: dict[str, date] | None = None,
+    charter_version: str = "v1.1",
 ) -> dict[str, Any]:
     """Run single-ticker chartist validation.
 
@@ -733,6 +788,7 @@ def validate_chartiste(
             earnings_lookup=earnings_lookup,
             bullish_detector=bullish_detector,
             bearish_detector=bearish_detector,
+            charter_version=charter_version,
         )
         rows.append(row)
 

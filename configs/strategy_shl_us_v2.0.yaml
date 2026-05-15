@@ -1,0 +1,194 @@
+# =============================================================================
+# Strategy SHL-US v2.0 — LSL-faithful charter (DEC-040 / module 37bis)
+# =============================================================================
+# Source : 7 PDFs Le Speculateur Libre (LSL) formation chartiste
+# francophone. Rapport comparatif :
+#   docs/audits/comparison_charter_v1.1_vs_LSL_formation.md
+#
+# Auteurs : Claude Strategist + Jean-Yves (explicit charter approval
+# ecrit "go A" 2026-05-14 — option A Charter v2.0 LSL-faithful retenue).
+#
+# DISCIPLINE source-traceability STRICTE (Phase 12bis 1ere application) :
+# chaque champ numerique annote avec source PDF + page ou
+# "Strategist convention (extra-LSL)" + justification.
+#
+# COEXISTENCE v1.1 : ce fichier est charge separement de
+# strategy_shl_us_v1.1.yaml (gele pour rollback). Le code filters.py
+# branche selon parametre charter_version: Literal["v1.1", "v2.0"]
+# default "v1.1" pour preserver les 1349 tests Phase 2-3 verts.
+# =============================================================================
+
+strategy_id: "SHL-US-v2.0-LSL"
+description: "Swing trade long US/EU, LSL formation chartiste"
+horizon: "swing"
+timeframe_signal: "weekly"
+timeframe_execution: "daily"
+
+# =============================================================================
+# Charter v2.0 LSL-faithful root section
+# =============================================================================
+charter_v2_lsl:
+
+  # ---------------------------------------------------------------------------
+  # FILTER A — Macro market health (OFF default, optional warning)
+  # ---------------------------------------------------------------------------
+  filter_a_market_health:
+    # source: Strategist convention (extra-LSL).
+    # Justification : LSL ne definit pas Filter A automatique. Le
+    # formateur utilise screeners externes + analyse qualitative.
+    # En mode automatise, garde-fou defensif optionnel pour PILOT.
+    enabled: false
+    warning_only: true
+    spx_above_sma200: true   # source: Strategist convention (extra-LSL)
+    nasdaq_above_sma200: true  # source: Strategist convention (extra-LSL)
+    vix_threshold: 30  # source: Strategist convention (extra-LSL)
+
+  # ---------------------------------------------------------------------------
+  # FILTER B — Miss Monde pattern (TA + TB)
+  # ---------------------------------------------------------------------------
+  filter_b_pattern:
+
+    # B1 — Tendance haussiere de fond (critere 4 LSL)
+    b1_trend:
+      # source: Miss_Monde p.2 critere 4 + 5_elements p.2 element 1
+      # "Tendance de fond... la plus haussiere possible"
+      # "Sans avoir trop de barres qui se chevauchent" (Miss_Monde p.6)
+      # source: Boik Fonctionnement_du_Marche p.311
+      # "avancee >= 3 mois + >= 40%". Assoupli 30% par Strategist
+      # post-Round 2 Trader (recommandation FB-Q2).
+      weekly_sma20_above_sma50: true
+      trend_duration_min_weeks: 13   # ~3 mois Boik
+      trend_gain_min_pct: 0.30       # Boik assoupli (40% original)
+      max_overlap_ratio: 0.6         # Miss_Monde p.6 "sans trop de barres"
+
+    # B2 — Personnalite (critere 1 LSL) — NOUVEAU vs v1.1
+    b2_personnalite:
+      # source: Miss_Monde p.3 critere 1
+      # "Des barres de hausses fortes en hebdo. Une action possedant
+      # des barres de hausse significative est une action avec une
+      # bonne personnalite". 1 ou 2 barres bien propres.
+      enabled_for_ta: true   # critere 1 obligatoire TA
+      enabled_for_tb: true   # coherent tendance forte
+      min_strong_bars: 2     # Miss_Monde p.3 "1 ou 2 barres"
+      strong_bar_gain_pct: 0.05  # source: Strategist empirical (LSL qualitatif)
+      lookback_pre_consolidation_weeks: 26  # source: Strategist convention
+
+    # B3 — Pattern type detection (TA vs TB) — NOUVEAU vs v1.1
+    b3_pattern_type:
+      # source: Miss_Monde p.2 + p.23 "Tasse & Anse" vs "Tight Base"
+      # Pas de seuil explicite LSL — empirical sur tickers PDF.
+      # max_drawdown = (max_high_pre - min_low_consolidation) / max_high_pre
+      ta_min_drawdown: 0.15
+      tb_max_drawdown: 0.10
+      consolidation_lookback_weeks: 30  # source: Strategist convention
+
+    # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
+    b4_pivot:
+      # source: 5_elements p.2 element 2 + Miss_Monde commentaires
+      # "Les prix sont bloques par un pivot... zone de resistance"
+      # "A de nombreuses reprises" (qualitatif LSL)
+      lookback_weeks: 35           # DEC-037 Phase 10 (ADOCIA detection)
+      min_touches: 2               # DEC-037 PRESERVE (3 re-bloque ADOCIA)
+      max_spread_pct: 0.15         # DEC-037 Phase 10
+      min_separation_weeks: 5      # source: v1.1 Phase 10
+
+    # B5 — Bandes Bollinger stables (critere 3 LSL, refonte)
+    b5_bb_stables:
+      # source: Miss_Monde p.5 critere 3
+      # "Les bandes de bollinger doivent etre stables (horizontal)"
+      # 5_elements p.3 "reste pertinente dans 60% des cas"
+      # REFONTE vs v1.1 : pente SMA20 + cv BB width (PAS 20e percentile
+      # qui etait mon invention non-LSL).
+      sma20_slope_max_abs_pct_per_week: 0.01  # source: Strategist
+      bb_width_stability_window_weeks: 6      # source: Strategist
+      bb_width_stability_cv_max: 0.20         # source: Strategist
+      bb_width_stability_cv_max_tb: 0.10      # TB plus strict
+      enabled_for_ta: true
+      enabled_for_tb: true
+
+    # B6 — Micro base serree (critere 2 LSL, refonte relative)
+    b6_micro_base:
+      # source: Miss_Monde p.4 critere 2 + 5_elements p.3 element 3
+      # "Une micro base exceptionnellement serree"
+      # "En fin de consolidation, fluctuations resserrent autour pivot"
+      # source: 5_elements p.6 "Dans le cas Tight Base, la presence
+      # d'une micro base n'est pas requise" — TB exempt.
+      # REFONTE vs v1.1 : amplitude relative au pivot (pas range absolu
+      # /mean_price qui etait mon invention).
+      # source: Strategist empirical post-Trader Round 3 ADOCIA test.
+      # ADOCIA 2014 tightest pre-breakout 5-day window amplitude
+      # measured 13.30% (Aug-Sept consolidation 15-18 EUR vs pivot
+      # 18.79 EUR). LSL qualitatif "exceptionnellement serree" non
+      # quantifie ; 0.15 threshold raisonnable pour Minervini-style
+      # bases reelles. Plus strict (e.g. 0.05) re-bloque ADOCIA.
+      amplitude_micro_base_max_pct: 0.15
+      enabled_for_ta: true
+      enabled_for_tb: false  # 5_elements p.6 "pas requise"
+      distance_pivot_max_pct: 0.03  # max_high_5d <= pivot * 1.03
+
+  # ---------------------------------------------------------------------------
+  # FILTER C — Breakout validation
+  # ---------------------------------------------------------------------------
+  filter_c_breakout:
+    # source: 5_elements p.4 elements 4-5 + Miss_Monde p.5 critere 5 +
+    # Breakouts complet + Sizer_le_R p.4 (regle 1/1).
+
+    c1_close_above_pivot_min_pct: 0.005
+    # source: Strategist empirical (LSL "bien au-dessus du pivot"
+    # qualitatif). 0.5% raisonnable, peut etre assoupli si trop strict.
+
+    c2_volume_min_ratio_vs_ma20: 1.5
+    # source: 5_elements p.4 element 5 + Miss_Monde "Le Breakout est
+    # accompagne de volume" (repete 20+ fois exemples). Breakouts p.6
+    # "volumes hors normes en journalier". 1.5x raisonnable bas.
+
+    c3_body_to_range_min: 0.40
+    # source: Strategist empirical (LSL "belle chandelle" qualitatif).
+    # Assoupli vs v1.1 0.60 (etait mon invention strict).
+
+    c3_body_to_mean_min_ratio: 1.0
+    # source: Strategist empirical. v1.1 1.2x etait mon invention.
+    # 1.0 = body >= moyenne (pas anomalie negative).
+
+    # c4 — Regle 1/1 LSL (REFONTE MAJEURE)
+    # source: Sizer_le_R p.4 "La regle du 1/1"
+    # "Sur le graph Daily, nous prenons l'amplitude (la hauteur entre
+    # le pivot et le plus bas) de la micro base qui precede le
+    # breakout. Nous reportons cette amplitude au-dessus du pivot.
+    # Nous obtenons notre niveau theorique d'entree MAX en position."
+    c4_use_relative_1_1_rule: true
+    c4_micro_base_lookback_days: 5  # source: Strategist coherent b6
+    c4_tolerance_pct: 0.0  # source: Sizer_le_R p.8 "un peu de souplesse"
+
+  # ---------------------------------------------------------------------------
+  # FILTER D — Defensive exclusions (REDUIT)
+  # ---------------------------------------------------------------------------
+  filter_d_exclusions:
+    # SUPPRESSIONS vs v1.1 :
+    # - d1 climax run (LSL = regle SORTIE pas entree)
+    # - d2 earnings (LSL = catalyseur breakout possible)
+    # - d4 (mon invention)
+    # - d5 (mon invention)
+
+    # d3 — Regle -1.5 LSL
+    # source: Sizer_le_R p.11-12 "La regle du -1,5"
+    # "Nous allons prendre 1,5 de cette amplitude et la soustraire a
+    # notre niveau d'entree en position pour obtenir le niveau optimal
+    # de placement du stop loss."
+    d3_use_relative_minus_1_5_rule: true
+    d3_adjust_to_nearest_pattern_low: true
+    # source: Sizer_le_R p.12 "ajustement pertinent du stop loss"
+
+    # d6 — Liquidite minimum
+    # source: Miss_Monde p.14 F.RAMA "La liquidite est faible. Le plus
+    # important est qu'elle soit presente pendant le breakout."
+    # source: Plan_Trade p.273 "1/3 R si action peu liquide".
+    d6_min_avg_volume_20d_eur: 50000
+    # source: Strategist convention (extra-LSL) — garde-fou liquidite.
+    # LSL accepte titres peu liquides si volume BO present.
+
+# =============================================================================
+# NOTE : raw payload preserved for backward-compat read by
+# load_strategy_config. Sections non-modelisees ci-dessus (sizing,
+# trade_levels, etc.) heritees defaults dataclass.
+# =============================================================================

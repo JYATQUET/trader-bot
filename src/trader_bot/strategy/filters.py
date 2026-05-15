@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -66,7 +66,19 @@ def evaluate_filter_a(
     config: StrategyConfig,
     ref_date: pd.Timestamp,
     a3_pivot_detector: PivotDetector | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterAResult:
+    # DEC-040 / module 37bis — charter_version routes to v2.0 LSL-faithful
+    # implementation when "v2.0". Default "v1.1" preserves all 1349
+    # Phase 2-3 tests + cascade callers production.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_a_v2,
+        )
+        return evaluate_filter_a_v2(
+            sp500_weekly, nasdaq_weekly, vix_daily,
+            config=config, ref_date=ref_date,
+        )
     """Evaluate FILTER A — bullish US macro regime required.
 
     Sub-criteria (AND):
@@ -146,7 +158,18 @@ def evaluate_filter_b(
     config: StrategyConfig,
     ref_date: pd.Timestamp,
     pivot_detector: PivotDetector | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterBResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_b_v2,
+        )
+        return evaluate_filter_b_v2(
+            weekly, daily,
+            config=config, ref_date=ref_date,
+            pivot_detector=pivot_detector,
+        )
     """Evaluate FILTER B — Miss Monde pattern (per ticker).
 
     Sub-criteria (AND):
@@ -214,7 +237,17 @@ def evaluate_filter_c(
     *,
     config: StrategyConfig,
     breakout_date: pd.Timestamp,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterCResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_c_v2,
+        )
+        return evaluate_filter_c_v2(
+            daily, pivot,
+            config=config, breakout_date=breakout_date,
+        )
     """Evaluate FILTER C on the candidate breakout candle ``breakout_date``.
 
     Sub-criteria (AND):
@@ -286,7 +319,20 @@ def evaluate_filter_d(
     earnings_lookup: EarningsLookup | None = None,
     entry_pct_above_close: float | None = None,
     stop_pct_below_close: float | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterDResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_d_v2,
+        )
+        return evaluate_filter_d_v2(
+            daily,
+            ticker=ticker, config=config,
+            breakout_date=breakout_date, macro_report=macro_report,
+            entry_pct_above_close=entry_pct_above_close,
+            stop_pct_below_close=stop_pct_below_close,
+        )
     """Evaluate FILTER D — exclusions / hard rejects.
 
     Args:
