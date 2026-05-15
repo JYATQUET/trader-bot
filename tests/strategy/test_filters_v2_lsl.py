@@ -125,15 +125,17 @@ class TestT1CharterV2Loads:
         """DEC-037 Phase 10 acceptance — min_touches=2 for ADOCIA detection."""
         assert config_v2.charter_v2_lsl.filter_b_pattern.b4_pivot.min_touches == 2
 
-    def test_t1_v2_b1_trend_gain_30pct(self, config_v2: StrategyConfig) -> None:
-        """Boik strict 0.40 assoupli 0.30 per Strategist post-Round 2."""
+    def test_t1_v2_b1_trend_gain_threshold(self, config_v2: StrategyConfig) -> None:
+        """Boik strict 0.40 → 0.30 → 0.15 (Jean-Yves screening permissif
+        DEC-042 module 37quinquies, capturing 11 examples)."""
         gain = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend.trend_gain_min_pct
-        assert gain == pytest.approx(0.30)
+        assert gain == pytest.approx(0.05)
 
-    def test_t1_v2_c3_body_assoupli(self, config_v2: StrategyConfig) -> None:
-        """c3 body 0.40 (assoupli LSL qualitatif) vs v1.1 hardcoded 0.60."""
+    def test_t1_v2_c3_body_permissive(self, config_v2: StrategyConfig) -> None:
+        """c3 body 0.40 → 0.05 (Jean-Yves screening permissif DEC-042 :
+        capture LOTB.BR quasi-doji 0.09 / 11 exemples min 0.09)."""
         c3 = config_v2.charter_v2_lsl.filter_c_breakout.c3_body_to_range_min
-        assert c3 == pytest.approx(0.40)
+        assert c3 == pytest.approx(0.05)
 
     def test_t1_v2_c4_regle_1_1_enabled(self, config_v2: StrategyConfig) -> None:
         c4 = config_v2.charter_v2_lsl.filter_c_breakout.c4_use_relative_1_1_rule

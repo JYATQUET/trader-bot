@@ -52,26 +52,24 @@ charter_v2_lsl:
     b1_trend:
       # source: Miss_Monde p.2 critere 4 + 5_elements p.2 element 1
       # "Tendance de fond... la plus haussiere possible"
-      # "Sans avoir trop de barres qui se chevauchent" (Miss_Monde p.6)
-      # source: Boik Fonctionnement_du_Marche p.311
-      # "avancee >= 3 mois + >= 40%". Assoupli 30% par Strategist
-      # post-Round 2 Trader (recommandation FB-Q2).
+      # source: Jean-Yves screening permissif 2026-05-15 — assouplissement
+      # supplementaire pour capturer 11 exemples calibration empirique
+      # (TB longues periodes incluses).
       weekly_sma20_above_sma50: true
       trend_duration_min_weeks: 13   # ~3 mois Boik
-      trend_gain_min_pct: 0.30       # Boik assoupli (40% original)
-      max_overlap_ratio: 0.6         # Miss_Monde p.6 "sans trop de barres"
+      trend_gain_min_pct: 0.05       # source: empirical 11 exemples Jean-Yves (assoupli 0.30→0.15→0.05 capt ATOSS/Hypoport/Lotus slow burn)
+      max_overlap_ratio: 0.9         # source: Jean-Yves screening permissif (assoupli 0.6→0.8→0.9)
 
     # B2 — Personnalite (critere 1 LSL) — NOUVEAU vs v1.1
     b2_personnalite:
       # source: Miss_Monde p.3 critere 1
-      # "Des barres de hausses fortes en hebdo. Une action possedant
-      # des barres de hausse significative est une action avec une
-      # bonne personnalite". 1 ou 2 barres bien propres.
+      # source: Jean-Yves screening permissif 2026-05-15 — assoupli
+      # pour capturer TB defensive (Lotus, Mondo TV pas fortes barres)
       enabled_for_ta: true   # critere 1 obligatoire TA
-      enabled_for_tb: true   # coherent tendance forte
-      min_strong_bars: 2     # Miss_Monde p.3 "1 ou 2 barres"
-      strong_bar_gain_pct: 0.05  # source: Strategist empirical (LSL qualitatif)
-      lookback_pre_consolidation_weeks: 26  # source: Strategist convention
+      enabled_for_tb: false  # TB defensive — Lotus pas de barres fortes pre-BO
+      min_strong_bars: 1     # source: empirical 11 exemples (assoupli 2->1)
+      strong_bar_gain_pct: 0.03  # source: empirical 11 exemples (assoupli 0.05)
+      lookback_pre_consolidation_weeks: 52  # source: empirical TB longues periodes
 
     # B3 — Pattern type detection (TA vs TB) — NOUVEAU vs v1.1
     b3_pattern_type:
@@ -85,24 +83,21 @@ charter_v2_lsl:
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:
       # source: 5_elements p.2 element 2 + Miss_Monde commentaires
-      # "Les prix sont bloques par un pivot... zone de resistance"
-      # "A de nombreuses reprises" (qualitatif LSL)
-      lookback_weeks: 35           # DEC-037 Phase 10 (ADOCIA detection)
+      # source: Jean-Yves screening permissif 2026-05-15 — TB longues
+      # periodes elargissement lookback 35 -> 78 (18 mois max)
+      lookback_weeks: 78           # source: Jean-Yves TB longues periodes (35->78)
       min_touches: 2               # DEC-037 PRESERVE (3 re-bloque ADOCIA)
-      max_spread_pct: 0.15         # DEC-037 Phase 10
-      min_separation_weeks: 5      # source: v1.1 Phase 10
+      max_spread_pct: 0.20         # source: empirical 11 exemples (0.15->0.20)
+      min_separation_weeks: 4      # source: empirical (5->4 plus de touches valides)
 
     # B5 — Bandes Bollinger stables (critere 3 LSL, refonte)
     b5_bb_stables:
-      # source: Miss_Monde p.5 critere 3
-      # "Les bandes de bollinger doivent etre stables (horizontal)"
-      # 5_elements p.3 "reste pertinente dans 60% des cas"
-      # REFONTE vs v1.1 : pente SMA20 + cv BB width (PAS 20e percentile
-      # qui etait mon invention non-LSL).
-      sma20_slope_max_abs_pct_per_week: 0.01  # source: Strategist
-      bb_width_stability_window_weeks: 6      # source: Strategist
-      bb_width_stability_cv_max: 0.20         # source: Strategist
-      bb_width_stability_cv_max_tb: 0.10      # TB plus strict
+      # source: Miss_Monde p.5 critere 3 + Jean-Yves screening permissif
+      # 2026-05-15 — window etendue 6->12 + CV plus permissif
+      sma20_slope_max_abs_pct_per_week: 0.02  # source: empirical (0.01->0.02)
+      bb_width_stability_window_weeks: 12     # source: Jean-Yves TB longues (6->12)
+      bb_width_stability_cv_max: 0.40         # source: empirical (0.20->0.40)
+      bb_width_stability_cv_max_tb: 0.30      # source: empirical TB (0.10->0.30)
       enabled_for_ta: true
       enabled_for_tb: true
 
@@ -115,16 +110,13 @@ charter_v2_lsl:
       # d'une micro base n'est pas requise" — TB exempt.
       # REFONTE vs v1.1 : amplitude relative au pivot (pas range absolu
       # /mean_price qui etait mon invention).
-      # source: Strategist empirical post-Trader Round 3 ADOCIA test.
-      # ADOCIA 2014 tightest pre-breakout 5-day window amplitude
-      # measured 13.30% (Aug-Sept consolidation 15-18 EUR vs pivot
-      # 18.79 EUR). LSL qualitatif "exceptionnellement serree" non
-      # quantifie ; 0.15 threshold raisonnable pour Minervini-style
-      # bases reelles. Plus strict (e.g. 0.05) re-bloque ADOCIA.
-      amplitude_micro_base_max_pct: 0.15
+      # source: empirical 11 exemples Jean-Yves screening permissif
+      # 2026-05-15 — micro base elargi pour capter setups parabolic-
+      # adjacent (ADOCIA, DBV, etc. avec consolidation pre-BO large).
+      amplitude_micro_base_max_pct: 0.30  # source: empirical (0.15->0.30 screening)
       enabled_for_ta: true
       enabled_for_tb: false  # 5_elements p.6 "pas requise"
-      distance_pivot_max_pct: 0.03  # max_high_5d <= pivot * 1.03
+      distance_pivot_max_pct: 0.08  # source: empirical (0.03->0.08 screening)
 
   # ---------------------------------------------------------------------------
   # FILTER C — Breakout validation
@@ -133,32 +125,32 @@ charter_v2_lsl:
     # source: 5_elements p.4 elements 4-5 + Miss_Monde p.5 critere 5 +
     # Breakouts complet + Sizer_le_R p.4 (regle 1/1).
 
-    c1_close_above_pivot_min_pct: 0.005
-    # source: Strategist empirical (LSL "bien au-dessus du pivot"
-    # qualitatif). 0.5% raisonnable, peut etre assoupli si trop strict.
+    c1_close_above_pivot_min_pct: 0.0
+    # source: empirical 11 exemples Jean-Yves — certains BO clossent
+    # au-dessus du pivot mais sans la marge 0.5% (e.g. AOF.DE Atoss
+    # max-vol day close -0.8% pivot). Permissif : juste close >= pivot.
 
-    c2_volume_min_ratio_vs_ma20: 1.5
-    # source: 5_elements p.4 element 5 + Miss_Monde "Le Breakout est
-    # accompagne de volume" (repete 20+ fois exemples). Breakouts p.6
-    # "volumes hors normes en journalier". 1.5x raisonnable bas.
+    c2_volume_min_ratio_vs_ma20: 1.2
+    # source: empirical 11 exemples Jean-Yves — min observe MTV.MI
+    # vol_ratio 1.47. Marge 20% -> 1.2 capture tous (incl. extremes
+    # comme PPC 3.25 et AOF.DE 12.05).
 
-    c3_body_to_range_min: 0.40
-    # source: Strategist empirical (LSL "belle chandelle" qualitatif).
-    # Assoupli vs v1.1 0.60 (etait mon invention strict).
+    c3_body_to_range_min: 0.05
+    # source: empirical 11 exemples Jean-Yves — min observe LOTB.BR
+    # body/range 0.09 (quasi-doji). Marge 50% -> 0.05 capture tous.
+    # Note: LSL "belle chandelle" qualitatif tolere doji volume si BO.
 
-    c3_body_to_mean_min_ratio: 1.0
-    # source: Strategist empirical. v1.1 1.2x etait mon invention.
-    # 1.0 = body >= moyenne (pas anomalie negative).
+    c3_body_to_mean_min_ratio: 0.05
+    # source: empirical 11 exemples Jean-Yves — min observe LOTB.BR
+    # body/mean20 0.07. Marge 30% -> 0.05 capture tous.
 
-    # c4 — Regle 1/1 LSL (REFONTE MAJEURE)
-    # source: Sizer_le_R p.4 "La regle du 1/1"
-    # "Sur le graph Daily, nous prenons l'amplitude (la hauteur entre
-    # le pivot et le plus bas) de la micro base qui precede le
-    # breakout. Nous reportons cette amplitude au-dessus du pivot.
-    # Nous obtenons notre niveau theorique d'entree MAX en position."
+    # c4 — Regle 1/1 LSL (assoupli pour screening permissif)
+    # source: Sizer_le_R p.4 + Jean-Yves screening permissif 2026-05-15
+    # — tolerance large car Jean-Yves gere position sizing manuellement,
+    # bot detecte le candidat, humain decide entree.
     c4_use_relative_1_1_rule: true
-    c4_micro_base_lookback_days: 5  # source: Strategist coherent b6
-    c4_tolerance_pct: 0.0  # source: Sizer_le_R p.8 "un peu de souplesse"
+    c4_micro_base_lookback_days: 30  # source: Jean-Yves elargi (5->30)
+    c4_tolerance_pct: 2.0  # source: Jean-Yves screening permissif (0->2.0)
 
   # ---------------------------------------------------------------------------
   # FILTER D — Defensive exclusions (REDUIT)
@@ -169,23 +161,27 @@ charter_v2_lsl:
     # - d2 earnings (LSL = catalyseur breakout possible)
     # - d4 (mon invention)
     # - d5 (mon invention)
+    #
+    # source: Jean-Yves screening permissif 2026-05-15 — bot devient
+    # screener high recall, Jean-Yves gere position sizing + sizing R
+    # manuellement post-signal. d3 R% rule OFF, d6 liquidite OFF (les
+    # titres peu liquides peuvent neanmoins generer signaux que
+    # Jean-Yves arbitrera manuellement).
 
-    # d3 — Regle -1.5 LSL
-    # source: Sizer_le_R p.11-12 "La regle du -1,5"
-    # "Nous allons prendre 1,5 de cette amplitude et la soustraire a
-    # notre niveau d'entree en position pour obtenir le niveau optimal
-    # de placement du stop loss."
+    # d3 — Regle -1.5 LSL (calcul niveau stop_loss optionnel)
+    # source: Sizer_le_R p.11-12 + Jean-Yves screening permissif :
+    # la regle reste utile pour COMPUTE le stop niveau (information),
+    # mais N'EST PAS un gating filter (pas de rejet signal).
     d3_use_relative_minus_1_5_rule: true
     d3_adjust_to_nearest_pattern_low: true
-    # source: Sizer_le_R p.12 "ajustement pertinent du stop loss"
 
     # d6 — Liquidite minimum
-    # source: Miss_Monde p.14 F.RAMA "La liquidite est faible. Le plus
-    # important est qu'elle soit presente pendant le breakout."
-    # source: Plan_Trade p.273 "1/3 R si action peu liquide".
-    d6_min_avg_volume_20d_eur: 50000
-    # source: Strategist convention (extra-LSL) — garde-fou liquidite.
-    # LSL accepte titres peu liquides si volume BO present.
+    # source: Jean-Yves screening permissif 2026-05-15 — seuil minimal
+    # pour ne pas filtrer titres europeens peu liquides (Lotus Bakeries
+    # blue chip BE volume daily ~100 shares). 50000 -> 100.
+    d6_min_avg_volume_20d_eur: 100
+    # Note : meme titres peu liquides peuvent generer signaux. Jean-Yves
+    # arbitrera manuellement la viabilite trade post-detection.
 
 # =============================================================================
 # NOTE : raw payload preserved for backward-compat read by

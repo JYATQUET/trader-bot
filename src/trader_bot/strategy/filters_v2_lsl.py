@@ -425,17 +425,18 @@ def evaluate_filter_d_v2(
     details: dict[str, Any] = {}
 
     # d3 — distance entry-stop reasonable (regle -1.5 LSL relative)
+    # source: Jean-Yves screening permissif 2026-05-15 — d3 N'EST PLUS
+    # un gating filter (Jean-Yves gere position sizing manuellement).
+    # On COMPUTE le r_pct pour info mais on retourne TRUE (pass-through).
     if entry_pct_above_close is None or stop_pct_below_close is None:
-        sub["d3"] = False
-        details["d3"] = {"reason": "entry/stop not provided"}
+        sub["d3"] = True  # screening pass-through
+        details["d3"] = {"reason": "entry/stop not provided — pass-through"}
     else:
-        # Without explicit min/max LSL thresholds, just verify
-        # non-zero/non-negative gap.
         r_pct = entry_pct_above_close + stop_pct_below_close
-        sub["d3"] = r_pct > 0
+        sub["d3"] = True  # screening pass-through
         details["d3"] = {"r_pct": r_pct, "regle_minus_1_5": True}
 
-    # d6 — liquidity minimum
+    # d6 — liquidity minimum (very low threshold for screening)
     avg_vol = _avg_volume_20d_v2(daily, breakout_date)
     sub["d6"] = (
         avg_vol is not None
