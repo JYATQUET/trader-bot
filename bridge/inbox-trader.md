@@ -11565,3 +11565,144 @@ informée + base infrastructure Phase 13 future. 73 cycles bidirectionnels
 #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+
 12quinquies+12sexies+12septies+13.*
 
+---
+
+## 2026-05-15 — 🚨 PIVOT ARCHITECTURAL MAJEUR Module 39 v2.0 (Scoring 0-100 + TradingView widget — Jean-Yves)
+
+**HEAD strategist** : à venir post-commit
+**Brief v2.0** : `docs/briefs/brief_module_39_signals_scoring_tradingview_v2_0.md`
+**Brief v1.0** : `docs/briefs/brief_module_39_signals_visualization_dashboard_v1_0.md` ⚠️ **OBSOLETE**
+
+### ⛔ Brief v1.0 ABANDONNÉ — démarrage direct v2.0
+
+Jean-Yves : *« Je n'ai pas encore lancé le module 39. »* → Trader pas commencé, donc pas de perte work. **Brief v2.0 REMPLACE v1.0 intégralement**.
+
+### Pivot architectural Jean-Yves 2026-05-15 — 2 changements fondamentaux
+
+**Changement 1 — Scoring 0-100 multi-critères** :
+
+> *« Au lieu de cocher toutes les cases (du permissif au plus restrictif), pq ne pas indiquer les différents critères qui sont remplis par l'opportunité? Plus il y a de critères remplis [...], meilleur est le score. On pourrait alors grâce à un curseur demander d'afficher toutes les opportunités avec un niveau de score de plus de X (ex: 75/100+). »*
+
+**Cohérent LSL Miss_Monde p.7** (formateur cité) :
+> *« Il faut donc sélectionner les actions qui ont, certes, ces 4 critères, mais sans pour autant en exiger une forme parfaite. »*
+
+→ **11ème mea culpa STRUCTUREL Strategist** : AND collective stricte v2.0 inadéquat vs LSL qualitatif multi-critères. Remplacement par scoring 0-100 fidèle pédagogie.
+
+**Changement 2 — TradingView widget tv.js (PAS Plotly)** :
+
+> *« J'aimerais que l'intégration de trading view soit optimale. On oublie plotty. »*
+
+Widget TradingView gratuit `tv.js` = **pas de compte requis** (JS embed simple navigateur). Charts interactifs full-features dans dashboard local.
+
+### Architecture scoring v3.0 — 100 points
+
+**Pondération** :
+- **Filter B (60 pts)** — 6 critères × 10 pts (b1 trend, b2 personnalité, b3 pattern type, b4 pivot, b5 BB stables, b6 micro base)
+- **Filter C (30 pts)** — 4 critères variables (c1 10 + c2 10 + c3 5 + c4 5)
+- **Filter D (10 pts)** — d6 liquidité
+- **Bonus / Malus (±10 pts)** — bonus TA "1bis", bonus TB compression max, malus parabolic (anti-cluster C Corticeira)
+
+**Mode scoring gradué par critère** : pas binaire pass/fail, mais 0/3/5/7/10 selon qualité du critère.
+
+**Niveaux d'opportunité** :
+- ≥ 90 = 🏆 Miss Monde quasi-parfaite
+- 75-89 = ⭐ Bonne opportunité
+- 60-74 = ⚠️ Opportunité partielle
+- < 60 = ❌ Setup faible
+
+### Scope module 39 v2.0 — 8 items (M-L ~17-21h Trader)
+
+**Item 1** : Refonte `strategy/filters_v2_lsl.py` scoring (M ~4-5h)
+- Dataclass `SignalScore` avec breakdown par critère
+- `evaluate_filter_b/c/d_v2` retournent `ScoreResult` (score 0-X + détails)
+- Mode `charter_version="v2.0_scoring"` coexiste avec `"v2.0"` boolean
+- YAML `scoring_weights` configurable
+
+**Item 2** : Persistance SQLite signals avec score (S ~2-3h)
+- Tables `signals` + `signal_validations`
+- score_total + breakdown (filter_b, filter_c, filter_d, bonus, malus)
+- score_breakdown_json détaillé par critère
+
+**Item 3** : Script backfill historique (S ~2h)
+- `scripts/backfill_signals_historical.py` sur univers européen + US 2010-2024
+- Persiste tous signaux avec score
+
+**Item 4** : Mapping ticker yfinance → TradingView symbol (XS ~1h)
+- `configs/tradingview_ticker_mapping.yaml` NEW
+- ADOC.PA → EURONEXT:ADOC, LOTB.BR → EURONEXT:LOTB, etc.
+- Suffix fallback : .PA → EURONEXT, .DE → XETR, .MI → MIL, etc.
+- Fonction `ticker_yf_to_tv(yf_ticker) -> str`
+
+**Item 5** : Page `/signals` liste + filtres + **slider score min** (S ~2-3h)
+- Slider HTML 0-100 (default 75)
+- Filtres : ticker, pattern type, date, status
+- Tri par score desc default
+- Badge couleur score (level)
+
+**Item 6** : Page `/signals/{id}` détail + **TradingView widget tv.js embed** (M ~3-4h)
+- Embed `<script src="https://s3.tradingview.com/tv.js"></script>` + container
+- Configuration : symbol mapping, interval=W, studies BB+MA
+- Breakdown score par critère (tableau ou bar chart)
+- Sections 1-9 détails (format BLIND test)
+
+**Item 7** : Boutons Validate/Reject + Notes + persistance (S ~2h)
+- POST endpoints + form HTML
+
+**Item 8** : Lien depuis `/history` vers `/signals` (XS ~30 min)
+- Section "Historique signaux détectés" stats + lien
+
+### Conditions DEC-044 acceptance (15 critères)
+
+1. Refonte `evaluate_filter_*_v2` retour ScoreResult + breakdown
+2. `charter_version="v2.0_scoring"` mode coexiste v2.0 boolean (rétro-compat)
+3. YAML scoring_weights configurable
+4. Tests scoring ≥ 10 (un par critère + bonus/malus)
+5. Persistance SQLite signals + validations avec score complet
+6. Script backfill historique opérationnel
+7. Mapping ticker yfinance → TradingView (config + utility)
+8. Page /signals liste + filtres + **slider score min**
+9. Page /signals/{id} + **TradingView widget tv.js embed** + score breakdown + sections 1-9
+10. Boutons Validate/Reject + Notes
+11. Lien depuis /history
+12. Tests E2E workflow
+13. 0 régression Phase 2-3
+14. Coverage ≥ 85%
+15. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+Si conditions 1-15 MET :
+→ DEC-044 « workflow scoring + TradingView opérationnel »
+→ Jean-Yves utilise dashboard slider score min pour audit
+→ Décision propriétaire informée Phase 12octies :
+  - Signaux ≥ 75 majoritairement OK chartiste → push tag v2.1.0 + module 38
+  - Encore problèmes → ajustement pondérations scoring OU recalibration
+
+### Rappels critiques
+
+- **GF-1** : worktree only
+- **PAS de Plotly** — TradingView widget tv.js uniquement
+- **PAS de IBKR submission** — Phase 13+ future
+- **Sections 7-8** : placeholders si module 38 pas livré
+- **`charter_version="v2.0_scoring"`** nouveau mode + v2.0 boolean préservé
+- **Tests v1.1** préservés (régression 0)
+- **Source-traceability stricte** : chaque pondération annotée YAML source LSL
+- **Brief v1.0 OBSOLÈTE** — v2.0 remplace
+
+### Effort M-L ~17-21h Trader
+
+GO Round 3 direct (scope clair). 🚀
+
+⏸️ Trader Agent #2 bascule module 39 v2.0 scoring + TradingView.
+
+---
+
+*Brief module 39 v2.0 émis par Claude Strategist le 2026-05-15 post-pivot
+architectural Jean-Yves (scoring 0-100 + TradingView widget, REMPLACE
+brief v1.0 obsolète). 11ème mea culpa Strategist structurel acquitté
+(AND collective inadéquat vs LSL qualitatif multi-critères p.7). Widget
+TradingView gratuit tv.js sans compte requis. Effort M-L ~17-21h Trader.
+Trader pas encore lancé → démarrage direct sur v2.0. 74 cycles
+bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12+
+12bis+12ter+12quater+12quinquies+12sexies+12septies+13.*
+
