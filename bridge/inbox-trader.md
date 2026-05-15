@@ -10981,3 +10981,164 @@ bidirectionnel #4-bis Phase 7-12quater (69ème cumulé). Stand-by Jean-Yves
 arbitrage 4 paths final dont (δ-quinquies) follow-up yfinance préalable
 recommandé.*
 
+---
+
+## 2026-05-15 — 🚨 PIVOT STRATÉGIQUE FONDAMENTAL + 🚀 GO module 37quinquies Calibration empirique « high recall » + univers européen complet (Jean-Yves clarifications)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_charter_v2_calibration_empirique_11_exemples_v1_0.md`
+
+### Jean-Yves clarifications critiques 2026-05-15
+
+**Message 1** (mandat tableau récap + corpus exhaustif) — déjà traité module 37quater
+
+**Message 2** (extension marchés + ne pas louper) :
+> *« Peux-tu étendre les marchés scannés à l'ensemble des bourses européennes stp? »*
+> *« Faire en sorte que ces cas d'école soit détectés par notre moteur de calcul »*
+> *« J'aimerais que notre modèle soit capable de valider ces deux patterns et de trouver les mêmes trades que mes exemples »*
+> *« Les exemples sont ici: C:\Users\tanvi\Downloads\Trading Agent\Exemples de Miss Mondes »*
+
+**Message 3** (pas de limite trades + Jean-Yves gère money management) :
+> *« J'ai jamais dit qu'il fallait 2 trades par an! On peut en avoir détectés plusieurs sur une journée! Et puis plus rien pendant 1 semaine. »*
+> *« Ne mets pas de limite aux nombres de trades possibles. Le plus important, c'est que notre moteur de détection ne loupent pas une bonne opportunité. »*
+> *« Ensuite, ce sera une question de money management. Je me charge de ce point là. »*
+
+### 🚨 PIVOT STRATÉGIQUE FONDAMENTAL
+
+| Aspect | Avant (mauvaise interprétation Strategist) | Maintenant (clarification Jean-Yves) |
+|---|---|---|
+| **Rôle bot** | Trader autonome ultra-selective | **Screener permissif high recall** |
+| **Trades/an** | Limite 0-2 réaliste | **AUCUNE limite** (plusieurs/jour OU zéro semaines) |
+| **Priorité** | Precision (zéro faux positif) | **Recall** (ne louper aucune bonne opportunité) |
+| **Faux positifs** | Contrainte SP500 ≤ 3-10% | **Acceptables** (validation humaine post-signal) |
+| **Money management** | Bot autonome | **Jean-Yves gère manuellement** |
+| **Cible DEC-042** | ~9/11 compromis | **≥ 11/11 DETECTED (cible idéale)** |
+
+→ **Bot = screener qui repère TOUTES les Miss Monde** ; Jean-Yves arbitre quoi trader effectivement post-signal.
+
+### Mission module 37quinquies — 5 items
+
+**Item 1 — Extension univers européen complet** (NEW)
+
+Fichier `configs/universe_european_full.yaml` couvrant 16 bourses européennes :
+🇫🇷 FR `.PA` | 🇧🇪 BE `.BR` | 🇳🇱 NL `.AS` | 🇵🇹 PT `.LS` | 🇮🇪 IE `.IR` | 🇩🇪 DE `.DE` | 🇮🇹 IT `.MI` | 🇪🇸 ES `.MC` | 🇨🇭 CH `.SW` | 🇬🇧 GB `.L` | 🇸🇪 SE `.ST` | 🇳🇴 NO `.OL` | 🇩🇰 DK `.CO` | 🇫🇮 FI `.HE` | 🇦🇹 AT `.VI` | 🇱🇺 LU `.LU` + US existant.
+
+**Item 2 — Calibration empirique fact-based sur 11 exemples Jean-Yves**
+
+Sources :
+- `C:\Users\tanvi\Downloads\Trading Agent\Exemples de Miss Mondes` (11 charts PNG nommés avec ticker + pattern + période + bourse)
+- Chart Miss_Monde PDF correspondant
+
+**Méthode** :
+1. Pour chaque exemple, identifier semaine BO précise
+2. Mesurer valeurs réelles `vol_ratio`, `body_to_range`, `distance_pivot_pct`, `regle_1_1_ratio`
+3. Identifier seuils empiriques minimaux capturant les 11 (avec marge sécurité 10-20%)
+4. Annoter chaque seuil `# source: empirical sur 11 exemples Jean-Yves validés`
+
+Liste 11 exemples :
+
+| # | Société | Pattern | Période | Bourse | Ticker |
+|---|---|---|---|---|---|
+| 1 | ADOCIA | TA | Fév-Sept 2014 | EuroNext Paris | `ADOC.PA` |
+| 2 | ATOSS | TA | Avr 2013-Dec 2014 | XETR | `AOF.DE` |
+| 3 | DBV | TA | ~2014 | EuroNext Paris | `DBV.PA` |
+| 4 | Digital Bros | TA | Mars 2014-Fév 2015 | MIL | `DIB.MI` |
+| 5 | Hypoport | TA | Juillet 2014-Fév 2015 | XETR | `HYQ.DE` |
+| 6 | Jensen Group | TA | Mai 2013-Nov 2013 | Euronext Bruxelles | `JEN.BR` |
+| 7 | Lotus Bakeries | TB | Juin 2014-Jan 2015 | Euronext Brussels | `LOTB.BR` |
+| 8 | Mondo TV | TB | Dec 2015 | MIL | `MTV.MI` |
+| 9 | Parke Bancorp | TB | Aout 2013-Jan 2014 | NASDAQ | `PKBK` |
+| 10 | Pilgrim's Pride | TA | Aout 2013-Mars 2014 | NASDAQ | `PPC` |
+| 11 | Value 8 | TB | 2013 | Euronext Amsterdam | `VAL8.AS` |
+
+**Item 3 — Souplesse TB longues périodes** (Jean-Yves : « Parfois les périodes sont très longues »)
+- `b4.lookback_weeks` : 35 → 78 (max 18 mois)
+- `b5.bb_width_stability_window_weeks` : 6 → 12
+- `b6.amplitude_micro_base_max_pct` : 0.05 → 0.10 (selon valeurs observées)
+- TB-spécifique : drawdown < 5% sur 26+ semaines → eligible
+
+**Item 4 — Filter A + D reconsidérés « screening permissif »**
+- Filter A macro : OFF (déjà cohérent LSL)
+- Filter D defensive : reconsidérer mode screening :
+  - `d1 climax run` filter entrée : **OFF** (LSL = règle SORTIE)
+  - `d2 earnings` : **OFF** (LSL accepte catalyseur BO)
+  - `d3 R%` : **OFF** ou très permissif (Jean-Yves gère sizing manuellement)
+  - `d4-d6` cas par cas (liquidité min probablement conservé)
+
+**Item 5 — Re-run validation 11 exemples + tableau récapitulatif final**
+
+Output `docs/audits/validation_lsl_corpus_11_exemples_calibre.md` :
+- Verdict global N/11
+- Tableau détaillé : (Société, Pattern, Période, Bourse, Verdict, Semaine BO v2.0, vol_ratio, body/range, distance pivot, règle 1/1, notes)
+- Source-traceability annotation chaque calibration
+
+### Conditions DEC-042 acceptance
+
+1. `configs/universe_european_full.yaml` NEW (16 bourses + US)
+2. Calibration empirique seuils v2.0 sur valeurs réelles 11 exemples
+3. Filter A OFF + Filter D reconsidéré
+4. Souplesse TB longues périodes
+5. Re-run validation 11 exemples : **≥ 11/11 DETECTED (cible)**, acceptable 9-10/11 avec outliers documentés
+6. Source-traceability stricte (`# source: empirical sur exemples Jean-Yves...`)
+7. 0 régression Phase 2-3 (`charter_version="v1.1"` default)
+8. Coverage filters_v2_lsl.py ≥ 90%
+9. Tableau récapitulatif final clair
+10. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+- **11/11 DETECTED** → DEC-042 « calibration empirique VALIDÉE » → tag `v2.1.0-charter-v2-calibrated` → GO module 38 exits + paper trading
+- **9-10/11 DETECTED** → DEC-042 ACCEPTANCE avec outliers (e.g. ADOCIA parabolic atypique) documentés
+- **< 9/11** → re-évaluation : possible assouplissement supplémentaire OU LSL qualitatif pur non-capturable
+
+### Effort estimé
+
+**M-L ~5-9h Trader** :
+- Extension univers européen : 1h
+- Mesure valeurs réelles 11 exemples : 1-2h
+- Calibration seuils + souplesse TB + Filter A/D revue : 1-2h
+- Re-run validation + tableau : 1h
+- Tests + analyse outliers + handoff : 1-2h
+
+### Workflow Round 2 attendu
+
+Brief court + scope clair → **GO Round 3 direct possible**.
+
+Sinon Round 2 court :
+1. Grep `configs/strategy_shl_us_v2.0.yaml` actuel (post-37quater)
+2. Sanity check yfinance 11 tickers formats corrects
+3. Verdict READY / RFC / BLOQUÉ
+
+### Rappels critiques
+
+- **AUCUNE limite trades/an** dans calibration — high recall maximum
+- **Faux positifs acceptables** — Jean-Yves valide manuellement
+- **Cible 11/11 DETECTED** (compromis 9-10/11 avec outliers documentés)
+- **Univers européen complet + US** = config paper trading cible
+- **`charter_version` param préservé** intégralement
+- **Source-traceability stricte** : chaque seuil annoté
+- **Annulation path (δ-quinquies)** yfinance follow-up précédent → absorbé dans Item 2 calibration (sanity check yfinance inclus)
+
+### Méta-contexte
+
+Module 37quinquies = **pivot stratégique fondamental**. Bot devient **screener high recall** (vs trader autonome low precision). Sortie cycle calibration empirique post-DEC-042.
+
+Module 38 (exits LSL refonte) reste différé Phase 12sexies post-DEC-042 + Jean-Yves explicit lock release DEC-019/020/024.
+
+Paper trading IBKR post-DEC-042 = validation **workflow technique + integration broker** sur univers européen + US (pas validation strategy precision, déjà calibrée empirique).
+
+GO Round 3 direct (ou Round 2 court Trader choix). 🚀
+
+⏸️ Trader Agent #2 bascule module 37quinquies Charter v2.0 calibration empirique + univers européen complet.
+
+---
+
+*Brief module 37quinquies émis par Claude Strategist le 2026-05-15 post-3
+messages clarification Jean-Yves (extension marchés européens + détection
+11 exemples + AUCUNE limite trades + Jean-Yves gère money management).
+Pivot stratégique fondamental : bot devient screener high recall.
+Effort M-L ~5-9h. Cible idéale 11/11 DETECTED post-calibration empirique
+fact-based. Annulation path (δ-quinquies) yfinance follow-up (absorbé
+Item 2). 70 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies.*
+
