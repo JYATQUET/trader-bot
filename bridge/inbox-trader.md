@@ -11232,3 +11232,127 @@ empirique » Phase 12. 19ème cycle bidirectionnel #4-bis Phase 7-12quinquies
 v2.1.0 + module 38 exits LSL refonte pre-condition lock release
 DEC-019/020/024).*
 
+---
+
+## 2026-05-15 — 🔬 GO module 37sexies Test BLIND charter v2.0 calibré sur Corticeira Amorim COR.LS (Jean-Yves pré-push validation)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_blind_test_corticeira_amorim_v1_0.md`
+
+### Mandat Jean-Yves 2026-05-15
+
+Pré-push tag `v2.1.0-charter-v2-calibrated` :
+
+> *« Avant de push Github, j'aimerais être sûr que le modèle fonctionne avec un nouvel exemple. Cette fois-ci, je ne dis pas si le trade est valide. »*
+>
+> *« Il s'agit de cette action (chart Corticeira Amorim SGPS SA). Tu peux uniquement dire à l'agent Trader de prendre les données entre novembre 2011 et avril 2014. J'aimerais qu'il me dise quel pattern il voit, à quelle date et si le trade est identifié avec les règles actuelles. Et ce, point par point, avec tous les critères de calcul. »*
+
+### Mission test blind
+
+**Test pure validation BLIND** sur nouvel exemple non-utilisé pour calibration :
+
+| Information | Valeur |
+|---|---|
+| Société | Corticeira Amorim SGPS SA |
+| Bourse | Euronext Lisbon (Portugal) |
+| Ticker yfinance | `COR.LS` (suffix `.LS` Euronext Lisbon) |
+| **Fenêtre** | **2011-11 → 2014-04** (~2.5 ans, fixe par Jean-Yves) |
+| Charter version | v2.0 (DEC-042 calibration empirique, commit `e36b5da` worktree) |
+
+### Scope module 37sexies
+
+**INCLUS** :
+1. Sanity check yfinance `COR.LS` disponibilité (si KO, tester `CORA.LS` ou autres formats)
+2. Fetch yfinance daily + weekly fenêtre 2011-11 à 2014-04 (avec marge ±3 mois)
+3. Run validation charter_version="v2.0" calibré (Filter A → B → C → D)
+4. Pour chaque semaine candidate breakout, évaluation détaillée point par point
+5. Output `docs/audits/blind_test_corticeira_amorim_2011_2014.md` format §2.3 brief
+
+**HORS SCOPE** :
+- ⛔ Aucune modification `strategy/filters_v2_lsl.py`
+- ⛔ Aucune modification `configs/strategy_shl_us_v2.0.yaml`
+- ⛔ Aucune modification tests
+- ⛔ Aucune calibration / ajustement seuils
+- ✅ Pure validation BLIND sur état actuel charter v2.1.0
+
+### Output structuré attendu
+
+**Format markdown détaillé** pour chaque semaine candidate breakout :
+
+```
+### Semaine [date]
+Pattern détecté : TA / TB / non-classifié
+Pivot identifié : [valeur EUR]
+
+#### Filter A (OFF)
+#### Filter B
+| Sub-condition | Valeur observée | Seuil v2.0 | Pass/Fail |
+| b1 trend gain | X% sur Yw | ≥ 0.05/13w | ✅/❌ |
+| b1 SMA20 > SMA50 | True/False | True | ✅/❌ |
+| b2 personnalité | N barres ≥5% | ≥ 2 | ✅/❌ |
+| b3 pattern type | TA(drawdown X%)/TB | seuils 0.15/0.10 | détecté |
+| b4 pivot horizontal | X touches | ≥ 2 | ✅/❌ |
+| b5 BB stables (slope) | X%/sem | ≤ 0.01 | ✅/❌ |
+| b5 BB CV | X | ≤ 0.40 | ✅/❌ |
+| b6 micro base | X% | ≤ 0.30 | ✅/❌ |
+| B v2.0 overall | | | ✅/❌ |
+
+#### Filter C daily-aware (si B PASS)
+| Jour | c1 close > piv | c2 vol ≥ 1.2× | c3 green + body | c4 règle 1/1 | TOUS pass ? |
+| Lundi | ✅/❌ | ✅/❌ | ✅/❌ | ✅/❌ | ✅/❌ |
+| ... | | | | | |
+C v2.0 daily-aware : DETECTED jour X / NOT_DETECTED
+
+#### Filter D screening permissif
+| d3 | pass-through | - | ✅ |
+| d6 vol min | X | ≥ 100 | ✅/❌ |
+| d1-d2-d4-d5 OFF | - | - | - |
+
+#### Verdict semaine
+Trade identifié : OUI / NON
+Raison si NON : sub-condition bloquante précise
+```
+
+### Conditions livrables
+
+1. ✅ Sanity check + fetch yfinance `COR.LS` (substitution format si nécessaire documentée)
+2. ✅ Run validation v2.0 calibré sur fenêtre 2011-11 à 2014-04
+3. ✅ Output `docs/audits/blind_test_corticeira_amorim_2011_2014.md` complet point par point
+4. ✅ Aucune modification code / YAML / tests
+5. ✅ Handoff Strategist clair pour transmission Jean-Yves
+
+### Decision tree post-Round 3
+
+**Si Trader identifie pattern(s) + breakout(s)** :
+→ Strategist transmet output à Jean-Yves blind
+→ Jean-Yves valide cohérence chartiste personnelle
+→ Si OK → GO tag `v2.1.0-charter-v2-calibrated` push GitHub + module 38
+
+**Si 0 pattern détecté** :
+→ Discussion Jean-Yves + Strategist sur cause (cas LIMITE atypique ? cas LSL hors spec ? calibration insuffisante ?)
+→ Décision propriétaire informée
+
+### Effort estimé
+
+**S ~15-45 min Trader** :
+- Sanity check yfinance : 5 min
+- Fetch + run validation : 10-15 min
+- Output Markdown détaillé point par point : 15-20 min
+- Handoff + commit : 5 min
+
+### Workflow
+
+GO Round 3 direct (test simple, scope clair, pas de Round 2). 🚀
+
+⏸️ Trader Agent #2 bascule module 37sexies test BLIND COR.LS.
+
+---
+
+*Brief module 37sexies test BLIND posé par Claude Strategist le 2026-05-15
+post-mandat Jean-Yves pré-push tag v2.1.0. Action Corticeira Amorim SGPS SA
+COR.LS Euronext Lisbon (Portugal) fenêtre 2011-11 à 2014-04. Test pure
+validation BLIND charter v2.0 calibré (commit e36b5da worktree). AUCUNE
+modification code/YAML. Détail point par point tous critères calcul
+obligatoire (mandat Jean-Yves). 71 cycles bidirectionnels #4-bis cumulés
+Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies.*
+
