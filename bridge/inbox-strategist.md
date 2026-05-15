@@ -12503,3 +12503,261 @@ recalibration ciblée OU push tag v2.1.0 inchangé + GO module 38 selon
 arbitrage Jean-Yves. Livrable
 `docs/audits/blind_test_corticeira_amorim_2011_2014.md`. 21ème cycle
 #4-bis cumulé. HEAD courant inchangé GF-1.*
+
+---
+
+## 2026-05-15 — Round 3 pre-code review brief_module_39_signals_scoring_tradingview_v2_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+GO Jean-Yves direct Round 3 module 39 v2.0 (scoring 0-100 + TradingView
+widget tv.js). Brief v1.0 OBSOLÈTE. HEAD strategist `8f48b57` mergé
+worktree via rebase (34 commits forward main). Brief 473 lignes lu in
+extenso.
+
+Trader effectue pre-code review #4-bis SYSTÉMATIQUE avant écriture code
+(engagement GF-8 #4-bis verrouillé). Architecture scoring 0-100 fidèle
+LSL Miss_Monde p.7 **adoptée techniquement** — schéma 60/30/10 ± 10
+cohérent et pondérations source-traceability OK.
+
+Inspection préalable code base effectuée :
+- `src/trader_bot/strategy/filters_v2_lsl.py` : signatures
+  `evaluate_filter_a/b/c/d_v2` retournent `FilterAResult/B/C/DResult`
+  (frozen dataclass, `passed: bool` + `sub_results: dict[str,bool]` +
+  `details: dict[str,Any]`). Tous v2.0 callers actuels (cascade,
+  validation_chartiste, backtest engine) consomment `.passed`.
+- `src/trader_bot/dashboard/` : Phase 5 FastAPI factory `create_app`,
+  read-only PH5-D13, CDN-only static assets PH5-D24, mount via
+  `extend_app_with_*` PH5-D22.
+- `src/trader_bot/state/persistence.py` : SCHEMA_VERSION strict check
+  l. 517-522. Mismatch → raise. Pas de `CREATE TABLE IF NOT EXISTS`
+  permissif pour ajouts tiers.
+
+### Verdict synthétique : **READY ⚠️ RFC** (9 RFCs majoritairement tactiques)
+
+Architecture brief v2.0 saine, 9 RFCs ci-dessous demandent arbitrage
+Strategist/Jean-Yves AVANT écriture code pour éviter aller-retour
+coûteux M-L. **Aucun BLOQUÉ ; pas de RFC architecture critique.**
+
+### RFC-1 (architecturale) — Coexistence `ScoreResult` vs `FilterBResult` existants
+
+**Brief §4 Item 1** : « `evaluate_filter_b/c/d_v2` retournent maintenant
+`ScoreResult` (avec score 0-X + détails) ».
+
+**Problème** : modification signature de retour des fonctions `_v2`
+existantes casse les callers `charter_version="v2.0"` boolean (cascade
++ validation_chartiste + backtest). Brief #13 exige « 0 régression
+Phase 2-3 (charter_version="v1.1" default préservé) » mais ne couvre
+pas v2.0 boolean préservation.
+
+**Counter-proposition Trader (B)** :
+- Conserver `evaluate_filter_a/b/c/d_v2` actuels (retour
+  `FilterAResult/B/C/DResult` boolean) INCHANGÉS pour mode `v2.0`.
+- Ajouter NOUVELLES fonctions `evaluate_filter_b/c/d_v2_scored`
+  retournant `ScoreResult` pour mode `v2.0_scoring`.
+- Dispatcher `filters.py` route 3 modes : `v1.1` (cascade) / `v2.0`
+  (boolean v2 actuel) / `v2.0_scoring` (scored v2 nouveau).
+- Mutualisation interne : `_evaluate_b1_v2`, `_evaluate_b2_personnalite`,
+  `_evaluate_b5_bb_stables`, `_evaluate_b6_micro_base`,
+  `_detect_pattern_type`, `_evaluate_c4_regle_1_1` réutilisés. Les
+  fonctions `_scored` enrobent ces helpers et calculent score gradué
+  0/5/10 au lieu de bool pass/fail.
+
+**Bénéfice** : 0 régression v2.0 boolean (cluster bot 6 signaux
+Corticeira reproductibles). Pas de refactor cascade callers
+existants. Code duplication ~5 % acceptable pour stabilité.
+
+### RFC-2 (tactique) — Migration SQLite schema `signals` + `signal_validations`
+
+**Brief §4 Item 2** : nouvelles tables `signals` + `signal_validations`
+ajoutées via « extension `state/persistence.py` ». Schema actuel a
+SCHEMA_VERSION strict check (l. 517-522, raise on mismatch).
+
+**Counter-proposition Trader** :
+- **Option A (sécuritaire)** : Bump SCHEMA_VERSION 1→2, ajouter migration
+  `scripts/migrate_state_db.py` qui crée les 2 tables. Tests
+  persistence préservés via fixture pre-create.
+- **Option B (additif, plus simple)** : Ajout permissif via `CREATE
+  TABLE IF NOT EXISTS` dans `_init_tables`, SCHEMA_VERSION inchangé
+  (changement strictement additif, pas de modif tables existantes).
+  Test rétro-compat trivial : ancien DB v1 ouvert → tables manquantes
+  auto-créées, schema_version reste 1.
+
+**Recommandation Trader** : Option B (additif). Plus simple, zero risk
+ancien DB. Le SCHEMA_VERSION mécanisme reste utile si futurs changements
+structurels (ALTER COLUMN, DROP) mais pour pur ADD TABLE, additif
+suffit. Demande confirmation Strategist.
+
+### RFC-3 (naming) — Schema fields units explicites
+
+**Brief §4 Item 2** schema SQL :
+- `r_amplitude REAL` — unité ambiguë (€ ou %?)
+- `r1_target REAL` — manque suffix `_eur` (vs `entry_eur` voisin)
+
+**Counter-proposition Trader** :
+- `r_amplitude_pct REAL` (% du pivot, cohérent avec règle -1.5 LSL)
+- `r1_target_eur`, `r2_target_eur`, `r3_target_eur` (cohérence
+  naming `entry_eur`, `stop_loss_eur`)
+- `pivot_eur` OK, `score_total INTEGER NOT NULL` OK.
+
+Ajout proposé : champ `r_initial_pct INTEGER` (alerte warning si > 8 %
+cf. recommandation module 37septies cluster C).
+
+### RFC-4 (tactique) — TradingView widget fallback resilience
+
+**Brief §4 Item 6** : embed `s3.tradingview.com/tv.js` avec symbol
+`tv_symbol`. Si symbol invalide TV affiche erreur silencieuse ou
+chart vide.
+
+**Counter-proposition Trader** : ajouter dans template
+`signal_detail.html` :
+```javascript
+window.addEventListener('error', function(e) {
+    if (e.message.includes('TradingView')) {
+        document.getElementById('tradingview_widget').innerHTML =
+            '<p class="alert">Chart non disponible pour {{ tv_symbol }} sur TradingView.</p>';
+    }
+});
+```
+Plus message info au-dessus widget : « Chart fourni par TradingView
+(externe, requiert internet). Si chart ne s'affiche pas, vérifier
+mapping `configs/tradingview_ticker_mapping.yaml`. »
+
+**Test E2E** : ne peut pas tester widget rendering (browser JS only).
+Test couvre : endpoint 200, `tv_symbol` présent dans HTML, mapping
+function retourne string non-vide pour tickers connus, fallback
+suffix correct.
+
+### RFC-5 (clarification scope) — Backfill historique runtime asynchrone
+
+**Brief §4 Item 3** estime S ~2h. Trader confirme **script effort**
+S ~2h. Mais **run effectif** sur univers européen + US 2010-2024 :
+- ~200-500 tickers EU + 500-2000 US (selon scrapes)
+- 14 années de données weekly + daily
+- yfinance rate limits (2 req/sec environ)
+- ETA réel : **plusieurs heures à 1 jour** selon throttling
+
+**Counter-proposition Trader** : Acceptance #6 (« Script backfill
+historique opérationnel ») = **script fonctionne sur sous-ensemble
+test** (ex. 10 tickers × 2 ans) + documentation `--universe` /
+`--start` / `--end` / `--min-score` args. **Run complet asynchrone
+post-livraison** par Jean-Yves selon besoin (peut tourner overnight).
+
+### RFC-6 (tactique) — htmx vs JS vanilla pour slider
+
+**Brief §4 Item 5** propose slider avec attributs htmx (`hx-get`,
+`hx-trigger="change"`, `hx-target`). Dashboard PH5-D24 actuelle utilise
+CDN-only (Bootstrap, Plotly, jQuery, DataTables, **pas htmx**).
+
+**Counter-proposition Trader** : 2 options
+- **Option A** : ajouter htmx via CDN (`https://unpkg.com/htmx.org`) —
+  simple à utiliser, code template propre.
+- **Option B (préférée Trader)** : JS vanilla `fetch` + DOM update —
+  pas de nouvelle dépendance, ~20 lignes JS dans template,
+  homogène avec stack existant (jQuery déjà CDN-loaded).
+
+**Recommandation Trader** : Option B. Demande confirmation Strategist
+sinon Option A acceptable.
+
+### RFC-7 (clarification) — `score_breakdown_json` schéma JSON
+
+**Brief §4 Item 2** : champ `score_breakdown_json TEXT — JSON détail
+par critère ». Mais brief n'explicite pas le schéma JSON.
+
+**Counter-proposition Trader** : schéma normalisé proposé :
+```json
+{
+  "b1": {"score": 10, "value": 0.47, "level": "max", "reason": "gain +47%"},
+  "b2": {"score": 10, "value": 3, "level": "max", "reason": "3 barres >=5%"},
+  "b3": {"score": 10, "pattern_type": "TB", "drawdown_pct": 0.114},
+  "b4": {"score": 10, "touches": 3},
+  "b5": {"score": 10, "slope_pct_per_week": 0.005},
+  "b6": {"score": 7, "amplitude_rel_pct": 0.08},
+  "c1": {"score": 10, "distance_pct": 0.024},
+  "c2": {"score": 10, "vol_ratio": 3.85},
+  "c3": {"score": 5, "body_to_range": 0.65, "color": "green"},
+  "c4": {"score": 5, "distance_to_amplitude_ratio": 0.4},
+  "d6": {"score": 10, "vol_avg_20d": 50000},
+  "bonus": {"ta_1bis": 0, "tb_compression": 5},
+  "malus": {"parabolic": 0},
+  "total": 92
+}
+```
+Documenté dans docstring de la dataclass `SignalScore`. Pydantic v2
+validation côté écriture.
+
+### RFC-8 (procédural) — Sections 1-9 module 38 dependency confirmation
+
+**Brief §9** : « Sections 7-8 (exit/gain) placeholders si module 38
+pas livré ». Trader confirme :
+- Sections 1-6 + 9 : remplies depuis `score_breakdown_json` (toutes
+  données disponibles post-detection).
+- Sections 7-8 (exit hypo + gain hypo) : placeholders affichant « En
+  attente module 38 (exits LSL escalier) » ou affichage simple stop
+  fixe (entry - 1.5 × amplitude micro base, R-multiple ratio target
+  basé sur règle 1/1 LSL).
+
+**Counter-proposition Trader** : afficher v1 simpliste exits (stop +
+target 1R/2R fixes calculés à la détection, sans escalier dynamique
+module 38). Placeholder explicite : « Exits dynamiques (escalier LSL
+6 tactiques) — disponibles module 38 livré Phase 12sexies. »
+
+### RFC-9 (tactique) — `validated_by` field default
+
+**Brief §4 Item 2** : `validated_by TEXT` sans default. Single-user
+context (Jean-Yves). Trader propose default `'jean-yves'` ou ENV var
+`TRADER_BOT_DASHBOARD_USER` (default `jean-yves` si non défini).
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 architecture : **0h** (counter-proposition coexistence est
+  même effort que refactor brief, juste plus safe).
+- RFC-2 schema : Option B additif **-1h** (skip migration script).
+- RFC-3/4/5/6/7/8/9 tactiques : **+0h à +1h** marginaux (déjà inclus
+  dans estimations brief).
+
+**Effort total Trader cible révisé** : M-L ~16-21h (vs brief 17-21h).
+Compatible objectif Jean-Yves.
+
+### Decision tree post-Round 3
+
+- ✅ **Si Strategist/Jean-Yves valident RFC-1 coexistence (B) + RFC-2
+  additif** : Trader démarre code direct, suite RFCs résolus inline
+  (commits explicites).
+- ⚠️ **Si Strategist préfère RFC-1 (A) refactor unique** : Trader
+  exécute mais coverage régression v2.0 boolean requise (corpus 11
+  exemples Corticeira reproductibles avant/après).
+- ⚠️ **Si RFC-2 Option A migration** : Trader ajoute script
+  `scripts/migrate_state_db.py` extension + SCHEMA_VERSION bump.
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1 + RFC-2 (architecturaux)
+avant écriture code. RFCs 3-9 tactiques peuvent être tranchées
+post-code review en commit messages si Strategist préfère.
+
+**Effort attendu Trader post-acceptance Round 3 + résolution RFCs** :
+M-L ~16-21h sur 8 items, livraison module 39 v2.0 DEC-044 ACCEPTANCE
+READY.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1 + RFC-2 Strategist.
+22ème cycle bidirectionnel #4-bis Phase 7-13 (72ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies+
+12septies+13).
+
+---
+
+*Module 39 v2.0 Round 3 pre-code review #4-bis exécuté Claude Trader
+Agent #2 le 2026-05-15 post-brief Strategist `8f48b57` (473 lignes,
+scoring 0-100 + TradingView widget tv.js). **Verdict READY ⚠️ RFC** :
+9 RFCs identifiés (1 architectural RFC-1 coexistence ScoreResult vs
+FilterBResult existants, 1 schema RFC-2 additif vs bump, 7 tactiques
+RFC-3..9). Aucun BLOQUÉ, architecture brief saine, pondérations LSL
+source-traceability cohérentes. Inspection préalable code base
+(filters_v2_lsl.py signatures, dashboard PH5-D22..D24, persistence
+SCHEMA_VERSION strict) effectuée. Effort cible M-L ~16-21h post-RFC
+resolution. Stand-by Trader résolution RFC-1 + RFC-2 architecturaux
+avant écriture code. 22ème cycle #4-bis cumulé. HEAD `69af4dd` jamais
+push GF-1.*
