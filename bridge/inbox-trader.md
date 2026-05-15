@@ -11356,3 +11356,104 @@ modification code/YAML. Détail point par point tous critères calcul
 obligatoire (mandat Jean-Yves). 71 cycles bidirectionnels #4-bis cumulés
 Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies.*
 
+---
+
+## 2026-05-15 — 🔬 GO module 37septies Clarification BLIND test Corticeira — format chartiste + justifications (Jean-Yves feedback critique)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_blind_test_corticeira_clarification_v1_0.md`
+
+### Feedback Jean-Yves critique post-module 37sexies
+
+Jean-Yves rejette le format actuel et demande clarifications majeures :
+
+> *« Il faut que cela soit plus clair. Il faut que le trader identifie le début du pattern, la fin du pattern (avec le BO) et ensuite à quel zone de prix il vend et le gain apporté de son trade. »*
+>
+> *« De plus, je ne vois pas du tout de pattern TB (ou TA d'ailleurs) au cluster A, j'aimerais qu'il justifie avec les éléments du point précédent. »*
+>
+> *« Pour le cluster B, je réserve ma réponse en fct des détails qu'il va donner au point précédent. »*
+>
+> *« Pr le cluster C, avril 2014 est un point haut dc encore une fois je ne vois pas pq il considère que c'est un TB »*
+
+**Implications critiques** :
+1. Format actuel insuffisant — vue chartiste manquante (début pattern, fin BO, zone vente, gain)
+2. **Cluster A (nov-déc 2012)** : Jean-Yves NE VOIT PAS de TB → suspect faux positif
+3. **Cluster C (avril 2014)** : Jean-Yves note point haut → pas breakout TB classique
+4. Validation chartiste suspendue jusqu'à clarification
+
+### Mission module 37septies — pure clarification format
+
+**INCLUS** :
+- Réécriture `docs/audits/blind_test_corticeira_amorim_2011_2014.md` format chartiste
+- Pour CHAQUE cluster (A, B, C) sections 1-9 :
+  1. Identification visuelle pattern (début, fin BO, drawdown, type TA/TB)
+  2. Pivot identifié (valeur, période, touches)
+  3. Bandes Bollinger stables (slope, CV, fenêtre)
+  4. Micro base serrée (amplitude, période 5j daily pré-BO)
+  5. Breakout semaine BO (close, daily candle, volume, body/range, type)
+  6. Plan trade hypothétique (entry, stop -1.5R, R, R1/R2/R3)
+  7. Exit hypothétique (date, prix, tactique LSL, holding period)
+  8. Gain réalisé (€, %, R, risk-reward)
+  9. Justification globale bot + cohérence chartiste Trader
+- Investigation spécifique clusters A + C (hypothèses divergence chartiste)
+- Synthèse globale tableau récapitulatif
+
+**HORS SCOPE** :
+- ⛔ Aucune modification code / YAML / tests
+- ⛔ Aucune calibration / ajustement seuils
+- ✅ Pure clarification format output
+
+### Investigation requise clusters A et C
+
+**Cluster A (nov-déc 2012)** : Jean-Yves « ne voit pas de TB »
+- Explorer drawdown réel, durée base, mouvement pré-base
+- Hypothèse : signal trop précoce dans tendance haussière, pause pas vraie base
+- Justifier OU reconnaître faux positif probable
+
+**Cluster C (avril 2014)** : Jean-Yves « point haut »
+- Explorer contexte tendance, breakout vers nouveau plus haut OU plateau au sommet
+- Hypothèse : dernier breakout tendance fatiguée vs nouveau Miss Monde
+- Justifier OU reconnaître faux positif probable
+
+**Cluster B (nov 2013)** : verdict Jean-Yves réservé
+- Format complet sections 1-9
+- Cohérence chartiste Trader requise
+
+### Conditions livrables
+
+1. Aucune modif code / YAML / tests
+2. Réécriture markdown format chartiste détaillé
+3. 3 clusters × sections 1-9
+4. Synthèse globale tableau
+5. Notes Trader cohérence chartiste par cluster
+6. Investigation clusters A + C (justification OR reconnaissance faux positif)
+
+### Decision tree post-Round 3
+
+**Si clusters A + C confirmés faux positifs** :
+→ Module 37octies recalibration ciblée probable (seuils trop permissifs)
+→ Tag v2.1.0 push différé
+
+**Si clusters A + C justifiés cohérents** :
+→ Jean-Yves arbitre validation cluster B
+→ Si OK → GO tag v2.1.0 + module 38
+
+**Si Jean-Yves valide cluster B seul** (A + C invalidés mais B OK) :
+→ Discussion : 1/3 OK = acceptable OR recalibration ?
+
+### Effort S ~30-60 min Trader
+
+GO Round 3 direct (clarification simple). 🚀
+
+⏸️ Trader Agent #2 bascule module 37septies clarification BLIND COR.LS.
+
+---
+
+*Brief module 37septies clarification émis par Claude Strategist le 2026-05-15
+post-feedback Jean-Yves critique blind test (format insuffisant + clusters A/C
+non visibles chartiste). Effort S ~30-60 min Trader. Sections 1-9 par cluster
+avec début/fin pattern + entry/stop/R/exit/gain + investigation divergence A/C.
+Tag v2.1.0 push + module 38 différés conditional validation chartiste post-
+clarification. 72 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies+12septies.*
+
