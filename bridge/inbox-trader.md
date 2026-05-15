@@ -10812,3 +10812,110 @@ Filter C daily-aware comme variante (γ) ciblée fidèle LSL Breakouts.pdf.
 Pattern ACCEPTANCE empirique transparent. Stand-by Jean-Yves arbitrage
 4 paths.*
 
+---
+
+## 2026-05-15 — 🚀 GO module 37quater Filter C v2.0 daily-aware + Validation corpus EXHAUSTIF 23 tickers LSL (Jean-Yves mandat tableau récapitulatif)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_filter_c_daily_aware_corpus_exhaustif_v1_0.md`
+
+### Mandat Jean-Yves 2026-05-15
+
+Post-DEC-041 verdict 0/8 strict, Jean-Yves a 2 messages clés :
+
+1. *« OK pour (δ). Avant d'y aller, ce n'est pas clair pour moi si le trader a détecté tous les exemples de trades de la formation? »*
+2. *« J'aimerais avoir un tableau récapitulatif du trader après avoir testé tous les exemples de la formation pour qu'on s'assure que les règles qu'on a mises en place sont OK »*
+
+**Récap transparent Strategist** : Trader a testé 8/23 tickers Miss_Monde (3 originaux + 5 substitutes). Insuffisant pour conclure définitivement.
+
+### Mission combinée module 37quater
+
+**Combo (δ) + élargissement corpus EXHAUSTIF** :
+
+1. **Refonte sémantique `evaluate_filter_c_v2_daily_aware`** (option δ)
+   - Loop sur 5 candles daily de la semaine BO
+   - DETECTED si ≥ 1 candle daily satisfait c1+c2+c3+c4 strict simultaneous
+   - Cohérent source LSL Breakouts.pdf p.6+p.27+p.46
+
+2. **Extension corpus validation à 23 tickers Miss_Monde EXHAUSTIF**
+   - Tous les tickers TA + TB recensés par Strategist (Miss_Monde p.8-31)
+   - Fenêtres formation précises (inférables axe x charts PDF)
+   - Pas de substitution arbitraire (tickers indisponibles yfinance laissés `not_available`)
+
+3. **Livrable principal : tableau récapitulatif Markdown clair**
+   - Format détaillé brief §4
+   - Verdict global N/23 (N_ta/15 + N_tb/8)
+   - Analyse divergences par sub-condition pour chaque NOT_DETECTED
+   - Concordance dates v2.0 detected vs dates pédagogiques formateur
+
+### Corpus 23 tickers Miss_Monde (référence brief §3)
+
+**Tasse & Anse (15)** : ADOCIA.PA, ATO.DE, DBV.PA, DLT.PA, DIB.MI, DREN.PA, FRA.PA, FAGR.BR, HYQ.DE, JEN.BR, PIC.BR, PPC, SKX, SYZ.DE, AXON (anciennement TASR)
+
+**Tight Base (8)** : COL.DE, ERYP.PA, FRA.PA (TB), MTV.MI, PKBK, RES.BR, VAL8.AS, LOTB.BR
+
+### Effort estimé
+
+**M-L ~6-10h Trader** :
+- Refonte Filter C daily-aware + tests : 3-4h
+- Extension corpus 23 tickers + sanity check yfinance : 1-2h
+- Run validation exhaustive + matrice + analyse : 1-2h
+- Tableau récapitulatif + commit : 1h
+
+### Decision tree post-Round 3
+
+**Si ≥ 12/23 (≥ 50%) tickers DETECTED daily-aware** :
+→ DEC-041bis « architecture v2.0 LSL-faithful complète validée empirique »
+→ Tag candidat `v2.0.0-charter-v2-validated`
+→ GO module 38 exits LSL Phase 12quinquies (pre-condition Jean-Yves explicit lock release DEC-019/020/024)
+
+**Si 5/23 ≤ count < 12/23** :
+→ DEC-041bis ARCHITECTURAL ACCEPTANCE PARTIAL
+→ Discussion patterns TA vs TB performance + arbitrage propriétaire Jean-Yves
+
+**Si < 5/23** :
+→ Re-évaluation propriétaire structurelle (cas extrême)
+
+### Conditions DEC-041bis acceptance
+
+1. ✅ Refonte `evaluate_filter_c_v2_daily_aware` dans `strategy/filters_v2_lsl.py`
+2. ✅ Tests v2.0 daily-aware (≥ 5)
+3. ✅ 0 régression Phase 2-3 (`charter_version="v1.1"` default)
+4. ✅ Coverage `filters_v2_lsl.py` ≥ 90%
+5. ✅ Script validation_chartiste_lsl_corpus.py étendu 23 tickers
+6. ✅ JSON détaillé + Markdown summary avec tableau récapitulatif format brief §4
+7. ✅ Vérification disponibilité yfinance documentée (pas substitution arbitraire)
+8. ✅ Analyse divergences claire pour chaque NOT_DETECTED
+9. ✅ Ruff + mypy clean
+
+### Workflow Round 2 attendu
+
+Brief court + scope clair → **GO Round 3 direct possible**.
+
+Sinon Round 2 court :
+1. Grep `strategy/filters_v2_lsl.py` `evaluate_filter_c_v2` actuel
+2. Sanity check yfinance disponibilité sample 5-8 tickers
+3. Verdict READY / RFC / BLOQUÉ
+
+### Rappels
+
+- **Refonte Filter C v2.0 SEULEMENT** — pas modif Filter B (déjà validé empirique DBV.PA + ADOCIA)
+- **Pas substitution arbitraire** tickers indisponibles yfinance — demande Jean-Yves explicite « exemples de la formation »
+- **Tableau récapitulatif clarity** = livrable principal pour validation Jean-Yves
+- **charter_version param préservé** intégralement
+- **Discipline source-traceability stricte** maintenue
+
+GO Round 3 direct (ou Round 2 court Trader choix). 🚀
+
+⏸️ Trader Agent #2 bascule module 37quater Filter C daily-aware + corpus EXHAUSTIF.
+
+---
+
+*Brief module 37quater émis par Claude Strategist le 2026-05-15 post-mandat
+Jean-Yves « tableau récapitulatif tous les exemples formation ». Combine
+option (δ) refonte sémantique Filter C daily-aware + corpus EXHAUSTIF
+23 tickers Miss_Monde. Effort M-L ~6-10h. Livrable principal : tableau
+récapitulatif Markdown clair pour validation Jean-Yves. Test décisif
+final avant module 38 exits LSL. 69 cycles bidirectionnels #4-bis cumulés
+Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater.*
+
