@@ -11457,3 +11457,111 @@ Tag v2.1.0 push + module 38 différés conditional validation chartiste post-
 clarification. 72 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies+12septies.*
 
+---
+
+## 2026-05-15 — 🔄 PIVOT STRATÉGIQUE + 🚀 GO module 39 Audit/Visualisation patterns dashboard (Jean-Yves « pas accès TradingView, visualiser bot avant décision calibration »)
+
+**HEAD strategist** : à venir post-commit
+**Brief** : `docs/briefs/brief_module_39_signals_visualization_dashboard_v1_0.md`
+
+### Pivot stratégique Jean-Yves 2026-05-15
+
+Post-Trader livraison module 37septies (3 gaps architecturaux confirmés concordance 100%), Jean-Yves change séquencement :
+
+> *« Je n'ai pas accès à trading view. On postpose la réponse aux questions à plus tard. Peux-tu préparer prompt pour agent trader pour qu'il implémente le module 39? L'idée est de visualiser comment l'agent trader détecte les opportunités de trade. En implémentant le module 39, je pourrai voir dans le dashboard (partie historique ou ailleurs?) s'il identifie correctement les patterns. »*
+
+### Re-séquencement stratégique
+
+| Question pending | Status |
+|---|---|
+| Module 37octies recalibration ciblée vs push tag v2.1.0 | **DIFFÉRÉ** — décision post-audit |
+| Module 38 exits LSL refonte | **DIFFÉRÉ** — pas requis audit visuel patterns d'entrée |
+| Workflow validation IBKR submission Phase 13 | **DIFFÉRÉ** — Phase 13 future |
+| TradingView API embed | **ANNULÉ** — Jean-Yves pas accès |
+
+### Mission module 39 — outil de calibration informée
+
+**Objectif** : Jean-Yves visualise dans dashboard tous les signaux détectés par bot v2.0 calibré (DEC-042) sur historique complet (univers européen + US 2010-2024) avec charts Plotly NATIFS annotés + détails sections 1-9 + boutons Validate/Reject.
+
+**Pas de TradingView** : Plotly natif réutilisable depuis module 14 reporting Phase 3 (DEC-014/015).
+
+### Scope module 39 — 7 composants (M ~13-14h Trader)
+
+**Item 1** : Persistance SQLite `signals` + `signal_validations` tables (S ~2h)
+  - Étendre `state/persistence.py` avec schéma détaillé (sub-conditions B/C/D + entry/stop/R/R1-R3 + JSON sub_conditions_details)
+
+**Item 2** : Script `scripts/backfill_signals_historical.py` (S ~2h)
+  - Run v2.0 calibré sur univers européen + US 2010-2024, persister tous signaux
+
+**Item 3** : Page `/signals` dashboard liste + filtres (S ~2h)
+  - Filtres ticker, pattern type (TA/TB), date, status (pending/validated/rejected)
+
+**Item 4** : Page `/signals/{id}` détail + chart Plotly annoté (M ~4-5h)
+  - Subplot 1 weekly : pivot + zone micro base + flèche BO + entry/stop/R1-R3
+  - Subplot 2 daily zoom semaine BO : flèche BO candle daily précise
+
+**Item 5** : Tableau sections 1-9 sous chart (S ~1h)
+  - Format BLIND test module 37septies réutilisé
+
+**Item 6** : Boutons Validate/Reject + Notes + persistance (S ~2h)
+  - POST `/api/signals/{id}/validate` ou `/reject` + textarea notes
+
+**Item 7** : Lien depuis page `/history` vers `/signals` (XS ~30 min)
+  - Section résumé + lien
+
+### Conditions DEC-044 acceptance
+
+1. Persistance SQLite signals + validations fonctionnelles
+2. Script backfill historique opérationnel
+3. Page `/signals` liste + filtres
+4. Page `/signals/{id}` détail + chart Plotly annoté (weekly + daily)
+5. Annotations chart : pivot, micro base, BO, entry, stop, R1/R2/R3
+6. Tableau sections 1-9
+7. Boutons Validate/Reject + Notes persistence
+8. Lien depuis `/history`
+9. Tests E2E workflow
+10. 0 régression Phase 2-3
+11. Coverage ≥ 85%
+12. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+Si DEC-044 acceptance :
+→ Jean-Yves utilise dashboard pour audit visuel signaux historiques (50-200 signaux)
+→ Décision propriétaire informée sur Phase 12octies :
+  - Patterns OK chartiste → push tag v2.1.0 + module 38 exits
+  - Faux positifs majoritaires → module 37octies recalibration AVANT tag
+  - Mélangé → discussion structurée fact-based
+
+### Pre-conditions
+
+- ✅ Charter v2.0 calibré (DEC-042) livré
+- ✅ Helpers `evaluate_filter_b/c/d_v2` opérationnels
+- ✅ Module 14 reporting Plotly réutilisable (DEC-014/015)
+- ✅ Dashboard Phase 5 architecture (DEC-024/025/026/027)
+- ❌ Module 38 exits LSL : pas requis (audit patterns d'entrée seulement)
+- ❌ Module 37octies recalibration : pas requis (Jean-Yves verra signaux v2.0 actuels)
+
+### Rappels critiques
+
+- **GF-1** : no push sans Jean-Yves
+- **PAS de TradingView** — Plotly natif uniquement
+- **PAS de IBKR submission** — Phase 13 future
+- **Sections 7-8 (exit/gain)** : placeholders si module 38 pas livré
+- **`charter_version="v2.0"`** explicit dans backfill
+- **0 régression Phase 2-3**
+
+GO Round 3 direct (scope clair). 🚀
+
+⏸️ Trader Agent #2 bascule module 39 audit/visualisation patterns dashboard.
+
+---
+
+*Brief module 39 émis par Claude Strategist le 2026-05-15 post-pivot Jean-Yves
+« visualiser bot avant décision Phase 12octies + pas accès TradingView ».
+Plotly natif réutilisable module 14 reporting. Pas de IBKR submission
+(différé Phase 13 future). Effort M ~13-14h Trader. Outil de calibration
+informée + base infrastructure Phase 13 future. 73 cycles bidirectionnels
+#4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+
+12quinquies+12sexies+12septies+13.*
+
