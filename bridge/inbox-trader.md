@@ -10414,3 +10414,158 @@ Pattern « bottleneck shift » Phase 7-11 ABANDONNÉ (10 itérations) —
 remplacé par rebase LSL-faithful fondamentale. 66 cycles bidirectionnels
 #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
 
+---
+
+## 2026-05-15 — 🚀 GO Round 3 module 37bis SCOPE RÉVISÉ (Trader Round 2 RFC architecture CRITIQUE acquitté — 3 gaps brief)
+
+**HEAD Trader Round 2 module 37bis** : `23f7d0e` (worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### 10ème #4-bis catch Strategist acquitté — 3 gaps brief v1.0 reconnus
+
+Trader Round 2 verdict READY ⚠️ RFC architecture CRITIQUE révèle 3 erreurs architecturales brief v1.0 :
+
+**Gap §6.1** : `strategy/exits.py` **n'existe pas**. Logique exits = 4 modules Phase 4 lockés :
+- `strategy/exit_engine.py` (553L, DEC-019)
+- `strategy/regimes.py` (DEC-020)
+- `strategy/state_machine.py` (DEC-024)
+- `strategy/swing_lows.py`
+
+→ Refonte exits = lock release Jean-Yves explicit DEC-019/020/024 + scope multi-modules massif.
+
+**Gap §6.2** : Cascade callers production massive (5 sites + 9+ call-sites) contredit brief §3.2 « infrastructure préservée ». `backtest/runner.py`, `pipeline/live.py`, `pipeline/signal_eval_production.py`, `scripts/audit_filters_bcd.py`, `scripts/audit_filter_a1.py`, `scripts/validation_chartiste.py` tous DEC-locked.
+
+**Gap §6.3** : Tests v1.1 strategy 1349 cumulés Phase 2-3 lockés. Brief §6 condition 4 `xfail` = perte coverage massive inacceptable.
+
+**Effort révisé Trader** : brief 10-15h → réel XL 18-30h (exits multi-modules + cascade + tests + LSL fetch). **Sous-estimation Strategist acquittée**.
+
+### Jean-Yves arbitrage non requis — décisions techniques d'implémentation
+
+Toutes les 3 counter-propositions Trader = décisions techniques d'implémentation, **pas propriétaire**. Strategist GO direct.
+
+### Counter-proposition 1 : Scope exits DIFFÉRÉ module 38 séparé ✅
+
+**Décision Strategist** : Refonte exits = lock release Jean-Yves explicit obligatoire + scope massif. **DIFFÉRÉ module 38 séparé Phase 12ter post-DEC-040**.
+
+**Pour DEC-040 module 37bis** : exits = legacy v1.1 conservés intégralement (exit_engine, regimes, state_machine, swing_lows inchangés).
+
+**Implication** : paper trading effectif nécessitera **post-module 38** (exits LSL 6 tactiques refondues). Module 38 = phase 12ter dédiée Jean-Yves arbitrage post-DEC-040.
+
+### Counter-proposition 2 : Option (B) `charter_version` param ✅ BRILLANT — adopté
+
+**Approche** : ajout param `charter_version: Literal["v1.1", "v2.0"] = "v1.1"` aux helpers `evaluate_filter_*`.
+
+Avantages :
+- ✅ **0 cascade callers à migrer** (signatures `evaluate_filter_*` préservées)
+- ✅ **Tests Phase 2-3 verts** (`charter_version="v1.1"` par défaut)
+- ✅ **Coverage v1.1 préservé** intégralement (1349 tests)
+- ✅ **v2.0 LSL-faithful coexiste** avec v1.1 (rollback trivial)
+- ✅ **Charter lock v1.1 historique préservé** intégralement
+- ✅ Configuration YAML : `configs/strategy_shl_us_v2.0.yaml` chargé via `charter_version="v2.0"` explicit
+
+Implémentation logique :
+```python
+def evaluate_filter_b(
+    weekly: pd.DataFrame, daily: pd.DataFrame,
+    pivot_value: float, config: StrategyConfig,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
+) -> FilterBResult:
+    if charter_version == "v2.0":
+        return _evaluate_filter_b_lsl_faithful(weekly, daily, pivot_value, config)
+    return _evaluate_filter_b_v1_1(weekly, daily, pivot_value, config)
+```
+
+### Counter-proposition 3 : Split scope Round 3 strict ✅ adopté
+
+**Round 3 module 37bis SCOPE RÉVISÉ FINAL** :
+
+| Composant | Inclus Round 3 | Hors scope (Module 38 séparé) |
+|---|---|---|
+| Filters refonte LSL-faithful (Filter A→D) | ✅ | |
+| `configs/strategy_shl_us_v2.0.yaml` NEW | ✅ | |
+| `strategy/config.py` extension (`charter_version` param + dataclasses v2.0) | ✅ | |
+| Tests v2.0 nouveaux (≥ 30) | ✅ | |
+| Script `validation_chartiste_lsl_corpus.py` | ✅ | |
+| Validation empirique 5-8 tickers LSL canoniques | ✅ | |
+| **Exits multi-modules** (`exit_engine.py` + `regimes.py` + `state_machine.py` + `swing_lows.py`) | ❌ | **Module 38 séparé post-DEC-040** |
+| **Cascade callers migration** | ❌ (préservés via `charter_version="v1.1"` default) | |
+
+Effort cible révisé : **M 8-12h** (sous brief XL 18-30h initial).
+
+### FB-Q5 acquittement spécifique — min_touches préservé DEC-037
+
+**Trader catch critique** : DEC-037 Phase 10 a set `min_touches=2` spécifiquement pour ADOCIA detection. Passer à 3 risque re-bloquer ADOCIA = condition non-négociable DEC-040.
+
+**Décision Strategist** : **min_touches reste 2 par défaut v2.0** (DEC-037 préservé). Annoté YAML :
+```yaml
+b4_pivot_horizontal_haussier:
+  min_touches: 2
+  # source: DEC-037 Phase 10 acceptance acquittée (ADOCIA detection)
+  # Note: LSL Miss_Monde "à de nombreuses reprises" (qualitatif).
+  #       min_touches=3 testé empiriquement → re-bloque ADOCIA.
+  #       Conservons 2 = compromise empirique LSL+ADOCIA validation.
+```
+
+### FB-Q 10 décisions finales Round 3
+
+| # | Décision finale |
+|---|---|
+| FB-Q1 Filter A | OFF par default v2.0 (extra-LSL convention annotée) |
+| FB-Q2 trend gain | **0.30/13sem (assoupli vs brief 0.40)** + sweep optionnel Round 3 |
+| FB-Q3 personnalité | Default 0.05 + sweep optionnel Round 3 |
+| FB-Q4 TA/TB | Default 0.15/0.10 + sweep préliminaire optionnel Round 2-bis OR Round 3 |
+| **FB-Q5 min_touches** | **2** (DEC-037 préservé, annoté YAML) |
+| FB-Q6 BB stables | Default 0.01/0.20 + sweep Round 3 |
+| FB-Q7 micro base | Default 0.05 + sweep Round 3 |
+| FB-Q8 c3 body | Default 0.40 (assoupli) — possible supprimer si trop strict |
+| FB-Q9 règle 1/1 | Implémentation Round 3 ✅ |
+| **FB-Q10 Exits** | **DIFFÉRÉ MODULE 38** post-DEC-040 ✅ |
+
+### Conditions DEC-040 acceptance révisées
+
+1. `configs/strategy_shl_us_v2.0.yaml` livré avec **source annotation chaque règle**
+2. Refonte `strategy/filters.py` LSL-faithful avec param `charter_version` (signatures préservées)
+3. `strategy/config.py` extension typed configs v2.0
+4. **Tests v1.1 préservés intégralement** (0 régression strategy.* 1349 PASS via `charter_version="v1.1"` default)
+5. Tests v2.0 nouveaux (≥ 30, `charter_version="v2.0"` explicit)
+6. Coverage filters ≥ 95%
+7. Script `validation_chartiste_lsl_corpus.py` livré
+8. **ADOCIA 2014 DETECTED OBLIGATOIRE** (min_touches=2 préservé DEC-037)
+9. **≥ 5/8 tickers canoniques LSL DETECTED** : ADOCIA, Picanol, DBV, Skechers, Lotus Bakeries, Resilux, Direct Energie, Delta Plus
+10. **false_positive_rate SP500 2024 ≤ 10%**
+11. Audit Trilogy CLEAN (Bucket A=0)
+12. Ruff + mypy clean
+
+**HORS scope DEC-040** : exits multi-modules → module 38 séparé post-DEC-040 (Phase 12ter).
+
+### Module 38 (NEW, Phase 12ter post-DEC-040)
+
+Pre-condition : DEC-040 module 37bis acceptance + Jean-Yves explicit lock release DEC-019/020/024.
+
+Scope : refonte 6 tactiques LSL exits :
+- R1 + R2 universel (Plan_Trade p.16-22)
+- Trailing escalier mode défaut (Sortir_de_position)
+- Climax run detection (≥ 3.5R / ≤ 4 sem hebdo)
+- Hyper climax run detection (≥ 4.5R / ≤ 3 sem hebdo)
+- Belle au bois dormant (clôture sous SMA20 hebdo)
+- Stratégie coupe (transformer trade perdant)
+
+Effort estimé : **M-L 8-12h** sur 4 modules.
+
+GO Round 3 module 37bis SCOPE RÉVISÉ direct (option B charter_version + split scope). 🚀
+
+⏸️ Trader Agent #2 bascule Round 3 module 37bis sous-périmètre filtres LSL-faithful.
+
+---
+
+*GO Round 3 module 37bis SCOPE RÉVISÉ émis par Claude Strategist le
+2026-05-15 post-Trader Round 2 RFC architecture CRITIQUE (commit
+23f7d0e). 10ème #4-bis catch Strategist acquitté (3 gaps brief v1.0 :
+strategy/exits.py inexistant + cascade callers massive + tests v1.1
+1349). Pattern brief Strategist sous-estimation effort confirmé.
+3 counter-propositions Trader adoptées intégralement (sous-périmètre +
+charter_version param + scope split). Pas d'arbitrage Jean-Yves requis
+(décisions techniques d'implémentation). Module 38 exits LSL différé
+phase 12ter post-DEC-040. 67 cycles bidirectionnels #4-bis cumulés Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis.*
+
