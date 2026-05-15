@@ -248,73 +248,149 @@ def evaluate_filter_b_v2(  # noqa: PLR0915
 # ===========================================================================
 # FILTER C v2.0 — Breakout validation + regle 1/1
 # ===========================================================================
-def evaluate_filter_c_v2(
+def evaluate_filter_c_v2(  # noqa: PLR0915
     daily: pd.DataFrame,
     pivot: Pivot,
     *,
     config: StrategyConfig,
     breakout_date: pd.Timestamp,
 ) -> FilterCResult:
-    """v2.0 LSL — Filter C breakout validation.
+    """v2.0 LSL — Filter C breakout validation, **daily-aware loop**.
 
-    Sub-criteria (AND) :
-        c1 — close > pivot AND distance >= c1_close_above_pivot_min_pct
-        c2 — volume >= c2_volume_min_ratio_vs_ma20 * MA20
-        c3 — body/range >= c3_body_to_range_min (assoupli 0.40)
-             AND body >= c3_body_to_mean_min_ratio * mean_body_20d
-        c4 — regle 1/1 LSL (Sizer_le_R p.4)
+    DEC-041bis / module 37quater (option δ) — refonte sémantique.
+
+    source: Breakouts.pdf p.6 « Un breakout peut mettre plusieurs jours
+    à se mettre en place » + p.27 graph DAILY « chandelle entière au-
+    dessus du pivot » + p.46 « Construction sur plusieurs séances en
+    journalier ».
+
+    The previous v2.0 implementation evaluated only the Friday weekly
+    candle aggregate, which masks the **daily candle** that actually
+    looks like a clean breakout (high volume + green + close above
+    pivot inside règle 1/1). LSL chartiste qualitatif accepts ANY day
+    of the breakout WEEK that satisfies the strict criteria.
+
+    Sub-criteria (AND on **at least one** of the 5 daily candles of
+    the breakout week ending ``breakout_date``):
+        c1 — daily close > pivot AND distance >= c1_close_above_pivot_min_pct
+        c2 — daily volume >= c2_volume_min_ratio_vs_ma20 * MA20
+        c3 — daily green candle (close > open, body/range, body/mean)
+        c4 — règle 1/1 LSL (Sizer_le_R p.4) on the candidate daily
+
+    The "breakout day" reported in details is the FIRST day in the
+    week that satisfies all 4. ``breakout_date`` is the Friday close ;
+    we scan the 5 daily bars ending on it (Mon-Fri).
     """
     from trader_bot.strategy.filters import _build_breakout_candle  # noqa: PLC0415
 
     v2 = _v2_cfg(config)
     cfg_c = v2.filter_c_breakout
-    bar = _build_breakout_candle(daily, breakout_date)
     sub: dict[str, bool] = {}
     details: dict[str, Any] = {}
 
     pivot_v = pivot.value
-    distance = (bar.close - pivot_v) / pivot_v
-
-    # c1
-    c1a = bar.close > pivot_v
-    c1b = distance >= cfg_c.c1_close_above_pivot_min_pct
-    sub["c1"] = bool(c1a and c1b)
-    details["c1"] = {"c1a": c1a, "c1b": c1b, "distance_pct": distance}
-
-    # c2 — volume
-    c2 = bar.volume >= cfg_c.c2_volume_min_ratio_vs_ma20 * bar.vol_ma_20d
-    sub["c2"] = bool(c2)
-    details["c2"] = {
-        "vol_ratio": bar.volume / bar.vol_ma_20d if bar.vol_ma_20d else None,
-    }
-
-    # c3 — belle chandelle (assoupli)
-    c3a = bar.close > bar.open
-    c3b = (
-        bar.body / bar.total_range >= cfg_c.c3_body_to_range_min
-        if bar.total_range > 0 else False
-    )
-    c3c = (
-        bar.body >= cfg_c.c3_body_to_mean_min_ratio * bar.mean_body_20d
-        if bar.mean_body_20d > 0 else False
-    )
-    sub["c3"] = bool(c3a and c3b and c3c)
-    details["c3"] = {"c3a": c3a, "c3b": c3b, "c3c": c3c}
-
-    # c4 — regle 1/1 LSL
-    if cfg_c.c4_use_relative_1_1_rule:
-        c4_ok = _evaluate_c4_regle_1_1(
-            daily, breakout_date, pivot_v,
-            lookback_days=cfg_c.c4_micro_base_lookback_days,
-            tolerance_pct=cfg_c.c4_tolerance_pct,
+    full = daily.loc[daily.index <= breakout_date]
+    # Last 5 daily bars = breakout week (assuming breakout_date is Friday).
+    # When fewer than 5 bars are available we evaluate whatever we have.
+    week_bars = full.tail(5)
+    if len(week_bars) == 0:
+        return FilterCResult(
+            name="FILTER_C_V2_LSL",
+            passed=False,
+            sub_results={"c1": False, "c2": False, "c3": False, "c4": False},
+            details={"reason": "no daily bars for breakout week"},
         )
-        sub["c4"] = c4_ok
-        details["c4"] = {"regle_1_1": c4_ok, "distance_pct": distance}
-    else:
-        sub["c4"] = True
-        details["c4"] = {"checked": False}
 
-    passed = all(sub.values())
+    detection_day = None
+    detection_record: dict[str, Any] | None = None
+
+    for daily_ts in week_bars.index:
+        try:
+            bar = _build_breakout_candle(daily, daily_ts)
+        except (KeyError, ValueError, IndexError):
+            # not enough history for a clean candle build → skip.
+            continue
+        distance = (bar.close - pivot_v) / pivot_v
+        c1a = bar.close > pivot_v
+        c1b = distance >= cfg_c.c1_close_above_pivot_min_pct
+        c1_ok = bool(c1a and c1b)
+        c2_ok = bool(
+            bar.vol_ma_20d > 0
+            and bar.volume >= cfg_c.c2_volume_min_ratio_vs_ma20 * bar.vol_ma_20d,
+        )
+        c3a = bar.close > bar.open
+        c3b = (
+            bar.body / bar.total_range >= cfg_c.c3_body_to_range_min
+            if bar.total_range > 0 else False
+        )
+        c3c = (
+            bar.body >= cfg_c.c3_body_to_mean_min_ratio * bar.mean_body_20d
+            if bar.mean_body_20d > 0 else False
+        )
+        c3_ok = bool(c3a and c3b and c3c)
+        if cfg_c.c4_use_relative_1_1_rule:
+            c4_ok = _evaluate_c4_regle_1_1(
+                daily, daily_ts, pivot_v,
+                lookback_days=cfg_c.c4_micro_base_lookback_days,
+                tolerance_pct=cfg_c.c4_tolerance_pct,
+            )
+        else:
+            c4_ok = True
+        if c1_ok and c2_ok and c3_ok and c4_ok:
+            detection_day = daily_ts
+            detection_record = {
+                "c1": True, "c2": True, "c3": True, "c4": True,
+                "vol_ratio": bar.volume / bar.vol_ma_20d if bar.vol_ma_20d else None,
+                "distance_pct": distance,
+            }
+            break
+
+    if detection_day is not None:
+        sub["c1"] = sub["c2"] = sub["c3"] = sub["c4"] = True
+        details["detection_day"] = detection_day.date().isoformat()
+        details["c_record"] = detection_record
+        passed = True
+    else:
+        # No daily candle satisfied all 4. Re-build the Friday close
+        # bar metrics for diagnostic transparency (which sub blocks).
+        bar = _build_breakout_candle(daily, breakout_date)
+        distance = (bar.close - pivot_v) / pivot_v
+        c1a = bar.close > pivot_v
+        c1b = distance >= cfg_c.c1_close_above_pivot_min_pct
+        sub["c1"] = bool(c1a and c1b)
+        details["c1"] = {"c1a": c1a, "c1b": c1b, "distance_pct": distance}
+        sub["c2"] = bool(
+            bar.vol_ma_20d > 0
+            and bar.volume >= cfg_c.c2_volume_min_ratio_vs_ma20 * bar.vol_ma_20d,
+        )
+        details["c2"] = {
+            "vol_ratio": bar.volume / bar.vol_ma_20d if bar.vol_ma_20d else None,
+        }
+        c3a = bar.close > bar.open
+        c3b = (
+            bar.body / bar.total_range >= cfg_c.c3_body_to_range_min
+            if bar.total_range > 0 else False
+        )
+        c3c = (
+            bar.body >= cfg_c.c3_body_to_mean_min_ratio * bar.mean_body_20d
+            if bar.mean_body_20d > 0 else False
+        )
+        sub["c3"] = bool(c3a and c3b and c3c)
+        details["c3"] = {"c3a": c3a, "c3b": c3b, "c3c": c3c}
+        # c4 — règle 1/1 LSL on Friday (diagnostic only when no daily passed)
+        if cfg_c.c4_use_relative_1_1_rule:
+            c4_ok = _evaluate_c4_regle_1_1(
+                daily, breakout_date, pivot_v,
+                lookback_days=cfg_c.c4_micro_base_lookback_days,
+                tolerance_pct=cfg_c.c4_tolerance_pct,
+            )
+            sub["c4"] = c4_ok
+            details["c4"] = {"regle_1_1": c4_ok, "distance_pct": distance}
+        else:
+            sub["c4"] = True
+            details["c4"] = {"checked": False}
+        passed = False
+
     return FilterCResult(
         name="FILTER_C_V2_LSL",
         passed=passed,
