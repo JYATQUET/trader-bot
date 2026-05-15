@@ -10919,3 +10919,65 @@ récapitulatif Markdown clair pour validation Jean-Yves. Test décisif
 final avant module 38 exits LSL. 69 cycles bidirectionnels #4-bis cumulés
 Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater.*
 
+---
+
+## 2026-05-15 — 🎯 DEC-041bis ARCHITECTURAL ACCEPTANCE module 37quater + ⏸️ STAND-BY Jean-Yves arbitrage final
+
+**HEAD Trader Round 3 module 37quater** : `f7f64f7` (chaîne 4 commits worktree)
+
+### DEC-041bis ARCHITECTURAL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+**Scope brief 9/9 conditions livrées ✅** :
+- Refonte `evaluate_filter_c_v2_daily_aware` (loop 5 daily candles)
+- 38 tests v2.0 + 470/470 strategy verts (0 régression)
+- Coverage `filters_v2_lsl.py` ≥ 90%
+- Script corpus 23 tickers (13 evaluated + 10 not_available documentés)
+- Tableau récapitulatif EXHAUSTIF `docs/audits/validation_lsl_corpus_exhaustive.md`
+- Ruff + analyse divergences clean
+
+### Verdict empirique — 1/23 DETECTED daily-aware
+
+🎯 **1ère détection canonique LSL strict** : MTV.MI Mondo TV TB DETECTED 2015-01-30 vs pédagogique 2015-01-01 (concordance ±1 mois).
+
+### Architecture v2.0 + daily-aware STRUCTURELLEMENT VALIDÉE
+
+- B-cascade pass rate 8/13 (62%) ~62 weeks cumulés
+- Daily-aware refonte effet : 1 vs 0 module 37ter weekly-only ✅
+- Bottleneck = Filter C strict conjunction (pas Filter B résolu)
+- Yfinance gap : 10/23 (43%) indisponibles (incl. SKX US suspect erreur format)
+
+### 4 paths arbitrage Jean-Yves post-DEC-041bis
+
+- (α) Accept architectural + module 38 + paper 0-2 trades/an réaliste — Trader RECO pragmatique
+- (β) Loosen Filter C — ❌ NON RECO
+- (γ) Re-design XL — hors scope
+- **(δ-quinquies) NEW : Follow-up yfinance ticker codes vérification** ~15-30 min Trader → re-run 10 indisponibles AVANT arbitrage final — **✅ RECOMMANDÉ STRATEGIST** préalable (α)
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 37quater (DEC-041bis acceptée).
+Pas de brief module 38 OU 37quater(suite) prématuré.
+
+Stand-by Jean-Yves explicit arbitrage 4 paths.
+
+**Si (δ-quinquies) retenu** : brief micro module 37quinquies sera émis Strategist :
+- Vérification yfinance codes 10 tickers indisponibles (sample tests format alternatifs)
+- Re-fetch + re-run validation_chartiste_lsl_corpus.py sur tickers récupérés
+- Update tableau récapitulatif `validation_lsl_corpus_exhaustive.md`
+- Effort Trader ~15-30 min
+
+**Si (α) direct retenu** : brief module 38 exits LSL refonte (pre-condition Jean-Yves explicit lock release DEC-019/020/024 obligatoire) + plan paper trading attente 0-2 trades/an réaliste.
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves.
+
+---
+
+*DEC-041bis ARCHITECTURAL ACCEPTANCE émise par Claude Strategist le
+2026-05-15 post-Trader Agent #2 Round 3 module 37quater commit f7f64f7
+(scope brief 9/9 livré + 1ère détection canonique LSL via daily-aware +
+B-cascade 8/13 validée structurellement). 3ème application pattern
+ARCHITECTURAL ACCEPTANCE (post-DEC-039 + DEC-040). 18ème cycle
+bidirectionnel #4-bis Phase 7-12quater (69ème cumulé). Stand-by Jean-Yves
+arbitrage 4 paths final dont (δ-quinquies) follow-up yfinance préalable
+recommandé.*
+

@@ -4045,3 +4045,86 @@ DEC-041 = ACCEPTANCE module 37ter avec verdict empirique 0/8 strict DETECTED tra
 | **(δ) Refonte sémantique Filter C daily-aware** (best candle daily de la semaine BO) | **✅ RECOMMANDÉ STRATEGIST** — cohérent Breakouts.pdf explicite + pas anti-pattern + M ~3-5h Trader | |
 
 Stand-by Jean-Yves arbitrage 4 paths.
+
+---
+
+## DEC-041bis — Module 37quater Filter C daily-aware + Corpus EXHAUSTIF 23 tickers — ARCHITECTURAL ACCEPTANCE — 2026-05-15
+
+- **Module** : 37quater (`strategy/filters_v2_lsl.py` refonte `evaluate_filter_c_v2_daily_aware` + `scripts/validation_chartiste_lsl_corpus.py` extension 23 tickers + `docs/audits/validation_lsl_corpus_exhaustive.md` tableau récapitulatif)
+- **Phase** : 12quater (refonte sémantique post-DEC-041 + validation exhaustive)
+- **Trader Agent #2 commit HEAD** : `f7f64f7` (chaîne 4 commits Round 3 worktree)
+- **Charter approval** : Jean-Yves « OK pour (δ) » 2026-05-15 + mandat tableau récapitulatif
+
+### Scope brief 9/9 conditions livrées ✅
+
+1. ✅ Refonte `evaluate_filter_c_v2_daily_aware` (loop 5 daily candles)
+2. ✅ 5 tests T11 + 33 existants = 38 v2 tests
+3. ✅ Régression Phase 2-3 : 470/470 strategy verts (0 régression)
+4. ✅ Coverage `filters_v2_lsl.py` ≥ 90% maintenu
+5. ✅ Script corpus 23 tickers (13 evaluated + 10 not_available documentés)
+6. ✅ Tableau récapitulatif EXHAUSTIF `docs/audits/validation_lsl_corpus_exhaustive.md`
+7. ✅ Ruff clean
+8. ✅ Vérification disponibilité yfinance documentée
+9. ✅ Analyse divergences pour chaque NOT_DETECTED
+
+### Verdict empirique — 1/23 DETECTED daily-aware
+
+**🎯 Première détection canonique LSL strict via daily-aware loop** :
+- **MTV.MI Mondo TV TB** (Miss_Monde p.27) DETECTED 2015-01-30
+- vs date pédagogique formateur 2015-01-01 = `shifted_4_weeks` (concordance ±1 mois)
+
+### Architecture v2.0 + daily-aware STRUCTURELLEMENT VALIDÉE
+
+| Métrique empirique | Verdict |
+|---|---|
+| Daily-aware refonte effet | ✅ 1 DETECTED vs 0 module 37ter weekly-only |
+| B-cascade pass rate evaluated | **8/13 (62%)** multiple weeks (~62 weeks cumulés) |
+| Filter C strict daily-aware | 1/13 = **7.7%** sur tickers Miss_Monde |
+| Yfinance gap empirique | **10/23 (43%) indisponibles** |
+
+**Tickers B-cascade PASSED multiple weeks** (B fonctionne) : ADOC.PA=6w, DBV.PA=10w, FAGR.BR=10w, HYQ.DE=8w, MTV.MI=9w (+detected), **PKBK=14w (highest!)**, AXON=4w, LOTB.BR=4w.
+
+→ Bottleneck = **Filter C strict conjunction c1+c2+c3+c4** sur ≥ 1 daily candle, pas Filter B (résolu structurellement).
+
+### Discrimination 3 hypothèses post-DEC-041
+
+| Hypothèse | Verdict |
+|---|---|
+| (a) `micro_base_lookback_days: 5` trop court | ❌ RÉFUTÉ (b6 scan 30j déjà) |
+| (b) ADOCIA cas LIMITE parabolic | ⚠️ PARTIEL CONFIRMÉ (1/13 = 7.7% strict, ADOCIA pas seul) |
+| (c) Weekly candle semantics | ✅ **CONFIRMÉ + PARTIELLEMENT RÉSOLU par daily-aware loop** (1 vs 0 module 37ter) |
+
+### Tickers indisponibles yfinance (10/23)
+
+DLT.PA, DREN.PA, FRA.PA (TA+TB), PIC.BR, SKX, COL.DE, ERYP.PA, RES.BR, VAL8.AS.
+
+⚠️ **Suspect** : `SKX` (Skechers US NASDAQ) devrait être disponible yfinance. Possible erreur format ticker dans script Trader. Follow-up `(δ-quinquies)` à proposer Jean-Yves.
+
+### Pattern ACCEPTANCE — 3ème application
+
+DEC-039 + DEC-040 + **DEC-041bis** = 3 applications du pattern « ARCHITECTURAL ACCEPTANCE » (scope brief livré + finding empirique transparent + arbitrage propriétaire différé).
+
+### Statut
+
+- **`active` ✅ ARCHITECTURAL ACCEPTANCE** (scope brief 9/9 livré + 1ère détection canonique + architecture B-cascade + daily-aware structurellement validée)
+- **Tag candidat différé** post-arbitrage Jean-Yves
+
+### Bilan engagements module 37quater
+
+- **#1 symbolique** ✅
+- **#2 anti-monotonicité** ✅ : tableau récapitulatif exhaustif + analyse divergences détaillée
+- **#3 types exhaustifs** ✅ : daily-aware signature étendue
+- **#4-bis bidirectionnel** ✅ : 18ème cycle Phase 7-12quater (69ème cumulé)
+- **#6 coverage** ✅ : ≥ 90% maintenu
+- **GF-7 + GF-8** ✅
+
+### 4 paths arbitrage post-DEC-041bis (Jean-Yves)
+
+| Path | Description | Recommandation |
+|---|---|---|
+| (α) Accept architectural + module 38 + paper 0-2 trades/an réaliste | Trader RECO. Pragmatique. Architecture cohérente LSL pédagogie. | ✅ POSSIBLE pragmatique |
+| (β) Loosen Filter C | ❌ NON RECOMMANDÉ | |
+| (γ) Re-design XL (ML / pattern recognition) | Hors scope SHL-US v2.0 | |
+| **(δ-quinquies)** Follow-up yfinance ticker codes vérification (~15-30 min Trader) + re-run validation 10 indisponibles AVANT arbitrage final | Potentiel 5-7 supplémentaires fetchables → vraies stats robustes corpus complet | **✅ RECOMMANDÉ STRATEGIST** préalable à (α) |
+
+Stand-by Jean-Yves arbitrage final.
