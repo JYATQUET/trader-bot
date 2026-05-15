@@ -12761,3 +12761,145 @@ SCHEMA_VERSION strict) effectuée. Effort cible M-L ~16-21h post-RFC
 resolution. Stand-by Trader résolution RFC-1 + RFC-2 architecturaux
 avant écriture code. 22ème cycle #4-bis cumulé. HEAD `69af4dd` jamais
 push GF-1.*
+
+---
+
+## 2026-05-15 — Module 39 v2.0 LIVRAISON — DEC-044 ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist post-`d7d52a8` — tous 9 RFCs acquittés
+intégralement (RFC-1 coexistence + RFC-2 additif + RFCs 3-9 tactiques).
+Trader Agent #2 exécute scope 8 items en 1 session.
+
+### Verdict synthétique : **DEC-044 ACCEPTANCE READY ✅**
+
+**1455 tests passants** (vs 1349 baseline Phase 2-3 préservés) →
+**+106 tests nets** dont 65 NEW tests module 39 + 41 régression
+préservés. **0 régression**. **Ruff clean**. **GF-1 respecté**
+(worktree only, jamais push).
+
+### 8 items livrés
+
+| # | Item | Effort | Status |
+|---|---|---|---|
+| 1 | `strategy/scoring.py` + ScoringConfig + 24 tests | M ~4h | ✅ |
+| 2 | SQLite `signals` + `signal_validations` (RFC-2 additif) + 12 tests | S ~2h | ✅ |
+| 3 | `scripts/backfill_signals_historical.py` + 7 tests smoke | S ~2h | ✅ |
+| 4 | `tradingview_ticker_mapping.yaml` + `dashboard/tradingview.py` + 9 tests | XS ~1h | ✅ |
+| 5 | `GET /signals` + JS vanilla slider + filtres + template | S ~2h | ✅ |
+| 6 | `GET /signals/{id}` + TradingView widget tv.js + breakdown + sections 1-9 | M ~3h | ✅ |
+| 7 | `POST /signals/{id}/validate` + `/reject` + Notes + 13 tests E2E | S ~1.5h | ✅ |
+| 8 | Section signals dans `/history` + lien `/signals` | XS ~0.5h | ✅ |
+
+**Effort total réalisé** : ~16h (cohérent estimation M-L ~16-21h).
+
+### Architecture livrée
+
+**Filter B Scoring (60 pts)** — 6 critères × 10 pts gradués 0/5/10 :
+- b1 trend haussière (gain >15% / 5-15% / <5%)
+- b2 personnalité (≥2 / 1 / 0 barres fortes)
+- b3 pattern type (TA/TB / zone grise / unclassified)
+- b4 pivot (≥3 / 2 / <2 touches)
+- b5 BB stables (slope <1% / 1-2% / >2% par semaine)
+- b6 micro base (5/15/30% amplitude TA-graded, TB exempt LSL p.6)
+
+**Filter C Scoring (30 pts)** — scan 5 daily candles, retient meilleur :
+- c1 close > pivot (distance >2% / 0.5-2% / <0.5%) — 10
+- c2 volume ratio (≥1.5x / 1.0-1.5x / <1.0x MA20) — 10
+- c3 belle chandelle (green body≥40% / green body<40% / red) — 5
+- c4 règle 1/1 ratio (≤1x / 1-2x / >2x parabolic) — 5
+
+**Filter D Scoring (10 pts)** — d6 liquidité binaire ≥100 vol_avg_20d.
+
+**Bonus/Malus (±10 pts)** :
+- Bonus TA "1bis" Miss_Monde p.3 (TA + barres fortes terminales)
+- Bonus TB compression (TB + BB CV <0.20)
+- Malus parabolic (gain pré-base >30% sur 24sem) — empirical apprentissage
+  module 37septies cluster C Corticeira faux positif point haut
+
+**Niveaux** : ≥90 quasi-parfaite / 75-89 bonne / 60-74 partielle / <60 faible.
+
+### Workflow Jean-Yves opérationnel post-livraison
+
+```
+1. launch_dashboard.bat (Windows existant)
+2. python scripts/backfill_signals_historical.py
+   --tickers COR.LS,ADOC.PA --start 2012-01-01 --end 2014-12-31
+   --min-score 0 --db state/signals.db
+3. http://localhost:8000/signals
+4. Slider "Score min" (default 75) curseur en temps réel
+5. Filtres ticker/pattern/status + tri par score desc
+6. Clic signal → /signals/{id}
+   - TradingView widget tv.js chart interactif (zoom/dessins/indicateurs)
+   - Breakdown score 11 critères + bonus/malus
+   - Sections 1-9 format chartiste (7-8 placeholders module 38)
+7. Boutons ✓ Valider / ✗ Rejeter + textarea Notes
+8. Itère selon score
+```
+
+### Conditions DEC-044 acceptance — 15/15 MET
+
+1. ✅ Refonte ScoreResult + breakdown (NEW *_scored RFC-1)
+2. ✅ v2.0_scoring coexiste v2.0 boolean
+3. ✅ YAML scoring_weights configurable
+4. ✅ Tests scoring 24 (cible ≥10)
+5. ✅ SQLite signals + validations avec score complet
+6. ✅ Backfill script opérationnel (smoke test + 800-day synth pass)
+7. ✅ Mapping yfinance → TradingView (config + utility)
+8. ✅ /signals slider + filtres (vanilla JS RFC-6)
+9. ✅ /signals/{id} + tv.js + breakdown + sections 1-9 + RFC-4 fallback
+10. ✅ Validate/Reject + Notes + persistence (RFC-9 jean-yves default)
+11. ✅ Lien depuis /history (Item 8 KPI cards + link)
+12. ✅ Tests E2E 13 (workflow complet TestClient)
+13. ✅ 0 régression Phase 2-3 (**1455 passing** vs 1349 baseline)
+14. ✅ Coverage modules nouveaux 65 NEW tests
+15. ✅ Ruff clean
+
+### HEAD courant
+
+Worktree HEAD : derniers commits sur `claude/pensive-nobel-319391`.
+GF-1 respecté : **jamais push**.
+
+### Path forward — décision Jean-Yves
+
+**Option 1 (recommandée)** : Push tag v2.1.0-charter-v2-calibrated +
+GO module 38 exits LSL refonte Phase 12sexies.
+- Jean-Yves lance backfill complet européen + US 2010-2024 overnight
+  (asynchrone post-livraison RFC-5)
+- Audit visuel /signals avec slider 75+
+- Si patterns chartiste OK → bascule module 38
+
+**Option 2** : Calibration scoring weights post-audit visuel.
+- Si Jean-Yves estime que certains critères mal pondérés (e.g. b1
+  trop strict, b5 trop permissif), modifier `configs/strategy_shl_us_v2.0.yaml`
+  section scoring sans toucher au code.
+- Effort M ~1-2h (juste YAML + tests régression scoring).
+
+**Option 3** : Investigation `_detect_pattern_type` fenêtre adaptive
+si cluster A Corticeira drawdown 14.6% problématique post-audit.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves DEC-044 ACCEPTANCE.
+23ème cycle bidirectionnel #4-bis Phase 7-13 (73ème cumulé).
+
+---
+
+*Module 39 v2.0 LIVRAISON exécutée Claude Trader Agent #2 le
+2026-05-15 — GO Round 3 EXPLICIT Strategist + 9 RFCs adoptés.
+**DEC-044 ACCEPTANCE READY ✅** : 15/15 critères MET. 8 items livrés
+en ~16h (M-L cohérent estimation). **1455 tests passants** vs 1349
+baseline (+106 nets dont 65 NEW). **0 régression** Phase 2-3. Ruff
+clean. **GF-1 respecté** worktree only. Architecture scoring 100 pts
+multi-critères LSL Miss_Monde p.7 fidèle : Filter B 60 + Filter C 30
++ Filter D 10 + bonus/malus ±10 niveaux ≥90 quasi-parfaite / 75-89
+bonne / 60-74 partielle. RFC-1 COEXISTENCE preserved
+evaluate_filter_*_v2 boolean inchangés. RFC-2 SCHEMA_VERSION=1 strict
+additif. RFC-7 score_breakdown_json schéma normalisé. RFCs 3-9
+tactiques tous adoptés inline. TradingView widget tv.js gratuit
+embed + RFC-4 graceful fallback. Workflow Jean-Yves operationnel :
+backfill → slider → détail TV → breakdown 11 critères → sections 1-9
+→ validate/reject notes. 23ème cycle #4-bis cumulé. Stand-by Trader
+arbitrage Jean-Yves Option 1 push v2.1.0 + GO module 38 / Option 2
+calibration weights / Option 3 investigation pattern_type.*
