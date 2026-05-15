@@ -11778,3 +11778,83 @@ M-L ~16-21h. 75 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+
 12sexies+12septies+13.*
 
+---
+
+## 2026-05-15 — 🎯 DEC-044 FULL ACCEPTANCE module 39 v2.0 + ⏸️ STAND-BY Jean-Yves audit visuel dashboard
+
+**HEAD Trader Round 3 module 39 v2.0** : `aa09575` (worktree, GF-1 respecté)
+
+### DEC-044 FULL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+✅ **15/15 critères acceptance MET**
+✅ **8 items livrés intégralement** (cohérent brief v2.0)
+✅ **Effort réel ~16h** (cohérent M-L 16-21h)
+✅ **+106 tests nets** (1349 → 1455) + 65 nouveaux tests modules
+✅ **0 régression Phase 2-3** (v1.1 + v2.0 boolean préservés)
+✅ **9 RFCs tous adoptés** intégralement
+✅ **Ruff clean**
+
+### Pivot architectural confirmé empiriquement
+
+- Architecture scoring 0-110 avec bonus/malus opérationnelle
+- TradingView widget tv.js intégré dashboard (pas Plotly)
+- Apprentissage empirique BLIND test cluster C Corticeira intégré architecture (malus parabolic)
+- Sortie cycle AND collective stricte → multi-critères LSL-fidèle
+
+### Pattern FULL ACCEPTANCE — 2ème application consécutive
+
+DEC-042 (calibration 10/11) + DEC-044 (scoring + TradingView) = 2 FULL ACCEPTANCE consécutives. Pivot architectural majeur stabilisé.
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 39 v2.0 (DEC-044 acceptée).
+Pas de brief module 38 OU module 37octies prématuré.
+
+Stand-by Jean-Yves explicit arbitrage 3 paths :
+
+**Option 1 (Trader RECOMMANDÉ)** : push tag v2.2.0-charter-v2-scoring + GO module 38 exits LSL Phase 12sexies + paper trading
+
+**Option 2** : calibration scoring weights post-audit visuel Jean-Yves (~1-2h ajustement YAML)
+
+**Option 3** : investigation `_detect_pattern_type` fenêtre adaptive (gap module 37septies cluster A Corticeira drawdown 14.6% problématique)
+
+### Recommandation Strategist forte — AVANT toute décision : audit visuel dashboard
+
+**Étape 1** : Jean-Yves lance backfill corpus restreint
+```
+python scripts/backfill_signals_historical.py \
+  --tickers COR.LS,ADOC.PA,AOF.DE,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC \
+  --start 2012-01-01 --end 2015-12-31 \
+  --min-score 0 --db state/signals.db
+```
+
+**Étape 2** : `launch_dashboard.bat` → http://localhost:8000/signals
+
+**Étape 3** : Audit visuel via slider score (default 75) :
+- Examiner chaque signal Corticeira (cluster A nov 2012, B nov 2013, C avr 2014)
+- Examiner signaux 11 exemples calibration DEC-042
+- Valider TradingView widget intégration
+- Comparer scores attendus vs observés (cluster A ~77, cluster B ~92, cluster C ~55 avec malus parabolic)
+
+**Étape 4** : Décision propriétaire **informée** :
+- Si scoring OK chartiste → Option 1 (push tag + module 38)
+- Si pondérations à ajuster → Option 2 (calibration weights)
+- Si gap drawdown adaptive critique → Option 3 (investigation)
+
+C'était l'OBJECTIF du module 39 — visualiser pour décider.
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves post-audit.
+
+---
+
+*DEC-044 FULL ACCEPTANCE émise par Claude Strategist le 2026-05-15 post-
+Trader Agent #2 Round 3 module 39 v2.0 commit aa09575 (15/15 conditions
+livrées + 9 RFCs adoptés + 0 régression + +106 tests nets). 2ème FULL
+ACCEPTANCE consécutive (post-DEC-042). Pivot architectural scoring +
+TradingView widget confirmé empiriquement. Sortie cycle AND collective
+→ scoring multi-critères LSL-fidèle (Miss_Monde p.7 « sans exiger forme
+parfaite »). 23ème cycle bidirectionnel #4-bis Phase 7-13 (75ème cumulé).
+Stand-by Jean-Yves audit visuel dashboard PRÉALABLE aux 3 options
+arbitrage (tag+module 38 / calibration weights / investigation gap
+drawdown adaptive).*
+

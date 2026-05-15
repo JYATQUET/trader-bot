@@ -4048,6 +4048,133 @@ Stand-by Jean-Yves arbitrage 4 paths.
 
 ---
 
+## DEC-044 — Module 39 v2.0 Signals scoring + TradingView widget — FULL ACCEPTANCE — 2026-05-15
+
+- **Module** : 39 v2.0 (`strategy/scoring.py` NEW + `state/persistence.py` extension + `scripts/backfill_signals_historical.py` NEW + `configs/tradingview_ticker_mapping.yaml` NEW + `dashboard/tradingview.py` NEW + `dashboard/endpoints/signals.py` NEW + extension `/history`)
+- **Phase** : 13 (audit/visualisation patterns + scoring 0-100 + TradingView widget)
+- **Trader Agent #2 commit HEAD** : `aa09575` (worktree only, GF-1 respecté)
+- **Charter approval** : Jean-Yves 2026-05-15 « scoring 0-100 + TradingView widget » + 9 RFCs Trader acquittés Strategist
+
+### Pivot architectural fondamental confirmé empiriquement
+
+**Bot = screener high recall avec scoring multi-critères** (vs trader autonome AND collective stricte) :
+- Score 0-110 par signal (avec bonus/malus)
+- Slider score min dashboard pour filtrage utilisateur
+- Validation chartiste humaine post-signal via TradingView widget interactif
+- Cohérent LSL Miss_Monde p.7 « sans exiger forme parfaite »
+
+### Scope brief 15/15 conditions livrées ✅
+
+1. ✅ Refonte scoring : `evaluate_filter_*_v2_scored` séparés (RFC-1)
+2. ✅ `charter_version="v2.0_scoring"` coexiste avec `"v2.0"` boolean
+3. ✅ YAML scoring_weights configurable
+4. ✅ 24 tests scoring + 12 tests SQLite + 7 tests backfill + 9 tests mapping + 13 tests E2E
+5. ✅ Persistance SQLite signals + signal_validations (RFC-2 additif, SCHEMA_VERSION inchangé)
+6. ✅ Script `scripts/backfill_signals_historical.py` opérationnel
+7. ✅ Mapping ticker yfinance → TradingView (21 mappings + 16 suffix fallback)
+8. ✅ Page `/signals` slider score min vanilla JS + filtres
+9. ✅ Page `/signals/{id}` TradingView widget tv.js + breakdown + sections 1-9
+10. ✅ Boutons Validate/Reject + Notes (URL-encoded parsing manual, pas dep python-multipart)
+11. ✅ Lien depuis `/history` section "Historique signaux détectés" + KPI cards
+12. ✅ Tests E2E workflow complet
+13. ✅ 0 régression Phase 2-3 (1349 → 1455 PASS, +106 tests nets)
+14. ✅ Coverage maintenu
+15. ✅ Ruff clean
+
+### Métriques
+
+- **Tests** : 1349 → **1455 PASS** / 0 FAIL (+106 nets)
+- **65 NEW tests** sur modules livrés
+- **0 régression strategy/* Phase 2-3** (v1.1 + v2.0 boolean préservés)
+- **9 RFCs Trader tous adoptés** (2 architecturaux + 7 tactiques)
+- **Effort réel** : ~16h (cohérent brief M-L 16-21h)
+
+### Architecture v3.0 scoring — détail
+
+**Filter B (60 pts)** — 6 critères × 10 pts gradués 0/5/10 :
+- b1 trend Boik, b2 personnalité, b3 pattern type TA/TB, b4 pivot horizontal, b5 BB stables, b6 micro base
+
+**Filter C (30 pts)** — 4 critères, scan 5 daily candles meilleur :
+- c1 close > pivot, c2 volume, c3 belle chandelle (5), c4 distance pivot règle 1/1 (5)
+
+**Filter D (10 pts)** :
+- d6 liquidité binaire
+
+**Bonus / Malus (±10 pts)** :
+- Bonus TA "1bis" Miss_Monde p.3 (barres fortes terminant tasse)
+- Bonus TB compression (BB CV < 0.20)
+- **Malus parabolic** (gain pré-base > 30% sur 24 sem) — **apprentissage empirique module 37septies cluster C Corticeira faux positif point haut** intégré architecture
+
+**Niveaux d'opportunité** :
+- ≥ 90 = 🏆 Miss Monde quasi-parfaite
+- 75-89 = ⭐ Bonne opportunité
+- 60-74 = ⚠️ Opportunité partielle
+- < 60 = ❌ Setup faible
+
+### Workflow Jean-Yves opérationnel
+
+```
+1. python scripts/backfill_signals_historical.py \
+     --tickers <list> --start <date> --end <date> \
+     --min-score 0 --db state/signals.db
+2. launch_dashboard.bat
+3. http://localhost:8000/signals
+4. Slider score min temps réel (default 75) + filtres
+5. Clic signal → /signals/{id}
+   - TradingView widget tv.js chart interactif (Jean-Yves)
+   - Breakdown 11 critères + bonus/malus
+   - Sections 1-9 format chartiste (7-8 placeholders module 38)
+6. Boutons ✓ Valider / ✗ Rejeter + Notes
+```
+
+### Pattern FULL ACCEPTANCE — 2ème application Phase 12+
+
+DEC-042 + DEC-044 = 2 FULL ACCEPTANCE consécutives. Pivot architectural majeur Phase 12quinquies (calibration empirique) + Phase 13 (scoring + TradingView) = 2 succès empiriques majeurs.
+
+### Statut
+
+- **`active` ✅ FULL ACCEPTANCE** — pivot architectural scoring + TradingView confirmé empiriquement
+- **Tag candidat** : `v2.2.0-charter-v2-scoring-tradingview` (post Jean-Yves audit + push)
+
+### Bilan engagements module 39 v2.0
+
+- **#1 symbolique** ✅ : héritage v2.0 boolean préservé intégralement (RFC-1)
+- **#2 anti-monotonicité** ✅ : 65 nouveaux tests + 8 items livrés intégralement + audit RFC #4-bis
+- **#3 types exhaustifs** ✅ : CriterionScore + FilterScoreBreakdown + SignalScore dataclasses
+- **#4-bis bidirectionnel** ✅ : **23ème cycle Phase 7-13 (75ème cumulé)**. 9 RFCs Trader Round 3 #4-bis catch (architecture coexistence + schema additif + 7 tactiques) intégralement adoptés. Convention « brief Strategist → Trader pre-code review #4-bis = sanity architecture critique » durable.
+- **#6 coverage** ✅ : tests E2E + unit + intégration maintenus
+- **GF-7 + GF-8** ✅
+
+### Sortie cycles consolidation v2.0 architecture
+
+DEC-044 termine séquence consolidation v2.0 :
+- DEC-040 Charter v2.0 architectural (filters LSL-faithful)
+- DEC-041 + DEC-041bis Filter C daily-aware
+- DEC-042 Calibration empirique 11 exemples Jean-Yves (10/11 DETECTED)
+- DEC-044 Scoring 0-100 + TradingView widget audit dashboard
+
+### Path forward — 3 options Trader proposées
+
+**Option 1 (Trader RECOMMANDÉ)** : push tag `v2.1.0-charter-v2-calibrated` (ou `v2.2.0-charter-v2-scoring`) + GO module 38 exits LSL refonte Phase 12sexies + paper trading
+
+**Option 2** : calibration scoring weights post-audit visuel Jean-Yves (~1-2h ajustement YAML)
+
+**Option 3** : investigation `_detect_pattern_type` fenêtre adaptive (gap module 37septies si cluster A Corticeira drawdown 14.6% problématique)
+
+### Recommandation Strategist post-DEC-044
+
+**AVANT toute décision** : Jean-Yves doit **UTILISER le dashboard** (workflow opérationnel) :
+1. Backfill corpus restreint Corticeira + 11 exemples calibration (~30 min)
+2. Audit visuel via dashboard avec slider score (~1-2h)
+3. Décision propriétaire **informée** :
+   - Si scoring OK chartiste → option 1 push tag + module 38
+   - Si pondérations à ajuster → option 2 calibration weights (~1-2h)
+   - Si gap drawdown adaptive critique → option 3 investigation
+
+C'était l'OBJECTIF du module 39 — visualiser pour décider. Stand-by total avant arbitrage final.
+
+---
+
 ## DEC-041bis — Module 37quater Filter C daily-aware + Corpus EXHAUSTIF 23 tickers — ARCHITECTURAL ACCEPTANCE — 2026-05-15
 
 - **Module** : 37quater (`strategy/filters_v2_lsl.py` refonte `evaluate_filter_c_v2_daily_aware` + `scripts/validation_chartiste_lsl_corpus.py` extension 23 tickers + `docs/audits/validation_lsl_corpus_exhaustive.md` tableau récapitulatif)
