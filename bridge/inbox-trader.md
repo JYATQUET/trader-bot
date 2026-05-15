@@ -10295,3 +10295,122 @@ cumulé Phase 6-12. Convention « brief Strategist hypothèse → Trader
 grep authoritative = ground truth » 10 confirmations consécutives. 65
 cycles bidirectionnels #4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
 
+---
+
+## 2026-05-14 — 🚨 PIVOT MAJEUR : ⛔ ANNULATION module 37 + 🚀 GO module 37bis Charter v2.0 LSL-faithful (Jean-Yves « go A »)
+
+**HEAD strategist** : à venir post-commit
+**Brief module 37bis** : `docs/briefs/brief_charter_v2_lsl_faithful_v1_0.md`
+**Rapport comparatif** : `docs/audits/comparison_charter_v1.1_vs_LSL_formation.md`
+
+### Contexte critique — pivot fondamental
+
+Jean-Yves a transmis 2026-05-14 les **PDFs de sa formation chartiste réelle** : **LSL — Le Spéculateur Libre** (formation francophone, structure 6+ mois, OneDrive `Private/Invest/LSL/`).
+
+Strategist a lu intégralement 7 PDFs LSL clés (Miss_Monde, Breakouts, 5_elements, Plan_Trade, Sortir_de_position, Sizer_le_R, Fonctionnement_du_Marche, Pivots_et_sentiment_de_marche).
+
+**Diagnostic structurel CONFIRMÉ** : Charter v1.1 codé Phase 1-3 = **transformation arbitraire de concepts qualitatifs LSL en seuils numériques stricts NON documentés source**. Strategy SHL-US v1.1 = **mon invention** sur certains filtres clés (Filter A macro, b2 BB percentile + 5-week tightness, c4 5-8% absolu, d1 climax filter entrée, d2 earnings exclusion).
+
+**🚨 ADOCIA 2014 = PREMIER EXEMPLE VALIDÉ PAR LE FORMATEUR** dans Miss_Monde page 8. Notre v1.1 le rejette by-design via b2 (filtre qui n'existe même pas dans LSL).
+
+**10ème mea culpa Strategist** (#4-bis techniques) + **1er mea culpa STRUCTUREL** charter design Phase 1-3.
+
+### ⛔ ANNULATION module 37 (sweep paramétrique multi-filtre)
+
+**Module 37 GO Round 3 OPTION (A) du 2026-05-14 = OBSOLÈTE**. Pourquoi :
+- Le sweep paramétrique multi-filtre cherchait à reverse-engineer empiriquement les seuils v1.1
+- Mais le problème n'est PAS les seuils — c'est que **certains filtres v1.1 NE DEVRAIENT MÊME PAS EXISTER** (Filter A, b2)
+- Reverse-engineering empirique = continuer à coder dans le noir
+- **STOP module 37** — refonte fondamentale LSL-faithful directe
+
+### Jean-Yves arbitrage 2026-05-14 « go A »
+
+3 approches proposées :
+- **(A) Charter v2.0 LSL-faithful complet — RETENU ✅** (M-L 10-15h)
+- (B) Charter v1.2 patché conservateur — REJETÉ
+- (C) Combo (B) → (A) — REJETÉ
+
+### Mission module 37bis (NEW)
+
+Refondre intégralement `strategy/filters.py` + `strategy/exits.py` + nouveau `configs/strategy_shl_us_v2.0.yaml` avec **discipline source-traceability stricte** : chaque règle annotée `# source: <PDF LSL> p.<N>` OU `# source: Strategist convention (extra-LSL) + justification`.
+
+### Préservation intégrale Phase 1-11
+
+Toute l'infrastructure technique reste utilisable :
+- `data/*`, `broker/*`, `state/*`, `scheduler/*`, `pipeline/*`, `dashboard/*`, `reporting/*`, `safety/*`
+- Tous les DECs (DEC-001 → DEC-039) préservés historiques
+- Tests Phase 1-11 modules infrastructure : intacts
+
+Seuls refondus : `strategy/filters.py`, `strategy/exits.py`, configs YAML, tests strategy.
+
+`configs/strategy_shl_us_v1.1.yaml` **CONSERVÉ** pour rollback (gelé).
+
+### Changements clés vs v1.1
+
+**Suppressions** :
+- Filter A macro automatique (INEXISTANT LSL)
+- d1 climax run filter d'ENTRÉE (LSL = règle SORTIE)
+- d2 earnings exclusion (LSL = earnings peuvent être catalyseur BO)
+- b2 BB 20ᵉ percentile + 5-week tightness (MON INVENTION qui bloque ADOCIA)
+- b1d higher_lows formaliste (mon invention)
+
+**Ajouts** :
+- Distinction **Tasse & Anse (TA) vs Tight Base (TB)** (Miss_Monde)
+- Critère « personnalité » barres fortes hebdo pré-consolidation (Miss_Monde #1)
+- **Règle 1/1** entrée max = pivot + amplitude micro base (RELATIF, Sizer_le_R M11)
+- **Règle -1.5** stop loss = entrée - 1.5 × amplitude micro base (RELATIF, Sizer_le_R M11)
+- **6 tactiques de sortie LSL** : R1 + R2 + escalier + climax run + hyper-climax + belle au bois dormant + coupe (Sortir_de_position + Plan_Trade)
+
+**Refontes** :
+- b1 trend gain : 0.30/26sem → 0.40/13sem (Boik, Fonctionnement_du_Marche)
+- b5 BB stables : percentile → slope SMA20 + cv BB width (qualitatif LSL)
+- b6 micro base : range absolu → amplitude relative
+- c3 belle chandelle : 60% → 40% body/range (assoupli vers LSL qualitatif)
+- c4 distance pivot : 5-8% absolu → règle 1/1 relative
+
+### Conditions DEC-040 acceptance (stricte)
+
+1. YAML v2.0 livré avec **source annotation chaque règle** (discipline 1ère application)
+2. Refonte filters + exits complète (6 tactiques sortie LSL)
+3. Tests v2.0 ≥ 30 (couvrant TA/TB, règle 1/1, règle -1.5, exits)
+4. Coverage filters ≥ 95%, exits ≥ 90%
+5. **ADOCIA 2014 DETECTED OBLIGATOIRE** (1er exemple validé formateur)
+6. **≥ 5/8 tickers canoniques LSL DETECTED** : ADOCIA, Picanol, DBV, Skechers, Lotus Bakeries, Resilux, Direct Energie, Delta Plus
+7. false_positive_rate SP500 2024 ≤ 10%
+8. Audit Trilogy CLEAN
+9. Ruff + mypy clean
+
+### Effort + workflow
+
+**Effort M-L 10-15h Trader** (refonte structurante mais infrastructure préservée).
+
+Workflow Round 2 :
+1. Grep authoritative #4-bis : filters.py + exits.py + config.py + call-sites
+2. 10 FB-Q AGREE/RFC strict
+3. Empirical sweep préliminaire optionnel : observer max_drawdown 5-8 tickers TA/TB pour FB-Q4
+4. Verdict READY / RFC / BLOQUÉ + commit hash worktree
+
+### Méta-contexte
+
+**Module 37bis = REFONTE FONDAMENTALE** sortie cycle « bottleneck shift » Phase 7-11. Pas une 11ème itération mais une **REBASE LSL-faithful** avec discipline source-traceability stricte.
+
+Pattern « brief Strategist avec source explicite chaque règle » introduit (1ère application durable).
+
+GO Round 2 (pre-code review `brief_charter_v2_lsl_faithful_v1_0.md`). 🚀
+
+⛔ Module 37 ABANDONNÉ (commit cd46b2c Round 2 worktree obsolète).
+⏸️ Trader Agent #2 bascule Round 2 module 37bis.
+
+---
+
+*Brief module 37bis Charter v2.0 LSL-faithful posé par Claude Strategist
+le 2026-05-14 post-mandat Jean-Yves « Compare ce qu'on a mis en place
+avec les règles de la formation. Ne te trompe pas. » + lecture intégrale
+7 PDFs LSL + rapport comparatif 564 lignes + Jean-Yves « go A » explicit
+charter approval écrit. 1er mea culpa STRUCTUREL charter design Phase
+1-3 acquitté (en plus de 10 mea culpa techniques #4-bis cumulés).
+Discipline source-traceability stricte introduite 1ère application.
+Pattern « bottleneck shift » Phase 7-11 ABANDONNÉ (10 itérations) —
+remplacé par rebase LSL-faithful fondamentale. 66 cycles bidirectionnels
+#4-bis cumulés Phase 3b+4+4bis+5+6+7+8+9+10+11+12.*
+
