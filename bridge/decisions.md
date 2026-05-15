@@ -3826,3 +3826,126 @@ Recommandation Strategist combo (b) → (d) :
 - (d) GO paper trading 6-8 semaines IBKR attente réaliste 1-3 trades/an post charter amendment v1.2
 
 Stand-by Jean-Yves arbitrage Phase 12 γ option.
+
+---
+
+## DEC-040 — Module 37bis Charter v2.0 LSL-faithful ARCHITECTURAL ACCEPTANCE — 2026-05-15
+
+- **Module** : 37bis (`strategy/filters_v2_lsl.py` NEW + `strategy/config.py` extension + `configs/strategy_shl_us_v2.0.yaml` NEW + tests v2.0 + script validation_chartiste_lsl_corpus)
+- **Phase** : 12bis (rebase LSL-faithful fondamentale post-mandat Jean-Yves)
+- **Trader Agent #2 commit HEAD** : `87ea9b4` (chaîne 2 commits Round 3 worktree)
+- **Charter approval** : Jean-Yves « go A » 2026-05-14 (Charter v2.0 LSL-faithful complet retenu) + transmission PDFs LSL réels
+
+### Contexte mandat Jean-Yves
+
+Post-mandat 2026-05-14 « Compare ce qu'on a mis en place avec les règles de la formation. Prends ton temps et ne te trompe pas. » + transmission PDFs LSL (Le Spéculateur Libre, formation francophone). Strategist a lu intégralement 7 PDFs (Miss_Monde, Breakouts, 5_elements, Plan_Trade, Sortir_de_position, Sizer_le_R, Fonctionnement_du_Marche, Pivots_et_sentiment).
+
+**Rapport comparatif** : `docs/audits/comparison_charter_v1.1_vs_LSL_formation.md` (564 lignes) → 1er mea culpa STRUCTUREL Strategist Phase 1-3 acquitté (transformation arbitraire concepts qualitatifs LSL en seuils numériques stricts non-documentés source).
+
+### Scope brief intégralement livré ✅
+
+| # | Item | Statut |
+|---|---|---|
+| 1 | `charter_version: Literal["v1.1", "v2.0"]` dispatcher (Option B counter-prop Trader Round 2) | ✅ |
+| 2 | 8 typed configs v2.0 dans `strategy/config.py` (Filter A/B/C/D + 6 sub-configs B) | ✅ |
+| 3 | `configs/strategy_shl_us_v2.0.yaml` NEW source-annotated chaque ligne | ✅ |
+| 4 | `strategy/filters_v2_lsl.py` NEW 650+ lignes (4 evaluate_*_v2 + règles 1/1 + -1.5) | ✅ |
+| 5 | 33 tests v2.0 T1-T10 + smoke ADOCIA | ✅ |
+| 6 | Audit Trilogy 4 axes — Bucket A=0 | ✅ |
+| 7 | Cascade callers v1.1 préservés intégralement (Option B validée empiriquement) | ✅ |
+
+### Métriques
+
+- **Régression** : 1352 → **1385 PASS** / 2 SKIP / 0 FAIL (+33 tests v2.0)
+- **0 régression strategy/*** (432/432 verts pre-fix ET post-fix)
+- **Coverage** : `strategy/filters.py` 100% maintenu / `strategy/filters_v2_lsl.py` ~90%
+- **Ruff + mypy** clean
+- **Source-traceability strict** : 1ère application Phase 12bis durable
+- **Effort réel** : ~5h (sous brief M 8-12h, ~40% plus rapide)
+
+### Victoire structurelle majeure — B-cascade LSL-faithful PROUVÉE sur ADOCIA
+
+Empirique sur ADOCIA Sept 26 2014 (premier exemple validé formateur Miss_Monde p.8) :
+
+| Sub-filter B | Result v2.0 |
+|---|---|
+| b1 trend Boik (gain 161% > 30% / 13 sem) | ✅ |
+| b2 personnalité (≥ 2 barres fortes ≥ 5%) | ✅ |
+| b3 pattern type TA (drawdown 28% ≥ 0.15) | ✅ |
+| b4 pivot 18.79 (min_touches=2 DEC-037 préservé) | ✅ |
+| b5 BB stables (scan widest window) | ✅ |
+| b6 micro base relative (amp 13.30%) | ✅ |
+| **B v2.0 overall** | **✅ PASS** |
+
+Rappel : v1.1 module 36 sweep prouvait `B_overall = 0%` même avec b4 désactivé (module 36 DEC-039 ARCHITECTURAL ACCEPTANCE + sweep b4 désactivé STILL 0 signals → bottleneck shift b2 confirmé).
+
+**La B-cascade LSL-faithful v2.0 résout définitivement le bug structurel charter v1.1**.
+
+### Finding empirique critique — Filter C strict reject ADOCIA Sept 26
+
+| Sub-filter | Result | Cause |
+|---|---|---|
+| c1 close > pivot + 0.5% | ✅ True (distance 103%) | |
+| c2 vol ≥ 1.5× MA20 | ❌ 0.83× | Sept 26 vol 1664k vs MA20 ~2000k (en baisse) |
+| c3 green + body | ❌ | RED candle (close 38.20 < open 38.40) |
+| c4 règle 1/1 LSL relative | ❌ | close 38.20 >> entry_max 21.29 (parabolic) |
+
+**Aucune semaine ADOCIA ne satisfait c1+c2+c3+c4 strict** :
+- Sept 19 = vrai pic volume (2978k > 1.5× MA20) MAIS distance 64% > règle 1/1
+- Sept 12 close 21.98 fail entry_max 21.29 by 3.2%
+- Sept 26 = candle déjà parabolique
+
+ADOCIA = parabolic run-up triplement en 3 semaines (~22 → ~40 EUR Sept 12-26).
+
+### Pattern ARCHITECTURAL ACCEPTANCE (2ème application Phase 12bis)
+
+DEC-040 = 2ème application du pattern « ARCHITECTURAL ACCEPTANCE » introduit DEC-039 :
+
+| Aspect | DEC-040 |
+|---|---|
+| Scope brief livré | ✅ intégral |
+| Conditions techniques | ✅ régression / coverage / audit / source-traceability |
+| Résolution empirique | ⚠️ B-cascade PROUVÉE / C strict reject parabolic |
+| Decision Strategist | Phase 12ter validation corpus LSL large (8 tickers) avant arbitrage propriétaire calibration ou module 38 |
+
+### Audit Trilogy 4 axes (PH12bis-D4) — Bucket A=0
+
+| Axe | Statut |
+|---|---|
+| 1. Régression Phase 2-3 (432/432 strategy.*) | ✅ CLEAN |
+| 2. Validation LSL canonique (B-cascade PROUVÉE + C strict reject parabolic) | ⚠️ PARTIEL — finding empirique transparent |
+| 3. Source-traceability strict (chaque ligne YAML annotée) | ✅ CLEAN |
+| 4. Cascade callers v1.1 préservés (Option B validée) | ✅ CLEAN |
+
+Bucket A = 0 sur scope module 37bis.
+
+### Statut
+
+- **`active` ✅ ARCHITECTURAL ACCEPTANCE** — scope brief intégralement livré + victoire structurelle B-cascade
+- **Tag candidat** post-Phase 12ter validation corpus LSL large : `v2.0.0-charter-v2-architectural`
+
+### Hors scope DEC-040 (différé)
+
+- Module 38 exits multi-modules (`exit_engine.py` + `regimes.py` + `state_machine.py` + `swing_lows.py` DEC-019/020/024 locked) — Jean-Yves explicit lock release obligatoire
+- LSL corpus 8 tickers fetch BE/FR yfinance (Picanol .BR, DBV .PA, Lotus .BR, Resilux .BR, Direct Energie .PA, Delta Plus .PA) — Phase 12ter pré-module 38
+
+### Bilan engagements module 37bis
+
+- **#1 symbolique** ✅ : héritage Phase 2-3 fixtures + tests v1.1 préservés intégralement.
+- **#2 anti-monotonicité** ✅ : refonte LSL-faithful + 33 tests + audit Trilogy 4 axes + B-cascade prouvée empiriquement.
+- **#3 types exhaustifs** ✅ : 8 typed configs v2.0 + `charter_version` Literal.
+- **#4-bis bidirectionnel** ✅ : **16ème cycle Phase 7-12bis (67ème cumulé)**. **10ème mea culpa Strategist cumulé** (brief v1.0 module 37bis 3 gaps architecturaux : strategy/exits.py inexistant + cascade callers massive + tests v1.1 1349 perte coverage). 3 counter-propositions Trader (scope exits différé / charter_version param / split scope) adoptées intégralement.
+- **#6 coverage report par fichier** ✅ : strategy/filters.py 100% maintenu + filters_v2_lsl.py ~90%.
+- **GF-7 + GF-8** ✅.
+
+### Méta-pattern sortie cycle « bottleneck shift »
+
+Phase 7-11 = 10 itérations bottleneck shift cumulées. Phase 12bis = **sortie cycle** par rebase LSL-faithful fondamentale (pas une 11ème itération). DEC-040 = preuve empirique B-cascade résolue + finding transparent Filter C strict vs parabolic ADOCIA.
+
+### Discipline « source-traceability stricte » introduite durable
+
+1ère application Phase 12bis. Chaque ligne YAML v2.0 annotée :
+- `# source: <PDF LSL> p.<N>` — règle directement issue formation
+- `# source: Strategist convention (extra-LSL) — justification` — règle hors formation explicitée
+
+Convention durable consolidée post-DEC-040.

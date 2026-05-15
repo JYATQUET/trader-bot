@@ -10569,3 +10569,72 @@ charter_version param + scope split). Pas d'arbitrage Jean-Yves requis
 phase 12ter post-DEC-040. 67 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11+12+12bis.*
 
+---
+
+## 2026-05-15 — 🎯 DEC-040 ARCHITECTURAL ACCEPTANCE module 37bis + ⏸️ STAND-BY Jean-Yves arbitrage Phase 12ter
+
+**HEAD Trader Round 3 module 37bis** : `87ea9b4` (chaîne 2 commits worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### DEC-040 ARCHITECTURAL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+**Scope brief intégralement livré ✅** :
+- ✅ `charter_version` dispatcher (Option B validée empiriquement)
+- ✅ 8 typed configs v2.0 + YAML source-annotated chaque ligne
+- ✅ `filters_v2_lsl.py` NEW 650+ lignes (4 evaluate_*_v2 + règles 1/1 + -1.5)
+- ✅ 33 tests v2.0 + audit Trilogy Bucket A=0
+- ✅ Cascade callers v1.1 préservés intégralement
+
+**Métriques** :
+- 1352 → **1385 PASS** / 2 SKIP / 0 FAIL (+33 tests v2.0)
+- 0 régression strategy/* (432/432 verts)
+- Coverage strategy/filters.py 100% maintenu + filters_v2_lsl.py ~90%
+- Ruff + mypy clean
+- Effort réel ~5h (sous brief M 8-12h, ~40% plus rapide)
+
+### Victoire structurelle MAJEURE — B-cascade LSL-faithful PROUVÉE sur ADOCIA Sept 26
+
+Toutes les 6 sub-conditions B v2.0 PASSENT (vs v1.1 où `B_overall = 0%` même avec b4 désactivé — module 36 DEC-039 sweep décisif) :
+
+b1✓ b2✓ b3 pattern type TA✓ b4✓ b5✓ b6✓ → **B v2.0 PASS** ✅
+
+→ Le bug structurel charter v1.1 est définitivement résolu.
+
+### Finding empirique critique — Filter C strict reject ADOCIA Sept 26 candle
+
+ADOCIA parabolic run-up Sept 12-26 (triplement en 3 semaines) → aucune semaine ne satisfait c1+c2+c3+c4 strict simultanément (c2 vol baisse Sept 26 / c3 RED Sept 26 / c4 règle 1/1 parabolic Sept 19 + Sept 12).
+
+**Diagnostic** : ADOCIA est cas LIMITE parabolic. Soit (a) `micro_base_lookback_days: 5` trop court vs intention formateur (4-8 semaines visuel), soit (b) ADOCIA cas LIMITE validé par formateur en discretionary œil humain malgré non-conformité algorithmique stricte.
+
+### Pattern ARCHITECTURAL ACCEPTANCE — 2ème application
+
+DEC-039 (module 36) + DEC-040 (module 37bis) = 2 applications du pattern « ARCHITECTURAL ACCEPTANCE » (scope brief livré + résolution empirique différée arbitrage propriétaire).
+
+### Stand-by Trader Agent #2 total
+
+**Pas de Round 4 module 37bis** (DEC-040 acceptée).
+**Pas de brief module 38** prématuré (attente Jean-Yves arbitrage Phase 12ter).
+
+Stand-by jusqu'à Jean-Yves explicit arbitrage 3 paths post-DEC-040 :
+
+- **(α) Phase 12ter LSL corpus large (8 tickers BE/FR fetch yfinance ~30-60 min) AVANT module 38** — ✅ **RECOMMANDÉ STRATEGIST**
+  - Si ≥ 4/8 tickers canoniques LSL DETECTED strict → DEC-041 « architecture v2.0 validée empirique » → GO module 38 exits
+  - Si < 4/8 → empirical sweep `micro_base_lookback_days` [5, 15, 25, 40] AVANT module 38
+- (β) Loosen Filter C thresholds v2.0 — ❌ NON RECOMMANDÉ (anti-pattern bottleneck shift)
+- (γ) Re-spec brief avec ticker canonique alternatif (Picanol, Lotus, Resilux) — accepter ADOCIA cas LIMITE — ⚠️ cohérent discipline mais renonce promesse ADOCIA
+
+**Si (α) retenu** : brief module 37ter sera émis Strategist post-arbitrage Jean-Yves (effort Trader ~30-60 min fetch + validation 8 tickers `validation_chartiste_lsl_corpus.py`).
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves Phase 12ter.
+
+---
+
+*DEC-040 ARCHITECTURAL ACCEPTANCE émise par Claude Strategist le
+2026-05-15 post-Trader Agent #2 Round 3 module 37bis commit 87ea9b4
+(scope brief intégral livré + B-cascade LSL-faithful PROUVÉE +
+finding empirique Filter C strict vs ADOCIA parabolic documenté
+transparent). 2ème application pattern ARCHITECTURAL ACCEPTANCE
+(post-DEC-039). 16ème cycle bidirectionnel #4-bis Phase 7-12bis
+(67ème cumulé). Discipline source-traceability stricte 1ère application
+acquise. Stand-by Jean-Yves arbitrage Phase 12ter 3 paths α/β/γ.*
+
