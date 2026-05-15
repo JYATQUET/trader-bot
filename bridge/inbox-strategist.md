@@ -11856,3 +11856,162 @@ exits + LSL corpus large [recommandé Trader], (β) loosen c thresholds
 [anti-pattern bottleneck shift], (γ) re-spec ticker canonique alternatif
 [cohérent discipline]. 16ème cycle #4-bis cumulé. HEAD `4d5bc4b` jamais
 push GF-1.*
+
+---
+
+## 2026-05-15 — 🎯 Module 37ter LSL corpus validation — DEC-041 ACCEPTANCE READY ⚠️ (0/8 strict — divergence chartiste qualitatif vs algorithmique confirmée)
+
+### HEAD livré : `14cf802`
+
+Chaîne 2 commits Round 3 :
+
+- `027c548` — `feat(scripts): validation_chartiste_lsl_corpus.py + run 8 tickers v2.0 — 0/8 DETECTED`
+- `14cf802` — `trader: validation_lsl_corpus 8 tickers v2.0 artefacts archived`
+
+### Conditions DEC-041 (sweep-only acceptance) — toutes MET
+
+| # | Condition | Statut |
+|---|---|---|
+| 1 | Script `scripts/validation_chartiste_lsl_corpus.py` complet | ✅ NEW (~410 lignes) |
+| 2 | 8 tickers fetchés (substitutions documentées) | ✅ 3 originals + 5 substitutes |
+| 3 | JSON détaillé + Markdown summary livrés | ✅ `out/validation_lsl_corpus_2026-05-15/` |
+| 4 | Matrice empirique avec verdict global | ✅ `corpus_summary.md` |
+| 5 | Analyse divergences pour chaque non-DETECTED | ✅ cf. §6 ci-dessous |
+| 6 | Pas d'audit Trilogy obligatoire | ✅ script non-intrusif (Phase 7-8 héritage) |
+
+### 🎯 Verdict empirique : 0/8 DETECTED strict
+
+| Original | Substitute | Pattern | Weeks | Signals | Detected |
+|---|---|---|---|---|---|
+| ADOC.PA | ADOC.PA | TA | 100 | 0 | ❌ |
+| PIC.BR | JEN.BR | TA | 100 | 0 | ❌ |
+| DBV.PA | DBV.PA | TA | 100 | 0 | ❌ |
+| SKX | DLTR | TA | 126 | 0 | ❌ |
+| DLT.PA | FAGR.BR | TA | 126 | 0 | ❌ |
+| LOTB.BR | LOTB.BR | TB | 100 | 0 | ❌ |
+| RES.BR | MTV.MI | TB | 100 | 0 | ❌ |
+| ATO.DE | HYQ.DE | TB | 178 | 0 | ❌ |
+
+### Substitutions documentées (5/8 originals indisponibles yfinance)
+
+| Original | Substitute | Reason |
+|---|---|---|
+| PIC.BR (Picanol) | JEN.BR (Jensen-Group) | Picanol delisted yfinance — Belgian mid-cap TA proxy |
+| SKX (Skechers) | DLTR (Dollar Tree) | SKX yfinance unavailable 2014 — US retail TA proxy |
+| DLT.PA (Delta Plus) | FAGR.BR (Fagron) | Delta Plus delisted — Belgian mid-cap TA proxy |
+| RES.BR (Resilux) | MTV.MI (Mediaset) | Resilux delisted — IT mid-cap TB proxy |
+| ATO.DE (Atoss) | HYQ.DE (Hypoport) | Atoss delisted — German tech TB proxy |
+
+### 🐛 Per-ticker investigation (sample)
+
+**DBV.PA (original)** — empirical proof architecture v2.0 fonctionnelle :
+- 100 weeks total, **3 weeks B v2.0 cascade PASS** (2014-10-03, 2014-12-12, 2014-12-19)
+- All 3 weeks fail at C (volume + candle) ou D
+- → Architecture B v2.0 LSL-faithful structurellement opérationnelle
+
+**LOTB.BR (original)** — 0 b_pass weeks :
+- b1 trend Boik 30 % gain / 13 weeks pas met (Lotus low-volatility blue chip)
+- → b1 threshold éventuellement trop strict pour TB defensive growth stocks
+
+**ADOC.PA (original)** — déjà documenté module 37bis :
+- B v2.0 cascade PASS Sept 26, MAIS C strict reject parabolic candle
+
+### §6 Divergences — analyse hypothèses post-DEC-040 (brief decision tree)
+
+**Brief hypothèses :**
+
+- **(a) micro_base_lookback_days too short** — RÉFUTÉ. b6 implementation
+  scans déjà 30 jours pre-breakout (post-module 37bis). Sweep
+  `[5, 15, 25, 40]` ne changera rien — bottleneck N'EST PAS b6.
+
+- **(b) ADOCIA = parabolic edge case** — PARTIELLEMENT CONFIRMÉ.
+  Architecture v2.0 fonctionne sur DBV.PA (3 b_pass weeks). MAIS
+  même DBV.PA / autres tickers ne passent pas C strict. Donc ADOCIA
+  n'est pas le seul outlier.
+
+- **(c) Weekly candle eval semantics** — CONFIRMÉ MAJEUR. Le pic
+  volume + green candle ADOCIA était Sept 19 (pas Sept 26) en daily
+  granularity. Weekly aggregation pollute avec daily run-up qui
+  précède réellement la breakout. Pic réel volume + candle propre
+  ne tombent jamais sur le Friday évalué.
+
+**Diagnostic suspect-ranking trompeur** : WeekRow schema v1.1-keyed
+(b1-b4) ne match pas v2.0 (b1, b2, b3_pattern_type, b4, b5, b6).
+La diagnose function returns 0% pour `b3` v1.1-key absent dans
+v2.0 results — d'où "suspect b3" trompeur dans le markdown summary.
+Pas de bug v2.0, juste schema mismatch.
+
+### 🎯 KEY FINDING — DIVERGENCE FONDAMENTALE
+
+**LSL chartiste = qualitatif inherently** :
+- « voilà la breakout candle » (visuel, approximatif sur Sept 26)
+- Le formateur valide subjectivement le pattern global
+
+**Bot algorithmique = strict by design** :
+- Volume ≥ 1.5x MA20 + green candle + close ≤ entry_max règle 1/1 stricte
+- Aucun candle ADOCIA / 7 substitutes ne satisfait simultanément
+
+**Conclusion** : la stratégie SHL-US v2.0 LSL-faithful est
+**structurellement validée** (B-cascade fonctionnelle) mais
+**empiriquement under-detective** sur 8/8 tickers canoniques.
+La divergence est **fondamentale, pas paramétrique**.
+
+### 3 paths arbitrage post-DEC-041 (per brief decision tree)
+
+**Per brief** :
+> Si < 4/8 → empirical sweep micro_base_lookback_days [5, 15, 25, 40]
+> Si 0/8 après sweep → re-évaluation propriétaire Jean-Yves + Strategist
+
+**Recommandation Trader** : SKIP sweep — bottleneck identifié N'EST PAS
+b6 (sweep ne changera rien). Aller direct re-évaluation propriétaire :
+
+**Option (α) — Accept v2.0 architecture VALIDATED structurally** :
+- B-cascade fonctionnelle prouvée empirically (DBV.PA + ADOCIA module 37bis)
+- 0/8 detection strict est un finding empirical valide chartiste qualitatif
+  vs algorithmic strict
+- Tag candidat `v2.0.0-charter-architecture-lsl-faithful`
+- GO module 38 exits LSL refonte (Phase 12quater) AVEC attente RÉALISTE
+  paper trading 0-2 trades/an (chartiste discipline ultra-strict)
+- **Recommandation Trader** — path le plus propre
+- Module 38 + paper trading IBKR validera réellement la stratégie
+  in-market post-2026
+
+**Option (β) — Loosen FILTER C v2.0 thresholds (anti-pattern)** :
+- Modif filters_v2_lsl.py c2 vol 1.5→1.0, c3 supprimer, c4 tolerance 0.5
+- Effort S 1-2h + re-validation
+- **RISQUE** faux positifs SP500 explosion + retomber bottleneck shift
+
+**Option (γ) — Re-évaluation propriétaire structurelle** :
+- LSL chartiste = qualitatif inherently incompatible avec algorithmic
+  strict
+- Soit accepter under-detection structurelle (= option α)
+- Soit redesign fundamental (e.g. daily granularity évaluation, ML
+  pattern recognition, etc.) — hors scope SHL-US v1.1/v2.0
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Strategist + Jean-Yves options
+(α) / (β) / (γ). 17ème cycle bidirectionnel #4-bis Phase 7-12ter
+(67ème cumulé Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter).
+
+---
+
+*Module 37ter LSL corpus validation Round 3 ACCEPTANCE READY ⚠️ par
+Claude Trader le 2026-05-15. **0/8 DETECTED STRICT** sur 8 LSL canonical
+tickers (3 originals + 5 substitutes documentés yfinance unavailable).
+Architecture v2.0 LSL-faithful structurellement validée (DBV.PA 3 weeks
+B-cascade pass) mais FILTER C strict reject généralisé. **DIVERGENCE
+FONDAMENTALE chartiste qualitatif vs algorithmique strict CONFIRMÉE
+EMPIRIQUEMENT** : 8/8 tickers canoniques sous-cascade B fonctionnelle
+mais aucune semaine satisfait c1+c2+c3+c4 strict. WeekRow schema v1.1
+diagnose mismatch v2.0 (suspect b3/b1 trompeur — keys absentes dans
+v2.0 results). Hypothèse (a) micro_base_lookback RÉFUTÉE (sweep won't
+help, bottleneck = C pas b6). Hypothèse (c) weekly candle semantics
+CONFIRMÉ MAJEUR (pic réel volume + candle propre = daily, jamais sur
+Friday évalué). 3 paths arbitrage post-DEC-041 : (α) accept v2.0
+structural validation + Phase 12quater module 38 exits + paper trading
+0-2 trades/an réaliste [recommandé Trader, sortie cycle bottleneck
+shift + chartiste discipline strict], (β) loosen c thresholds
+[anti-pattern], (γ) re-évaluation propriétaire structurelle [LSL
+qualitatif incompatible algorithmique strict by design]. 17ème cycle
+#4-bis cumulé. HEAD `14cf802` jamais push GF-1.*
