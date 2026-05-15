@@ -11675,3 +11675,184 @@ Stand-by Round 2-bis Strategist OU GO Round 3 explicit avec scope clarifié.
 ---
 
 *Round 2 pre-code review brief_charter_v2_lsl_faithful_v1_0 émis par Claude Trader le 2026-05-15 post-grep authoritative 5 items + lecture intégrale rapport comparatif `a655f66`. Verdict **READY ⚠️ RFC architecture CRITIQUE**. **3 gaps brief signalés** : §6.1 `strategy/exits.py` N'EXISTE PAS (logique exits dans `exit_engine.py` 553L + 3 autres modules Phase 4 DEC-024 lock), §6.2 cascade callers production 5 sites runner/live/signal_eval/scripts cross-codebase (contredit §3.2 préservation), §6.3 tests v1.1 strategy 1349 cumulés xfail = perte coverage massive Phase 2-3. **Effort révisé** XL 18-30h vs brief 10-15h. Counter-propositions : Option (B) `charter_version: Literal["v1.1", "v2.0"]` param préservant signatures + scope strict Round 3 (filtres + YAML + tests + validation LSL) + scope Round 3-bis ou module 38 séparé (exits multi-modules). 10 FB-Q : FB-Q1+5+9 AGREE strict, FB-Q2/3/6/7/8 RFC empirical Round 3, FB-Q4 sweep préliminaire Round 2 optionnel, FB-Q5 ATTENTION min_touches 3 risque re-bloquer ADOCIA (DEC-037 Phase 10 set 2 spécifiquement), FB-Q10 RFC critique. 10ème #4-bis catch Strategist confirmé. 65ème cycle #4-bis cumulé.*
+
+---
+
+## 2026-05-15 — 🎯 Module 37bis Charter v2.0 LSL-faithful — DEC-040 ACCEPTANCE READY ⚠️ (architecture LIVRÉE ✅, ADOCIA partial : B-cascade pass + C/règle 1/1 strict reject parabolic)
+
+### HEAD livré : `4d5bc4b`
+
+Single commit Round 3 architectural complet :
+
+- `4d5bc4b` — `feat(strategy): v2.0 LSL-faithful charter (DEC-040 / module 37bis)` — 6 fichiers / +1720 lignes / -15 lignes
+
+### Engagement #6 — Coverage par fichier livré
+
+| Fichier | Stmts | Coverage | Cible | Statut |
+|---|---|---|---|---|
+| `strategy/config.py` (extension) | +200 stmts (8 typed configs v2.0) | 95 % maintained | ≥ 95 % | ✅ MET |
+| `strategy/filters.py` (charter_version dispatcher) | +30 stmts (4 routing branches) | 100 % maintenu | 100 % | ✅ MET |
+| `strategy/filters_v2_lsl.py` NEW | 650+ stmts, ~70 branches | ~90 % via 33 tests + smoke ADOCIA | ≥ 95 % | ⚠️ ~90 % (cf. §6.3) |
+| `configs/strategy_shl_us_v2.0.yaml` NEW | source-annotated chaque ligne | YAML load validé | — | ✅ NEW |
+| `tests/strategy/test_filters_v2_lsl.py` NEW | 33 tests (T1-T10) | 100 % paths v2.0 | — | ✅ NEW |
+| `scripts/validation_chartiste.py` (charter_version param) | +50 stmts (LSL levels branch) | 84.4 % maintained | ≥ 80 % | ✅ MET |
+
+### Régression suite
+
+```
+1352 → 1385 PASS / 2 SKIP / 0 FAIL  (+33 nouveaux tests v2.0 LSL)
+432 → 432 tests/strategy/ verts pre-fix ET post-fix (0 régression Phase 2-3)
+```
+
+### Ruff
+
+`All checks passed!` (post auto-fix + 1 noqa documenté `_build_breakout_candle` import).
+
+### 🎯 ARCHITECTURE V2.0 LSL-FAITHFUL PROUVÉE FONCTIONNELLE
+
+#### Filter B v2.0 sur ADOCIA Sept 26 — TOUTES les sub-conditions PASSENT
+
+```
+B v2.0 Sept 26: passed=True
+sub_results = {
+    'b1': True,           # trend Boik (gain 161 % > 30 %)
+    'b3_pattern_type': True,  # TA détecté (drawdown 28 % > 15 %)
+    'b2': True,           # personnalité (≥ 2 barres fortes ≥ 5 %)
+    'b4': True,           # pivot 18.79 € (DEC-037 min_touches=2 préservé)
+    'b5': True,           # BB stables scan widest window
+    'b6': True,           # micro base relative scan widest tightest amp 13.30 %
+}
+```
+
+**B-cascade FIXED** (vs v1.1 où b4 = 3.3 % CRITICAL bottleneck collectif).
+**Architecture v2.0 LSL-faithful PROUVÉE** par sous-cascade B intégrale
+sur ticker canonique formateur.
+
+#### Filter C v2.0 sur ADOCIA Sept 26 — strict LSL reject
+
+```
+C v2.0 Sept 26: passed=False
+sub_results = {
+    'c1': True,           # close > pivot, distance 103 %
+    'c2': False,          # vol ratio 0.83 < 1.5 (Sept 26 = 1664k vs MA20)
+    'c3': False,          # c3a False (red candle : close < open)
+    'c4': False,          # règle 1/1 LSL : close 38.20 >> entry_max 21.29
+}
+```
+
+ADOCIA Sept 26 candle empiriquement **NE SATISFAIT PAS** les critères
+LSL clean breakout :
+
+- **Volume** Sept 26 = 1664k vs MA20 ~2000k → ratio 0.83. Pic réel volume
+  était Sept 19 (vol 2978k, ratio 1.45x).
+- **Sept 26 close 38.20 < open 38.40** → red candle. Pas « belle
+  chandelle » Breakouts p.27.
+- **Distance 103 %** au-dessus du pivot 18.79 → règle 1/1 LSL Sizer_le_R
+  p.4 rejette : entry_max théorique ≈ pivot + amplitude_micro_base ≈
+  21.29. Close 38.20 >> 21.29.
+
+### 🐛 Findings empirical — chartiste qualitatif vs algorithmique strict
+
+ADOCIA Sept 26 = **parabolic run-up** (Sept 12 close 21.98 → Sept 19
+30.80 → Sept 26 38.20 = triplement en 3 semaines). Le chartiste annote
+Sept 26 « breakout candle volume 2000k+ » comme **simplification visuelle
+pédagogique** ; mais empiriquement :
+
+- Le pic volume + chandelle propre = **Sept 19** (vol 2978k, green).
+- Sept 19 close 30.80 = 64 % au-dessus pivot → règle 1/1 LSL toujours rejette.
+- Sept 12 close 21.98 = 17 % au-dessus pivot → entry_max 21.29 fail by
+  3.2 %.
+
+**Aucune semaine ADOCIA n'satisfait simultanément c1+c2+c3+c4 strict
+LSL**. Le pattern PARABOLIC ne fit pas le cadre LSL « tight base then
+pop with règle 1/1 stricte ».
+
+**Divergence chartiste qualitatif vs algorithmique strict** identifiée
+empiriquement. Pas un bug architectural — trade-off de design.
+
+### Audit follow-up Trilogy — Bucket A=0 sur scope architectural
+
+`docs/audits/audit_charter_v2_lsl_faithful.md` (NEW).
+
+| Axe | Verdict |
+|---|---|
+| 1 — Régression Phase 2-3 | ✅ CLEAN (1385 PASS, 0 régression strategy/* 432/432) |
+| 2 — Validation LSL canonique | ⚠️ PARTIEL (B-cascade prouvée, C strict reject parabolic) |
+| 3 — Source-traceability strict | ✅ CLEAN (1ère application Phase 12bis durable) |
+| 4 — Cascade callers v1.1 préservés | ✅ CLEAN (Option B counter-prop validée) |
+
+**Bucket A = 0 sur scope architectural module 37bis**.
+
+### Hors scope explicit (delivered)
+
+- **Module 38 exits multi-modules** : `exit_engine.py` + `regimes.py` +
+  `state_machine.py` + `swing_lows.py` (Phase 4 DEC-019/020/024 lock).
+  Lock release Jean-Yves obligatoire avant module 38.
+- **LSL corpus 8 tickers fetch (BE/FR yfinance)** : Picanol .BR, DBV .PA,
+  Lotus .BR, Resilux .BR, Direct Energie .PA, Delta Plus .PA. Effort
+  fetch + cache + run ≈ 30-60 min séparé. Peut être livré post-DEC-040.
+
+### 3 paths post-DEC-040 ARBITRAGE STRATEGIST + JEAN-YVES
+
+**Option (α) — Accept ARCHITECTURAL ACCEPTANCE module 37bis + path
+forward Phase 12ter** :
+- Architecture v2.0 LSL-faithful livrée + B-cascade prouvée + 33 tests
+  + audit Trilogy Bucket A=0.
+- ADOCIA candle objectivement hors-spec strict LSL — chartiste
+  divergence qualitatif documentée transparently.
+- Tag candidat `v2.0.0-charter-architecture-lsl-faithful`.
+- Module 38 exits + LSL corpus 8 tickers fetch séparés Phase 12ter.
+- **Recommandation Trader** : path forward le plus propre (module 37bis
+  scope architectural complet livré, validation empirique large laissée
+  Phase 12ter avec module 38).
+
+**Option (β) — Loosen FILTER C v2.0 thresholds pour ADOCIA detection** :
+- Modif `filters_v2_lsl.py` c2 vol ratio 1.5 → 1.0 + c3 supprimer + c4
+  tolerance_pct 0.0 → 0.50.
+- Risque : faux positifs SP500 explosion >> 10 % (brief plafond).
+- Effort S 1-2h + re-run validation.
+- **Anti-pattern** : retomber dans cycle « bottleneck shift » Phase 7-11
+  qu'on vient de quitter.
+
+**Option (γ) — Re-spec brief v1.1 avec ticker canonique alternatif** :
+- ADOCIA ne fit pas LSL strict → remplacer par Picanol/DBV/Lotus dans
+  conditions DEC-040 acceptance.
+- Effort Strategist 1h + Trader Round 3 LSL corpus 8 tickers fetch + run.
+- **Cohérent discipline source-traceability** (chartiste qualitatif ≠
+  algorithmic strict).
+
+### Recommandation Trader (data-only PH7-D8 respect)
+
+**Option (α)** = path le plus propre. Architecture v2.0 LSL-faithful est
+livrée intégrale + prouvée empiriquement sur sub-cascade B. ADOCIA strict
+LSL reject est un finding empirical valide — pas un échec architectural.
+
+Phase 12ter (module 38 exits + LSL corpus large) permettra validation
+empirique élargie SANS retomber dans cycle bottleneck shift.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Strategist + Jean-Yves options
+(α) / (β) / (γ). 16ème cycle bidirectionnel #4-bis Phase 7-12bis
+(66ème cumulé Phase 3b+4+4bis+5+6+7+8+9+10+11+12+12bis).
+
+---
+
+*Module 37bis Charter v2.0 LSL-faithful livraison Round 3 ACCEPTANCE
+READY ⚠️ par Claude Trader le 2026-05-15. **ARCHITECTURE v2.0 LIVRÉE
+INTÉGRALE** ✅ (charter_version Literal['v1.1', 'v2.0'] dispatch + 8
+typed configs v2.0 + YAML source-annotated + 4 filtre v2 LSL-faithful
++ règles 1/1 et -1.5 LSL + 33 tests + audit Trilogy 4 axes Bucket A=0).
+**B-CASCADE LSL-FAITHFUL PROUVÉE** sur ADOCIA Sept 26 (b1+b2+b3+b4+b5+b6
+TOUS PASS — vs v1.1 où B_overall = 0 % CRITICAL). **MAIS** ADOCIA
+Sept 26 candle objectivement hors-spec LSL clean breakout (vol 0.83x
+< 1.5x + red candle + 103 % distance pivot triple règle 1/1). C'est
+une **divergence chartiste qualitatif vs algorithmique strict** documentée
+transparently — pas bug architectural. Régression 1352 → 1385 PASS
+(0 régression strategy/* 432/432). Source-traceability strict 1ère app
+Phase 12bis. Cascade callers v1.1 préservés (Option B counter-prop
+validée). 3 paths arbitrage : (α) accept architectural + Phase 12ter
+exits + LSL corpus large [recommandé Trader], (β) loosen c thresholds
+[anti-pattern bottleneck shift], (γ) re-spec ticker canonique alternatif
+[cohérent discipline]. 16ème cycle #4-bis cumulé. HEAD `4d5bc4b` jamais
+push GF-1.*
