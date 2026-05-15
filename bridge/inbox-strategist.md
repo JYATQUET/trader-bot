@@ -12391,3 +12391,115 @@ Output BLIND transmis Jean-Yves pour arbitrage chartiste personnel
 PRÉ-PUSH validation `v2.1.0-charter-v2-calibrated`. Livrable
 `docs/audits/blind_test_corticeira_amorim_2011_2014.md`. 20ème cycle
 #4-bis cumulé. HEAD `3ca5810` jamais push GF-1.*
+
+---
+
+## 2026-05-15 — Module 37septies REWRITE chartiste Corticeira clusters A/B/C
+
+### Contexte
+
+Brief Strategist module 37septies répond au feedback Jean-Yves
+post-37sexies : « format insuffisant — il faut vue CHARTISTE complète
+(début base, fin base, zone vente, gain). **Cluster A** (nov-déc 2012)
+"Je ne vois pas du tout de pattern TB". **Cluster C** (avr 2014) "Avril
+2014 est un point haut" ». Investigation empirique demandée.
+
+### Travail Trader (sous scope STRICT — 0 modif code/YAML/tests)
+
+1. **Extraction OHLCV daily+weekly COR.LS 2011-2014** via yfinance
+   (`out/audit_corticeira/cor_ls_daily.csv` 1022 rows / `cor_ls_weekly.csv`
+   209 rows).
+
+2. **Analyse chartiste empirique 9-sections par cluster** sur base
+   d'hypothèses fenêtres bases + mesures drawdown réelles + checks pivots
+   robustes + BB stables sur fenêtre saine + plan trade + exit LSL
+   escalier hypothétique + gain réalisé + justification globale.
+
+3. **Rewrite complet** `docs/audits/blind_test_corticeira_amorim_2011_2014.md`.
+
+### Verdicts chartiste sincères (Trader)
+
+| Cluster | Verdict | Justification clé |
+|---|---|---|
+| **A** (nov 2012 @ 1.50 €) | ⚠️ **FAUX POSITIF probable** | Drawdown réel **14.6 %** (mesure chartiste 2012-08-04 → 2012-11-17, 16 sem) **DÉPASSE seuil TB 10 %**. Le bot annonce 10.0 % — probable fenêtre adaptive `_detect_pattern_type` plus étroite. Contexte : sortie de bear market 2011 (crash 0.87 €), pas tendance haussière propre. Gain post-signal +87 % attribué au super-cycle COR.LS, **pas au pattern**. |
+| **B** (nov 2013 @ 2.14 €) | ✅ **TB VALIDE marginal** | Base **28 semaines** autour 2.00 € (2013-04-13 → 2013-10-19). Drawdown réel **11.4 %** (borderline 10 % strict, mais à l'œil chartiste compression nette 1.90-2.05 sur majorité). Pivot 2.10 € solide (≥3 touches). Volume BO **×3.85** excellent. Gain hypo **+31 %** sur 6-8 mois, attribuable au pattern. **Seul cluster Trader recommanderait engager du capital**. |
+| **C** (avr 2014 @ 3.10 €) | ❌ **FAUX POSITIF AVÉRÉ** | **PAS DE BASE** : c'est le sommet d'un run vertical 24 semaines depuis 2013-11 (+32 % continu). Fenêtre 2014-03-01 → 2014-04-12 (7 sem) montre drawdown brut 27.7 % incluant wick 3.65 €. Pivot 2.99 € avec **1-2 touches sur 4-5 semaines** insuffisant. BB en pleine expansion (PAS stables). Post-signal : -18 % en 12 semaines, **stop -1R touché**. Jean-Yves totalement raison. |
+
+### Score effectif chartiste si Trader humain validait visuellement
+
+- Cluster A : **rejet** (drawdown trop large pour TB, sortie bear market)
+- Cluster B : **trade pris**, gain hypo +31 %, +5.5R
+- Cluster C : **rejet** (point haut, pas de base)
+
+→ **1 trade valide sur 6 signaux algorithmiques** (15-17 % concordance).
+Cohérent avec calibration high recall assumée DEC-042 mais met en évidence
+gap macro filter manquant.
+
+### Limites architecture v2.0 mises en évidence par cette investigation
+
+1. **`_detect_pattern_type` fenêtre adaptive drawdown** : suspect
+   sous-estimation amplitude réelle (cluster A bot 10 % vs chartiste
+   14.6 %). Investigation source code recommandée avant tag v2.1.0.
+
+2. **Absence filtre macro point-haut** : cluster C type passe tous les
+   sub-filters formels. Architecture v2.0 ne sait pas distinguer « BO
+   propre base » vs « continuation sommet run vertical ». Recommandation
+   ajout pre-screen optionnel :
+   - reject si close > 0.95 × 52-week high,
+   - reject si SMA10 weekly slope > 0.04.
+
+3. **Sur-signalisation cluster A** (4 signaux pour 1 setup) → dé-dup
+   fenêtre 8 sem recommandée.
+
+4. **R_initial_pct warning** : signaler trades avec R > 8 % (cluster C
+   = 10.3 % R = warning auto).
+
+### Livrable Jean-Yves
+
+`docs/audits/blind_test_corticeira_amorim_2011_2014.md` (rewrite chartiste
+9-sections par cluster A/B/C + synthèse globale + recommandations Trader
+module 38 / charter v2.1).
+
+Artefacts data : `out/audit_corticeira/cor_ls_daily.csv` + `cor_ls_weekly.csv`.
+
+### Path forward — décision Jean-Yves
+
+**Option 1** : Si Jean-Yves valide verdicts Trader (A/C faux positifs,
+B valide marginal) :
+- → **Module 37octies** : recalibration ciblée (a) investigation
+  `_detect_pattern_type` fenêtre adaptive, (b) ajout pre-screen
+  point-haut optionnel, (c) dé-dup signaux.
+- → Tag v2.1.0 différé jusqu'à module 37octies validé.
+
+**Option 2** : Si Jean-Yves valide cluster B seul (accepte A/C comme
+coût high recall) :
+- → Push tag v2.1.0-charter-v2-calibrated (charter v2.0 inchangé).
+- → GO module 38 exits LSL refonte Phase 12sexies.
+
+**Option 3** : Si Jean-Yves veut audit complémentaire autre ticker
+EU/US :
+- → Sélection BLIND ticker supplémentaire + même format 9-sections.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves module 37septies.
+21ème cycle bidirectionnel #4-bis Phase 7-12sexies (71ème cumulé Phase
+3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies+12sexies).
+
+---
+
+*Module 37septies REWRITE chartiste Corticeira Amorim 2011-2014 exécuté
+Claude Trader Agent #2 le 2026-05-15. **Scope BLIND strict respecté** :
+0 modif code/YAML/tests. Extraction OHLCV daily 1022 rows + weekly 209
+rows. Analyse chartiste empirique 9-sections par cluster A/B/C +
+synthèse + recommandations. **🎯 VERDICTS** : (A) ⚠️ faux positif
+probable drawdown réel 14.6 % > seuil TB 10 % + sortie bear market ;
+(B) ✅ TB valide marginal base 28 sem autour 2.00 € drawdown 11.4 % ;
+(C) ❌ faux positif avéré point haut run vertical 24 sem post-signal
+-1R. Concordance Jean-Yves intuitions chartistes : 100 %. Gap architecture
+v2.0 mis en évidence : `_detect_pattern_type` fenêtre adaptive +
+absence filtre macro point-haut. Recommandation module 37octies
+recalibration ciblée OU push tag v2.1.0 inchangé + GO module 38 selon
+arbitrage Jean-Yves. Livrable
+`docs/audits/blind_test_corticeira_amorim_2011_2014.md`. 21ème cycle
+#4-bis cumulé. HEAD courant inchangé GF-1.*
