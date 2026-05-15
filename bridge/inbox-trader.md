@@ -10733,3 +10733,82 @@ Dernier diagnostic empirique fact-based avant module 38 exits LSL.
 68 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter.*
 
+---
+
+## 2026-05-15 — 🎯 DEC-041 ACCEPTANCE module 37ter + ⏸️ STAND-BY Jean-Yves arbitrage 4 paths post-corpus (verdict 0/8)
+
+**HEAD Trader Round 3 module 37ter** : `6aa0824` (chaîne 3 commits worktree, jamais push GF-1)
+**HEAD strategist** : à venir post-commit
+
+### DEC-041 ACCEPTANCE émise — détail `bridge/decisions.md`
+
+**Scope brief 6/6 conditions livrées ✅** :
+- Script `validation_chartiste_lsl_corpus.py` NEW 410 lignes
+- 8 tickers fetchés (3 originals + 5 substitutes documentés)
+- JSON détaillé + Markdown summary livrés
+- Matrice empirique + analyse divergences pour chaque non-DETECTED
+- Pattern audit non-intrusif Phase 7-8 conformé
+
+Effort réel ~40 min (within S 30-60 min brief).
+
+### Verdict empirique — 0/8 tickers DETECTED strict
+
+Architecture v2.0 LSL-faithful **structurellement VALIDÉE** :
+- DBV.PA : 3/100 weeks B v2.0 cascade PASS empiriquement
+- ADOCIA Sept 26 : B-cascade complete pass
+- B-cascade prouvée ≥ 2 tickers indépendants → bug v1.1 résolu
+
+**MAIS Filter C strict reject généralisé** sur 8/8 tickers.
+
+### Discrimination 3 hypothèses
+
+- (a) micro_base_lookback : ❌ RÉFUTÉ (b6 déjà 30j, sweep won't help)
+- (b) ADOCIA parabolic edge : ⚠️ PARTIELLEMENT (8/8 fail, pas seul outlier)
+- (c) Weekly candle semantics : ✅ **CONFIRMÉ MAJEUR** (pic volume = daily, jamais Friday)
+
+### Finding fondamental — divergence chartiste qualitatif vs algorithmique strict
+
+LSL chartiste = qualitatif inherently (œil humain). Bot v2.0 = strict by design. 8/8 tickers : architecture fonctionnelle B-cascade, mais zéro candle hebdo Friday satisfait c1+c2+c3+c4 simultaneous.
+
+### Source LSL Breakouts.pdf — interprétation correcte oubliée brief v2.0
+
+> *« Un breakout peut mettre plusieurs jours à se mettre en place »* (p.6)
+> *« BO clair daily / Construction plusieurs séances »* (p.23, p.46)
+> *« chandelle entière au-dessus du pivot »* sur graph DAILY (p.27)
+
+→ Filter C devrait être évalué sur **graph daily multi-séances**, pas Friday hebdo close strict.
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 37ter (DEC-041 acceptée).
+Pas de brief module 38 prématuré.
+
+Stand-by jusqu'à Jean-Yves explicit arbitrage 4 paths post-DEC-041 :
+
+- (α) Accept v2.0 architecture validée + module 38 + paper trading 0-2 trades/an réaliste — Trader RECO
+- (β) Loosen Filter C thresholds — ❌ NON RECO (anti-pattern bottleneck shift)
+- (γ) Re-évaluation propriétaire structurelle (daily granularity / ML) — XL 20-40h hors scope
+- **(δ) NEW : Refonte sémantique Filter C daily-aware** (best candle daily de la semaine BO) — ✅ **RECOMMANDÉ STRATEGIST**
+
+**Si (δ) retenu** : brief module 37quater sera émis Strategist post-arbitrage Jean-Yves :
+- Refonte `evaluate_filter_c_v2` signature : `daily_candles_of_week: list[DailyCandle]`
+- Loop sur 5 daily candles : DETECTED si ≥1 satisfait c1+c2+c3+c4 strict
+- Re-run validation corpus 8 tickers avec nouvelle logique
+- Conditions DEC-041bis : ≥ 4/8 DETECTED post-refonte daily-aware
+- Effort Trader M ~3-5h
+
+**Si (α) direct retenu** : brief module 38 exits LSL refonte (pre-condition Jean-Yves explicit lock release DEC-019/020/024) + plan paper trading attente 0-2 trades/an réaliste.
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves Phase 12quater/quinquies.
+
+---
+
+*DEC-041 ACCEPTANCE émise par Claude Strategist le 2026-05-15 post-Trader
+Agent #2 Round 3 module 37ter commit 6aa0824 (scope brief 6/6 livré +
+finding empirique majeur (c) weekly candle semantics confirmé +
+0/8 strict DETECTED). 17ème cycle bidirectionnel #4-bis Phase 7-12ter
+(68ème cumulé). Strategist propose 4ème path (δ) refonte sémantique
+Filter C daily-aware comme variante (γ) ciblée fidèle LSL Breakouts.pdf.
+Pattern ACCEPTANCE empirique transparent. Stand-by Jean-Yves arbitrage
+4 paths.*
+

@@ -3949,3 +3949,99 @@ Phase 7-11 = 10 itérations bottleneck shift cumulées. Phase 12bis = **sortie c
 - `# source: Strategist convention (extra-LSL) — justification` — règle hors formation explicitée
 
 Convention durable consolidée post-DEC-040.
+
+---
+
+## DEC-041 — Module 37ter Validation LSL corpus large 8 tickers — ACCEPTANCE empirique + finding majeur (c) confirmé — 2026-05-15
+
+- **Module** : 37ter (`scripts/validation_chartiste_lsl_corpus.py` NEW 410L)
+- **Phase** : 12ter (validation empirique post-DEC-040)
+- **Trader Agent #2 commit HEAD** : `6aa0824` (chaîne 3 commits Round 3 worktree)
+- **Charter approval** : Jean-Yves « ok pr α » 2026-05-15 (option α LSL corpus large validation)
+
+### Scope brief intégralement livré ✅ (6/6 conditions MET)
+
+1. ✅ Script `scripts/validation_chartiste_lsl_corpus.py` complet (410 lignes)
+2. ✅ 8 tickers fetchés : 3 originals + 5 substitutes documentés (yfinance unavailable)
+3. ✅ JSON détaillé + Markdown summary livrés `out/validation_lsl_corpus_2026-05-15/`
+4. ✅ Matrice empirique 8 tickers × (b_pass, c_pass, signal_detected, divergence_reason)
+5. ✅ Analyse divergences pour chaque non-DETECTED
+6. ✅ Non-intrusif (pattern Phase 7-8, pas d'audit Trilogy)
+
+### Métriques
+
+- Effort réel ~40 min (within S 30-60 min brief)
+- Effort comme prévu, livraison conforme
+
+### Verdict empirique — 0/8 DETECTED strict
+
+| Original ticker | Substitute | Pattern | Weeks scannées | Signals detected |
+|---|---|---|---|---|
+| ADOC.PA | ADOC.PA | TA | 100 | 0 |
+| PIC.BR | JEN.BR (substitute) | TA | 100 | 0 |
+| DBV.PA | DBV.PA | TA | 100 | 0 |
+| SKX | DLTR (substitute) | TA | 126 | 0 |
+| DLT.PA | FAGR.BR (substitute) | TA | 126 | 0 |
+| LOTB.BR | LOTB.BR | TB | 100 | 0 |
+| RES.BR | MTV.MI (substitute) | TB | 100 | 0 |
+| ATO.DE | HYQ.DE (substitute) | TB | 178 | 0 |
+
+### Architecture v2.0 LSL-faithful STRUCTURELLEMENT VALIDÉE
+
+- **DBV.PA** : 3/100 weeks B v2.0 cascade PASS empiriquement (2014-10-03, 2014-12-12, 2014-12-19)
+- **ADOCIA Sept 26** (module 37bis) : B-cascade complete pass
+- B-cascade prouvée sur ≥ 2 tickers indépendants → bug structurel charter v1.1 (`B_overall=0%`) DÉFINITIVEMENT RÉSOLU
+- **MAIS Filter C strict reject généralisé** sur 8/8 tickers
+
+### Discrimination 3 hypothèses post-DEC-040
+
+| Hypothèse | Verdict empirique |
+|---|---|
+| (a) `micro_base_lookback_days: 5` trop court | ❌ **RÉFUTÉ** — b6 scan déjà 30j post-37bis. Sweep won't help. |
+| (b) ADOCIA cas LIMITE parabolic | ⚠️ **PARTIELLEMENT** — 8/8 fail Filter C, pas seul outlier |
+| (c) Weekly candle semantics | ✅ **CONFIRMÉ MAJEUR** — pic volume + green = daily granularity, jamais Friday hebdo évalué |
+
+### 🐛 Finding fondamental — DIVERGENCE chartiste qualitatif vs algorithmique strict
+
+LSL chartiste = qualitatif inherently (œil humain valide « voilà la breakout » sur graph daily multi-séances). Bot algorithmique v2.0 = strict by design (Friday close hebdo + c1+c2+c3+c4 simultaneous).
+
+8/8 tickers canoniques validation empirique : architecture fonctionnelle B-cascade, mais zéro candle hebdo Friday satisfait simultanément ALL c-criteria strict.
+
+### Source LSL Breakouts.pdf — interprétation correcte oubliée brief v2.0
+
+> *« Un breakout peut mettre plusieurs jours à se mettre en place »* (Breakouts p.6)
+>
+> *« Le BO est clair avec une chandelle entière au-dessus du pivot »* (Breakouts p.27 — graph **DAILY**)
+>
+> *« Breakout hebdo — Construction sur plusieurs séances en journalier »* (Breakouts p.46)
+
+→ Le formateur valide Filter C sur **graph daily, pas Friday hebdo close**. Notre v2.0 est trop strict vs intention pédagogique.
+
+### Pattern ACCEPTANCE + finding empirique transparent
+
+DEC-041 = ACCEPTANCE module 37ter avec verdict empirique 0/8 strict DETECTED transparent. Per brief decision tree post-Round 3 : 0/8 → re-évaluation propriétaire Jean-Yves obligatoire (4 paths α/β/γ/δ).
+
+### Statut
+
+- **`active` ✅ ACCEPTANCE** (scope brief 6/6 livré + finding empirique transparent)
+- **Tag candidat différé** post-arbitrage Jean-Yves 4 paths
+
+### Bilan engagements module 37ter
+
+- **#1 symbolique** ✅
+- **#2 anti-monotonicité** ✅ : matrice exhaustive + analyse divergences
+- **#3 types exhaustifs** ✅
+- **#4-bis bidirectionnel** ✅ : 17ème cycle Phase 7-12ter (68ème cumulé)
+- **#6 coverage** ✅ : script non-intrusif
+- **GF-7 + GF-8** ✅
+
+### 4 paths arbitrage post-DEC-041 (Jean-Yves)
+
+| Path | Description | Recommandation |
+|---|---|---|
+| (α) Accept v2.0 architecture validée + module 38 + paper trading 0-2 trades/an réaliste | Trader RECO ; sortie cycle bottleneck shift | ⚠️ Renonce fidélité chartiste pédagogique |
+| (β) Loosen Filter C thresholds | ❌ NON RECOMMANDÉ anti-pattern | |
+| (γ) Re-évaluation propriétaire structurelle (daily granularity / ML) | XL 20-40h hors scope | |
+| **(δ) Refonte sémantique Filter C daily-aware** (best candle daily de la semaine BO) | **✅ RECOMMANDÉ STRATEGIST** — cohérent Breakouts.pdf explicite + pas anti-pattern + M ~3-5h Trader | |
+
+Stand-by Jean-Yves arbitrage 4 paths.
