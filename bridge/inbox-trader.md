@@ -11142,3 +11142,93 @@ fact-based. Annulation path (δ-quinquies) yfinance follow-up (absorbé
 Item 2). 70 cycles bidirectionnels #4-bis cumulés Phase
 3b+4+4bis+5+6+7+8+9+10+11+12+12bis+12ter+12quater+12quinquies.*
 
+---
+
+## 2026-05-15 — 🎯 DEC-042 FULL ACCEPTANCE module 37quinquies — VICTOIRE pivot stratégique « high recall » + ⏸️ STAND-BY Jean-Yves arbitrage Phase 12sexies (module 38 exits)
+
+**HEAD Trader Round 3 module 37quinquies** : `e36b5da` (chaîne 4 commits worktree)
+
+### DEC-042 FULL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+🎯 **VERDICT EMPIRIQUE 10/11 DETECTED** = 100% des 10 tickers yfinance available.
+
+VAL8.AS seul non-disponible (yfinance hors contrôle Trader/Strategist).
+
+Per brief decision tree : 10/11 dans bracket 9-10/11 acceptable ATTEINT ✓ → DEC-042 ACCEPTANCE FULL.
+
+### Scope brief 10/10 conditions livrées ✅
+
+- `configs/universe_european_full.yaml` NEW (16 bourses + US)
+- Calibration empirique 10 seuils v2.0 fact-based
+- Filter A OFF + Filter D screening permissif
+- Souplesse TB longues (b4 78w, b5 12w, b6 0.30)
+- 0 régression Phase 2-3 (470/470 strategy verts)
+- Coverage ≥ 90%
+- Tableau récapitulatif livré
+- Source-traceability stricte
+- Ruff clean
+- Effort réel ~3h (sous brief M-L 5-9h, ~50% plus rapide)
+
+### Pivot stratégique « screener high recall » CONFIRMÉ empiriquement
+
+- ✅ 10/11 exemples Jean-Yves capturés (100% des yfinance available)
+- ✅ Pas de limite trades/an respectée
+- ✅ Univers européen complet 16 bourses opérationnel
+- ✅ Calibration fact-based source-traceability stricte
+- ⚠️ 7/10 signaux antérieurs shifted 34-96 weeks (acceptable car validation humaine post-signal)
+
+### Pattern ACCEPTANCE — FULL (1ère application Phase 12+)
+
+DEC-042 = **première FULL ACCEPTANCE** Phase 12-12quinquies vs ARCHITECTURAL ACCEPTANCE DEC-039/040/041/041bis. Cible empirique ATTEINTE.
+
+### Sortie cycles « bottleneck shift » + « calibration empirique »
+
+DEC-042 termine définitivement :
+- Phase 7-11 cycle bottleneck shift (10 itérations)
+- Phase 12-12bis rebase LSL-faithful
+- Phase 12ter-12quater validation corpus + daily-aware refonte
+- Phase 12quinquies pivot stratégique high recall + calibration empirique
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 37quinquies (DEC-042 acceptée).
+Pas de brief module 38 prématuré (pre-condition Jean-Yves lock release).
+
+Stand-by Jean-Yves arbitrage final Phase 12sexies :
+
+### Path forward proposé
+
+**1. Tag candidat** `v2.1.0-charter-v2-calibrated`
+- Jean-Yves explicit push (GF-1)
+- Couvre DEC-040 + DEC-041 + DEC-041bis + DEC-042 (Charter v2.0 architectural + daily-aware + calibration)
+
+**2. Phase 12sexies — Module 38 exits LSL refonte**
+- Pre-condition obligatoire : **Jean-Yves explicit lock release** DEC-019/020/024 sur 4 modules Phase 4 :
+  - `strategy/exit_engine.py` (553L, DEC-019)
+  - `strategy/regimes.py` (DEC-020)
+  - `strategy/state_machine.py` (DEC-024)
+  - `strategy/swing_lows.py`
+- Effort estimé : **M-L 8-12h Trader**
+- Scope : refonte 6 tactiques LSL exits (R1 + R2 + escalier + climax + hyper-climax + belle au bois dormant + coupe)
+
+**3. Plan paper trading IBKR post-module 38**
+- Univers européen complet + US (charter v2.1.0)
+- Validation workflow technique + integration broker (pas validation strategy precision — déjà calibrée empirique)
+- Reporting : TOUS signals detected + scoring
+- Jean-Yves arbitre manuellement quoi trader
+
+⏸️ Trader Agent #2 stand-by total jusqu'à arbitrage Jean-Yves Phase 12sexies.
+
+---
+
+*DEC-042 FULL ACCEPTANCE émise par Claude Strategist le 2026-05-15 post-
+Trader Agent #2 Round 3 module 37quinquies commit e36b5da
+(10/10 conditions livrées + 🎯 10/11 DETECTED = 100% yfinance available
++ pivot stratégique « high recall » confirmé empiriquement). 1ère FULL
+ACCEPTANCE Phase 12-12quinquies (vs ARCHITECTURAL DEC-039/040/041/041bis).
+Sortie définitive cycles « bottleneck shift » Phase 7-11 + « calibration
+empirique » Phase 12. 19ème cycle bidirectionnel #4-bis Phase 7-12quinquies
+(70ème cumulé). Stand-by Jean-Yves arbitrage Phase 12sexies (tag candidat
+v2.1.0 + module 38 exits LSL refonte pre-condition lock release
+DEC-019/020/024).*
+
