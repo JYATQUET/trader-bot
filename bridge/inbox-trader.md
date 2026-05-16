@@ -12393,3 +12393,155 @@ markers+priceline MVP / explicit fallback) + 4 tactiques + 1 bonus
 amélioration grâce simplifications RFC-1/2/9. 26ème cycle bidirectionnel
 #4-bis Phase 7-13bis (78ème cumulé). HEAD Trader 3231805 jamais push GF-1.*
 
+---
+
+## 2026-05-16 — 🎯 DEC-045 FULL ACCEPTANCE module 40 v2.0 + ⏸️ STAND-BY Jean-Yves audit visuel annotations dashboard
+
+**HEAD Trader Round 3 module 40 v2.0** : `0f123fb` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
+**Commits Trader Round 3** :
+- `31df728` — feat(dashboard) module 40 v2.0 Lightweight Charts + annotations + OHLCV API + autodetect fallback
+- `0f123fb` — trader: module 40 v2.0 DEC-045 ACCEPTANCE READY ✅ handoff
+
+### DEC-045 FULL ACCEPTANCE émise — détail `bridge/decisions.md`
+
+✅ **11/11 critères acceptance MET** (brief v2.0 §5)
+✅ **7 items livrés intégralement** + RFC-Pos-1 bonus (Item 5 Pine Script SKIPPED per RFC-9)
+✅ **Effort réel ~10h** (cohérent estimation M ~8-13h post-RFC adoption)
+✅ **+21 tests nets** (1455 → 1476) — 6 TS12 scoring annotations + 6 OHLCV API + 9 LWC template render
+✅ **0 régression Phase 2-3** (charter_version="v1.1" + v2.0 boolean préservés)
+✅ **Ruff clean** + 9 RFCs + RFC-Pos-1 tous adoptés intégralement
+✅ **GF-1 respecté** (worktree only, jamais push)
+
+### 3ème FULL ACCEPTANCE consécutive Trader
+
+DEC-042 (calibration 10/11 charter v2.0) + DEC-044 (scoring 0-110 + TradingView widget) + **DEC-045 (Lightweight Charts + annotations chartistes programmatiques)** = 3 FULL ACCEPTANCE consécutives. Pattern de livraison stabilisé.
+
+### Architecture clé v2.0 opérationnelle
+
+**Backend** :
+- `dashboard/endpoints/ohlcv.py` Pydantic OHLCV API (`OHLCVResponse` + `pattern=` + `response_model=` + 422 auto FastAPI 0.110+)
+- `AnnotationDates` dataclass pivot-based — `pivot_first_touch_date` / `pivot_last_touch_date` + 4 `annotation_*_date` (RFC-1 chartiste-fidèle)
+- SQLite ALTER additif idempotent PRAGMA `table_info` (6 nouvelles colonnes, SCHEMA_VERSION inchangé, RFC-3)
+- `compute_annotation_dates(pivot, b1_lookback)` helper appelé depuis `compute_signal_score`
+- `scripts/backfill_signal_annotations.py` one-off RFC-Pos-1 (signaux DEC-044 existants, évite re-backfill yfinance)
+
+**Frontend** :
+- Bundle `lightweight-charts@4.2.0` (163 KB, Apache 2.0 standalone) commit dans `src/.../static/lightweight_charts/`
+- CDN unpkg primary + SRI sha384 + crossorigin anonymous + self-host fallback `onerror` (RFC-4 Option A)
+- `signal_detail.html` autodetect chart_engine (`typeof LightweightCharts !== "undefined"`) + ENV var `DASHBOARD_CHART_ENGINE` override (RFC-2)
+- Fallback explicit 2 div containers conditionnels + bannière Bootstrap alert-warning (RFC-8)
+- `setMarkers([...])` 4 annotations : square jaune 1 (début trend) + circle bleu 2a/2b (pattern start/end via pivot touches) + arrowUp vert 3 (BO) — RFC-7
+- `createPriceLine()` pivot horizontale rouge dashed avec axisLabelVisible
+- `timeScale().setVisibleRange()` centre chart sur `[pivot_first_touch - b1.lookback, BO + 6 mois]`
+
+**Static** :
+- Bundle Apache 2.0 redistribuable commit OK
+- `launch_dashboard.bat` + bundle README mis à jour (RFC-9 doc Item 7)
+- PH5-D24-bis scope-restricted exception (StaticFiles uniquement pour lightweight_charts/, pas généralisation)
+
+### Métriques avant/après
+
+| Métrique | Avant DEC-045 | Après DEC-045 | Δ |
+|---|---|---|---|
+| Tests PASS | 1455 | 1476 | **+21** |
+| Tests FAIL | 0 | 0 | 0 |
+| Régressions Phase 2-3 | 0 | 0 | 0 |
+| Ruff | clean | clean | — |
+| Coverage dashboard | ≥ 85% | ≥ 85% | — |
+
+### Workflow Jean-Yves opérationnel post-DEC-045
+
+**Étape 1** : Jean-Yves merge HEAD Trader `0f123fb` worktree `claude/pensive-nobel-319391` dans main local
+```
+git merge --no-ff claude/pensive-nobel-319391 -m "merge: module 40 v2.0 Trader DEC-045 ACCEPTANCE (commits 31df728 + 0f123fb)"
+```
+
+**Étape 2** : Lancer le one-off backfill annotations sur signaux DEC-044 existants
+```
+python scripts/backfill_signal_annotations.py --db data/state.db
+```
+(Évite re-backfill yfinance complet, recalcule 4 dates + 2 pivot_touch dates depuis OHLCV cache)
+
+**Étape 3** : `launch_dashboard.bat` → http://localhost:8000/signals
+
+**Étape 4** : Audit visuel slider score (default 75) :
+- Cliquer sur chaque signal Corticeira (cluster A nov 2012, B nov 2013, C avr 2014) + AOF.DE + 11 exemples calibration DEC-042
+- Vérifier annotations sur chart LWC : 1 (jaune début trend) / 2a (bleu pivot first touch) / 2b (bleu pivot last touch) / 3 (vert arrow BO) + pivot ligne rouge horizontale
+- Vérifier centrage chart sur date BO ± fenêtre pattern complète (correctif AOF.DE 09/10/2015)
+- Vérifier fallback tv.js si CDN bloqué (test simple : reload page avec firewall)
+
+**Étape 5** : Décision propriétaire **informée** :
+- Si annotations chartiste-cohérentes → arbitrage 3 paths :
+  - **Option 1** : push tag `v2.3.0-charter-v2-lwc` + GO module 38 exits LSL + paper trading
+  - **Option 2** : Round 4 custom primitives (lignes verticales 2a/2b + rectangle zone trend annotation 1) — LWC v4+ `ISeriesPrimitive` API, +2-3h Trader
+  - **Option 3** : module 41 recalibration scoring (Filter C obligatoire, durée pattern min) si biais détectés
+- Si annotations problématiques → discussion Strategist + Trader investigation
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 40 (DEC-045 acceptée).
+Pas de brief module 41 OU module 38 prématuré.
+
+Stand-by Jean-Yves audit visuel **PRÉALABLE** à toute décision Phase 13ter / Phase 12sexies.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-045 FULL ACCEPTANCE module 40 v2.0 Lightweight Charts + ⏸️ STAND-BY total
+
+HEAD Trader Round 3 : 0f123fb (worktree claude/pensive-nobel-319391, GF-1)
+Commits : 31df728 (feat) + 0f123fb (handoff)
+
+11/11 critères acceptance MET (brief v2.0 §5) :
+✅ Lightweight Charts CDN @4.2.0 + SRI sha384 + self-host fallback (Apache 2.0)
+✅ Endpoint /api/ohlcv/{ticker} Pydantic (200/404/422)
+✅ SQLite ALTER additif 6 colonnes (4 annotation_*_date + 2 pivot_touch_date)
+✅ Script backfill + RFC-Pos-1 one-off backfill_signal_annotations.py
+✅ Frontend setMarkers (1/2a/2b/3 formes différenciées) + createPriceLine pivot
+✅ setVisibleRange centre chart pivot_first_touch ± b1.lookback
+✅ Autodetect chart_engine JS + ENV var DASHBOARD_CHART_ENGINE override (RFC-2)
+✅ +21 tests E2E (6 TS12 scoring + 6 OHLCV API + 9 LWC template render)
+✅ 0 régression Phase 2-3 (1476 PASS / 0 FAIL)
+✅ Coverage dashboard ≥ 85% — Ruff clean
+✅ Item 5 Pine Script skipped (RFC-9 acquittement)
+✅ Item 7 documentation launch_dashboard.bat + bundle README
+
+3ème FULL ACCEPTANCE consécutive Trader (DEC-042 + DEC-044 + DEC-045).
+
+Stand-by total :
+- Pas de Round 4 module 40 (DEC-045 acceptée)
+- Pas de brief module 41 OU module 38 prématuré
+
+Stand-by Jean-Yves PRÉALABLE audit visuel dashboard :
+1. Merge claude/pensive-nobel-319391 dans main
+2. python scripts/backfill_signal_annotations.py --db data/state.db
+3. launch_dashboard.bat → audit annotations LWC slider score 75
+4. Décision 3 paths : push tag v2.3.0 + module 38 / Round 4 custom
+   primitives (lignes verticales + rectangle zone trend) / module 41
+   recalibration scoring
+
+27ème cycle bidirectionnel #4-bis Phase 7-13bis (79ème cumulé).
+```
+
+---
+
+*DEC-045 FULL ACCEPTANCE émise par Claude Strategist le 2026-05-16 post-
+Trader Agent #2 Round 3 module 40 v2.0 commits 31df728 + 0f123fb (worktree
+claude/pensive-nobel-319391, GF-1 respecté). 11/11 critères acceptance
+MET, 7 items livrés (Item 5 Pine Script SKIPPED per RFC-9), RFC-Pos-1
+bonus one-off backfill annotations livré. +21 tests nets (1455 → 1476),
+0 régression Phase 2-3, Ruff clean. 3ème FULL ACCEPTANCE consécutive
+Trader (DEC-042 + DEC-044 + DEC-045) — pattern livraison stabilisé.
+Architecture clé : Pydantic OHLCV API + AnnotationDates pivot-based
+(RFC-1 Pivot.touches[0/-1].timestamp chartiste-fidèle) + SQLite 6 colonnes
+ALTER idempotent PRAGMA + LWC CDN @4.2.0 + SRI sha384 + self-host fallback
+Apache 2.0 + setMarkers annotations 1/2a/2b/3 formes différenciées +
+createPriceLine pivot horizontale + autodetect chart_engine JS + ENV var
+override + 2 div containers fallback explicit + Bootstrap alert-warning
+banner. Effort réel ~10h cohérent estimation M ~8-13h post-RFC adoption.
+Stand-by Jean-Yves audit visuel dashboard PRÉALABLE aux 3 paths arbitrage
+(1 push tag v2.3.0 + module 38 / 2 Round 4 custom primitives LWC
+ISeriesPrimitive / 3 module 41 recalibration scoring). 27ème cycle
+bidirectionnel #4-bis Phase 7-13bis (79ème cumulé). HEAD Trader 0f123fb
+jamais push GF-1.*
+
