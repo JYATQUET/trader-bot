@@ -51,9 +51,9 @@
     </h2>
     <div class="d-flex gap-2">
       <a class="btn btn-sm btn-outline-primary"
-         href="https://www.tradingview.com/chart/?symbol={{ tv_symbol }}"
+         href="https://www.tradingview.com/chart/?symbol={{ tv_symbol }}&interval=W"
          target="_blank" rel="noopener noreferrer"
-         title="Ouvrir {{ tv_symbol }} sur tradingview.com (nouvel onglet)">
+         title="Ouvrir {{ tv_symbol }} sur tradingview.com en weekly (nouvel onglet). TV n'a pas de paramètre URL public pour goto-date — utiliser le scroll horizontal sur tradingview.com.">
         ↗ Ouvrir sur TradingView
       </a>
       <button type="button" class="btn btn-sm btn-outline-secondary"
@@ -172,10 +172,18 @@
         borderVisible: false,
         wickUpColor: "#26a69a", wickDownColor: "#ef5350",
       });
+      // Reserve bottom 25% for volume overlay (Jean-Yves audit 2026-05-16
+      // — éviter superposition candles + volume).
+      candleSeries.priceScale().applyOptions({
+        scaleMargins: { top: 0.05, bottom: 0.28 },
+      });
       var volumeSeries = chart.addHistogramSeries({
         priceFormat: { type: "volume" },
-        priceScaleId: "",
-        scaleMargins: { top: 0.8, bottom: 0 },
+        priceScaleId: "volume",
+        color: "#26a69a",
+      });
+      chart.priceScale("volume").applyOptions({
+        scaleMargins: { top: 0.78, bottom: 0 },
       });
 
       // Pre-computed Unix-free ISO window (RFC-5/6 server-side compute).
@@ -195,6 +203,7 @@
           candleSeries.setData(data.candles);
           volumeSeries.setData(data.volumes);
           drawAnnotations(candleSeries);
+          _drawBreakoutLine(candleSeries, data.candles);
           try {
             chart.timeScale().setVisibleRange({
               from: fromIso, to: toIso,
@@ -231,13 +240,17 @@
       var pivotEur   = parseFloat("{{ signal.pivot_eur or 0 }}");
 
       var markers = [];
+      // Annotation 1 — mouvement haussier pré-pattern. Jean-Yves audit
+      // 2026-05-16 : arrowUp visible (au lieu de square peu lisible).
       if (anno1Start) {
         markers.push({
           time: anno1Start, position: "belowBar",
-          color: "#ca8a04", shape: "square",
-          text: "1 — Début trend",
+          color: "#ca8a04", shape: "arrowUp",
+          text: "1 — Trend haussier",
+          size: 2,
         });
       }
+      // 2a — début pattern : début TB ou début formation tasse.
       if (anno2a) {
         markers.push({
           time: anno2a, position: "belowBar",
@@ -245,6 +258,7 @@
           text: "2a — Début pattern",
         });
       }
+      // 2b — fin pattern : fin TB pré-BO ou début anse (pour TA).
       if (anno2b) {
         markers.push({
           time: anno2b, position: "belowBar",
@@ -270,18 +284,46 @@
         series.setMarkers(markers);
       }
 
-      // RFC-7 acquittement : MVP scope = markers + pivot price line.
-      // Custom primitives (lignes verticales + rectangle zone) = Round 4.
+      // Pivot horizontal — Jean-Yves audit 2026-05-16 : renommé "o"
+      // (début zone ascendante historique, pas le breakout level pertinent),
+      // couleur grise discrète. Le vrai breakout level = max(high) entre
+      // 2a et 2b (annotation pattern), tracé en bleu via _drawBreakoutLine.
       if (pivotEur > 0) {
         series.createPriceLine({
           price: pivotEur,
-          color: "#dc2626",
-          lineWidth: 2,
+          color: "#9ca3af",
+          lineWidth: 1,
           lineStyle: 2,
           axisLabelVisible: true,
-          title: "Pivot " + pivotEur.toFixed(2) + "€",
+          title: "o " + pivotEur.toFixed(2) + "€",
         });
       }
+    }
+
+    // Compute pattern breakout level = max(high) between annotation_2a
+    // and annotation_2b candles. Drawn as a blue horizontal line.
+    // Jean-Yves audit 2026-05-16 : "ligne au niveau de la cassure du
+    // pattern (en bleu)".
+    function _drawBreakoutLine(series, candles) {
+      var anno2a = "{{ signal.annotation_2a_date or '' }}";
+      var anno2b = "{{ signal.annotation_2b_date or '' }}";
+      if (!anno2a || !anno2b || !candles || !candles.length) return;
+      var maxHigh = 0;
+      for (var i = 0; i < candles.length; i++) {
+        var t = candles[i].time;
+        if (t >= anno2a && t <= anno2b) {
+          if (candles[i].high > maxHigh) maxHigh = candles[i].high;
+        }
+      }
+      if (maxHigh <= 0) return;
+      series.createPriceLine({
+        price: maxHigh,
+        color: "#1d4ed8",
+        lineWidth: 2,
+        lineStyle: 0,
+        axisLabelVisible: true,
+        title: "Cassure pattern " + maxHigh.toFixed(2) + "€",
+      });
     }
 
     if (document.readyState === "loading") {
@@ -370,84 +412,6 @@
     });
   });
   </script>
-</section>
-
-<section class="page-section">
-  <h2 data-bs-toggle="collapse" data-bs-target="#detail_score_body"
-      style="cursor:pointer;" aria-expanded="true">
-    <span class="me-2">▼</span>Détail score {{ signal.score_total }}/100
-  </h2>
-  <div id="detail_score_body" class="collapse show">
-  <div class="row g-3">
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Filter B</div>
-        <div class="value">{{ signal.score_filter_b }}/60</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Filter C</div>
-        <div class="value">{{ signal.score_filter_c }}/30</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Filter D</div>
-        <div class="value">{{ signal.score_filter_d }}/10</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Bonus</div>
-        <div class="value positive">+{{ signal.score_bonus }}</div>
-      </div>
-    </div>
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Malus</div>
-        <div class="value
-              {% if signal.score_malus > 0 %}negative{% endif %}">
-          -{{ signal.score_malus }}
-        </div>
-      </div>
-    </div>
-    <div class="col-6 col-md-2">
-      <div class="kpi-card">
-        <div class="label">Total</div>
-        <div class="value">{{ signal.score_total }}/100</div>
-      </div>
-    </div>
-  </div>
-
-  <table class="audit mt-3">
-    <thead>
-      <tr>
-        <th>Critère</th>
-        <th>Score</th>
-        <th>Raison</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for key in ['b1', 'b2', 'b3', 'b4', 'b5', 'b6',
-                     'c1', 'c2', 'c3', 'c4', 'd6',
-                     'bonus_ta_1bis', 'bonus_tb_compression',
-                     'malus_parabolic'] %}
-        {% if key in breakdown %}
-        <tr>
-          <td><code>{{ key }}</code></td>
-          <td>
-            {{ breakdown[key].score }}/{{ breakdown[key].max_score }}
-          </td>
-          <td class="small text-muted">
-            {{ breakdown[key].reason or '' }}
-          </td>
-        </tr>
-        {% endif %}
-      {% endfor %}
-    </tbody>
-  </table>
-  </div>{# /detail_score_body #}
 </section>
 
 <section class="page-section">
@@ -652,6 +616,84 @@
   </div>
   {% endif %}
   </div>{# /sections_chartiste_body #}
+</section>
+
+<section class="page-section">
+  <h2 data-bs-toggle="collapse" data-bs-target="#detail_score_body"
+      style="cursor:pointer;" aria-expanded="false">
+    <span class="me-2">▼</span>Détail score {{ signal.score_total }}/100
+  </h2>
+  <div id="detail_score_body" class="collapse">
+  <div class="row g-3">
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter B</div>
+        <div class="value">{{ signal.score_filter_b }}/60</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter C</div>
+        <div class="value">{{ signal.score_filter_c }}/30</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter D</div>
+        <div class="value">{{ signal.score_filter_d }}/10</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Bonus</div>
+        <div class="value positive">+{{ signal.score_bonus }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Malus</div>
+        <div class="value
+              {% if signal.score_malus > 0 %}negative{% endif %}">
+          -{{ signal.score_malus }}
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Total</div>
+        <div class="value">{{ signal.score_total }}/100</div>
+      </div>
+    </div>
+  </div>
+
+  <table class="audit mt-3">
+    <thead>
+      <tr>
+        <th>Critère</th>
+        <th>Score</th>
+        <th>Raison</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for key in ['b1', 'b2', 'b3', 'b4', 'b5', 'b6',
+                     'c1', 'c2', 'c3', 'c4', 'd6',
+                     'bonus_ta_1bis', 'bonus_tb_compression',
+                     'malus_parabolic'] %}
+        {% if key in breakdown %}
+        <tr>
+          <td><code>{{ key }}</code></td>
+          <td>
+            {{ breakdown[key].score }}/{{ breakdown[key].max_score }}
+          </td>
+          <td class="small text-muted">
+            {{ breakdown[key].reason or '' }}
+          </td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>{# /detail_score_body #}
 </section>
 
 <section class="page-section">
