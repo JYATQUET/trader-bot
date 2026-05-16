@@ -257,7 +257,8 @@ def main() -> int:
     end = pd.Timestamp(args.end)
 
     cache = OHLCVCache(Path(args.cache_dir))
-    provider = YFinanceProvider() if not args.no_fetch else None
+    # Attach cache to provider so fetch_ohlcv handles cache get/put automatically.
+    provider = YFinanceProvider(cache=cache) if not args.no_fetch else None
 
     db_path = Path(args.db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -268,14 +269,20 @@ def main() -> int:
         try:
             # Extend window for SMA warmup (2 extra years).
             fetch_start = start - pd.Timedelta(days=2 * 365)
-            daily = cache.load(ticker, interval="1d")
-            if (daily is None or daily.empty) and provider is not None:
-                logger.info("[{}] cache miss — fetching yfinance", ticker)
-                daily = provider.fetch_ohlcv(
-                    ticker, start=fetch_start.date(), end=end.date(),
-                    interval="1d",
+            daily: pd.DataFrame | None = None
+            if provider is not None:
+                # Provider transparently handles cache (use_cache=True default).
+                bundle = provider.fetch_ohlcv(
+                    ticker, fetch_start.date(), end.date(),
+                    frequency="daily",
                 )
-                cache.save(ticker, "1d", daily)
+                daily = bundle.adjusted if bundle is not None else None
+            else:
+                # --no-fetch mode: read from cache directly.
+                cached = cache.get(ticker, "daily")
+                if cached is not None:
+                    ohlcv, _actions, _meta = cached
+                    daily = ohlcv
         except Exception as err:
             logger.exception("[{}] data fetch failed: {}", ticker, err)
             continue
