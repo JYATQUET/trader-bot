@@ -30,10 +30,10 @@ from pydantic import BaseModel
 from trader_bot.data.cache import OHLCVCache
 from trader_bot.utils.logging import logger
 
-# Cache root — must match convention of scripts/backfill_signals_historical.py
-# (default --cache-dir cache/ohlcv). OHLCVCache expects ``<root>/<frequency>/<ticker>.parquet``.
-# Env var override possible Phase 5+ if needed.
-DEFAULT_CACHE_ROOT = Path("cache/ohlcv")
+# Cache root — canonical OHLCVCache convention :
+# OHLCVCache(root) expects ``<root>/ohlcv/<frequency>/<ticker>.parquet``
+# (cache.py docstring §Layout). Env var override possible Phase 5+ if needed.
+DEFAULT_CACHE_ROOT = Path("cache")
 
 # ISO date regex (Query pattern, FastAPI 0.110+ syntax).
 _ISO_DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"

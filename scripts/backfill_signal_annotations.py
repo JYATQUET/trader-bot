@@ -60,11 +60,11 @@ def main() -> int:  # noqa: PLR0915
         help="SQLite DB path with the signals table",
     )
     parser.add_argument(
-        "--cache-dir", default="cache/ohlcv",
+        "--cache-dir", default="cache",
         help=(
-            "OHLCV parquet cache root — must match convention of "
-            "scripts/backfill_signals_historical.py "
-            "(``<root>/daily/<ticker>.parquet``)."
+            "OHLCV parquet cache root — canonical convention "
+            "``<root>/ohlcv/<frequency>/<ticker>.parquet`` "
+            "(see ``src/trader_bot/data/cache.py`` docstring §Layout)."
         ),
     )
     parser.add_argument(

@@ -237,8 +237,14 @@ def main() -> int:
         help="SQLite DB path (created if missing)",
     )
     parser.add_argument(
-        "--cache-dir", default="cache/ohlcv",
-        help="OHLCV parquet cache root",
+        "--cache-dir", default="cache",
+        help=(
+            "OHLCV parquet cache root — canonical convention "
+            "``<root>/ohlcv/<frequency>/<ticker>.parquet`` "
+            "(see ``src/trader_bot/data/cache.py`` docstring §Layout). "
+            "Earlier default ``cache/ohlcv`` created a buggy double "
+            "``cache/ohlcv/ohlcv/`` sub-tree (post-DEC-045 fix)."
+        ),
     )
     parser.add_argument(
         "--config", default=str(V2_YAML),
