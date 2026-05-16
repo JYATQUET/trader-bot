@@ -204,6 +204,7 @@
           volumeSeries.setData(data.volumes);
           drawAnnotations(candleSeries);
           _drawBreakoutLine(candleSeries, data.candles);
+          _drawTrendLine(chart, data.candles);
           try {
             chart.timeScale().setVisibleRange({
               from: fromIso, to: toIso,
@@ -252,54 +253,45 @@
       var anno2b     = subWeeksIso(1);   // 1 sem avant BO
 
       var markers = [];
-      // Annotation 1 — mouvement haussier pré-pattern. Jean-Yves audit
-      // 2026-05-16 : arrowUp visible (au lieu de square peu lisible).
-      if (anno1Start) {
+      // Jean-Yves audit R8 2026-05-16 : tous les markers en arrowDown
+      // aboveBar (cohérence visuelle avec "3" BO), trend 1 séparée
+      // en LineSeries diagonale (cf. _drawTrendLine).
+      //
+      // o — début zone ascendante (début trend pré-pattern) — gris.
+      if (anno1Start && pivotEur > 0) {
         markers.push({
-          time: anno1Start, position: "belowBar",
-          color: "#ca8a04", shape: "arrowUp",
-          text: "1 — Trend haussier",
+          time: anno1Start, position: "aboveBar",
+          color: "#9ca3af", shape: "arrowDown",
+          text: "o " + pivotEur.toFixed(2) + "€",
           size: 2,
         });
       }
-      // 2a — début pattern : début TB ou début formation tasse.
+      // 2a — début pattern TB (base serrée) / début tasse (TA) — bleu.
       if (anno2a) {
         markers.push({
-          time: anno2a, position: "belowBar",
-          color: "#1a73e8", shape: "circle",
+          time: anno2a, position: "aboveBar",
+          color: "#1a73e8", shape: "arrowDown",
           text: "2a — Début pattern",
+          size: 2,
         });
       }
-      // 2b — fin pattern : fin TB pré-BO ou début anse (pour TA).
+      // 2b — fin pattern TB (pré-BO) / début anse (TA) — bleu.
       if (anno2b) {
         markers.push({
-          time: anno2b, position: "belowBar",
-          color: "#1a73e8", shape: "circle",
+          time: anno2b, position: "aboveBar",
+          color: "#1a73e8", shape: "arrowDown",
           text: "2b — Fin pattern",
+          size: 2,
         });
       }
+      // 3 — Breakout — mauve.
       if (anno3) {
-        // Jean-Yves 2026-05-16 : BO marker mauve aboveBar (plus visible)
-        // au lieu de vert belowBar discret.
         markers.push({
           time: anno3, position: "aboveBar",
           color: "#9333ea", shape: "arrowDown",
           text: "3 — BO",
           size: 2,
         });
-        // Marker 'o' label (pivot zone) aboveBar 2 sem avant BO — Jean-Yves
-        // audit 2026-05-16 : visible directement sur le chart, complète
-        // la ligne grise horizontale axis-label (right side).
-        if (pivotEur > 0) {
-          var boTs = new Date(anno3 + "T00:00:00Z");
-          var oTs = new Date(boTs.getTime() - 14 * 86400000);
-          var oIso = oTs.toISOString().slice(0, 10);
-          markers.push({
-            time: oIso, position: "aboveBar",
-            color: "#9ca3af", shape: "circle",
-            text: "o " + pivotEur.toFixed(2) + "€",
-          });
-        }
       }
       // LWC requires markers sorted ascending by time.
       markers.sort(function(a, b) {
@@ -323,6 +315,52 @@
           title: "o " + pivotEur.toFixed(2) + "€",
         });
       }
+    }
+
+    // Diagonal trend line from anno_1_start to anno_1_end — Jean-Yves
+    // audit R8 2026-05-16 : flèche ascendante qui SUIT le mouvement
+    // haussier (au lieu d'un marker point unique). LWC v4 ne supporte
+    // pas les arrows diagonales programmatiques (Round 4 ISeriesPrimitive),
+    // donc work-around : addLineSeries avec 2 points = ligne droite.
+    function _drawTrendLine(chart, candles) {
+      var bo = "{{ signal.date_bo_weekly }}";
+      if (!bo || !candles || !candles.length) return;
+      var boDate = new Date(bo + "T00:00:00Z");
+      var startIso = new Date(boDate.getTime() - 44 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      var endIso = new Date(boDate.getTime() - 24 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      // Find closest candles to start/end by time string comparison.
+      var startCandle = null, endCandle = null;
+      for (var i = 0; i < candles.length; i++) {
+        if (!startCandle && candles[i].time >= startIso) {
+          startCandle = candles[i];
+        }
+        if (!endCandle && candles[i].time >= endIso) {
+          endCandle = candles[i];
+          break;
+        }
+      }
+      if (!startCandle || !endCandle) return;
+      var trendSeries = chart.addLineSeries({
+        color: "#1d4ed8",
+        lineWidth: 3,
+        lineStyle: 0,
+        crosshairMarkerVisible: false,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      trendSeries.setData([
+        { time: startCandle.time, value: startCandle.low },
+        { time: endCandle.time, value: endCandle.high },
+      ]);
+      // Arrow head at trend end (label "1 — Trend").
+      trendSeries.setMarkers([{
+        time: endCandle.time, position: "inBar",
+        color: "#1d4ed8", shape: "arrowUp",
+        text: "1 — Trend haussier",
+        size: 2,
+      }]);
     }
 
     // Compute pattern breakout level = max(high) between approximated

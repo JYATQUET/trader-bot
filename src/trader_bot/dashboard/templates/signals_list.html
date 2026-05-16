@@ -114,7 +114,7 @@
           <td>{{ row.signal.ticker }}</td>
           <td>{{ row.signal.market or '-' }}</td>
           <td>{{ row.signal.pattern_type or '-' }}</td>
-          <td>{{ row.signal.date_bo_weekly }}</td>
+          <td>{{ row.signal.date_bo_weekly|dmy }}</td>
           <td>
             {% if row.signal.pivot_eur is not none %}
               {{ '%.3f'|format(row.signal.pivot_eur) }}
