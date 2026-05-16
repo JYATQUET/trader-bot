@@ -41,25 +41,37 @@
 </section>
 
 <section class="page-section">
-  <h2>Chart TradingView</h2>
-  <p class="text-muted small mb-2">
-    Chart fourni par TradingView (externe, requiert internet).
-    Symbole : <code>{{ tv_symbol }}</code>.
-    Si le chart ne s'affiche pas, vérifier le mapping
-    <code>configs/tradingview_ticker_mapping.yaml</code>.
-  </p>
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">
+      Chart TradingView
+      <span class="ms-2 text-muted" style="font-size:0.7em; cursor:help;"
+            data-bs-toggle="tooltip" data-bs-placement="right"
+            data-bs-html="true"
+            title="Symbole : <code>{{ tv_symbol }}</code>.<br>Si le chart ne s'affiche pas, vérifier le mapping <code>configs/tradingview_ticker_mapping.yaml</code>.">ℹ️</span>
+    </h2>
+    <button type="button" class="btn btn-sm btn-outline-secondary"
+            onclick="toggleChartFullscreen()" id="chart_fullscreen_btn"
+            title="Agrandir / réduire">
+      ⛶ Plein écran
+    </button>
+  </div>
 
-  <div id="tradingview_widget" style="height: 600px;
-       border: 1px solid #e3e8ef; border-radius: 4px;
-       background: #f6f8fb; display: flex; align-items: center;
-       justify-content: center;">
-    <span class="text-muted">Chargement du chart TradingView…</span>
+  <div id="tradingview_widget_container" style="position:relative;">
+    <div id="tradingview_widget" style="height: 800px;
+         border: 1px solid #e3e8ef; border-radius: 4px;
+         background: #f6f8fb; display: flex; align-items: center;
+         justify-content: center;">
+      <span class="text-muted">Chargement du chart TradingView…</span>
+    </div>
   </div>
 
   <script src="https://s3.tradingview.com/tv.js"
           onerror="document.getElementById('tradingview_widget').innerHTML='&lt;div class=&quot;alert alert-warning m-3&quot;&gt;Chart TradingView indisponible (tv.js failed to load). Vérifier la connexion réseau.&lt;/div&gt;'"></script>
   <script>
   // RFC-4 — graceful fallback if widget fails to render.
+  // + Jean-Yves 2026-05-16 : disable allow_symbol_change to prevent
+  //   AAPL fallback popup when EURONEXT:JEN-style symbols are not in
+  //   the free tv.js data feed.
   (function() {
     var tvSymbol = "{{ tv_symbol }}";
     var container = document.getElementById("tradingview_widget");
@@ -89,13 +101,49 @@
         "details": true,
         "hotlist": false,
         "calendar": false,
-        "locale": "fr"
+        "locale": "fr",
+        "allow_symbol_change": false,
+        "hide_top_toolbar": false,
+        "hide_legend": false
       });
     } catch (err) {
       console.error("TradingView widget error", err);
       showFallback(String(err));
     }
   })();
+
+  // Fullscreen toggle (Jean-Yves 2026-05-16).
+  function toggleChartFullscreen() {
+    var c = document.getElementById("tradingview_widget");
+    var btn = document.getElementById("chart_fullscreen_btn");
+    if (c.style.height === "800px" || c.style.height === "") {
+      c.style.height = "92vh";
+      c.style.position = "fixed";
+      c.style.top = "3vh";
+      c.style.left = "2vw";
+      c.style.width = "96vw";
+      c.style.zIndex = "9999";
+      btn.innerHTML = "✕ Quitter plein écran";
+    } else {
+      c.style.height = "800px";
+      c.style.position = "";
+      c.style.top = "";
+      c.style.left = "";
+      c.style.width = "";
+      c.style.zIndex = "";
+      btn.innerHTML = "⛶ Plein écran";
+    }
+  }
+
+  // Bootstrap tooltip init.
+  document.addEventListener("DOMContentLoaded", function() {
+    var els = document.querySelectorAll('[data-bs-toggle="tooltip"]');
+    els.forEach(function(el) {
+      if (typeof bootstrap !== "undefined" && bootstrap.Tooltip) {
+        new bootstrap.Tooltip(el);
+      }
+    });
+  });
   </script>
 </section>
 
@@ -174,6 +222,47 @@
 
 <section class="page-section">
   <h2>Sections chartiste (format module 37septies)</h2>
+
+  {# Jean-Yves 2026-05-16 : afficher dates approximatives des annotations
+     1/2a/2b/3 (calcul exact via Module 40 Charting Library + Pine Script). #}
+  <div class="alert alert-light border small mb-3">
+    <strong>📍 Annotations chartiste — dates approximatives</strong>
+    <small class="text-muted ms-1">
+      (calcul exact via Module 40 Charting Library + Pine Script à venir)
+    </small>
+    <ul class="mb-0 mt-2">
+      <li>
+        <strong>1 — Tendance haussière préalable</strong> :
+        environ {{ signal.date_bo_weekly }} -13 sem → -8 sem
+        (b1 trend Boik window)
+      </li>
+      <li>
+        <strong>2a — Début pattern {{ signal.pattern_type or 'N/A' }}</strong> :
+        environ {{ signal.date_bo_weekly }} -8 sem
+        {% if signal.pattern_type == 'TA' %}
+          (high pré-tasse)
+        {% elif signal.pattern_type == 'TB' %}
+          (début base serrée)
+        {% endif %}
+      </li>
+      <li>
+        <strong>2b — Fin pattern (juste avant BO)</strong> :
+        environ {{ signal.date_bo_weekly }} -1 sem
+        (micro base 5j daily pré-BO)
+      </li>
+      <li>
+        <strong>3 — Breakout</strong> :
+        {{ signal.date_bo_weekly }} (weekly close)
+        {% if signal.date_bo_daily %}
+          / {{ signal.date_bo_daily }} (daily candle BO)
+        {% endif %}
+        {% if 'c2' in breakdown and breakdown['c2'].value is mapping
+              and breakdown['c2'].value.vol_ratio is not none %}
+          — vol ×{{ '%.2f'|format(breakdown['c2'].value.vol_ratio) }} MA20
+        {% endif %}
+      </li>
+    </ul>
+  </div>
 
   <h3 class="h6 mt-3">1. Identification visuelle pattern</h3>
   <p class="small text-muted">
@@ -296,39 +385,32 @@
   </div>
   {% endif %}
 
-  <div class="row g-3">
-    <div class="col-12 col-md-6">
-      <form method="post"
-            action="/signals/{{ signal.signal_id }}/validate">
-        <div class="mb-2">
-          <label for="validate_notes" class="form-label small">
-            Notes (validation)
-          </label>
-          <textarea class="form-control form-control-sm" rows="2"
-                    id="validate_notes" name="notes"
-                    placeholder="e.g. TB clean BO 2013-11"></textarea>
-        </div>
-        <button type="submit" class="btn btn-success btn-sm">
-          ✓ Valider
-        </button>
-      </form>
-    </div>
-    <div class="col-12 col-md-6">
-      <form method="post"
-            action="/signals/{{ signal.signal_id }}/reject">
-        <div class="mb-2">
-          <label for="reject_notes" class="form-label small">
-            Notes (rejet)
-          </label>
-          <textarea class="form-control form-control-sm" rows="2"
-                    id="reject_notes" name="notes"
-                    placeholder="e.g. point haut, drawdown trop large"></textarea>
-        </div>
-        <button type="submit" class="btn btn-outline-danger btn-sm">
-          ✗ Rejeter
-        </button>
-      </form>
-    </div>
+  {# Jean-Yves 2026-05-16 : 1 seul textarea, 2 boutons en dessous. #}
+  <div class="mb-2">
+    <label for="arb_notes" class="form-label small">
+      Notes (optionnelles)
+    </label>
+    <textarea class="form-control form-control-sm" rows="3"
+              id="arb_notes"
+              placeholder="e.g. TB clean BO 2013-11 / point haut, drawdown trop large…"></textarea>
+  </div>
+  <div class="d-flex gap-2">
+    <form method="post"
+          action="/signals/{{ signal.signal_id }}/validate"
+          onsubmit="document.getElementById('validate_notes_hidden').value=document.getElementById('arb_notes').value">
+      <input type="hidden" id="validate_notes_hidden" name="notes" value="">
+      <button type="submit" class="btn btn-success btn-sm">
+        ✓ Valider
+      </button>
+    </form>
+    <form method="post"
+          action="/signals/{{ signal.signal_id }}/reject"
+          onsubmit="document.getElementById('reject_notes_hidden').value=document.getElementById('arb_notes').value">
+      <input type="hidden" id="reject_notes_hidden" name="notes" value="">
+      <button type="submit" class="btn btn-outline-danger btn-sm">
+        ✗ Rejeter
+      </button>
+    </form>
   </div>
 </section>
 
