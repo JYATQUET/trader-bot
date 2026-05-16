@@ -12545,3 +12545,147 @@ ISeriesPrimitive / 3 module 41 recalibration scoring). 27ème cycle
 bidirectionnel #4-bis Phase 7-13bis (79ème cumulé). HEAD Trader 0f123fb
 jamais push GF-1.*
 
+---
+
+## 2026-05-16 — 🚀 GO module 41 — recalibration scoring engine v2.1 (Option C choisie par Jean-Yves post-audit COR.LS 165)
+
+**Brief** : [`docs/briefs/brief_module_41_scoring_recalibration_v1_0.md`](../docs/briefs/brief_module_41_scoring_recalibration_v1_0.md)
+
+### Contexte décision Jean-Yves 2026-05-16
+
+Post-DEC-045 module 40 Lightweight Charts opérationnel + 9 rounds UX fixes (commits `63798ae` → `2225206`), audit visuel chartiste Jean-Yves sur signal COR.LS 165 (BO 27-02-2015, score 75/100 "Bonne opportunité") révèle un **faux positif** :
+
+| Élément | Détecté | Chartiste réel |
+|---|---|---|
+| Pivot | **2.18€** (zone historique 2013) | **~3.10€** (cassure pattern TB pré-BO 2014-2015) |
+| Écart | — | **~42%** |
+
+**Cause** : `detect_pivot_horizontal` `lookback_weeks=78` (~18 mois) trop large pour pattern LSL TA/TB typique 16-32 sem.
+
+**4 options proposées Jean-Yves** :
+- A : heuristique BO-{68,44,1} (work-around — casse ATOSS)
+- B : adaptive (effort moyen)
+- **C : Module 41 root cause** (recalibration scoring engine) ✅ CHOISI
+- D : sliders UI ajustables (UX lourde)
+
+**Mandat Jean-Yves** : "C" → recalibration scoring root cause, vraie solution long-terme.
+
+### Mission module 41
+
+Recalibrer `detect_pivot_horizontal` + scoring engine pour aligner Pivot.touches sur le pattern récent chartiste pertinent + rejeter faux positifs détection précoce + filtrer patterns insuffisamment formés.
+
+### Scope 8 items M ~5-8h
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Réduction `lookback_weeks` YAML 78 → 32 (Trader libre proposer autre valeur via RFC, bornes [24, 40]) | S ~1h |
+| 2 | Filter C obligatoire score ≥ 75 (downgrade vs reject — Trader propose mécanisme) | M ~2h |
+| 3 | Pattern duration min 16 sem (`pivot.touches[-1].date - touches[0].date < min` → reject) | S ~1-2h |
+| 4 | Tests BLIND Corticeira A/B/C + 11 exemples DEC-042 + COR.LS 165 re-detect | S ~2h |
+| 5 | Backfill historical re-run complet (backup `state.db` → `state.db.backup_v2.0` AVANT) | M ~2-3h |
+| 6 | Audit comparatif markdown `docs/audits/calibration_v2.1_comparison.md` | S ~1-2h |
+| 7 | Module 40 revert R7 work-around (chart utilise SQLite dates recalibrées) — conditional Round 4 | XS ~30 min |
+| 8 | Commit + handoff | XS ~30 min |
+
+### 10 conditions DEC-046 acceptance (brief §4)
+
+1. `lookback_weeks` reduced 78 → 32 (ou Trader proposed)
+2. Filter C obligatoire pour score ≥ 75
+3. Pattern duration min 16 sem enforced
+4. **Cluster Corticeira B nov 2013 PRÉSERVÉ** (vrai positif chartiste OBLIGATOIRE)
+5. Re-run 11 exemples DEC-042 : ≥ 8/11 préservés
+6. Backfill complet ré-exécuté + backup DB v2.0
+7. Audit comparatif livré
+8. 0 régression Phase 2-3
+9. Coverage scoring engine ≥ 85%
+10. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+- Si 1-10 MET → DEC-046 émise → re-audit visuel Jean-Yves COR.LS 165 (expected pivot ~3.10€) → Item 7 Module 40 revert R7 → Module 38 exits LSL débloqué
+- Si Cluster Corticeira B disparaît → STOP escalation Strategist + Jean-Yves arbitrage thresholds
+- Si COR.LS 165 re-detect garde pivot 2.18€ → investigation Filter B sub-conditions additionnelle
+
+### Rappels critiques
+
+- **GF-1** : no push sans Jean-Yves — worktree only
+- **GF-8 #4-bis** : grep authoritative avant implémentation
+- **Backup DB obligatoire** : `data/state.db` → `data/state.db.backup_v2.0` AVANT re-run backfill (rollback possible)
+- **Préservation backward compat** : `charter_version="v1.1"` boolean default + scored separate functions (RFC-1 module 39 v2.0)
+- **Préservation calibration DEC-042** : Cluster Corticeira B nov 2013 = vrai positif chartiste OBLIGATOIRE
+- **Pas de modification charter conventions LSL** (Miss_Monde p.7 source autoritative)
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief — focus RFC :
+   - Valeur `lookback_weeks` empirique (probe sur 11 exemples DEC-042)
+   - Mécanisme Filter C obligatoire (downgrade vs reject vs flag-only)
+   - Threshold `min_pattern_weeks` (16 sem strict ou adaptive)
+   - Préservation Cluster Corticeira B + COR.LS 165 re-detect pertinent
+2. Strategist acquittement RFCs (DEC-046 conditions ajustées si besoin)
+3. Trader Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance → DEC-046
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO module 41 — recalibration scoring engine v2.1 (Option C Jean-Yves)
+
+Brief : docs/briefs/brief_module_41_scoring_recalibration_v1_0.md
+
+Contexte : post-DEC-045 module 40 LWC + 9 rounds UX fixes, audit visuel
+Jean-Yves sur COR.LS 165 (BO 27-02-2015, score 75/100) révèle un faux
+positif : pivot détecté 2.18 EUR (zone historique 2013) vs pivot
+chartiste réel ~3.10 EUR (cassure pattern TB pré-BO 2014-2015), écart
+42%. Cause : detect_pivot_horizontal lookback_weeks=78 trop large
+(LSL pattern TA/TB typique 16-32 sem).
+
+Mandat Jean-Yves : "C" = module 41 root cause (vs work-around heuristique).
+
+Mission : recalibrer scoring engine pour aligner Pivot.touches sur le
+pattern récent chartiste + rejeter faux positifs détection précoce
+(Filter C=0 + score≥75 = downgrade) + filtrer patterns insuffisamment
+formés (pattern duration min 16 sem).
+
+Scope 8 items M ~5-8h :
+1. lookback_weeks 78 -> 32 YAML (Trader libre proposer 24-40 via RFC)
+2. Filter C obligatoire pour score >= 75 (Trader propose downgrade vs reject)
+3. Pattern duration min 16 sem (pivot.touches[-1] - touches[0] >= 16w)
+4. Tests BLIND Corticeira A/B/C + 11 exemples DEC-042 + COR.LS 165
+5. Backfill historical re-run (backup state.db -> state.db.backup_v2.0 AVANT)
+6. Audit comparatif markdown
+7. Module 40 revert R7 work-around (Round 4 conditional)
+8. Commit + handoff
+
+10 conditions DEC-046 acceptance (brief §4) :
+- Cluster Corticeira B nov 2013 PRÉSERVÉ (vrai positif chartiste obligatoire)
+- 11 exemples DEC-042 : >= 8/11 préservés
+- Re-detect COR.LS 165 : pivot doit donner ~3.10 EUR (pas 2.18 EUR)
+- 0 régression Phase 2-3
+
+Workflow Round 2 -> 3 :
+1. Round 2 pre-code review brief (RFC focus lookback value empirique +
+   Filter C mechanism + pattern duration threshold)
+2. Strategist acquittement RFCs
+3. Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance DEC-046
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative), backward compat
+charter_version='v1.1' + backup DB obligatoire AVANT backfill re-run.
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 41 émis par Claude Strategist le 2026-05-16 post-DEC-045
+FULL ACCEPTANCE module 40 v2.0 + 9 rounds UX fixes + audit visuel
+chartiste Jean-Yves COR.LS 165 révélant faux positif pivot detection
+(2.18 EUR historique vs ~3.10 EUR chartiste réel, écart 42%).
+Mandat Jean-Yves "C" = recalibration scoring root cause vs work-around
+heuristique. Effort cible M ~5-8h Trader. Pre-requis : aucun (Module 40
+LWC chart opérationnel pour audit comparatif pre/post recalibration).
+Phase 13ter ouverte (post-DEC-045 module 40 audit visuel). 28ème cycle
+bidirectionnel #4-bis Phase 7-13ter (80ème cumulé). HEAD strategist :
+à venir post-commit brief.*
+
