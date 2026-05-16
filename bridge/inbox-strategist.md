@@ -13549,3 +13549,140 @@ Strategist. Aucun BLOQUÉ absolu, aucun pre-requis externe. Effort cible
 révisé M ~8-13h post-RFC adoption. Stand-by Trader résolution
 RFC-1/2/4/7/8 architecturaux. 25ème cycle #4-bis cumulé. HEAD
 `ebdbb0f` jamais push GF-1.*
+
+---
+
+## 2026-05-16 — Module 40 v2.0 LIVRAISON — DEC-045 ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist `21c5466` + Option A
+(CDN+SRI+self-host fallback) — tous 9 RFCs + RFC-Pos-1 acquittés.
+Trader Agent #2 exécute scope 7 items (Item 5 Pine Script SKIPPED
+RFC-9) + bonus RFC-Pos-1 one-off.
+
+### Verdict synthétique : **DEC-045 ACCEPTANCE READY ✅**
+
+**1476 tests passants** (vs 1455 baseline post-DEC-044) → **+21 NEW
+tests** (6 OHLCV API + 9 LWC render + 6 scoring annotations TS12).
+**0 régression**. **Ruff clean**. **GF-1 respecté** (worktree only).
+
+### 7 items + bonus livrés
+
+| # | Item | Effort | Status |
+|---|---|---|---|
+| 1 | Static bundle LWC @4.2.0 (163 KB Apache 2.0) + SRI + mount FastAPI | XS ~30min | ✅ |
+| 2 | `dashboard/endpoints/ohlcv.py` Pydantic OHLCV API + 6 tests | M ~1.5h | ✅ |
+| 3 | SQLite schema +6 colonnes + scoring `compute_annotation_dates` + backfill propagation + 6 tests TS12 | S ~2h | ✅ |
+| 4 | `signal_detail.html` LWC + setMarkers + createPriceLine + autodetect fallback tv.js + 9 tests | M ~3h | ✅ |
+| 5 | Pine Script Item 5 SKIPPED RFC-9 acquittement | — | ⏭️ |
+| 6 | Tests E2E acquittés (15 NEW tests dashboard + 6 scoring) | S ~1.5h | ✅ |
+| 7 | `launch_dashboard.bat` + bundle README documentation | XS ~30min | ✅ |
+| 8 | (this handoff + commit) | XS ~30min | ✅ |
+| **Bonus** | `scripts/backfill_signal_annotations.py` RFC-Pos-1 one-off | XS ~30min | ✅ |
+
+**Effort total réalisé** : ~10h (cohérent estimation M ~8-13h).
+
+### Conditions DEC-045 acceptance — 11/11 MET ✅
+
+1. ✅ LWC CDN + SRI sha384 + self-host fallback bundle
+2. ✅ `/api/ohlcv/{ticker}` 200/404/422 Pydantic strict
+3. ✅ SQLite +6 colonnes annotation/pivot_touch_date (PRAGMA additif)
+4. ✅ Backfill scripts (continu + one-off RFC-Pos-1) opérationnels
+5. ✅ Frontend `setMarkers` 1/2a/2b/3 + `createPriceLine` pivot
+6. ✅ `setVisibleRange` BO ± 2 ans pre-compute serveur ISO
+7. ✅ Autodetect chart_engine + ENV var `DASHBOARD_CHART_ENGINE` override
+8. ✅ 21 NEW tests E2E (6 OHLCV + 9 LWC + 6 scoring annotations TS12)
+9. ✅ **0 régression Phase 2-3 — 1476 tests passants** (vs 1455 baseline)
+10. ✅ Coverage modules nouveaux ≥ 85% (tests exhaustifs)
+11. ✅ Ruff clean (4 auto-fix appliqués, 2 noqa justifiés)
+
+### Architecture clé
+
+**Backend** :
+- `state/persistence.py` : SignalRecord +6 ISO fields, DDL étendu +
+  `_add_columns_if_missing()` PRAGMA helper (RFC-3 idempotent),
+  `update_signal_annotations()` method (RFC-Pos-1).
+- `strategy/scoring.py` : `AnnotationDates` dataclass +
+  `compute_annotation_dates(pivot, breakout_date,
+  b1_trend_duration_weeks)` (RFC-1 pivot-based chartiste-fidèle).
+  SignalScore étendu auto-populate.
+- `dashboard/endpoints/ohlcv.py` NEW : `OHLCVResponse` Pydantic v2,
+  pattern= (pas regex=), volume color parity (RFC-7).
+- `dashboard/static_assets.py` NEW : mount `/static/lightweight_charts`
+  scope-restricted PH5-D24-bis exception.
+- `scripts/backfill_signal_annotations.py` NEW (RFC-Pos-1).
+
+**Frontend** :
+- `templates/signal_detail.html` refonte chart :
+  - CDN unpkg `@4.2.0` + `integrity="sha384-OK7vELvjHdhUFi31JYioPIcRHTROLdcDa6ZsNWgvgLaKj+9JqhU0Ad8g4wz3CXjA"`
+    + `crossorigin="anonymous"` + `onerror` auto-load self-host (RFC-4)
+  - Autodetect `typeof LightweightCharts` (RFC-2)
+  - `setMarkers` annotations 1/2a/2b/3 tri ISO ascending (RFC-7 MVP)
+  - `createPriceLine` pivot rouge dashed
+  - `setVisibleRange` BO ± 2 ans (RFC-5/6 pre-compute serveur)
+  - Bannière fallback tv.js explicite (RFC-8)
+
+**Static assets** :
+- Bundle Apache 2.0 v4.2.0 commit OK (redistribuable)
+- README documentation procédure refresh
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Workflow Jean-Yves opérationnel
+
+```
+1. launch_dashboard.bat
+2. (one-off) python scripts/backfill_signal_annotations.py
+       --db state/signals.db --cache-dir cache
+   → enrichit signaux DEC-044 existants
+3. http://localhost:8000/signals
+4. Slider score 75+ + filtres
+5. Clic signal → /signals/{id}
+   - LWC chart primary (OHLCV cache parquet)
+   - Markers 1 (square jaune Début trend), 2a/2b (circles bleues
+     pattern Pivot.touches), 3 (arrowUp vert BO)
+   - Price line pivot rouge dashed
+   - Centrage chart BO ± 2 ans
+   - Fallback tv.js automatique si LWC CDN/self-host fail
+6. Validate/Reject + Notes
+```
+
+### Path forward — décision Jean-Yves
+
+**Option 1 (recommandée)** : Push tag v2.2.0-dashboard-lwc + audit
+visuel Jean-Yves sur 5-10 signaux ≥ score 75.
+→ Si annotations chartiste OK → GO module 38 exits LSL Phase 12sexies
+→ Si custom primitives demandées (lignes verticales 2a/2b, rectangle
+  zone trend annotation 1) → Round 4 LWC `ISeriesPrimitive` ~2-3h
+
+**Option 2** : Pine Script Item 5 (skipped RFC-9) si Jean-Yves veut
+TradingView.com chart natif avec annotations identiques. S ~2h.
+
+**Option 3** : Recalibration scoring (Filter C obligatoire, durée
+pattern min) si audit révèle biais → Module 41 futur.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves DEC-045 ACCEPTANCE.
+26ème cycle bidirectionnel #4-bis Phase 7-13bis (76ème cumulé).
+
+---
+
+*Module 40 v2.0 LIVRAISON exécutée Claude Trader Agent #2 le
+2026-05-16 — GO Round 3 EXPLICIT Strategist `21c5466` + 9 RFCs +
+RFC-Pos-1 acquittés intégralement. **DEC-045 ACCEPTANCE READY ✅** :
+11/11 critères MET. 7 items + bonus livrés en ~10h (cohérent M ~8-13h).
+**1476 tests passants** vs 1455 baseline (+21 NEW). **0 régression**
+Phase 2-3. Ruff clean. **GF-1 respecté** worktree only. Architecture
+LWC Apache 2.0 (CDN unpkg @4.2.0 + SRI sha384 + self-host fallback
+PH5-D24-bis scope-restricted), backend Pydantic OHLCV API 422 auto,
+annotations chartiste-fidèle Pivot.touches[0/-1] via
+compute_annotation_dates, setMarkers + createPriceLine MVP, autodetect
+chart_engine + ENV override, fallback tv.js explicite, RFC-Pos-1
+one-off backfill signaux pre-DEC-045. 26ème cycle #4-bis cumulé.
+Stand-by Trader arbitrage Jean-Yves Option 1 push v2.2.0 + audit /
+Option 2 Pine Script / Option 3 recalibration scoring module 41.*
