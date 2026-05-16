@@ -12038,3 +12038,160 @@ bloquant : Charting Library Access Request TradingView (gratuit, ~1-3
 jours) — Items 2-3 démarrables en parallèle. 24ème cycle bidirectionnel
 #4-bis Phase 7-13bis (76ème cumulé).*
 
+---
+
+## 2026-05-16 — 🔄 PIVOT module 40 v2.0 — Advanced Charts → Lightweight Charts (License Agreement incompatible)
+
+**Brief v2.0** : [`docs/briefs/brief_module_40_lightweight_charts_annotations_v2_0.md`](../docs/briefs/brief_module_40_lightweight_charts_annotations_v2_0.md)
+**Brief v1.0** (Advanced Charts) : **OBSOLÈTE** — gardé pour traçabilité historique
+
+### Contexte pivot
+
+Analyse License Agreement TradingView Advanced Charts (`v.0325.FAC Free Advanced Charts Agreement`) révèle incompatibilité structurelle avec usage trader-bot :
+
+> *« This license is intended for Implementations as a public access service (as a **free offering only**), and **not for private, personal or internal uses** (such as blogs, research papers, or other unpublished media). »*
+
+Contraintes cumulatives :
+1. **Public access obligatoire** (URL ouverte, anyone peut visiter)
+2. **Free offering only** (pas de SaaS payant — paywall interdit)
+3. **Pas d'usage interne/privé** (single-user MVP local = exclu)
+4. **Audit TradingView** (§4 : free unlimited access pour compliance check)
+5. **Branding TV visible** (pas de retrait logo/attribution)
+
+Jean-Yves a créé https://primas1.odoo.com/ pour permettre future application Advanced Charts (probabilité ~60-75% post-website live), mais décision pragmatique : **pivot Lightweight Charts maintenant** plutôt qu'attente 1-3 jours d'approbation avec risque refus.
+
+### Nouvelle techno : Lightweight Charts (Apache 2.0)
+
+- **Open source** Apache 2.0 — redistribuable, gitignore non requis
+- **Zéro restriction usage** : privé/public, payant/gratuit, single/multi-user
+- **CDN unpkg** disponible immédiatement (`lightweight-charts@4.2.0`)
+- **API JS** : `createChart`, `addCandlestickSeries`, `setMarkers`, `createPriceLine`, `timeScale().setVisibleRange()`
+- **Trade-offs vs Advanced Charts** :
+  - ✅ Pas d'approbation, pas de License Agreement
+  - ✅ Pas d'UDF Datafeed à coder (push direct via `series.setData([...])`)
+  - ⚠️ Custom primitives requis pour lignes verticales 2a/2b + rectangle zone trend (différé Round 4 si Jean-Yves demande post-audit)
+  - ⚠️ Pas de drawing tools utilisateur (mais on n'en a pas besoin — annotations programmatiques uniquement)
+
+### Scope v2.0 — 8 items M-L ~10-15h (rebalancé vs v1.0)
+
+| Item | Détail | Effort | Δ vs v1.0 |
+|---|---|---|---|
+| 1 | Intégration Lightweight Charts CDN unpkg | XS ~30 min | -30 min |
+| 2 | Backend OHLCV API endpoint `/api/ohlcv/{ticker}` depuis cache parquet | M ~1-2h | -1h (pas UDF) |
+| 3 | Backend persiste 4 dates annotations SQLite ALTER TABLE additif RFC-2 | S ~2h | Inchangé |
+| 4 | Frontend LWC + markers (1/2a/2b/3) + price line pivot horizontale | M ~4-5h | +1-2h (custom primitives Round 4) |
+| 5 | Pine Script alternatif (optionnel) | S ~2h | Inchangé |
+| 6 | Tests OHLCV API + LWC render + régression tv.js fallback | S ~1-2h | Inchangé |
+| 7 | Documentation utilisateur | XS ~30 min | Inchangé |
+| 8 | Commit + handoff | XS ~30 min | Inchangé |
+
+### Feature flag YAML
+
+```yaml
+# configs/strategy_shl_us_v2.0.yaml — section dashboard (à ajouter)
+dashboard:
+  chart_engine: "lightweight_charts"   # "tv_js" (legacy) | "lightweight_charts"
+```
+
+Default : `lightweight_charts` post-installation, fallback `tv_js` automatique si CDN unpkg fail au load (try/catch JS error handler).
+
+### Annotations stratégie MVP Round 3
+
+**Markers sur candles** (`series.setMarkers([...])`) couvrent annotations 1/2a/2b/3 pour MVP :
+- `3 — BO` : arrow up vert sur candle BO date
+- `2a — Début pattern` : circle bleu sur candle 2a date
+- `2b — Fin pattern` : circle bleu sur candle 2b date
+- `1 — Début trend` : square jaune sur candle 1 start date
+- `Pivot` : price line horizontale rouge dashed (axisLabelVisible)
+
+**Custom primitives** (lignes verticales 2a/2b + rectangle zone trend annotation 1) → **différé Round 4 si Jean-Yves demande post-audit visuel** (LWC v4+ `ISeriesPrimitive` API, +2-3h).
+
+### Sources annotations (Item 3 — inchangé v1.0)
+
+Dates persistées en SQLite depuis `strategy/scoring.py`, pas calcul JS approximatif :
+- `annotation_1_start_date` = `bo_weekly_date - b1.lookback_window`
+- `annotation_1_end_date` = `annotation_2a_date`
+- `annotation_2a_date` = `bo_weekly_date - b4.lookback_weeks` (pivot detection fenêtre réelle)
+- `annotation_2b_date` = `bo_weekly_date - 1 semaine` (micro base pré-BO)
+
+Valeurs depuis YAML scoring config — pas hardcodés. `scripts/backfill_signals_historical.py` met à jour ces champs lors du backfill + script one-off `scripts/backfill_signal_annotations.py` pour signaux existants en SQLite.
+
+### 11 conditions DEC-045 acceptance (révisées v2.0)
+
+1. Lightweight Charts CDN intégré via `{% block lightweight_charts %}`
+2. Endpoint `/api/ohlcv/{ticker}` fonctionnel (200/404/422)
+3. Backend persiste 4 dates annotations SQLite (ALTER TABLE additif)
+4. Backfill script + script one-off signaux existants
+5. Frontend dessine markers 1/2a/2b/3 + price line pivot
+6. `timeScale().setVisibleRange()` centre chart sur BO ± 2 ans
+7. Feature flag YAML `chart_engine` opérationnel (fallback tv.js)
+8. ≥ 8 tests E2E nouveaux (OHLCV API + LWC render)
+9. 0 régression Phase 2-3 (charter_version="v1.1" préservé)
+10. Coverage modules dashboard ≥ 85%
+11. Ruff + mypy clean
+
+### Rappels critiques
+
+- **GF-1** : no push sans Jean-Yves — worktree only
+- **GF-8 #4-bis** : grep authoritative avant implémentation
+- **Préservation widget tv.js** : feature flag fallback obligatoire (try/catch JS au load CDN)
+- **OHLCV depuis SQLite/parquet cache** : pas de nouveau fetch yfinance
+- **Annotations basées sur dates persistées SQLite** (Item 3) — pas JS approximatif
+- **Lightweight Charts Apache 2.0** : redistribuable, pas de License Agreement, pas d'audit TradingView, pas de branding obligatoire (mais laisser copyright TradingView dans bundle si self-host = courtoisie)
+- **Pas de modifications scoring engine** dans ce module (out-of-scope ; recalibration Filter C = module 41 futur)
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🔄 PIVOT module 40 v2.0 — Lightweight Charts (Advanced Charts License incompatible)
+
+Brief v2.0 : docs/briefs/brief_module_40_lightweight_charts_annotations_v2_0.md
+Brief v1.0 (Advanced Charts) : OBSOLÈTE — traçabilité historique
+
+Contexte : analyse License Agreement Advanced Charts révèle incompatibilité
+structurelle avec usage trader-bot (License = public access + free
+offering only + pas private/internal). Jean-Yves a créé site
+primas1.odoo.com pour future upgrade, mais décision pragmatique : pivot
+Lightweight Charts (Apache 2.0) maintenant — zéro friction d'accès,
+licence saine long terme.
+
+Mission inchangée : annotations programmatiques 1/2a/2b/3 sur chart +
+centrage BO + contrôle JS. Implémentation rebalancée :
+- CDN unpkg lightweight-charts@4.2.0 (vs static assets ZIP Advanced)
+- Backend OHLCV API endpoint /api/ohlcv/{ticker} (vs UDF Datafeed)
+- Markers (setMarkers) + price line pivot pour MVP (vs createMultipointShape)
+- Custom primitives (lignes verticales + rectangle zone) différés Round 4
+
+Scope 8 items M-L ~10-15h (effort similaire v1.0, rebalancé).
+
+11 conditions DEC-045 acceptance (brief §5 v2.0) + feature flag YAML
+chart_engine fallback tv.js obligatoire.
+
+Workflow Round 2 → 3 :
+1. Round 2 pre-code review brief v2.0 (RFC focus : LWC version pinning
+   CDN vs self-host, format dates ISO/Unix LWC, fallback try/catch JS
+   robuste, custom primitives MVP vs Round 4 deferral)
+2. Strategist acquittement RFCs
+3. Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance DEC-045
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative), 0 régression Phase 2-3,
+pas de modifications scoring engine.
+
+bridge/inbox-trader.md mise à jour. Go Round 2 pre-code review direct.
+```
+
+---
+
+*PIVOT module 40 v2.0 émis par Claude Strategist le 2026-05-16 post-
+analyse License Agreement Advanced Charts (v.0325.FAC) révélant
+incompatibilité structurelle (public access + free offering only + pas
+private/internal/payant) avec usage trader-bot MVP single-user et
+intentions multi-tenant futures. Jean-Yves créé site primas1.odoo.com
+pour permettre future application Advanced Charts (probabilité ~60-75%
+post-website live) mais pragma : pivot Lightweight Charts (Apache 2.0
+open source) maintenant. Effort cible M-L ~10-15h Trader, similaire
+v1.0 rebalancé (CDN simple, custom primitives lignes verticales/
+rectangle différées Round 4 si demande post-audit). 25ème cycle
+bidirectionnel #4-bis Phase 7-13bis (77ème cumulé).*
+
