@@ -56,6 +56,24 @@
     </button>
   </div>
 
+  {# Jean-Yves 2026-05-16 : note limitation widget tv.js gratuit
+     pour Euronext Brussels (JEN.BR, LOTB.BR, etc.) et Euronext Lisbon
+     (COR.LS). TradingView a le symbole mais le data feed est restreint
+     dans le widget gratuit. Module 40 Charting Library résoudra. #}
+  {% if tv_symbol and (':JEN' in tv_symbol or ':LOTB' in tv_symbol
+                       or ':COR' in tv_symbol or ':PIC' in tv_symbol
+                       or ':RES' in tv_symbol or ':FAGR' in tv_symbol
+                       or ':VAL8' in tv_symbol or ':DIB' in tv_symbol
+                       or ':MTV' in tv_symbol) %}
+  <div class="alert alert-info small mb-2 py-2">
+    ⚠️ Le widget TradingView gratuit a des limitations data feed pour
+    certaines bourses Euronext (Brussels, Lisbon) et Borsa Italiana.
+    Si le chart affiche un popup ou tombe sur AAPL, c'est une
+    limitation TradingView, pas notre bot. Module 40 (Charting Library
+    + Pine Script) résoudra définitivement.
+  </div>
+  {% endif %}
+
   <div id="tradingview_widget_container" style="position:relative;">
     <div id="tradingview_widget" style="height: 800px;
          border: 1px solid #e3e8ef; border-radius: 4px;
@@ -113,27 +131,64 @@
   })();
 
   // Fullscreen toggle (Jean-Yves 2026-05-16).
-  function toggleChartFullscreen() {
+  // Adds an overlay "Quitter" button always visible at top-right when
+  // fullscreen is active, plus Escape key handler.
+  var _fullscreenOverlayBtn = null;
+  function _isChartFullscreen() {
+    var c = document.getElementById("tradingview_widget");
+    return c.style.position === "fixed";
+  }
+  function _enterFullscreen() {
     var c = document.getElementById("tradingview_widget");
     var btn = document.getElementById("chart_fullscreen_btn");
-    if (c.style.height === "800px" || c.style.height === "") {
-      c.style.height = "92vh";
-      c.style.position = "fixed";
-      c.style.top = "3vh";
-      c.style.left = "2vw";
-      c.style.width = "96vw";
-      c.style.zIndex = "9999";
-      btn.innerHTML = "✕ Quitter plein écran";
-    } else {
-      c.style.height = "800px";
-      c.style.position = "";
-      c.style.top = "";
-      c.style.left = "";
-      c.style.width = "";
-      c.style.zIndex = "";
-      btn.innerHTML = "⛶ Plein écran";
+    c.style.height = "92vh";
+    c.style.position = "fixed";
+    c.style.top = "3vh";
+    c.style.left = "2vw";
+    c.style.width = "96vw";
+    c.style.zIndex = "9999";
+    btn.innerHTML = "✕ Quitter plein écran";
+    // Sticky overlay button — always visible at top-right.
+    _fullscreenOverlayBtn = document.createElement("button");
+    _fullscreenOverlayBtn.type = "button";
+    _fullscreenOverlayBtn.id = "chart_fullscreen_overlay_btn";
+    _fullscreenOverlayBtn.innerHTML = "✕ Quitter plein écran (Esc)";
+    _fullscreenOverlayBtn.style.cssText =
+      "position:fixed; top:1vh; right:2vw; z-index:10000;"
+      + " padding:0.5rem 1rem; background:#dc3545; color:white;"
+      + " border:none; border-radius:4px; font-weight:600;"
+      + " cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3);";
+    _fullscreenOverlayBtn.onclick = _exitFullscreen;
+    document.body.appendChild(_fullscreenOverlayBtn);
+  }
+  function _exitFullscreen() {
+    var c = document.getElementById("tradingview_widget");
+    var btn = document.getElementById("chart_fullscreen_btn");
+    c.style.height = "800px";
+    c.style.position = "";
+    c.style.top = "";
+    c.style.left = "";
+    c.style.width = "";
+    c.style.zIndex = "";
+    btn.innerHTML = "⛶ Plein écran";
+    if (_fullscreenOverlayBtn) {
+      _fullscreenOverlayBtn.remove();
+      _fullscreenOverlayBtn = null;
     }
   }
+  function toggleChartFullscreen() {
+    if (_isChartFullscreen()) {
+      _exitFullscreen();
+    } else {
+      _enterFullscreen();
+    }
+  }
+  // Escape key handler.
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && _isChartFullscreen()) {
+      _exitFullscreen();
+    }
+  });
 
   // Bootstrap tooltip init.
   document.addEventListener("DOMContentLoaded", function() {
@@ -223,8 +278,10 @@
 <section class="page-section">
   <h2>Sections chartiste (format module 37septies)</h2>
 
-  {# Jean-Yves 2026-05-16 : afficher dates approximatives des annotations
-     1/2a/2b/3 (calcul exact via Module 40 Charting Library + Pine Script). #}
+  {# Jean-Yves 2026-05-16 : dates approximatives annotations
+     1/2a/2b/3. Pattern TA/TB LSL : 4-8 mois (16-32 sem). Calculs JS
+     pour avoir des vraies dates (pas du texte "-N sem"). Calcul exact
+     via Module 40 Charting Library + Pine Script à venir. #}
   <div class="alert alert-light border small mb-3">
     <strong>📍 Annotations chartiste — dates approximatives</strong>
     <small class="text-muted ms-1">
@@ -233,22 +290,27 @@
     <ul class="mb-0 mt-2">
       <li>
         <strong>1 — Tendance haussière préalable</strong> :
-        environ {{ signal.date_bo_weekly }} -13 sem → -8 sem
-        (b1 trend Boik window)
+        <span id="anno_1_start_date">…</span> →
+        <span id="anno_1_end_date">…</span>
+        <small class="text-muted">(b1 trend ~5 mois pré-pattern)</small>
       </li>
       <li>
         <strong>2a — Début pattern {{ signal.pattern_type or 'N/A' }}</strong> :
-        environ {{ signal.date_bo_weekly }} -8 sem
-        {% if signal.pattern_type == 'TA' %}
-          (high pré-tasse)
-        {% elif signal.pattern_type == 'TB' %}
-          (début base serrée)
-        {% endif %}
+        <span id="anno_2a_date">…</span>
+        <small class="text-muted">
+          {% if signal.pattern_type == 'TA' %}
+            (high pré-tasse, ~6 mois avant BO)
+          {% elif signal.pattern_type == 'TB' %}
+            (début base serrée, ~6 mois avant BO)
+          {% else %}
+            (début pattern)
+          {% endif %}
+        </small>
       </li>
       <li>
         <strong>2b — Fin pattern (juste avant BO)</strong> :
-        environ {{ signal.date_bo_weekly }} -1 sem
-        (micro base 5j daily pré-BO)
+        <span id="anno_2b_date">…</span>
+        <small class="text-muted">(micro base 5j daily pré-BO)</small>
       </li>
       <li>
         <strong>3 — Breakout</strong> :
@@ -263,6 +325,29 @@
       </li>
     </ul>
   </div>
+  <script>
+  // Compute annotation dates from BO weekly (LSL pattern 16-32 sem).
+  // Source: Jean-Yves ATOSS example 2026-05-16 (1: déc 2014-avril 2015 /
+  // 2a: 4 mai 2015 / 2b: 12 oct 2015 / 3: 19 oct 2015). Pattern = ~24 sem,
+  // trend pré-pattern = ~20 sem.
+  (function() {
+    var boStr = "{{ signal.date_bo_weekly }}";
+    if (!boStr) return;
+    var bo = new Date(boStr + "T00:00:00Z");
+    function subWeeks(weeks) {
+      var d = new Date(bo.getTime() - weeks * 7 * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+    var anno1Start = document.getElementById("anno_1_start_date");
+    var anno1End = document.getElementById("anno_1_end_date");
+    var anno2a = document.getElementById("anno_2a_date");
+    var anno2b = document.getElementById("anno_2b_date");
+    if (anno1Start) anno1Start.textContent = subWeeks(44);  // ~10 mois avant
+    if (anno1End) anno1End.textContent = subWeeks(24);      // ~6 mois avant
+    if (anno2a) anno2a.textContent = subWeeks(24);          // ~6 mois avant
+    if (anno2b) anno2b.textContent = subWeeks(1);           // 1 sem avant
+  })();
+  </script>
 
   <h3 class="h6 mt-3">1. Identification visuelle pattern</h3>
   <p class="small text-muted">
