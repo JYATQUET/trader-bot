@@ -253,19 +253,11 @@
       var anno2b     = subWeeksIso(1);   // 1 sem avant BO
 
       var markers = [];
-      // Jean-Yves audit R8 2026-05-16 : tous les markers en arrowDown
-      // aboveBar (cohérence visuelle avec "3" BO), trend 1 séparée
-      // en LineSeries diagonale (cf. _drawTrendLine).
-      //
-      // o — début zone ascendante (début trend pré-pattern) — gris.
-      if (anno1Start && pivotEur > 0) {
-        markers.push({
-          time: anno1Start, position: "aboveBar",
-          color: "#9ca3af", shape: "arrowDown",
-          text: "o " + pivotEur.toFixed(2) + "€",
-          size: 2,
-        });
-      }
+      // Jean-Yves audit R9 2026-05-16 : "o" (début zone ascendante) =
+      // ligne horizontale solide continue au niveau du pivot, label
+      // "Début zone ascendante X.XX€" au début de la ligne (= anno_1_start).
+      // Pas de marker séparé : c'est la price line solide qui porte le label.
+      // (Implémenté via _drawOriginLine ci-dessous, pas un marker.)
       // 2a — début pattern TB (base serrée) / début tasse (TA) — bleu.
       if (anno2a) {
         markers.push({
@@ -301,18 +293,22 @@
         series.setMarkers(markers);
       }
 
-      // Pivot horizontal — Jean-Yves audit 2026-05-16 : renommé "o"
-      // (début zone ascendante historique, pas le breakout level pertinent),
-      // couleur grise discrète. Le vrai breakout level = max(high) entre
-      // 2a et 2b (annotation pattern), tracé en bleu via _drawBreakoutLine.
+      // Pivot horizontal — Jean-Yves audit R9 2026-05-16 :
+      // - Style solide continu (lineStyle 0, lineWidth 2) au lieu de
+      //   pointillé fin -> meilleure lisibilité
+      // - Label "Début zone ascendante X.XX€" comme "Cassure pattern"
+      //   (vs "o X.XX€" précédent peu explicite)
+      // Reste une ligne horizontale full-width (LWC priceLine limitation).
+      // L'alignement marker-au-niveau-pivot demanderait un custom
+      // primitive ISeriesPrimitive (Round 4 futur).
       if (pivotEur > 0) {
         series.createPriceLine({
           price: pivotEur,
           color: "#9ca3af",
-          lineWidth: 1,
-          lineStyle: 2,
+          lineWidth: 2,
+          lineStyle: 0,
           axisLabelVisible: true,
-          title: "o " + pivotEur.toFixed(2) + "€",
+          title: "Début zone ascendante " + pivotEur.toFixed(2) + "€",
         });
       }
     }
