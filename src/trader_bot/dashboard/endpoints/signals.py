@@ -17,7 +17,8 @@ back to ``/signals/{id}`` after persistence.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+import os
+from datetime import UTC, date, datetime, timedelta
 from importlib.resources import files
 from typing import Any
 
@@ -161,6 +162,19 @@ def signal_detail(
             "signal {} breakdown_json invalid; using empty dict", signal_id,
         )
     tv_symbol = ticker_yf_to_tv(signal.ticker)
+
+    # DEC-045 module 40 v2.0 / RFC-5 + RFC-6 — pre-compute LWC visible
+    # window server-side (BO ± 2 ans avant, 6 mois après) ISO strict.
+    try:
+        bo_date = date.fromisoformat(signal.date_bo_weekly)
+    except ValueError:
+        bo_date = datetime.now(UTC).date()
+    lwc_from = (bo_date - timedelta(days=2 * 365)).isoformat()
+    lwc_to = (bo_date + timedelta(days=180)).isoformat()
+    # RFC-2 — autodetect chart_engine côté JS, ENV var override
+    # ``DASHBOARD_CHART_ENGINE=tv_js`` pour debug régression.
+    chart_engine_override = os.getenv("DASHBOARD_CHART_ENGINE", "")
+
     ctx = _base_context(request, persistence, active_page="signals_detail")
     ctx.update({
         "signal": signal,
@@ -170,6 +184,9 @@ def signal_detail(
         "level_badge_class": _level_badge_class(signal.level),
         "level_label": _level_label(signal.level),
         "breakdown": breakdown,
+        "lwc_visible_from_iso": lwc_from,
+        "lwc_visible_to_iso": lwc_to,
+        "chart_engine": chart_engine_override,
     })
     return _templates.TemplateResponse(request, "signal_detail.html", ctx)
 

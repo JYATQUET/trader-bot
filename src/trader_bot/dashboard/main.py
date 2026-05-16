@@ -46,9 +46,11 @@ import uvicorn
 from trader_bot.dashboard.app import DashboardConfig, create_app
 from trader_bot.dashboard.endpoints import (
     extend_app_with_audit_router,
+    extend_app_with_ohlcv_router,
     extend_app_with_signals_router,
     extend_app_with_web_router,
 )
+from trader_bot.dashboard.static_assets import extend_app_with_static_assets
 from trader_bot.state.persistence import PersistenceStore
 from trader_bot.state.types import OperatingMode
 from trader_bot.utils.logging import configure_logging, logger
@@ -117,6 +119,8 @@ def dashboard_run(
         extend_app_with_audit_router(app)
         extend_app_with_web_router(app)
         extend_app_with_signals_router(app)
+        extend_app_with_ohlcv_router(app)
+        extend_app_with_static_assets(app)
     except ValueError as exc:
         logger.bind(
             event="dashboard_refused",

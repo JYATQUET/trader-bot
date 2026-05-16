@@ -43,11 +43,11 @@
 <section class="page-section">
   <div class="d-flex justify-content-between align-items-center mb-2">
     <h2 class="mb-0">
-      Chart TradingView
+      Chart Lightweight Charts
       <span class="ms-2 text-muted" style="font-size:0.7em; cursor:help;"
             data-bs-toggle="tooltip" data-bs-placement="right"
             data-bs-html="true"
-            title="Symbole : <code>{{ tv_symbol }}</code>.<br>Si le chart ne s'affiche pas, vérifier le mapping <code>configs/tradingview_ticker_mapping.yaml</code>.">ℹ️</span>
+            title="Données OHLCV depuis cache local (parquet). Bascule automatique sur tv.js si Lightweight Charts indisponible.">ℹ️</span>
     </h2>
     <button type="button" class="btn btn-sm btn-outline-secondary"
             onclick="toggleChartFullscreen()" id="chart_fullscreen_btn"
@@ -56,100 +56,250 @@
     </button>
   </div>
 
-  {# Jean-Yves 2026-05-16 : note limitation widget tv.js gratuit
-     pour Euronext Brussels (JEN.BR, LOTB.BR, etc.) et Euronext Lisbon
-     (COR.LS). TradingView a le symbole mais le data feed est restreint
-     dans le widget gratuit. Module 40 Charting Library résoudra. #}
-  {% if tv_symbol and (':JEN' in tv_symbol or ':LOTB' in tv_symbol
-                       or ':COR' in tv_symbol or ':PIC' in tv_symbol
-                       or ':RES' in tv_symbol or ':FAGR' in tv_symbol
-                       or ':VAL8' in tv_symbol or ':DIB' in tv_symbol
-                       or ':MTV' in tv_symbol) %}
-  <div class="alert alert-info small mb-2 py-2">
-    ⚠️ Le widget TradingView gratuit a des limitations data feed pour
-    certaines bourses Euronext (Brussels, Lisbon) et Borsa Italiana.
-    Si le chart affiche un popup ou tombe sur AAPL, c'est une
-    limitation TradingView, pas notre bot. Module 40 (Charting Library
-    + Pine Script) résoudra définitivement.
-  </div>
-  {% endif %}
+  {# DEC-045 module 40 v2.0 — Lightweight Charts primary, tv.js fallback.
+     RFC-8 acquittement : 2 containers conditionnels, autodetect côté
+     JS via typeof LightweightCharts. RFC-1 annotations sourcées
+     pivot.touches dans le backend (chartiste-fidèle). #}
 
-  <div class="alert alert-info small py-2 mb-2">
-    💡 Le widget gratuit n'a pas d'API pour centrer sur une date passée.
-    Le chart démarre sur la période actuelle.
-    <strong>Scroller vers la gauche</strong> pour voir le pattern détecté
-    au <code>{{ signal.date_bo_weekly }}</code>.
-    Module 40 (Charting Library) résoudra ce point via
-    <code>setVisibleRange(from, to)</code>.
+  <div id="lwc_chart_container" style="height: 800px;
+       border: 1px solid #e3e8ef; border-radius: 4px;
+       background: #f6f8fb;">
+    <div id="lwc_loader" style="height: 100%; display: flex;
+         align-items: center; justify-content: center;">
+      <span class="text-muted">Chargement du chart…</span>
+    </div>
+  </div>
+  <div id="lwc_fallback_banner" class="alert alert-warning small mt-2 py-2"
+       style="display:none;">
+    ⚠️ Lightweight Charts CDN indisponible — bascule automatique sur
+    le widget TradingView tv.js (legacy DEC-044).
   </div>
 
-  <div id="tradingview_widget_container" style="position:relative;">
+  {# Hidden tv.js container — shown only on LWC fallback. #}
+  <div id="tradingview_widget_container"
+       style="position:relative; display:none;">
     <div id="tradingview_widget" style="height: 800px;
          border: 1px solid #e3e8ef; border-radius: 4px;
          background: #f6f8fb; display: flex; align-items: center;
          justify-content: center;">
-      <span class="text-muted">Chargement du chart TradingView…</span>
+      <span class="text-muted">Chargement du chart TradingView (fallback)…</span>
     </div>
   </div>
 
-  <script src="https://s3.tradingview.com/tv.js"
-          onerror="document.getElementById('tradingview_widget').innerHTML='&lt;div class=&quot;alert alert-warning m-3&quot;&gt;Chart TradingView indisponible (tv.js failed to load). Vérifier la connexion réseau.&lt;/div&gt;'"></script>
+  {# RFC-4 acquittement Option A : CDN unpkg @4.2.0 + SRI hash sha384
+     + crossorigin anonymous + onerror auto-load self-host fallback. #}
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"
+          integrity="sha384-OK7vELvjHdhUFi31JYioPIcRHTROLdcDa6ZsNWgvgLaKj+9JqhU0Ad8g4wz3CXjA"
+          crossorigin="anonymous"
+          onerror="(function(){var s=document.createElement('script');s.src='/static/lightweight_charts/lightweight-charts.standalone.production.js';document.head.appendChild(s);})()"></script>
   <script>
-  // RFC-4 — graceful fallback if widget fails to render.
-  // + Jean-Yves 2026-05-16 : disable allow_symbol_change to prevent
-  //   AAPL fallback popup when EURONEXT:JEN-style symbols are not in
-  //   the free tv.js data feed.
+  // DEC-045 module 40 v2.0 — Lightweight Charts setup with autodetect
+  // fallback to tv.js (RFC-2 + RFC-8 acquittement).
   (function() {
-    var tvSymbol = "{{ tv_symbol }}";
-    var container = document.getElementById("tradingview_widget");
-    function showFallback(msg) {
-      container.innerHTML =
-        '<div class="alert alert-warning m-3">'
-        + 'Chart non disponible pour <code>' + tvSymbol
-        + '</code> sur TradingView. ' + (msg || '')
-        + '</div>';
+    // Allow ENV var override at server-side : if Jinja context set
+    // ``chart_engine == 'tv_js'`` we skip LWC entirely (debug/regression).
+    var forceTvJs = "{{ chart_engine|default('') }}" === "tv_js";
+
+    function loadTvJsFallback(reason) {
+      console.warn("LWC fallback to tv.js:", reason);
+      var lwc = document.getElementById("lwc_chart_container");
+      var banner = document.getElementById("lwc_fallback_banner");
+      var tvc = document.getElementById("tradingview_widget_container");
+      lwc.style.display = "none";
+      banner.style.display = "block";
+      tvc.style.display = "block";
+      // Inject tv.js dynamically only on fallback to avoid unnecessary
+      // network round-trips when LWC works.
+      var tvScript = document.createElement("script");
+      tvScript.src = "https://s3.tradingview.com/tv.js";
+      tvScript.onload = function() {
+        if (typeof TradingView === "undefined") return;
+        new TradingView.widget({
+          "symbol": "{{ tv_symbol }}",
+          "interval": "W",
+          "container_id": "tradingview_widget",
+          "studies": ["BB@tv-basicstudies"],
+          "theme": "light",
+          "autosize": true,
+          "save_image": false,
+          "details": true,
+          "locale": "fr",
+          "allow_symbol_change": false,
+        });
+      };
+      document.head.appendChild(tvScript);
     }
-    if (typeof TradingView === "undefined") {
-      showFallback("tv.js non chargé.");
-      return;
-    }
-    try {
-      new TradingView.widget({
-        "symbol": tvSymbol,
-        "interval": "W",
-        "container_id": "tradingview_widget",
-        "studies": [
-          "BB@tv-basicstudies",
-          "MAExp@tv-basicstudies"
-        ],
-        "theme": "light",
-        "autosize": true,
-        "save_image": false,
-        "details": true,
-        "hotlist": false,
-        "calendar": false,
-        "locale": "fr",
-        "allow_symbol_change": false,
-        "hide_top_toolbar": false,
-        "hide_legend": false
+
+    // Defer init until DOM ready and LWC bundle script tag has had a
+    // chance to load (CDN or onerror-triggered self-host fallback).
+    function initLwc() {
+      if (forceTvJs) {
+        loadTvJsFallback("ENV chart_engine=tv_js");
+        return;
+      }
+      if (typeof LightweightCharts === "undefined") {
+        loadTvJsFallback("LightweightCharts undefined after script load");
+        return;
+      }
+
+      var container = document.getElementById("lwc_chart_container");
+      var loader = document.getElementById("lwc_loader");
+
+      // Clear loader and create chart.
+      loader.style.display = "none";
+      var chart = LightweightCharts.createChart(container, {
+        width: container.clientWidth,
+        height: 800,
+        layout: { background: { color: "#ffffff" },
+                  textColor: "#1a1a1a" },
+        grid: { vertLines: { color: "#e3e8ef" },
+                horzLines: { color: "#e3e8ef" } },
+        timeScale: { timeVisible: false, secondsVisible: false,
+                     borderColor: "#5b6b7c" },
+        rightPriceScale: { borderColor: "#5b6b7c" },
+        crosshair: { mode: 1 },
       });
-    } catch (err) {
-      console.error("TradingView widget error", err);
-      showFallback(String(err));
+      var candleSeries = chart.addCandlestickSeries({
+        upColor: "#26a69a", downColor: "#ef5350",
+        borderVisible: false,
+        wickUpColor: "#26a69a", wickDownColor: "#ef5350",
+      });
+      var volumeSeries = chart.addHistogramSeries({
+        priceFormat: { type: "volume" },
+        priceScaleId: "",
+        scaleMargins: { top: 0.8, bottom: 0 },
+      });
+
+      // Pre-computed Unix-free ISO window (RFC-5/6 server-side compute).
+      var fromIso = "{{ lwc_visible_from_iso }}";
+      var toIso = "{{ lwc_visible_to_iso }}";
+      var ticker = "{{ signal.ticker }}";
+      var url = "/api/ohlcv/" + encodeURIComponent(ticker)
+              + "?from_date=" + fromIso + "&to_date=" + toIso
+              + "&resolution=W";
+
+      fetch(url)
+        .then(function(r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function(data) {
+          candleSeries.setData(data.candles);
+          volumeSeries.setData(data.volumes);
+          drawAnnotations(candleSeries);
+          try {
+            chart.timeScale().setVisibleRange({
+              from: fromIso, to: toIso,
+            });
+          } catch (rangeErr) {
+            console.warn("setVisibleRange failed:", rangeErr);
+          }
+          // Auto-resize on viewport change.
+          window.addEventListener("resize", function() {
+            chart.applyOptions({ width: container.clientWidth });
+          });
+        })
+        .catch(function(err) {
+          console.error("OHLCV fetch failed:", err);
+          loader.style.display = "flex";
+          loader.innerHTML =
+            '<div class="alert alert-warning m-3">'
+            + 'Erreur chargement OHLCV pour <code>' + ticker
+            + '</code>: ' + err.message
+            + '. Le ticker doit être en cache parquet '
+            + '(<code>scripts/backfill_signals_historical.py</code>).'
+            + '</div>';
+        });
+    }
+
+    function drawAnnotations(series) {
+      // RFC-1 acquittement : 4 ISO dates server-computed via
+      // compute_annotation_dates(pivot, breakout_date) from Pivot.touches.
+      var anno1Start = "{{ signal.annotation_1_start_date or '' }}";
+      var anno1End   = "{{ signal.annotation_1_end_date or '' }}";
+      var anno2a     = "{{ signal.annotation_2a_date or '' }}";
+      var anno2b     = "{{ signal.annotation_2b_date or '' }}";
+      var anno3      = "{{ signal.date_bo_weekly }}";
+      var pivotEur   = parseFloat("{{ signal.pivot_eur or 0 }}");
+
+      var markers = [];
+      if (anno1Start) {
+        markers.push({
+          time: anno1Start, position: "belowBar",
+          color: "#ca8a04", shape: "square",
+          text: "1 — Début trend",
+        });
+      }
+      if (anno2a) {
+        markers.push({
+          time: anno2a, position: "belowBar",
+          color: "#1a73e8", shape: "circle",
+          text: "2a — Début pattern",
+        });
+      }
+      if (anno2b) {
+        markers.push({
+          time: anno2b, position: "belowBar",
+          color: "#1a73e8", shape: "circle",
+          text: "2b — Fin pattern",
+        });
+      }
+      if (anno3) {
+        markers.push({
+          time: anno3, position: "belowBar",
+          color: "#16a34a", shape: "arrowUp",
+          text: "3 — BO",
+        });
+      }
+      // LWC requires markers sorted ascending by time.
+      markers.sort(function(a, b) {
+        return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+      });
+      if (markers.length > 0) {
+        series.setMarkers(markers);
+      }
+
+      // RFC-7 acquittement : MVP scope = markers + pivot price line.
+      // Custom primitives (lignes verticales + rectangle zone) = Round 4.
+      if (pivotEur > 0) {
+        series.createPriceLine({
+          price: pivotEur,
+          color: "#dc2626",
+          lineWidth: 2,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: "Pivot " + pivotEur.toFixed(2) + "€",
+        });
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", function() {
+        // Short delay so the SRI/fallback <script> tag has time to
+        // populate window.LightweightCharts before we test for it.
+        setTimeout(initLwc, 50);
+      });
+    } else {
+      setTimeout(initLwc, 50);
     }
   })();
 
-  // Fullscreen toggle (Jean-Yves 2026-05-16).
-  // Adds an overlay "Quitter" button always visible at top-right when
-  // fullscreen is active, plus Escape key handler.
+  // Fullscreen toggle — targets whichever chart container is visible
+  // (LWC primary or tv.js fallback). DEC-045 RFC-8 aware.
   var _fullscreenOverlayBtn = null;
+  function _currentChartContainer() {
+    var lwc = document.getElementById("lwc_chart_container");
+    if (lwc && lwc.style.display !== "none") return lwc;
+    return document.getElementById("tradingview_widget");
+  }
   function _isChartFullscreen() {
-    var c = document.getElementById("tradingview_widget");
-    return c.style.position === "fixed";
+    var c = _currentChartContainer();
+    return c && c.style.position === "fixed";
   }
   function _enterFullscreen() {
-    var c = document.getElementById("tradingview_widget");
+    var c = _currentChartContainer();
     var btn = document.getElementById("chart_fullscreen_btn");
+    if (!c) return;
     c.style.height = "92vh";
     c.style.position = "fixed";
     c.style.top = "3vh";
@@ -157,7 +307,6 @@
     c.style.width = "96vw";
     c.style.zIndex = "9999";
     btn.innerHTML = "✕ Quitter plein écran";
-    // Sticky overlay button — always visible at top-right.
     _fullscreenOverlayBtn = document.createElement("button");
     _fullscreenOverlayBtn.type = "button";
     _fullscreenOverlayBtn.id = "chart_fullscreen_overlay_btn";
@@ -171,8 +320,9 @@
     document.body.appendChild(_fullscreenOverlayBtn);
   }
   function _exitFullscreen() {
-    var c = document.getElementById("tradingview_widget");
+    var c = _currentChartContainer();
     var btn = document.getElementById("chart_fullscreen_btn");
+    if (!c) return;
     c.style.height = "800px";
     c.style.position = "";
     c.style.top = "";
