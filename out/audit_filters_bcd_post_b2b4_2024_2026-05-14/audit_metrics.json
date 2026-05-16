@@ -1,0 +1,264 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-05-14T16:06:14+00:00",
+  "year": 2024,
+  "n_tickers": 148,
+  "metrics": {
+    "overall": {
+      "n_tuples": 5748,
+      "n_c_eligible": 3750,
+      "c_eligibility_pct": 65.2
+    },
+    "filter_b": [
+      {
+        "sub": "b1",
+        "pass_count": 911,
+        "eval_count": 5748,
+        "pct": 15.8,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "b2",
+        "pass_count": 363,
+        "eval_count": 5748,
+        "pct": 6.3,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "b3",
+        "pass_count": 3750,
+        "eval_count": 5748,
+        "pct": 65.2,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "b4",
+        "pass_count": 188,
+        "eval_count": 5748,
+        "pct": 3.3,
+        "bucket": "CRITICAL"
+      },
+      {
+        "sub": "B_overall",
+        "pass_count": 0,
+        "eval_count": 5748,
+        "pct": 0.0,
+        "bucket": "CRITICAL"
+      }
+    ],
+    "filter_d": [
+      {
+        "sub": "d1",
+        "pass_count": 5727,
+        "eval_count": 5748,
+        "pct": 99.6,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d2",
+        "pass_count": 5748,
+        "eval_count": 5748,
+        "pct": 100.0,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d3",
+        "pass_count": 1811,
+        "eval_count": 5748,
+        "pct": 31.5,
+        "bucket": "NORMAL"
+      },
+      {
+        "sub": "d4",
+        "pass_count": 4176,
+        "eval_count": 5748,
+        "pct": 72.7,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d5",
+        "pass_count": 5053,
+        "eval_count": 5748,
+        "pct": 87.9,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d6",
+        "pass_count": 5748,
+        "eval_count": 5748,
+        "pct": 100.0,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "D_overall",
+        "pass_count": 1163,
+        "eval_count": 5748,
+        "pct": 20.2,
+        "bucket": "NORMAL"
+      }
+    ],
+    "filter_c": [
+      {
+        "sub": "c1",
+        "pass_count": 415,
+        "eval_count": 3750,
+        "pct": 11.1,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c2",
+        "pass_count": 588,
+        "eval_count": 3750,
+        "pct": 15.7,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c3",
+        "pass_count": 458,
+        "eval_count": 3750,
+        "pct": 12.2,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c4",
+        "pass_count": 494,
+        "eval_count": 3750,
+        "pct": 13.2,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "C_overall",
+        "pass_count": 16,
+        "eval_count": 3750,
+        "pct": 0.4,
+        "bucket": "CRITICAL"
+      }
+    ],
+    "c_eligibility": {
+      "sub": "C_eligibility",
+      "pass_count": 3750,
+      "eval_count": 5748,
+      "pct": 65.2,
+      "bucket": "PASSING"
+    },
+    "suspect_ranking": [
+      {
+        "sub": "b4",
+        "pass_count": 188,
+        "eval_count": 5748,
+        "pct": 3.3,
+        "bucket": "CRITICAL"
+      },
+      {
+        "sub": "b2",
+        "pass_count": 363,
+        "eval_count": 5748,
+        "pct": 6.3,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c1",
+        "pass_count": 415,
+        "eval_count": 3750,
+        "pct": 11.1,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c3",
+        "pass_count": 458,
+        "eval_count": 3750,
+        "pct": 12.2,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c4",
+        "pass_count": 494,
+        "eval_count": 3750,
+        "pct": 13.2,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "c2",
+        "pass_count": 588,
+        "eval_count": 3750,
+        "pct": 15.7,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "b1",
+        "pass_count": 911,
+        "eval_count": 5748,
+        "pct": 15.8,
+        "bucket": "SUSPECT"
+      },
+      {
+        "sub": "d3",
+        "pass_count": 1811,
+        "eval_count": 5748,
+        "pct": 31.5,
+        "bucket": "NORMAL"
+      },
+      {
+        "sub": "b3",
+        "pass_count": 3750,
+        "eval_count": 5748,
+        "pct": 65.2,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "C_eligibility",
+        "pass_count": 3750,
+        "eval_count": 5748,
+        "pct": 65.2,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d4",
+        "pass_count": 4176,
+        "eval_count": 5748,
+        "pct": 72.7,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d5",
+        "pass_count": 5053,
+        "eval_count": 5748,
+        "pct": 87.9,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d1",
+        "pass_count": 5727,
+        "eval_count": 5748,
+        "pct": 99.6,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d2",
+        "pass_count": 5748,
+        "eval_count": 5748,
+        "pct": 100.0,
+        "bucket": "PASSING"
+      },
+      {
+        "sub": "d6",
+        "pass_count": 5748,
+        "eval_count": 5748,
+        "pct": 100.0,
+        "bucket": "PASSING"
+      }
+    ]
+  },
+  "earnings_stub_smoke": {
+    "status": "ok",
+    "ticker": "AAPL",
+    "friday": "2024-01-05",
+    "d2": true,
+    "d2_details": {
+      "next_earnings": "2099-01-01",
+      "days_until": 27390
+    },
+    "stub_date": "2099-01-01",
+    "interpretation": "d2 True \u2192 stub bypass works \u2192 hypothesis C ruled out. d2 False \u2192 stub does NOT bypass \u2192 hypothesis C confirmed."
+  }
+}

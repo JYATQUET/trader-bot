@@ -1,0 +1,300 @@
+"""Backfill historical signals -> SQLite — module 39 v2.0 / DEC-044 Item 3.
+
+source: brief module 39 v2.0 §4 Item 3 + Trader RFC-5 (acceptance = script
+ops, not full run). Iterates the historical OHLCV cache for a tickers
+universe, runs the v2.0_scoring pipeline at each weekly Friday, and
+persists every signal whose ``score_total >= --min-score`` to the SQLite
+``signals`` table.
+
+Run on a small subset for acceptance :
+
+    python scripts/backfill_signals_historical.py \
+        --tickers COR.LS,ADOC.PA,AOF.DE \
+        --start 2012-01-01 --end 2014-12-31 \
+        --min-score 60 \
+        --db state/dev.db
+
+Full European + US backfill is asynchronous and may run hours
+(yfinance rate limits). Jean-Yves launches it overnight.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+import pandas as pd  # noqa: E402
+
+from trader_bot.data.cache import OHLCVCache  # noqa: E402
+from trader_bot.data.providers import YFinanceProvider  # noqa: E402
+from trader_bot.state.persistence import (  # noqa: E402
+    PersistenceStore,
+    SignalRecord,
+)
+from trader_bot.strategy.config import (  # noqa: E402
+    StrategyConfig,
+    load_strategy_config,
+)
+from trader_bot.strategy.filters_v2_lsl import (  # noqa: E402
+    compute_lsl_trade_levels,
+)
+from trader_bot.strategy.pivot import detect_pivot_horizontal  # noqa: E402
+from trader_bot.strategy.scoring import (  # noqa: E402
+    compute_signal_score,
+)
+from trader_bot.utils.logging import configure_logging, logger  # noqa: E402
+
+V2_YAML = ROOT / "configs" / "strategy_shl_us_v2.0.yaml"
+
+
+def _to_weekly(daily: pd.DataFrame) -> pd.DataFrame:
+    """Resample daily OHLCV -> weekly W-FRI bars (right-closed)."""
+    if daily.empty:
+        return daily
+    rules = {
+        "open": "first", "high": "max", "low": "min",
+        "close": "last", "volume": "sum",
+    }
+    return daily.resample("W-FRI").agg(rules).dropna()
+
+
+def _make_bullish_pivot_detector(
+    config: StrategyConfig,
+) -> Any:
+    """Closure invoking ``find_bullish_pivot`` with v2.0 b4 params."""
+    cfg_b4 = config.charter_v2_lsl.filter_b_pattern.b4_pivot  # type: ignore[union-attr]
+
+    def _detect(weekly: pd.DataFrame):
+        if weekly.empty or len(weekly) < cfg_b4.lookback_weeks // 2:
+            return None
+        try:
+            return detect_pivot_horizontal(
+                weekly,
+                lookback_weeks=cfg_b4.lookback_weeks,
+                min_touches=cfg_b4.min_touches,
+                max_spread_pct=cfg_b4.max_spread_pct,
+                min_separation_weeks=cfg_b4.min_separation_weeks,
+                side="bullish",
+            )
+        except Exception as err:
+            logger.debug("pivot detector raised: {}", err)
+            return None
+    return _detect
+
+
+def _market_from_ticker(ticker: str) -> str | None:
+    """Derive market label from yfinance suffix (best-effort)."""
+    if "." not in ticker:
+        return "US"
+    suffix_map = {
+        "PA": "EURONEXT_PAR", "BR": "EURONEXT_BRU",
+        "AS": "EURONEXT_AMS", "LS": "EURONEXT_LIS",
+        "DE": "XETRA", "MI": "BORSA_ITALIANA",
+        "L": "LSE", "MC": "BME_MADRID", "SW": "SIX_SWISS",
+    }
+    suffix = ticker.rsplit(".", 1)[1]
+    return suffix_map.get(suffix, suffix)
+
+
+def backfill_ticker(
+    ticker: str,
+    daily: pd.DataFrame,
+    config: StrategyConfig,
+    store: PersistenceStore,
+    *,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    min_score: int,
+) -> int:
+    """Run scoring on every Friday in ``[start, end]`` and persist signals.
+
+    Returns the count of signals inserted for ``ticker``.
+    """
+    if daily.empty:
+        logger.warning("[{}] empty daily — skip", ticker)
+        return 0
+
+    weekly = _to_weekly(daily)
+    if weekly.empty:
+        logger.warning("[{}] empty weekly — skip", ticker)
+        return 0
+
+    pivot_detector = _make_bullish_pivot_detector(config)
+
+    inserted = 0
+    fridays = weekly.loc[start:end].index
+    market = _market_from_ticker(ticker)
+
+    for friday in fridays:
+        # Run scoring at this Friday (potential breakout week).
+        try:
+            score = compute_signal_score(
+                weekly, daily, pivot=None,
+                config=config,
+                ref_date=friday,
+                breakout_date=friday,
+                pivot_detector=pivot_detector,
+            )
+        except Exception as err:
+            logger.debug("[{}] {} scoring error: {}", ticker, friday, err)
+            continue
+
+        if score.score_total < min_score:
+            continue
+
+        # Compute LSL trade levels (regle 1/1 + -1.5) on the daily side.
+        pivot_value = None
+        pattern_type = None
+        for crit in score.breakdown:
+            if crit.name == "b4" and isinstance(crit.value, dict):
+                pivot_value = crit.value.get("pivot_value")
+            if crit.name == "b3" and isinstance(crit.value, dict):
+                pattern_type = crit.value.get("pattern_type")
+
+        entry_eur = stop_eur = r_amp = r1 = r2 = None
+        r_initial_pct = None
+        if pivot_value is not None:
+            levels = compute_lsl_trade_levels(
+                daily, pivot_value, friday,
+            )
+            if levels is not None:
+                entry_eur = levels.entry_ref
+                stop_eur = levels.stop_loss
+                r_amp = levels.amplitude
+                r1 = levels.target_1r
+                r2 = levels.target_2r
+                if entry_eur > 0:
+                    r_initial_pct = (
+                        (entry_eur - stop_eur) / entry_eur * 100
+                    )
+
+        now = datetime.now(tz=UTC)
+        rec = SignalRecord(
+            signal_id=None,
+            ticker=ticker,
+            market=market,
+            date_bo_weekly=friday.date().isoformat(),
+            date_bo_daily=None,
+            pattern_type=pattern_type,
+            pivot_eur=pivot_value,
+            entry_eur=entry_eur,
+            stop_loss_eur=stop_eur,
+            r_amplitude_pct=(
+                r_amp / pivot_value * 100 if r_amp and pivot_value else None
+            ),
+            r1_target_eur=r1,
+            r2_target_eur=r2,
+            r3_target_eur=None,
+            r_initial_pct=r_initial_pct,
+            score_total=score.score_total,
+            score_filter_b=score.score_filter_b,
+            score_filter_c=score.score_filter_c,
+            score_filter_d=score.score_filter_d,
+            score_bonus=score.score_bonus,
+            score_malus=score.score_malus,
+            score_breakdown_json=score.to_json(),
+            level=score.level,
+            charter_version="v2.0_scoring",
+            detected_at=now,
+            created_at=now,
+        )
+        store.insert_signal(rec)
+        inserted += 1
+        logger.info(
+            "[{}] {} score={} level={} pivot={}",
+            ticker, friday.date(), score.score_total, score.level,
+            pivot_value,
+        )
+
+    return inserted
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--tickers", required=True,
+        help="Comma-separated yfinance tickers (e.g. COR.LS,ADOC.PA)",
+    )
+    parser.add_argument("--start", required=True, help="ISO date YYYY-MM-DD")
+    parser.add_argument("--end", required=True, help="ISO date YYYY-MM-DD")
+    parser.add_argument("--min-score", type=int, default=0)
+    parser.add_argument(
+        "--db", default="state/signals_backfill.db",
+        help="SQLite DB path (created if missing)",
+    )
+    parser.add_argument(
+        "--cache-dir", default="cache/ohlcv",
+        help="OHLCV parquet cache root",
+    )
+    parser.add_argument(
+        "--config", default=str(V2_YAML),
+        help="Strategy YAML (default v2.0)",
+    )
+    parser.add_argument(
+        "--no-fetch", action="store_true",
+        help="Skip yfinance fetch — cache must already contain the tickers.",
+    )
+    args = parser.parse_args()
+
+    configure_logging(level="INFO")
+    config = load_strategy_config(args.config)
+    if config.charter_v2_lsl is None:
+        logger.error("config has no charter_v2_lsl — load v2.0 YAML")
+        return 1
+    if config.charter_v2_lsl.scoring is None:
+        logger.error("config has no scoring section — extend v2.0 YAML")
+        return 1
+
+    tickers = [t.strip() for t in args.tickers.split(",") if t.strip()]
+    start = pd.Timestamp(args.start)
+    end = pd.Timestamp(args.end)
+
+    cache = OHLCVCache(Path(args.cache_dir))
+    provider = YFinanceProvider() if not args.no_fetch else None
+
+    db_path = Path(args.db)
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    store = PersistenceStore(db_path, operating_mode="BACKTEST")
+
+    total_inserted = 0
+    for ticker in tickers:
+        try:
+            # Extend window for SMA warmup (2 extra years).
+            fetch_start = start - pd.Timedelta(days=2 * 365)
+            daily = cache.load(ticker, interval="1d")
+            if (daily is None or daily.empty) and provider is not None:
+                logger.info("[{}] cache miss — fetching yfinance", ticker)
+                daily = provider.fetch_ohlcv(
+                    ticker, start=fetch_start.date(), end=end.date(),
+                    interval="1d",
+                )
+                cache.save(ticker, "1d", daily)
+        except Exception as err:
+            logger.exception("[{}] data fetch failed: {}", ticker, err)
+            continue
+
+        if daily is None or daily.empty:
+            logger.warning("[{}] no daily data available — skip", ticker)
+            continue
+
+        count = backfill_ticker(
+            ticker, daily, config, store,
+            start=start, end=end, min_score=args.min_score,
+        )
+        logger.info("[{}] {} signals inserted", ticker, count)
+        total_inserted += count
+
+    logger.info("Total signals inserted: {}", total_inserted)
+    store.close()
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

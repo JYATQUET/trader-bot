@@ -1,0 +1,338 @@
+{# /signals/{id} — detail page with TradingView widget + breakdown.
+
+   Brief §4 Item 6 + RFC-4 widget fallback resilience + RFC-8
+   sections 7-8 placeholders (module 38 pending).
+
+   Context :
+     - signal : SignalRecord
+     - validation, validation_status : latest validation
+     - tv_symbol : TradingView symbol (e.g. EURONEXT:COR)
+     - level_badge_class, level_label : enrichment
+     - breakdown : dict per criterion (RFC-7 schema)
+#}
+{% extends "base.html" %}
+{% block title %}{{ signal.ticker }} — {{ signal.score_total }}/100{% endblock %}
+
+{% block content %}
+<section class="page-section">
+  <div class="d-flex justify-content-between align-items-start flex-wrap mb-2">
+    <h2 class="mb-0">
+      {{ signal.ticker }}
+      <small class="text-muted">— {{ signal.market or 'market unknown' }}</small>
+    </h2>
+    <div>
+      <span class="badge {{ level_badge_class }} fs-6">
+        {{ level_label }}
+      </span>
+      <span class="ms-2 fs-5 fw-bold">
+        {{ signal.score_total }}/100
+      </span>
+    </div>
+  </div>
+  <p class="text-muted mb-3 small">
+    BO weekly {{ signal.date_bo_weekly }}
+    {% if signal.date_bo_daily %}
+      — BO daily {{ signal.date_bo_daily }}
+    {% endif %}
+    — Pattern <strong>{{ signal.pattern_type or 'N/A' }}</strong>
+    — Status
+    <span class="badge bg-light text-dark">{{ validation_status }}</span>
+  </p>
+</section>
+
+<section class="page-section">
+  <h2>Chart TradingView</h2>
+  <p class="text-muted small mb-2">
+    Chart fourni par TradingView (externe, requiert internet).
+    Symbole : <code>{{ tv_symbol }}</code>.
+    Si le chart ne s'affiche pas, vérifier le mapping
+    <code>configs/tradingview_ticker_mapping.yaml</code>.
+  </p>
+
+  <div id="tradingview_widget" style="height: 600px;
+       border: 1px solid #e3e8ef; border-radius: 4px;
+       background: #f6f8fb; display: flex; align-items: center;
+       justify-content: center;">
+    <span class="text-muted">Chargement du chart TradingView…</span>
+  </div>
+
+  <script src="https://s3.tradingview.com/tv.js"
+          onerror="document.getElementById('tradingview_widget').innerHTML='&lt;div class=&quot;alert alert-warning m-3&quot;&gt;Chart TradingView indisponible (tv.js failed to load). Vérifier la connexion réseau.&lt;/div&gt;'"></script>
+  <script>
+  // RFC-4 — graceful fallback if widget fails to render.
+  (function() {
+    var tvSymbol = "{{ tv_symbol }}";
+    var container = document.getElementById("tradingview_widget");
+    function showFallback(msg) {
+      container.innerHTML =
+        '<div class="alert alert-warning m-3">'
+        + 'Chart non disponible pour <code>' + tvSymbol
+        + '</code> sur TradingView. ' + (msg || '')
+        + '</div>';
+    }
+    if (typeof TradingView === "undefined") {
+      showFallback("tv.js non chargé.");
+      return;
+    }
+    try {
+      new TradingView.widget({
+        "symbol": tvSymbol,
+        "interval": "W",
+        "container_id": "tradingview_widget",
+        "studies": [
+          "BB@tv-basicstudies",
+          "MAExp@tv-basicstudies"
+        ],
+        "theme": "light",
+        "autosize": true,
+        "save_image": false,
+        "details": true,
+        "hotlist": false,
+        "calendar": false,
+        "locale": "fr"
+      });
+    } catch (err) {
+      console.error("TradingView widget error", err);
+      showFallback(String(err));
+    }
+  })();
+  </script>
+</section>
+
+<section class="page-section">
+  <h2>Détail score {{ signal.score_total }}/100</h2>
+  <div class="row g-3">
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter B</div>
+        <div class="value">{{ signal.score_filter_b }}/60</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter C</div>
+        <div class="value">{{ signal.score_filter_c }}/30</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Filter D</div>
+        <div class="value">{{ signal.score_filter_d }}/10</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Bonus</div>
+        <div class="value positive">+{{ signal.score_bonus }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Malus</div>
+        <div class="value
+              {% if signal.score_malus > 0 %}negative{% endif %}">
+          -{{ signal.score_malus }}
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card">
+        <div class="label">Total</div>
+        <div class="value">{{ signal.score_total }}/100</div>
+      </div>
+    </div>
+  </div>
+
+  <table class="audit mt-3">
+    <thead>
+      <tr>
+        <th>Critère</th>
+        <th>Score</th>
+        <th>Raison</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for key in ['b1', 'b2', 'b3', 'b4', 'b5', 'b6',
+                     'c1', 'c2', 'c3', 'c4', 'd6',
+                     'bonus_ta_1bis', 'bonus_tb_compression',
+                     'malus_parabolic'] %}
+        {% if key in breakdown %}
+        <tr>
+          <td><code>{{ key }}</code></td>
+          <td>
+            {{ breakdown[key].score }}/{{ breakdown[key].max_score }}
+          </td>
+          <td class="small text-muted">
+            {{ breakdown[key].reason or '' }}
+          </td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="page-section">
+  <h2>Sections chartiste (format module 37septies)</h2>
+
+  <h3 class="h6 mt-3">1. Identification visuelle pattern</h3>
+  <p class="small text-muted">
+    Pattern détecté : <strong>{{ signal.pattern_type or 'N/A' }}</strong>.
+    {% if 'b3' in breakdown %}
+      Drawdown :
+      {% set b3v = breakdown['b3'].value %}
+      {% if b3v is mapping and b3v.drawdown_pct is not none %}
+        {{ '%.1f'|format(b3v.drawdown_pct * 100) }}%.
+      {% endif %}
+    {% endif %}
+  </p>
+
+  <h3 class="h6 mt-3">2. Pivot identifié</h3>
+  <p class="small text-muted">
+    Pivot : <strong>
+      {% if signal.pivot_eur is not none %}
+        {{ '%.3f'|format(signal.pivot_eur) }}
+      {% else %}—{% endif %}
+    </strong>
+    {% if 'b4' in breakdown and breakdown['b4'].value is mapping %}
+      ({{ breakdown['b4'].value.touches or 0 }} touches)
+    {% endif %}
+  </p>
+
+  <h3 class="h6 mt-3">3. BB stables</h3>
+  <p class="small text-muted">
+    {% if 'b5' in breakdown %}
+      {{ breakdown['b5'].reason }}
+    {% endif %}
+  </p>
+
+  <h3 class="h6 mt-3">4. Micro base serrée</h3>
+  <p class="small text-muted">
+    {% if 'b6' in breakdown %}
+      {{ breakdown['b6'].reason }}
+    {% endif %}
+  </p>
+
+  <h3 class="h6 mt-3">5. Breakout details (Filter C)</h3>
+  <ul class="small text-muted">
+    {% for key in ['c1', 'c2', 'c3', 'c4'] %}
+      {% if key in breakdown %}
+        <li>
+          <code>{{ key }}</code> {{ breakdown[key].score }}/
+          {{ breakdown[key].max_score }} : {{ breakdown[key].reason }}
+        </li>
+      {% endif %}
+    {% endfor %}
+  </ul>
+
+  <h3 class="h6 mt-3">6. Plan trade hypothétique (LSL règle 1/1 + -1.5)</h3>
+  <ul class="small text-muted">
+    <li>Entry réf :
+      {% if signal.entry_eur is not none %}
+        {{ '%.3f'|format(signal.entry_eur) }}
+      {% else %}—{% endif %}
+    </li>
+    <li>Stop loss :
+      {% if signal.stop_loss_eur is not none %}
+        {{ '%.3f'|format(signal.stop_loss_eur) }}
+      {% else %}—{% endif %}
+    </li>
+    <li>Target 1R :
+      {% if signal.r1_target_eur is not none %}
+        {{ '%.3f'|format(signal.r1_target_eur) }}
+      {% else %}—{% endif %}
+    </li>
+    <li>Target 2R :
+      {% if signal.r2_target_eur is not none %}
+        {{ '%.3f'|format(signal.r2_target_eur) }}
+      {% else %}—{% endif %}
+    </li>
+    <li>R initial :
+      {% if signal.r_initial_pct is not none %}
+        {{ '%.1f'|format(signal.r_initial_pct) }}%
+        {% if signal.r_initial_pct > 8.0 %}
+          <span class="badge bg-warning text-dark">R élevé &gt; 8%</span>
+        {% endif %}
+      {% else %}—{% endif %}
+    </li>
+  </ul>
+
+  <h3 class="h6 mt-3">7. Exit hypothétique LSL escalier</h3>
+  <p class="small text-muted fst-italic">
+    RFC-8 — placeholder en attente module 38 (exits LSL escalier
+    6 tactiques Phase 12sexies). Pour l'instant : stop fixe à
+    {% if signal.stop_loss_eur is not none %}
+      {{ '%.3f'|format(signal.stop_loss_eur) }}
+    {% else %}—{% endif %},
+    targets 1R/2R ci-dessus.
+  </p>
+
+  <h3 class="h6 mt-3">8. Gain réalisé hypothétique</h3>
+  <p class="small text-muted fst-italic">
+    RFC-8 — placeholder en attente module 38. Calcul gain
+    nécessite exits dynamiques.
+  </p>
+
+  <h3 class="h6 mt-3">9. Justification globale + cohérence chartiste</h3>
+  <p class="small text-muted">
+    Score global <strong>{{ signal.score_total }}/100</strong>
+    ({{ level_label }}). Le détail par critère ci-dessus permet à
+    Jean-Yves d'arbitrer chartistement : un score élevé avec malus
+    parabolic
+    {% if 'malus_parabolic' in breakdown
+          and breakdown['malus_parabolic'].score < 0 %}
+      <span class="badge bg-warning text-dark">malus appliqué</span>
+    {% endif %}
+    signale typiquement un point haut (cf. module 37septies cluster C
+    Corticeira faux positif).
+  </p>
+</section>
+
+<section class="page-section">
+  <h2>Arbitrage Jean-Yves</h2>
+  {% if validation and validation.notes %}
+  <div class="alert alert-info small">
+    <strong>Notes existantes :</strong> {{ validation.notes }}
+  </div>
+  {% endif %}
+
+  <div class="row g-3">
+    <div class="col-12 col-md-6">
+      <form method="post"
+            action="/signals/{{ signal.signal_id }}/validate">
+        <div class="mb-2">
+          <label for="validate_notes" class="form-label small">
+            Notes (validation)
+          </label>
+          <textarea class="form-control form-control-sm" rows="2"
+                    id="validate_notes" name="notes"
+                    placeholder="e.g. TB clean BO 2013-11"></textarea>
+        </div>
+        <button type="submit" class="btn btn-success btn-sm">
+          ✓ Valider
+        </button>
+      </form>
+    </div>
+    <div class="col-12 col-md-6">
+      <form method="post"
+            action="/signals/{{ signal.signal_id }}/reject">
+        <div class="mb-2">
+          <label for="reject_notes" class="form-label small">
+            Notes (rejet)
+          </label>
+          <textarea class="form-control form-control-sm" rows="2"
+                    id="reject_notes" name="notes"
+                    placeholder="e.g. point haut, drawdown trop large"></textarea>
+        </div>
+        <button type="submit" class="btn btn-outline-danger btn-sm">
+          ✗ Rejeter
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<p class="text-muted small">
+  <a href="/signals">&larr; Retour à la liste</a>
+</p>
+{% endblock %}

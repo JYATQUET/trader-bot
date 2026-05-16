@@ -1,0 +1,992 @@
+"""v2.0_scoring — Signal scoring 0-100 multi-critères (module 39 v2.0 / DEC-044).
+
+source : brief `docs/briefs/brief_module_39_signals_scoring_tradingview_v2_0.md`
++ Jean-Yves mandat scoring 2026-05-15 + LSL Miss_Monde p.7 « Il faut donc
+sélectionner les actions qui ont, certes, ces 4 critères, mais sans pour
+autant en exiger une forme parfaite. »
+
+Architecture (RFC-1 GO 2026-05-15) : coexiste avec `evaluate_filter_*_v2`
+boolean (mode `charter_version="v2.0"`) ; les fonctions scorées
+``evaluate_filter_*_v2_scored`` sont appelées explicitement par les
+consommateurs scoring (signals persistence, dashboard endpoints,
+backfill script). PAS de dispatcher interne dans ``filters.py``.
+
+Pondération : Filter B 60 pts + Filter C 30 pts + Filter D 10 pts +
+bonus/malus ±10 pts → score_total clampé [0, 110].
+
+Niveaux : ≥ 90 quasi-parfaite, 75-89 bonne, 60-74 partielle, < 60 faible.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+import pandas as pd
+
+from trader_bot.strategy.config import ScoringConfig, StrategyConfig
+from trader_bot.strategy.filters_v2_lsl import (
+    _detect_pattern_type,
+    _v2_cfg,
+)
+from trader_bot.strategy.types import Pivot
+
+LEVEL_QUASI_PARFAITE = "miss_monde_quasi_parfaite"
+LEVEL_BONNE = "bonne_opportunite"
+LEVEL_PARTIELLE = "partielle"
+LEVEL_FAIBLE = "faible"
+
+
+@dataclass(frozen=True, slots=True)
+class CriterionScore:
+    """One scoring criterion outcome.
+
+    Attributes:
+        name: criterion key (``"b1"``, ``"b2"``, ..., ``"d6"``,
+            ``"bonus_ta_1bis"``, ``"bonus_tb_compression"``,
+            ``"malus_parabolic"``).
+        score: integer score awarded (0..max_score).
+        max_score: maximum possible for this criterion (e.g. 10 for b1,
+            5 for c3, etc.). Malus criteria use negative scores.
+        value: raw numeric/categorical measurement
+            (e.g. gain pct, touches count, pattern_type string).
+        reason: short human-readable explanation.
+    """
+
+    name: str
+    score: int
+    max_score: int
+    value: Any
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class FilterScoreBreakdown:
+    """Subscore for one filter (B/C/D)."""
+
+    filter_name: str
+    score: int
+    max_score: int
+    criteria: tuple[CriterionScore, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SignalScore:
+    """Complete scoring breakdown for a signal — RFC-7 schema.
+
+    Attributes:
+        score_total: 0..110 with bonus/malus applied.
+        score_filter_b: 0..60.
+        score_filter_c: 0..30.
+        score_filter_d: 0..10.
+        score_bonus: 0..10 (positive, added to total).
+        score_malus: 0..10 (positive value, subtracted from total).
+        level: ``LEVEL_QUASI_PARFAITE`` / ``LEVEL_BONNE`` /
+            ``LEVEL_PARTIELLE`` / ``LEVEL_FAIBLE``.
+        breakdown: full list of every criterion evaluated (B + C + D +
+            bonus + malus). The schema is documented in
+            ``state/persistence.py`` for the SQLite
+            ``signals.score_breakdown_json`` column.
+    """
+
+    score_total: int
+    score_filter_b: int
+    score_filter_c: int
+    score_filter_d: int
+    score_bonus: int
+    score_malus: int
+    level: str
+    breakdown: tuple[CriterionScore, ...] = field(default_factory=tuple)
+
+    def to_json(self) -> str:
+        """Serialize to the canonical RFC-7 schema for SQLite storage."""
+        payload: dict[str, Any] = {}
+        for crit in self.breakdown:
+            payload[crit.name] = {
+                "score": crit.score,
+                "max_score": crit.max_score,
+                "value": _json_safe(crit.value),
+                "reason": crit.reason,
+            }
+        payload["total"] = self.score_total
+        payload["level"] = self.level
+        payload["score_filter_b"] = self.score_filter_b
+        payload["score_filter_c"] = self.score_filter_c
+        payload["score_filter_d"] = self.score_filter_d
+        payload["score_bonus"] = self.score_bonus
+        payload["score_malus"] = self.score_malus
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
+def _json_safe(value: Any) -> Any:
+    """Coerce numpy / pandas scalar types to native Python for JSON."""
+    if value is None:
+        return None
+    if isinstance(value, bool | int | str):
+        return value
+    if isinstance(value, float):
+        return value
+    if hasattr(value, "item"):
+        return value.item()
+    return str(value)
+
+
+def _resolve_scoring_cfg(config: StrategyConfig) -> ScoringConfig:
+    """Return ``config.charter_v2_lsl.scoring`` or defaults."""
+    v2 = _v2_cfg(config)
+    return v2.scoring or ScoringConfig()
+
+
+# ===========================================================================
+# Filter B scoring (60 pts) — 6 criteria x 10 pts
+# ===========================================================================
+def evaluate_filter_b_v2_scored(
+    weekly: pd.DataFrame,
+    daily: pd.DataFrame,
+    *,
+    config: StrategyConfig,
+    ref_date: pd.Timestamp,
+    pivot_detector: Any = None,
+) -> FilterScoreBreakdown:
+    """v2.0_scoring — Filter B Miss Monde pattern scored 0-60.
+
+    Each criterion graded 0/5/10 per brief §3.2:
+        b1 trend haussière — 0 si gain<5% / 5 si 5-15% / 10 si >15%
+        b2 personnalité — 0 si 0 barres / 5 si 1 / 10 si ≥2
+        b3 pattern type — 10 TA/TB / 5 zone grise / 0 non classifié
+        b4 pivot — 0 si <2 touches / 5 si 2 / 10 si ≥3
+        b5 BB stables — 0 si slope >2%/sem / 5 si 1-2% / 10 si <1%
+        b6 micro base — 10 si <5% / 7 si 5-15% / 5 si 15-30% / 0 si >30%
+    """
+    v2 = _v2_cfg(config)
+    cfg_b = v2.filter_b_pattern
+    scoring = _resolve_scoring_cfg(config)
+    weights = scoring.filter_b_weights
+
+    criteria: list[CriterionScore] = []
+
+    # B1 — trend haussière
+    b1_score, b1_value, b1_reason = _score_b1_trend(
+        weekly, ref_date, cfg_b.b1_trend, weights.b1_trend,
+    )
+    criteria.append(CriterionScore(
+        name="b1", score=b1_score, max_score=weights.b1_trend,
+        value=b1_value, reason=b1_reason,
+    ))
+
+    # B3 — pattern type FIRST (needed for b2/b5/b6 conditional scoring)
+    pattern = _detect_pattern_type(weekly, ref_date, cfg_b.b3_pattern_type)
+    b3_score, b3_reason = _score_b3_pattern_type(
+        pattern, cfg_b.b3_pattern_type, weights.b3_pattern_type,
+    )
+    criteria.append(CriterionScore(
+        name="b3", score=b3_score, max_score=weights.b3_pattern_type,
+        value={"pattern_type": pattern.pattern_type,
+               "drawdown_pct": pattern.max_drawdown},
+        reason=b3_reason,
+    ))
+
+    # B2 — personnalité (barres fortes)
+    b2_score, b2_value, b2_reason = _score_b2_personnalite(
+        weekly, ref_date, cfg_b.b2_personnalite, weights.b2_personnalite,
+    )
+    criteria.append(CriterionScore(
+        name="b2", score=b2_score, max_score=weights.b2_personnalite,
+        value=b2_value, reason=b2_reason,
+    ))
+
+    # B4 — pivot horizontal
+    b4_score, b4_value, b4_reason = _score_b4_pivot(
+        weekly, pivot_detector, weights.b4_pivot,
+    )
+    criteria.append(CriterionScore(
+        name="b4", score=b4_score, max_score=weights.b4_pivot,
+        value=b4_value, reason=b4_reason,
+    ))
+
+    # B5 — BB stables
+    b5_score, b5_value, b5_reason = _score_b5_bb_stables(
+        weekly, ref_date, cfg_b.b5_bb_stables, weights.b5_bb_stables,
+    )
+    criteria.append(CriterionScore(
+        name="b5", score=b5_score, max_score=weights.b5_bb_stables,
+        value=b5_value, reason=b5_reason,
+    ))
+
+    # B6 — micro base (TA-graded; TB gets full marks per LSL exempt)
+    pivot_val: float | None = None
+    if isinstance(b4_value, dict):
+        pivot_val = b4_value.get("pivot_value")
+    b6_score, b6_value, b6_reason = _score_b6_micro_base(
+        daily, ref_date, pivot_val, cfg_b.b6_micro_base,
+        weights.b6_micro_base, pattern_type=pattern.pattern_type,
+    )
+    criteria.append(CriterionScore(
+        name="b6", score=b6_score, max_score=weights.b6_micro_base,
+        value=b6_value, reason=b6_reason,
+    ))
+
+    total = sum(c.score for c in criteria)
+    max_total = sum(c.max_score for c in criteria)
+    return FilterScoreBreakdown(
+        filter_name="FILTER_B_V2_LSL_SCORED",
+        score=total, max_score=max_total,
+        criteria=tuple(criteria),
+    )
+
+
+def _score_b1_trend(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any, max_score: int,
+) -> tuple[int, dict[str, Any], str]:
+    """Score b1 0/5/10 based on gain over trend_duration_min_weeks.
+
+    Brief §3.2 : <5% → 0 / 5-15% → max/2 / >15% → max.
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    duration = cfg.trend_duration_min_weeks
+    if len(sub) < duration + 50:
+        return 0, {"gain_pct": None}, "insufficient history for SMA50 + trend"
+    if len(sub) < duration + 1:
+        return 0, {"gain_pct": None}, "insufficient history for gain"
+
+    sma20 = sub["close"].rolling(20).mean()
+    sma50 = sub["close"].rolling(50).mean()
+    sma_ok = bool(sma20.iloc[-1] > sma50.iloc[-1])
+
+    gain = (
+        float(sub["close"].iloc[-1]) - float(sub["close"].iloc[-duration - 1])
+    ) / float(sub["close"].iloc[-duration - 1])
+
+    if not sma_ok:
+        return 0, {"gain_pct": gain, "sma_ok": False}, (
+            f"SMA20 not above SMA50 (gain {gain * 100:.1f}%)"
+        )
+
+    if gain < 0.05:
+        score = 0
+        reason = f"gain {gain * 100:.1f}% < 5%"
+    elif gain < 0.15:
+        score = max_score // 2
+        reason = f"gain {gain * 100:.1f}% in 5-15%"
+    else:
+        score = max_score
+        reason = f"gain {gain * 100:.1f}% >= 15%"
+
+    return score, {"gain_pct": gain, "sma_ok": True}, reason
+
+
+def _score_b2_personnalite(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any, max_score: int,
+) -> tuple[int, dict[str, Any], str]:
+    """Score b2 0/5/10 based on count of strong weekly bars.
+
+    Brief §3.2 : 0 barres → 0 / 1 barre → max/2 / ≥2 barres → max.
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    if len(sub) < cfg.lookback_pre_consolidation_weeks + 1:
+        return 0, {"strong_bars": 0}, "insufficient weekly history"
+    window = sub.tail(cfg.lookback_pre_consolidation_weeks)
+    if len(window) < 2:
+        return 0, {"strong_bars": 0}, "window too short"
+
+    pct_changes = (window["close"] / window["close"].shift(1)) - 1.0
+    strong = int((pct_changes >= cfg.strong_bar_gain_pct).sum())
+
+    if strong == 0:
+        score = 0
+        reason = "0 barres fortes"
+    elif strong == 1:
+        score = max_score // 2
+        reason = "1 barre forte"
+    else:
+        score = max_score
+        reason = f"{strong} barres fortes >=2"
+
+    return score, {"strong_bars": strong,
+                   "threshold_pct": cfg.strong_bar_gain_pct}, reason
+
+
+def _score_b3_pattern_type(
+    pattern: Any, cfg: Any, max_score: int,
+) -> tuple[int, str]:
+    """Score b3 0/5/10 based on TA/TB classification.
+
+    Brief §3.2 : TA OR TB → max / zone grise (drawdown in [TB, TA])
+    → max/2 / unclassified → 0.
+
+    Note: ``_detect_pattern_type`` always returns "TA" or "TB" in its
+    threshold ranges and "AMBIGUOUS" only for too-short history. Brief
+    "zone grise" 10-15% is captured by a separate test (drawdown in
+    [tb_max, ta_min)) which the helper currently subsumes into TA
+    (lenient). We re-derive here for scoring transparency.
+    """
+    dd = pattern.max_drawdown
+    if pattern.pattern_type == "AMBIGUOUS":
+        return 0, "ambiguous (insufficient history)"
+    if dd >= cfg.ta_min_drawdown or dd <= cfg.tb_max_drawdown:
+        return max_score, f"{pattern.pattern_type} drawdown {dd * 100:.1f}%"
+    # Zone grise: drawdown ∈ (tb_max, ta_min). _detect_pattern_type
+    # never lands here under current logic but kept for completeness.
+    return max_score // 2, f"zone grise drawdown {dd * 100:.1f}%"
+
+
+def _score_b4_pivot(
+    weekly: pd.DataFrame, pivot_detector: Any, max_score: int,
+) -> tuple[int, dict[str, Any], str]:
+    """Score b4 0/5/10 based on pivot touches.
+
+    Brief §3.2 : <2 touches → 0 / 2 touches → max/2 / ≥3 → max.
+    The ``Pivot.touches`` field carries the touch count.
+    """
+    if pivot_detector is None:
+        return 0, {"pivot_value": None, "touches": 0}, "no pivot detector"
+    try:
+        pivot = pivot_detector(weekly)
+    except Exception as err:
+        return 0, {"pivot_value": None, "touches": 0, "error": str(err)}, (
+            "pivot detector raised"
+        )
+    if pivot is None:
+        return 0, {"pivot_value": None, "touches": 0}, "no pivot found"
+
+    raw_touches = getattr(pivot, "touches", None)
+    if isinstance(raw_touches, int):
+        n_touches = raw_touches
+    elif raw_touches is None:
+        n_touches = 0
+    else:
+        n_touches = len(raw_touches)
+
+    if n_touches < 2:
+        score = 0
+        reason = f"{n_touches} touches < 2"
+    elif n_touches == 2:
+        score = max_score // 2
+        reason = "2 touches (minimum)"
+    else:
+        score = max_score
+        reason = f"{n_touches} touches >= 3"
+
+    return score, {"pivot_value": pivot.value, "touches": n_touches}, reason
+
+
+def _score_b5_bb_stables(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any, max_score: int,
+) -> tuple[int, dict[str, Any], str]:
+    """Score b5 0/5/10 based on SMA20 weekly slope %/week.
+
+    Brief §3.2 : slope >2%/sem → 0 / 1-2%/sem → max/2 / <1%/sem → max.
+    Scans for the best (lowest-slope) window of ``cfg.window`` weeks
+    in the last 20 weekly bars.
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    window = cfg.bb_width_stability_window_weeks
+    if len(sub) < 20 + window:
+        return 0, {"slope_pct_per_week": None}, "insufficient history"
+
+    sma20 = sub["close"].rolling(20).mean()
+    scan_n = min(20, len(sma20) - 1)
+    best_slope: float | None = None
+    for end_offset in range(scan_n - window + 1):
+        end_idx = -1 - end_offset
+        start_idx = end_idx - window + 1
+        sma_slice = sma20.iloc[start_idx: end_idx + 1].dropna()
+        if len(sma_slice) < window or sma_slice.iloc[0] == 0:
+            continue
+        slope = abs(
+            sma_slice.iloc[-1] - sma_slice.iloc[0],
+        ) / abs(sma_slice.iloc[0]) / window
+        if best_slope is None or slope < best_slope:
+            best_slope = float(slope)
+
+    if best_slope is None:
+        return 0, {"slope_pct_per_week": None}, "no valid window"
+
+    if best_slope > 0.02:
+        score = 0
+        reason = f"slope {best_slope * 100:.2f}%/sem > 2%"
+    elif best_slope > 0.01:
+        score = max_score // 2
+        reason = f"slope {best_slope * 100:.2f}%/sem in 1-2%"
+    else:
+        score = max_score
+        reason = f"slope {best_slope * 100:.2f}%/sem < 1%"
+
+    return score, {"slope_pct_per_week": best_slope}, reason
+
+
+def _score_b6_micro_base(  # noqa: PLR0912
+    daily: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot_value: float | None,
+    cfg: Any,
+    max_score: int,
+    *,
+    pattern_type: str,
+) -> tuple[int, dict[str, Any], str]:
+    """Score b6 based on amplitude micro base relative to pivot.
+
+    Brief §3.2 : amplitude <5% → max / 5-15% → 7/10 / 15-30% → 5/10 /
+    >30% → 0. TB pattern: LSL "pas requise" → max (no penalty).
+    """
+    if pattern_type == "TB":
+        return max_score, {"amplitude_rel_pct": None, "exempt": True}, (
+            "TB pattern exempt (5_elements p.6)"
+        )
+
+    if pivot_value is None or pivot_value <= 0:
+        return 0, {"amplitude_rel_pct": None}, "no pivot for micro base"
+
+    sub = daily.loc[daily.index <= ref_date]
+    if len(sub) < 6:
+        return 0, {"amplitude_rel_pct": None}, "insufficient daily history"
+
+    scan_window = sub.iloc[-31:-1]
+    if len(scan_window) < 5:
+        return 0, {"amplitude_rel_pct": None}, "scan window too short"
+
+    pivot_cap = pivot_value * (1 + cfg.distance_pivot_max_pct)
+    best_amp: float | None = None
+    for end_idx in range(len(scan_window) - 1, 3, -1):
+        cand = scan_window.iloc[end_idx - 4: end_idx + 1]
+        if len(cand) < 5:
+            continue
+        if not (cand["high"] <= pivot_cap).all():
+            continue
+        cand_low = float(cand["low"].min())
+        cand_amp = (pivot_value - cand_low) / pivot_value
+        if cand_amp <= 0:
+            continue
+        if best_amp is None or cand_amp < best_amp:
+            best_amp = cand_amp
+
+    if best_amp is None:
+        return 0, {"amplitude_rel_pct": None}, "no valid micro base"
+
+    # max_score = 10 → grading 10 / 7 / 5 / 0
+    if best_amp < 0.05:
+        score = max_score
+        reason = f"amplitude {best_amp * 100:.1f}% < 5%"
+    elif best_amp < 0.15:
+        score = max(7 * max_score // 10, 0)
+        reason = f"amplitude {best_amp * 100:.1f}% in 5-15%"
+    elif best_amp < 0.30:
+        score = max_score // 2
+        reason = f"amplitude {best_amp * 100:.1f}% in 15-30%"
+    else:
+        score = 0
+        reason = f"amplitude {best_amp * 100:.1f}% > 30%"
+
+    return score, {"amplitude_rel_pct": best_amp}, reason
+
+
+# ===========================================================================
+# Filter C scoring (30 pts) — 4 criteria
+# ===========================================================================
+def evaluate_filter_c_v2_scored(
+    daily: pd.DataFrame,
+    pivot: Pivot,
+    *,
+    config: StrategyConfig,
+    breakout_date: pd.Timestamp,
+) -> FilterScoreBreakdown:
+    """v2.0_scoring — Filter C breakout validation scored 0-30.
+
+    Brief §3.3 grading scans the 5 daily bars of the breakout week and
+    awards the score on the bar with the BEST aggregate of c1+c2+c3+c4.
+    """
+    from trader_bot.strategy.filters import _build_breakout_candle  # noqa: PLC0415
+
+    v2 = _v2_cfg(config)
+    cfg_c = v2.filter_c_breakout
+    scoring = _resolve_scoring_cfg(config)
+    weights = scoring.filter_c_weights
+
+    pivot_v = pivot.value
+    full = daily.loc[daily.index <= breakout_date]
+    week_bars = full.tail(5)
+
+    best: tuple[int, list[CriterionScore]] | None = None
+
+    for daily_ts in week_bars.index:
+        try:
+            bar = _build_breakout_candle(daily, daily_ts)
+        except (KeyError, ValueError, IndexError):
+            continue
+
+        crits: list[CriterionScore] = []
+
+        # c1 close > pivot — graded by distance%
+        distance = (bar.close - pivot_v) / pivot_v if pivot_v > 0 else 0.0
+        c1_score, c1_reason = _grade_c1(distance, weights.c1_close_above)
+        crits.append(CriterionScore(
+            name="c1", score=c1_score, max_score=weights.c1_close_above,
+            value={"distance_pct": distance, "close": bar.close,
+                   "pivot": pivot_v}, reason=c1_reason,
+        ))
+
+        # c2 volume — graded by vol/MA20 ratio
+        vol_ratio = (
+            bar.volume / bar.vol_ma_20d if bar.vol_ma_20d > 0 else 0.0
+        )
+        c2_score, c2_reason = _grade_c2(vol_ratio, weights.c2_volume)
+        crits.append(CriterionScore(
+            name="c2", score=c2_score, max_score=weights.c2_volume,
+            value={"vol_ratio": vol_ratio}, reason=c2_reason,
+        ))
+
+        # c3 belle chandelle
+        green = bar.close > bar.open
+        body_to_range = (
+            bar.body / bar.total_range if bar.total_range > 0 else 0.0
+        )
+        c3_score, c3_reason = _grade_c3(
+            green, body_to_range, weights.c3_candle,
+        )
+        crits.append(CriterionScore(
+            name="c3", score=c3_score, max_score=weights.c3_candle,
+            value={"green": green, "body_to_range": body_to_range},
+            reason=c3_reason,
+        ))
+
+        # c4 distance pivot règle 1/1
+        c4_score, c4_value, c4_reason = _grade_c4(
+            daily, daily_ts, pivot_v, cfg_c, weights.c4_distance_pivot,
+        )
+        crits.append(CriterionScore(
+            name="c4", score=c4_score, max_score=weights.c4_distance_pivot,
+            value=c4_value, reason=c4_reason,
+        ))
+
+        total = sum(c.score for c in crits)
+        if best is None or total > best[0]:
+            best = (total, crits)
+
+    if best is None:
+        # No valid daily bar — emit zero-criterion breakdown
+        empty_crits = [
+            CriterionScore("c1", 0, weights.c1_close_above, None,
+                           "no daily bars"),
+            CriterionScore("c2", 0, weights.c2_volume, None, "no daily bars"),
+            CriterionScore("c3", 0, weights.c3_candle, None, "no daily bars"),
+            CriterionScore("c4", 0, weights.c4_distance_pivot, None,
+                           "no daily bars"),
+        ]
+        return FilterScoreBreakdown(
+            filter_name="FILTER_C_V2_LSL_SCORED",
+            score=0,
+            max_score=(weights.c1_close_above + weights.c2_volume
+                       + weights.c3_candle + weights.c4_distance_pivot),
+            criteria=tuple(empty_crits),
+        )
+
+    total, crits_best = best
+    return FilterScoreBreakdown(
+        filter_name="FILTER_C_V2_LSL_SCORED",
+        score=total,
+        max_score=sum(c.max_score for c in crits_best),
+        criteria=tuple(crits_best),
+    )
+
+
+def _grade_c1(distance: float, max_score: int) -> tuple[int, str]:
+    """Brief §3.3 c1 : <0.5% → 0 / 0.5-2% → max/2 / 2-5% → max."""
+    if distance < 0.005:
+        return 0, f"distance {distance * 100:.2f}% < 0.5%"
+    if distance < 0.02:
+        return max_score // 2, f"distance {distance * 100:.2f}% in 0.5-2%"
+    return max_score, f"distance {distance * 100:.2f}% >= 2%"
+
+
+def _grade_c2(vol_ratio: float, max_score: int) -> tuple[int, str]:
+    """Brief §3.3 c2 : <1x → 0 / 1-1.5x → max/2 / ≥1.5x → max."""
+    if vol_ratio < 1.0:
+        return 0, f"vol ratio {vol_ratio:.2f}x < 1.0x"
+    if vol_ratio < 1.5:
+        return max_score // 2, f"vol ratio {vol_ratio:.2f}x in 1.0-1.5x"
+    return max_score, f"vol ratio {vol_ratio:.2f}x >= 1.5x"
+
+
+def _grade_c3(
+    green: bool, body_to_range: float, max_score: int,
+) -> tuple[int, str]:
+    """Brief §3.3 c3 : red → 0 / green body<40% → 3/5 / green body≥40% → max."""
+    if not green:
+        return 0, "red candle"
+    if body_to_range < 0.40:
+        # max_score=5 → 3; rounded for arbitrary max
+        return max(3 * max_score // 5, 0), (
+            f"green body {body_to_range * 100:.1f}% < 40%"
+        )
+    return max_score, f"green body {body_to_range * 100:.1f}% >= 40%"
+
+
+def _grade_c4(
+    daily: pd.DataFrame,
+    breakout_date: pd.Timestamp,
+    pivot_value: float,
+    cfg_c: Any,
+    max_score: int,
+) -> tuple[int, dict[str, Any], str]:
+    """Brief §3.3 c4 : ≤1x amplitude → max / 1-2x → 3/5 / >2x (parabolic) → 0.
+
+    Computes ``amplitude_micro_base = pivot - lowest_5d_pre_breakout``
+    then ratio ``(close - pivot) / amplitude``.
+    """
+    sub = daily.loc[daily.index <= breakout_date]
+    lookback = cfg_c.c4_micro_base_lookback_days
+    if len(sub) < lookback + 1 or pivot_value <= 0:
+        return 0, {"ratio": None}, "insufficient history"
+    pre = sub.iloc[-(lookback + 1):-1]
+    low_n = float(pre["low"].min())
+    amplitude = pivot_value - low_n
+    if amplitude <= 0:
+        return 0, {"ratio": None}, "no positive amplitude"
+    close = float(sub["close"].iloc[-1])
+    excess = close - pivot_value
+    ratio = excess / amplitude
+
+    if ratio <= 1.0:
+        return max_score, {"ratio": ratio, "amplitude": amplitude}, (
+            f"ratio {ratio:.2f}x <= 1.0x (règle 1/1)"
+        )
+    if ratio <= 2.0:
+        return max(3 * max_score // 5, 0), (
+            {"ratio": ratio, "amplitude": amplitude}
+        ), f"ratio {ratio:.2f}x in 1-2x"
+    return 0, {"ratio": ratio, "amplitude": amplitude}, (
+        f"ratio {ratio:.2f}x > 2x (parabolic)"
+    )
+
+
+# ===========================================================================
+# Filter D scoring (10 pts) — 1 criterion (d6 liquidity)
+# ===========================================================================
+def evaluate_filter_d_v2_scored(
+    daily: pd.DataFrame,
+    *,
+    config: StrategyConfig,
+    breakout_date: pd.Timestamp,
+) -> FilterScoreBreakdown:
+    """v2.0_scoring — Filter D defensive minimal scored 0-10.
+
+    Brief §3.4 d6 : vol_avg_20d ≥ 100 → max / sinon 0 (binaire absolu).
+    """
+    v2 = _v2_cfg(config)
+    cfg_d = v2.filter_d_exclusions
+    scoring = _resolve_scoring_cfg(config)
+    weights = scoring.filter_d_weights
+
+    sub = daily.loc[daily.index <= breakout_date]
+    if len(sub) < 21:
+        avg_vol: float | None = None
+    else:
+        avg_vol = float(sub["volume"].iloc[-21:-1].mean())
+
+    threshold = cfg_d.d6_min_avg_volume_20d_eur
+    if avg_vol is None:
+        d6_score = 0
+        reason = "insufficient history"
+    elif avg_vol >= threshold:
+        d6_score = weights.d6_liquidity
+        reason = f"vol_avg_20d {avg_vol:.0f} >= {threshold}"
+    else:
+        d6_score = 0
+        reason = f"vol_avg_20d {avg_vol:.0f} < {threshold}"
+
+    crit = CriterionScore(
+        name="d6", score=d6_score, max_score=weights.d6_liquidity,
+        value={"vol_avg_20d": avg_vol, "threshold": threshold},
+        reason=reason,
+    )
+    return FilterScoreBreakdown(
+        filter_name="FILTER_D_V2_LSL_SCORED",
+        score=d6_score, max_score=weights.d6_liquidity,
+        criteria=(crit,),
+    )
+
+
+# ===========================================================================
+# Bonus / Malus
+# ===========================================================================
+def _evaluate_bonus_malus(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pattern_type: str,
+    pattern_drawdown: float,
+    b2_strong_bars: int,
+    bb_width_cv: float | None,
+    config: ScoringConfig,
+) -> tuple[list[CriterionScore], int, int]:
+    """Compute bonus + malus per brief §3.5.
+
+    Returns ``(criteria, bonus_total, malus_total)`` where ``malus_total``
+    is a positive value subtracted from total in compose step.
+    """
+    bm = config.bonus_malus
+    criteria: list[CriterionScore] = []
+    bonus = 0
+    malus = 0
+
+    # Bonus TA "1bis" : TA + ≥1 barre forte terminant la tasse
+    if pattern_type == "TA":
+        sub = weekly.loc[weekly.index <= ref_date]
+        tail = sub.tail(bm.ta_1bis_lookback_weeks)
+        if len(tail) >= 2:
+            pct_changes = (tail["close"] / tail["close"].shift(1)) - 1.0
+            strong_terminal = int((pct_changes >= 0.05).sum())
+            if strong_terminal >= bm.ta_1bis_strong_bars_min:
+                criteria.append(CriterionScore(
+                    name="bonus_ta_1bis", score=bm.bonus_ta_1bis,
+                    max_score=bm.bonus_ta_1bis,
+                    value={"terminal_strong_bars": strong_terminal},
+                    reason=f"TA + {strong_terminal} barres fortes terminales",
+                ))
+                bonus += bm.bonus_ta_1bis
+            else:
+                criteria.append(CriterionScore(
+                    name="bonus_ta_1bis", score=0,
+                    max_score=bm.bonus_ta_1bis,
+                    value={"terminal_strong_bars": strong_terminal},
+                    reason="TA mais pas de barres fortes terminales",
+                ))
+        else:
+            criteria.append(CriterionScore(
+                name="bonus_ta_1bis", score=0,
+                max_score=bm.bonus_ta_1bis,
+                value={"terminal_strong_bars": 0},
+                reason="TA pattern but insufficient terminal history",
+            ))
+    else:
+        criteria.append(CriterionScore(
+            name="bonus_ta_1bis", score=0,
+            max_score=bm.bonus_ta_1bis,
+            value={"pattern_type": pattern_type},
+            reason="not TA pattern",
+        ))
+
+    # Bonus TB compression : TB + BB width CV < threshold
+    if pattern_type == "TB" and bb_width_cv is not None and (
+        bb_width_cv < bm.tb_compression_cv_max
+    ):
+        criteria.append(CriterionScore(
+            name="bonus_tb_compression", score=bm.bonus_tb_compression,
+            max_score=bm.bonus_tb_compression,
+            value={"bb_cv": bb_width_cv,
+                   "threshold": bm.tb_compression_cv_max},
+            reason=f"TB compression BB CV {bb_width_cv:.3f} < "
+                   f"{bm.tb_compression_cv_max:.2f}",
+        ))
+        bonus += bm.bonus_tb_compression
+    else:
+        criteria.append(CriterionScore(
+            name="bonus_tb_compression", score=0,
+            max_score=bm.bonus_tb_compression,
+            value={"bb_cv": bb_width_cv, "pattern_type": pattern_type},
+            reason="not TB or BB CV above threshold",
+        ))
+
+    # Malus parabolic : gain pré-base > 30% sur 24 sem
+    sub = weekly.loc[weekly.index <= ref_date]
+    window_w = bm.parabolic_pre_base_window_weeks
+    if len(sub) >= window_w + 1:
+        gain_pre = (
+            float(sub["close"].iloc[-1])
+            - float(sub["close"].iloc[-window_w - 1])
+        ) / float(sub["close"].iloc[-window_w - 1])
+        if gain_pre > bm.parabolic_pre_base_gain_pct:
+            criteria.append(CriterionScore(
+                name="malus_parabolic", score=-bm.malus_parabolic,
+                max_score=bm.malus_parabolic,
+                value={"gain_pre_base_pct": gain_pre},
+                reason=f"parabolic gain {gain_pre * 100:.1f}% > "
+                       f"{bm.parabolic_pre_base_gain_pct * 100:.0f}% "
+                       f"sur {window_w}sem",
+            ))
+            malus += bm.malus_parabolic
+        else:
+            criteria.append(CriterionScore(
+                name="malus_parabolic", score=0,
+                max_score=bm.malus_parabolic,
+                value={"gain_pre_base_pct": gain_pre},
+                reason=f"gain pre-base {gain_pre * 100:.1f}% OK",
+            ))
+    else:
+        criteria.append(CriterionScore(
+            name="malus_parabolic", score=0,
+            max_score=bm.malus_parabolic,
+            value={"gain_pre_base_pct": None},
+            reason="insufficient history for parabolic check",
+        ))
+
+    # Track unused b2/drawdown args for diagnostic / future use.
+    _ = (b2_strong_bars, pattern_drawdown)
+    return criteria, bonus, malus
+
+
+# ===========================================================================
+# Compose SignalScore — orchestration
+# ===========================================================================
+def compute_signal_score(
+    weekly: pd.DataFrame,
+    daily: pd.DataFrame,
+    pivot: Pivot | None,
+    *,
+    config: StrategyConfig,
+    ref_date: pd.Timestamp,
+    breakout_date: pd.Timestamp,
+    pivot_detector: Any = None,
+) -> SignalScore:
+    """Compose full signal score (Filter B + C + D + bonus/malus).
+
+    Args:
+        weekly: weekly OHLCV indexed by Timestamp.
+        daily: daily OHLCV indexed by Timestamp.
+        pivot: pre-detected pivot (or ``None``; ``pivot_detector`` may
+            still locate one for b4 scoring).
+        config: loaded ``StrategyConfig`` (typically v2.0 YAML).
+        ref_date: weekly evaluation timestamp (Friday close of BO week).
+        breakout_date: breakout week Friday timestamp (==ref_date in
+            most cases).
+        pivot_detector: callable for b4 scoring (used for touches count).
+
+    Returns:
+        :class:`SignalScore` with score_total clamped to [0, 110].
+    """
+    scoring = _resolve_scoring_cfg(config)
+
+    b = evaluate_filter_b_v2_scored(
+        weekly, daily, config=config, ref_date=ref_date,
+        pivot_detector=pivot_detector,
+    )
+
+    # Pivot resolution for c-scoring: prefer external Pivot arg ; b4
+    # criterion only carries pivot_value (no full Pivot reconstruction).
+    # Callers that need accurate c-scoring should pass the Pivot
+    # explicitly via the ``pivot`` argument.
+    effective_pivot = pivot
+
+    if effective_pivot is None:
+        c_score = 0
+        c = FilterScoreBreakdown(
+            filter_name="FILTER_C_V2_LSL_SCORED",
+            score=0,
+            max_score=(scoring.filter_c_weights.c1_close_above
+                       + scoring.filter_c_weights.c2_volume
+                       + scoring.filter_c_weights.c3_candle
+                       + scoring.filter_c_weights.c4_distance_pivot),
+            criteria=(
+                CriterionScore("c1", 0,
+                               scoring.filter_c_weights.c1_close_above,
+                               None, "no pivot"),
+                CriterionScore("c2", 0, scoring.filter_c_weights.c2_volume,
+                               None, "no pivot"),
+                CriterionScore("c3", 0, scoring.filter_c_weights.c3_candle,
+                               None, "no pivot"),
+                CriterionScore("c4", 0,
+                               scoring.filter_c_weights.c4_distance_pivot,
+                               None, "no pivot"),
+            ),
+        )
+    else:
+        c = evaluate_filter_c_v2_scored(
+            daily, effective_pivot, config=config,
+            breakout_date=breakout_date,
+        )
+        c_score = c.score
+
+    d = evaluate_filter_d_v2_scored(
+        daily, config=config, breakout_date=breakout_date,
+    )
+
+    # Extract pattern data + BB CV for bonus/malus.
+    v2 = _v2_cfg(config)
+    pattern = _detect_pattern_type(
+        weekly, ref_date, v2.filter_b_pattern.b3_pattern_type,
+    )
+    bb_cv = _compute_bb_width_cv(
+        weekly, ref_date, v2.filter_b_pattern.b5_bb_stables,
+    )
+    b2_strong_bars = 0
+    for crit in b.criteria:
+        if crit.name == "b2" and isinstance(crit.value, dict):
+            b2_strong_bars = int(crit.value.get("strong_bars", 0) or 0)
+            break
+
+    bm_criteria, bonus_total, malus_total = _evaluate_bonus_malus(
+        weekly, ref_date,
+        pattern_type=pattern.pattern_type,
+        pattern_drawdown=pattern.max_drawdown,
+        b2_strong_bars=b2_strong_bars,
+        bb_width_cv=bb_cv,
+        config=scoring,
+    )
+
+    raw_total = b.score + c_score + d.score + bonus_total - malus_total
+    score_total = max(0, min(110, raw_total))
+
+    level = _determine_level(score_total, scoring.levels)
+
+    breakdown = (*b.criteria, *c.criteria, *d.criteria, *bm_criteria)
+    return SignalScore(
+        score_total=score_total,
+        score_filter_b=b.score,
+        score_filter_c=c_score,
+        score_filter_d=d.score,
+        score_bonus=bonus_total,
+        score_malus=malus_total,
+        level=level,
+        breakdown=breakdown,
+    )
+
+
+def _compute_bb_width_cv(
+    weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
+) -> float | None:
+    """Best (lowest) BB width CV among scanned windows. None if N/A."""
+    sub = weekly.loc[weekly.index <= ref_date]
+    window = cfg.bb_width_stability_window_weeks
+    if len(sub) < 20 + window:
+        return None
+    sma20 = sub["close"].rolling(20).mean()
+    rolling_std = sub["close"].rolling(20).std()
+    bb_width = 4 * rolling_std / sma20
+    scan_n = min(20, len(bb_width) - 1)
+    best_cv: float | None = None
+    for end_offset in range(scan_n - window + 1):
+        end_idx = -1 - end_offset
+        start_idx = end_idx - window + 1
+        slc = bb_width.iloc[start_idx: end_idx + 1].dropna()
+        if len(slc) < window or slc.mean() == 0:
+            continue
+        cv = float(slc.std() / slc.mean())
+        if best_cv is None or cv < best_cv:
+            best_cv = cv
+    return best_cv
+
+
+def _determine_level(score: int, levels: Any) -> str:
+    """Brief §3.6 thresholds."""
+    if score >= levels.miss_monde_quasi_parfaite:
+        return LEVEL_QUASI_PARFAITE
+    if score >= levels.bonne_opportunite:
+        return LEVEL_BONNE
+    if score >= levels.partielle:
+        return LEVEL_PARTIELLE
+    return LEVEL_FAIBLE
+
+
+__all__ = [
+    "LEVEL_BONNE",
+    "LEVEL_FAIBLE",
+    "LEVEL_PARTIELLE",
+    "LEVEL_QUASI_PARFAITE",
+    "CriterionScore",
+    "FilterScoreBreakdown",
+    "SignalScore",
+    "compute_signal_score",
+    "evaluate_filter_b_v2_scored",
+    "evaluate_filter_c_v2_scored",
+    "evaluate_filter_d_v2_scored",
+]

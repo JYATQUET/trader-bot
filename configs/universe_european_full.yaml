@@ -1,0 +1,107 @@
+# =============================================================================
+# Universe European complete + US — DEC-042 / module 37quinquies
+# =============================================================================
+# Source : Jean-Yves mandat 2026-05-15 « étendre les marchés scannés à
+# l'ensemble des bourses européennes ».
+#
+# Couvre 16 bourses européennes via suffixes yfinance + univers US
+# existant (SP500 + Nasdaq100 + Russell 2000 scrapés ailleurs).
+#
+# Format : ce fichier déclare les MARCHÉS supportés et leurs suffixes
+# yfinance. La liste effective de tickers est fournie par les scripts
+# de scrape (refresh_universe.py) qui fetchent les indices populaires
+# par bourse.
+#
+# Note : le bot devient SCREENER HIGH RECALL (Jean-Yves 2026-05-15).
+# Pas de limite trades/an, faux positifs acceptables, validation
+# humaine post-signal.
+# =============================================================================
+
+name: "European complete + US"
+description: >
+  Univers étendu européen + US pour screening LSL Miss Monde patterns.
+  Charter v2.0 calibration empirique fact-based sur 11 exemples Jean-Yves.
+
+markets:
+  # ---------- EUROPE — Euronext ----------
+  - country: France
+    market_name: "Euronext Paris"
+    suffix: ".PA"
+    primary_indices: [CAC40, SBF120]
+    # source: Jean-Yves mandat 2026-05-15
+  - country: Belgium
+    market_name: "Euronext Bruxelles"
+    suffix: ".BR"
+    primary_indices: [BEL20]
+  - country: Netherlands
+    market_name: "Euronext Amsterdam"
+    suffix: ".AS"
+    primary_indices: [AEX, AMX]
+  - country: Portugal
+    market_name: "Euronext Lisbonne"
+    suffix: ".LS"
+    primary_indices: [PSI20]
+  - country: Ireland
+    market_name: "Euronext Dublin"
+    suffix: ".IR"
+    primary_indices: [ISEQ]
+
+  # ---------- EUROPE — Allemagne / Italie / Espagne / Suisse ----------
+  - country: Germany
+    market_name: "Xetra"
+    suffix: ".DE"
+    primary_indices: [DAX, MDAX, SDAX]
+  - country: Italy
+    market_name: "Borsa Milano"
+    suffix: ".MI"
+    primary_indices: [FTSEMIB]
+  - country: Spain
+    market_name: "BME Madrid"
+    suffix: ".MC"
+    primary_indices: [IBEX35]
+  - country: Switzerland
+    market_name: "SIX Swiss"
+    suffix: ".SW"
+    primary_indices: [SMI]
+
+  # ---------- EUROPE — UK / Scandinavie / autres ----------
+  - country: UK
+    market_name: "LSE London"
+    suffix: ".L"
+    primary_indices: [FTSE100, FTSE250]
+  - country: Sweden
+    market_name: "Stockholm"
+    suffix: ".ST"
+    primary_indices: [OMXS30]
+  - country: Norway
+    market_name: "Oslo"
+    suffix: ".OL"
+    primary_indices: [OBX]
+  - country: Denmark
+    market_name: "Copenhague"
+    suffix: ".CO"
+    primary_indices: [OMXC20]
+  - country: Finland
+    market_name: "Helsinki"
+    suffix: ".HE"
+    primary_indices: [OMXH25]
+  - country: Austria
+    market_name: "Vienne"
+    suffix: ".VI"
+    primary_indices: [ATX]
+  - country: Luxembourg
+    market_name: "Luxembourg"
+    suffix: ".LU"
+    primary_indices: [LuxX]
+
+  # ---------- US ----------
+  - country: USA
+    market_name: "NYSE + NASDAQ + Russell"
+    suffix: ""
+    primary_indices: [SP500, Nasdaq100, Russell2000]
+    # Existing universe_combined.yaml scrape Wikipedia ; integrated here.
+
+# Note technical : les scripts de scrape de tickers (refresh_universe.py
+# Phase 1) peuvent étendre ce manifeste en fetchant les listes d'indices
+# par bourse via Wikipedia ou data providers européens. Phase 12sexies +
+# (post-module 38 exits) prévoira l'extension scrape multi-marchés.

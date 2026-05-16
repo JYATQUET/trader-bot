@@ -63,8 +63,314 @@ class FilterBB1Config(_BaseModel):
     b1d_lookback_weeks: int = 9
 
 
+class FilterBB3PivotParams(_BaseModel):
+    """B3 — bullish pivot (clean horizontal resistance) detector parameters.
+
+    DEC-037 / module 34 v1.1 lock — defaults aligned with the empirical
+    ADOCIA breakout 2014-09-26 sweep (cf. ``docs/briefs/
+    brief_fix_pivot_detector_v1_1.md``). Earlier hardcoded constants
+    (``lookback_weeks=26``, ``max_spread_pct=0.015``) were too strict
+    for Minervini-style multi-month consolidation bases.
+    """
+
+    lookback_weeks: int = 35
+    min_touches: int = 2
+    max_spread_pct: float = 0.15
+    min_separation_weeks: int = 5
+
+
+class FilterBB3CleanPivotConfig(_BaseModel):
+    """B3 — clean pivot detector configuration (function + params)."""
+
+    params: FilterBB3PivotParams = FilterBB3PivotParams()
+
+
+class FilterBB4Params(_BaseModel):
+    """B4 — tight micro-base (daily) threshold parameters.
+
+    DEC-039 / module 36 lock (Jean-Yves "go b" 2026-05-14, bundle
+    beta+gamma) -- eliminates the two ``0.03`` hardcoded magic numbers
+    in ``_evaluate_b4`` (filters.py:466 + filters.py:469), CLAUDE.md
+    "Pas de magic numbers : tout en YAML".
+
+    Trader Agent #2 Round 2 sweep proved that **no value of
+    ``b4a_range_pct`` in [0.03, 0.15] unlocks a single signal** on the
+    4 canonical tickers tested. Even disabling b4 entirely leaves
+    b2 and c3 as next bottlenecks. The default ``0.10`` is therefore
+    an architectural placeholder ; the empirical resolution lives in
+    Phase 12 big picture review gamma (multi-filter sweep).
+    """
+
+    b4a_range_pct: float = 0.10
+    b4b_distance_pct: float = 0.03
+
+
+class FilterBB4TightMicroBaseConfig(_BaseModel):
+    """B4 — tight micro-base configuration (function + params)."""
+
+    params: FilterBB4Params = FilterBB4Params()
+
+
 class FilterBPatternConfig(_BaseModel):
     b1_strong_bull_trend: FilterBB1Config = FilterBB1Config()
+    b3_clean_pivot: FilterBB3CleanPivotConfig = FilterBB3CleanPivotConfig()
+    b4_tight_micro_base: FilterBB4TightMicroBaseConfig = FilterBB4TightMicroBaseConfig()
+
+
+# ===========================================================================
+# Charter v2.0 LSL-faithful (DEC-040 / module 37bis)
+# ---------------------------------------------------------------------------
+# Source : 7 PDFs Le Speculateur Libre (LSL) francophone, rapport
+# comparatif "docs/audits/comparison_charter_v1.1_vs_LSL_formation.md".
+# Jean-Yves "go A" 2026-05-14 + counter-propositions Trader Round 2
+# (charter_version param, scope split, exits differes module 38).
+#
+# DISCIPLINE source-traceability : chaque champ est annote
+# "source: <PDF> p.<N>" ou "source: Strategist convention (extra-LSL)
+# + justification". Pattern strict 1st application.
+# ===========================================================================
+
+
+class FilterAV2LslConfig(_BaseModel):
+    """v2.0 LSL — Filter A market health (default OFF, optional warning).
+
+    source: Strategist convention (extra-LSL) — LSL ne definit pas
+    Filter A automatique. Le formateur utilise screeners + analyse
+    qualitative. En mode automatise, garde-fou defensif optionnel.
+    """
+
+    enabled: bool = False  # default OFF v2.0 (extra-LSL annote)
+    warning_only: bool = True
+    spx_above_sma200: bool = True
+    nasdaq_above_sma200: bool = True
+    vix_threshold: float = 30.0
+
+
+class FilterBV2LslB1TrendConfig(_BaseModel):
+    """v2.0 LSL — B1 tendance haussiere de fond.
+
+    source: Miss_Monde p.2 critere 4 + 5_elements p.2 element 1 +
+    Boik Fonctionnement_du_Marche p.311 (avance >= 3 mois + >= 40%
+    assoupli 30% par Strategist post-Round 2).
+    """
+
+    weekly_sma20_above_sma50: bool = True
+    trend_duration_min_weeks: int = 13
+    trend_gain_min_pct: float = 0.30
+    max_overlap_ratio: float = 0.6
+
+
+class FilterBV2LslB2PersonnaliteConfig(_BaseModel):
+    """v2.0 LSL — B2 personnalite (barres fortes hebdo pre-consolidation).
+
+    source: Miss_Monde p.3 critere 1 — "des barres de hausses fortes
+    en hebdo. Une action possedant des barres de hausse significative
+    est une action avec une bonne personnalite". Seuils empiriques.
+    """
+
+    enabled_for_ta: bool = True
+    enabled_for_tb: bool = True
+    min_strong_bars: int = 2
+    strong_bar_gain_pct: float = 0.05
+    lookback_pre_consolidation_weeks: int = 26
+
+
+class FilterBV2LslB3PatternTypeConfig(_BaseModel):
+    """v2.0 LSL — B3 pattern type detection (TA vs TB).
+
+    source: Miss_Monde p.2 + p.23 — distinction Tasse & Anse vs Tight Base.
+    Seuils drawdown empiriques (LSL qualitatif).
+    """
+
+    ta_min_drawdown: float = 0.15
+    tb_max_drawdown: float = 0.10
+    consolidation_lookback_weeks: int = 30
+
+
+class FilterBV2LslB4PivotConfig(_BaseModel):
+    """v2.0 LSL — B4 pivot horizontal haussier.
+
+    source: 5_elements p.2 element 2 + Miss_Monde commentaires.
+    min_touches=2 PRESERVE (DEC-037 Phase 10 acceptance — ADOCIA
+    detection). LSL "a de nombreuses reprises" qualitatif ; min=3
+    empiriquement re-bloque ADOCIA (verifie Phase 10).
+    """
+
+    lookback_weeks: int = 35
+    min_touches: int = 2  # DEC-037 preserve — ADOCIA detection
+    max_spread_pct: float = 0.15
+    min_separation_weeks: int = 5
+
+
+class FilterBV2LslB5BBStablesConfig(_BaseModel):
+    """v2.0 LSL — B5 Bandes Bollinger stables.
+
+    source: Miss_Monde p.5 critere 3 — "Les bandes de bollinger
+    doivent etre stables (evoluent a l'horizontal)". Refonte vs v1.1
+    qui utilisait BB width <= 20e percentile (mon invention).
+    Implementation pente SMA20 + cv BB width sur fenetre.
+    """
+
+    sma20_slope_max_abs_pct_per_week: float = 0.01
+    bb_width_stability_window_weeks: int = 6
+    bb_width_stability_cv_max: float = 0.20
+    bb_width_stability_cv_max_tb: float = 0.10
+    enabled_for_ta: bool = True
+    enabled_for_tb: bool = True
+
+
+class FilterBV2LslB6MicroBaseConfig(_BaseModel):
+    """v2.0 LSL — B6 micro base serree (TA seulement, TB exempt).
+
+    source: Miss_Monde p.4 critere 2 + 5_elements p.3 element 3 +
+    5_elements p.6 — "Dans le cas Tight Base, la presence d'une
+    micro base n'est pas requise". Amplitude relative au pivot.
+    """
+
+    amplitude_micro_base_max_pct: float = 0.05
+    enabled_for_ta: bool = True
+    enabled_for_tb: bool = False
+    distance_pivot_max_pct: float = 0.03
+
+
+class FilterBV2LslConfig(_BaseModel):
+    """v2.0 LSL — Filter B Miss Monde pattern (TA + TB)."""
+
+    b1_trend: FilterBV2LslB1TrendConfig = FilterBV2LslB1TrendConfig()
+    b2_personnalite: FilterBV2LslB2PersonnaliteConfig = (
+        FilterBV2LslB2PersonnaliteConfig()
+    )
+    b3_pattern_type: FilterBV2LslB3PatternTypeConfig = (
+        FilterBV2LslB3PatternTypeConfig()
+    )
+    b4_pivot: FilterBV2LslB4PivotConfig = FilterBV2LslB4PivotConfig()
+    b5_bb_stables: FilterBV2LslB5BBStablesConfig = FilterBV2LslB5BBStablesConfig()
+    b6_micro_base: FilterBV2LslB6MicroBaseConfig = FilterBV2LslB6MicroBaseConfig()
+
+
+class FilterCV2LslConfig(_BaseModel):
+    """v2.0 LSL — Filter C breakout validation.
+
+    source: 5_elements p.4 elements 4-5 + Miss_Monde p.5 critere 5 +
+    Breakouts complet + Sizer_le_R p.4 (regle 1/1). c3 body
+    assoupli 0.40 (LSL qualitatif "belle chandelle") vs v1.1 0.60.
+    """
+
+    c1_close_above_pivot_min_pct: float = 0.005
+    c2_volume_min_ratio_vs_ma20: float = 1.5
+    c3_body_to_range_min: float = 0.40
+    c3_body_to_mean_min_ratio: float = 1.0
+    c4_use_relative_1_1_rule: bool = True
+    c4_micro_base_lookback_days: int = 5
+    c4_tolerance_pct: float = 0.0
+
+
+class FilterDV2LslConfig(_BaseModel):
+    """v2.0 LSL — Filter D exclusions (reduit vs v1.1).
+
+    source: Sizer_le_R p.11-12 (regle -1.5) + Miss_Monde p.14 F.RAMA
+    (liquidite minimum). SUPPRESSIONS vs v1.1 : d1 climax (LSL = exit),
+    d2 earnings (LSL = catalyseur), d4/d5 (extra-LSL).
+    """
+
+    d3_use_relative_minus_1_5_rule: bool = True
+    d3_adjust_to_nearest_pattern_low: bool = True
+    d6_min_avg_volume_20d_eur: int = 50000
+
+
+class ScoringWeightsBConfig(_BaseModel):
+    """v2.0_scoring — Filter B weights (60 pts max).
+
+    source: brief module 39 v2.0 §3.2 + Miss_Monde p.7 LSL qualitatif
+    multi-criteres "sans pour autant en exiger une forme parfaite".
+    """
+
+    b1_trend: int = 10
+    b2_personnalite: int = 10
+    b3_pattern_type: int = 10
+    b4_pivot: int = 10
+    b5_bb_stables: int = 10
+    b6_micro_base: int = 10
+
+
+class ScoringWeightsCConfig(_BaseModel):
+    """v2.0_scoring — Filter C weights (30 pts max).
+
+    source: brief module 39 v2.0 §3.3.
+    """
+
+    c1_close_above: int = 10
+    c2_volume: int = 10
+    c3_candle: int = 5
+    c4_distance_pivot: int = 5
+
+
+class ScoringWeightsDConfig(_BaseModel):
+    """v2.0_scoring — Filter D weights (10 pts max).
+
+    source: brief module 39 v2.0 §3.4.
+    """
+
+    d6_liquidity: int = 10
+
+
+class ScoringBonusMalusConfig(_BaseModel):
+    """v2.0_scoring — Bonus/Malus (+/-10 pts).
+
+    source: brief module 39 v2.0 §3.5 + module 37septies cluster C
+    Corticeira faux positif point haut (malus parabolic).
+    """
+
+    bonus_ta_1bis: int = 5
+    bonus_tb_compression: int = 5
+    malus_parabolic: int = 10
+    parabolic_pre_base_gain_pct: float = 0.30
+    parabolic_pre_base_window_weeks: int = 24
+    tb_compression_cv_max: float = 0.20
+    ta_1bis_strong_bars_min: int = 1
+    ta_1bis_lookback_weeks: int = 4
+
+
+class ScoringLevelsConfig(_BaseModel):
+    """v2.0_scoring — Score thresholds for UI badges.
+
+    source: brief module 39 v2.0 §3.6.
+    """
+
+    miss_monde_quasi_parfaite: int = 90
+    bonne_opportunite: int = 75
+    partielle: int = 60
+
+
+class ScoringConfig(_BaseModel):
+    """v2.0_scoring — root scoring config.
+
+    source: brief module 39 v2.0 §3.7 + Jean-Yves mandat scoring
+    2026-05-15. Pondérations 60/30/10 + bonus/malus calibrées sur
+    11 exemples canoniques DEC-042.
+    """
+
+    enabled: bool = True
+    total_max: int = 100
+    filter_b_weights: ScoringWeightsBConfig = ScoringWeightsBConfig()
+    filter_c_weights: ScoringWeightsCConfig = ScoringWeightsCConfig()
+    filter_d_weights: ScoringWeightsDConfig = ScoringWeightsDConfig()
+    bonus_malus: ScoringBonusMalusConfig = ScoringBonusMalusConfig()
+    levels: ScoringLevelsConfig = ScoringLevelsConfig()
+
+
+class CharterV2LslConfig(_BaseModel):
+    """v2.0 LSL-faithful charter root config.
+
+    source: docs/audits/comparison_charter_v1.1_vs_LSL_formation.md
+    + 7 PDFs LSL formation. Pattern source-traceability strict.
+    """
+
+    filter_a_market_health: FilterAV2LslConfig = FilterAV2LslConfig()
+    filter_b_pattern: FilterBV2LslConfig = FilterBV2LslConfig()
+    filter_c_breakout: FilterCV2LslConfig = FilterCV2LslConfig()
+    filter_d_exclusions: FilterDV2LslConfig = FilterDV2LslConfig()
+    scoring: ScoringConfig | None = None
 
 
 # --- FILTER C -------------------------------------------------------------
@@ -339,6 +645,11 @@ class StrategyConfig(_BaseModel):
     filter_b_pattern: FilterBPatternConfig = FilterBPatternConfig()
     filter_c_breakout: FilterCBreakoutConfig = FilterCBreakoutConfig()
     filter_d_exclusions: FilterDExclusionsConfig = FilterDExclusionsConfig()
+    # v2.0 LSL-faithful charter (DEC-040 module 37bis). Optional —
+    # populated only when loading configs/strategy_shl_us_v2.0.yaml.
+    # When None, all evaluate_filter_* called with charter_version="v2.0"
+    # fall back to module defaults from the typed configs above.
+    charter_v2_lsl: CharterV2LslConfig | None = None
     indicators: IndicatorsConfig = IndicatorsConfig()
     sizing: SizingConfig = SizingConfig()
     trade_levels: TradeLevelsConfig = TradeLevelsConfig()
@@ -388,15 +699,37 @@ def load_strategy_config(
 
 __all__ = [
     "DEFAULT_CONFIG_PATH",
+    # v2.0 LSL-faithful (DEC-040 module 37bis)
+    "CharterV2LslConfig",
     "FilterAA3Config",
     "FilterAA3PivotDefinition",
     "FilterAConfig",
+    "FilterAV2LslConfig",
     "FilterBB1Config",
+    "FilterBB3CleanPivotConfig",
+    "FilterBB3PivotParams",
+    "FilterBB4Params",
+    "FilterBB4TightMicroBaseConfig",
     "FilterBPatternConfig",
+    "FilterBV2LslB1TrendConfig",
+    "FilterBV2LslB2PersonnaliteConfig",
+    "FilterBV2LslB3PatternTypeConfig",
+    "FilterBV2LslB4PivotConfig",
+    "FilterBV2LslB5BBStablesConfig",
+    "FilterBV2LslB6MicroBaseConfig",
+    "FilterBV2LslConfig",
     "FilterCBreakoutConfig",
+    "FilterCV2LslConfig",
     "FilterDExclusionsConfig",
+    "FilterDV2LslConfig",
     "IndicatorsConfig",
     "ScoreConfig",
+    "ScoringBonusMalusConfig",
+    "ScoringConfig",
+    "ScoringLevelsConfig",
+    "ScoringWeightsBConfig",
+    "ScoringWeightsCConfig",
+    "ScoringWeightsDConfig",
     "SizingConfig",
     "StrategyConfig",
     "TakeProfitTarget",

@@ -17,6 +17,11 @@
         </li>
         <li class="nav-item">
           <a class="nav-link
+              {% if active_page in ['signals_list', 'signals_detail'] %}active fw-semibold{% endif %}"
+              href="/signals">Signals (scoring)</a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link
               {% if active_page == 'signals_today' %}active fw-semibold{% endif %}"
               href="/signals/today">Signals (today)</a>
         </li>

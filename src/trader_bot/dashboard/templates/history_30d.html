@@ -72,4 +72,48 @@
     <p class="empty-msg">No trades in the last 30 days.</p>
   {% endif %}
 </section>
+
+<section class="page-section">
+  <h2>Historique signaux détectés (scoring v2.0)</h2>
+  {% if signals_summary is defined and signals_summary %}
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <div class="label">Total signaux</div>
+        <div class="value">{{ signals_summary.total }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <div class="label">Validés</div>
+        <div class="value positive">{{ signals_summary.validated }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <div class="label">Score moyen</div>
+        <div class="value">
+          {% if signals_summary.avg_score is not none %}
+            {{ '%.1f' % signals_summary.avg_score }}
+          {% else %}—{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="kpi-card">
+        <div class="label">Score &ge; 75</div>
+        <div class="value">{{ signals_summary.above_75 }}</div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <p class="text-muted small">
+    Aucun signal en base. Lance
+    <code>scripts/backfill_signals_historical.py</code> pour peupler.
+  </p>
+  {% endif %}
+  <a class="btn btn-primary btn-sm" href="/signals">
+    Voir tous les signaux &rarr;
+  </a>
+</section>
 {% endblock %}

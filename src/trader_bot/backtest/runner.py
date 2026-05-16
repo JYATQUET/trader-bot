@@ -58,7 +58,7 @@ from trader_bot.data.cache import OHLCVCache
 from trader_bot.data.calendars import MacroCalendar, MacroFreshnessReport
 from trader_bot.data.earnings import EarningsCalendar
 from trader_bot.data.universe import Universe, load_universe_yaml
-from trader_bot.strategy.config import ExitEngineConfig
+from trader_bot.strategy.config import ExitEngineConfig, StrategyConfig
 from trader_bot.strategy.corporate_actions import evaluate_corporate_actions
 from trader_bot.strategy.exit_engine import (
     update_position_daily,
@@ -101,11 +101,14 @@ _INDEX_GSPC = "^GSPC"
 _INDEX_IXIC = "^IXIC"
 _INDEX_VIX = "^VIX"
 
-# Pivot detection defaults aligned with FILTER B3 lock (Q-pivot-tf).
-_PIVOT_LOOKBACK_WEEKS = 26
-_PIVOT_MIN_TOUCHES = 2
-_PIVOT_MAX_SPREAD_PCT = 0.015
-_PIVOT_MIN_SEPARATION_WEEKS = 5
+# Pivot detection defaults — DEC-037 / module 34 v1.1 (Jean-Yves
+# explicit charter approval 2026-05-14): pivot parameters are now
+# sourced from ``StrategyConfig`` (YAML single source of truth, cf.
+# CLAUDE.md « Pas de magic numbers »). The previous hardcoded
+# constants (lookback=26 / spread=0.015) were too strict for
+# Minervini-style multi-month bases — empirical ADOCIA.PA module 33
+# revealed the divergence between in-code defaults and the chartist
+# textbook intent. See ``_make_pivot_detector`` below.
 
 
 # ---------------------------------------------------------------------------
@@ -666,13 +669,13 @@ def _generate_signals(
         macro_report=macro_report,
         config=config.strategy,
         ref_date=ts_friday,
-        a3_pivot_detector=_make_pivot_detector("bearish"),
+        a3_pivot_detector=_make_pivot_detector("bearish", config.strategy),
     )
     if not filter_a.passed:
         return signals
 
     # Per-ticker filters B / C / D + score.
-    detector_bullish = _make_pivot_detector("bullish")
+    detector_bullish = _make_pivot_detector("bullish", config.strategy)
     for ticker in feeder.effective_universe:
         if ticker in (_INDEX_GSPC, _INDEX_IXIC, _INDEX_VIX):
             continue
@@ -877,17 +880,28 @@ def _close_trade(
     closed_events.extend(result.events)
 
 
-def _make_pivot_detector(side: str) -> Callable[[pd.DataFrame], Pivot | None]:
-    """Build a pivot detector with locked B3/A3 defaults."""
+def _make_pivot_detector(
+    side: str, strategy: StrategyConfig,
+) -> Callable[[pd.DataFrame], Pivot | None]:
+    """Build a pivot detector with YAML-sourced B3/A3 parameters.
+
+    Per DEC-037 module 34 v1.1, parameters come from
+    ``StrategyConfig`` — eliminates the historical hardcoded
+    constants divergence between callers (runner / audit / etc.).
+    """
+    if side == "bullish":
+        params = strategy.filter_b_pattern.b3_clean_pivot.params
+    else:
+        params = strategy.filter_a_macro.a3_no_major_pivot_break_down.pivot_definition
 
     def _detector(weekly: pd.DataFrame) -> Pivot | None:
         try:
             return detect_pivot_horizontal(
                 weekly,
-                lookback_weeks=_PIVOT_LOOKBACK_WEEKS,
-                min_touches=_PIVOT_MIN_TOUCHES,
-                max_spread_pct=_PIVOT_MAX_SPREAD_PCT,
-                min_separation_weeks=_PIVOT_MIN_SEPARATION_WEEKS,
+                lookback_weeks=params.lookback_weeks,
+                min_touches=params.min_touches,
+                max_spread_pct=params.max_spread_pct,
+                min_separation_weeks=params.min_separation_weeks,
                 side=side,  # type: ignore[arg-type]
             )
         except (ValueError, KeyError):

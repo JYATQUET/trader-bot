@@ -220,20 +220,20 @@ class TestMissingBundle:
 # ===========================================================================
 class TestPivotDetectors:
     def test_bullish_detector_returns_callable(self) -> None:
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         assert callable(detector)
 
     def test_filter_a_detector_returns_callable(self) -> None:
-        detector = _build_filter_a_pivot_detector()
+        detector = _build_filter_a_pivot_detector(_make_config().strategy)
         assert callable(detector)
 
     def test_detector_handles_empty_frame_returns_none(self) -> None:
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         assert detector(pd.DataFrame()) is None
 
     def test_detector_handles_value_error_returns_none(self) -> None:
         """Detector catches ValueError / KeyError → None."""
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         bad_frame = pd.DataFrame({"close": []})
         assert detector(bad_frame) is None
 
@@ -257,7 +257,7 @@ class TestEvaluateOneTicker:
             actions=pd.DataFrame(),
             adj_close=df["close"], metadata={},
         )
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         result = _evaluate_one_ticker(
             ticker="AAPL",
             ts_friday=pd.Timestamp("2025-06-06"),
@@ -272,7 +272,7 @@ class TestEvaluateOneTicker:
     def test_no_pivot_detected_returns_none(self) -> None:
         """Linear-up bundle without horizontal pivot → FILTER B / pivot
         None → ticker rejected."""
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         bundle = _make_synthetic_daily_bundle("AAPL", n_days=252)
         try:
             result = _evaluate_one_ticker(
@@ -311,7 +311,7 @@ class TestEvaluateOneTicker:
             adj_close=pd.Series([100.0] * 100, index=idx),
             metadata={},
         )
-        detector = _build_bullish_detector()
+        detector = _build_bullish_detector(_make_config().strategy)
         try:
             result = _evaluate_one_ticker(
                 ticker="BAD",

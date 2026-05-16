@@ -1,0 +1,76 @@
+# =============================================================================
+# TradingView ticker mapping — module 39 v2.0 / DEC-044
+# =============================================================================
+# source: brief module 39 v2.0 §4 Item 4 + Jean-Yves mandat tv.js
+# widget gratuit 2026-05-15.
+#
+# Le widget TradingView ``tv.js`` attend un ``symbol`` de la forme
+# ``<EXCHANGE>:<TICKER_BASE>`` (e.g. ``EURONEXT:ADOC``, ``NASDAQ:AXON``).
+# Les tickers yfinance avec suffixe (e.g. ``ADOC.PA``, ``COR.LS``)
+# doivent être convertis. Ce fichier déclare les mappings explicites
+# pour les tickers du corpus calibrage DEC-042 (11 exemples Jean-Yves +
+# Corticeira). Pour tout autre ticker, ``ticker_yf_to_tv`` applique le
+# fallback par suffixe.
+# =============================================================================
+
+# Mappings explicites — corpus calibration DEC-042 + Corticeira blind test.
+mappings:
+  # ---------- Euronext Paris ----------
+  ADOC.PA: EURONEXT:ADOC
+  DBV.PA: EURONEXT:DBV
+  DLT.PA: EURONEXT:DLT
+
+  # ---------- Euronext Bruxelles ----------
+  LOTB.BR: EURONEXT:LOTB
+  PIC.BR: EURONEXT:PIC
+  JEN.BR: EURONEXT:JEN
+  RES.BR: EURONEXT:RES
+  FAGR.BR: EURONEXT:FAGR
+
+  # ---------- Xetra Allemagne ----------
+  AOF.DE: XETR:AOF
+  HYQ.DE: XETR:HYQ
+
+  # ---------- Borsa Italiana ----------
+  DIB.MI: MIL:DIB
+  MTV.MI: MIL:MTV
+
+  # ---------- Euronext Amsterdam ----------
+  VAL8.AS: EURONEXT:VAL8
+
+  # ---------- US (NYSE / NASDAQ) ----------
+  PKBK: NASDAQ:PKBK
+  PPC: NASDAQ:PPC
+  SKX: NYSE:SKX
+  AXON: NASDAQ:AXON
+  DLTR: NASDAQ:DLTR
+
+  # ---------- Euronext Lisbonne ----------
+  COR.LS: EURONEXT:COR
+
+# Suffix fallback — pour tickers absents des mappings explicites ci-dessus,
+# ``ticker_yf_to_tv("XYZ.PA")`` retourne ``"EURONEXT:XYZ"``. Liste
+# alignée sur ``configs/universe_european_full.yaml`` (DEC-042 module
+# 37quinquies univers européen + US).
+suffix_fallback:
+  .PA: EURONEXT     # Euronext Paris
+  .BR: EURONEXT     # Euronext Bruxelles
+  .AS: EURONEXT     # Euronext Amsterdam
+  .LS: EURONEXT     # Euronext Lisbonne
+  .IR: EURONEXT     # Euronext Dublin
+  .DE: XETR         # Xetra Allemagne
+  .MI: MIL          # Borsa Italiana
+  .MC: BME          # BME Madrid
+  .SW: SIX          # SIX Swiss
+  .L: LSE           # London Stock Exchange
+  .ST: OMXSTO       # OMX Stockholm
+  .OL: OSL          # Oslo
+  .CO: OMXCOP       # OMX Copenhague
+  .HE: OMXHEX       # OMX Helsinki
+  .VI: VIE          # Vienne
+  .LU: LU           # Luxembourg
+
+# Default exchange when the yfinance ticker has no suffix (US tickers).
+# US tickers map to NASDAQ by default — for NYSE-listed tickers add an
+# explicit mapping above (e.g. SKX: NYSE:SKX).
+us_default_exchange: NASDAQ

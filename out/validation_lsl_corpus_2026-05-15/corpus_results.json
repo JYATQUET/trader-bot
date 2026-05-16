@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-05-15T08:50:21+00:00",
+  "charter_version": "v2.0",
+  "n_total": 8,
+  "n_detected": 0,
+  "verdict_global": "NOT_DETECTED",
+  "results": [
+    {
+      "requested_ticker": "ADOC.PA",
+      "actual_ticker": "ADOC.PA",
+      "pattern_type_expected": "TA",
+      "formation_page": "Miss_Monde p.8",
+      "n_weeks": 100,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b3",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "Original chartiste reference. Parabolic run-up."
+    },
+    {
+      "requested_ticker": "PIC.BR",
+      "actual_ticker": "JEN.BR",
+      "pattern_type_expected": "TA",
+      "formation_page": "Miss_Monde p.18",
+      "n_weeks": 100,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b1",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "SUBSTITUTE Picanol (delisted yfinance). Jensen-Group BE selected as Belgian mid-cap TA proxy."
+    },
+    {
+      "requested_ticker": "DBV.PA",
+      "actual_ticker": "DBV.PA",
+      "pattern_type_expected": "TA",
+      "formation_page": "Miss_Monde p.10",
+      "n_weeks": 100,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b3",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "Original chartiste reference. French biotech mid-cap."
+    },
+    {
+      "requested_ticker": "SKX",
+      "actual_ticker": "DLTR",
+      "pattern_type_expected": "TA",
+      "formation_page": "Miss_Monde p.20",
+      "n_weeks": 126,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b1",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "SUBSTITUTE Skechers SKX (yfinance unavailable). Dollar Tree DLTR US selected as US retail TA proxy."
+    },
+    {
+      "requested_ticker": "DLT.PA",
+      "actual_ticker": "FAGR.BR",
+      "pattern_type_expected": "TA",
+      "formation_page": "Miss_Monde p.11",
+      "n_weeks": 126,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b3",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "SUBSTITUTE Delta Plus (delisted yfinance). Fagron BE selected as Belgian mid-cap TA proxy."
+    },
+    {
+      "requested_ticker": "LOTB.BR",
+      "actual_ticker": "LOTB.BR",
+      "pattern_type_expected": "TB",
+      "formation_page": "Miss_Monde p.31",
+      "n_weeks": 100,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b1",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "Original chartiste reference. Belgian biscuit mid-cap."
+    },
+    {
+      "requested_ticker": "RES.BR",
+      "actual_ticker": "MTV.MI",
+      "pattern_type_expected": "TB",
+      "formation_page": "Miss_Monde p.29",
+      "n_weeks": 100,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b3",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "SUBSTITUTE Resilux RES.BR (delisted yfinance). Mediaset MTV.MI selected as IT mid-cap TB proxy."
+    },
+    {
+      "requested_ticker": "ATO.DE",
+      "actual_ticker": "HYQ.DE",
+      "pattern_type_expected": "TB",
+      "formation_page": "Miss_Monde p.9",
+      "n_weeks": 178,
+      "n_signals": 0,
+      "detected": false,
+      "suspect": {
+        "sub": "b3",
+        "pass_rate_pct": 0.0
+      },
+      "error": null,
+      "note": "SUBSTITUTE Atoss ATO.DE (delisted yfinance). Hypoport HYQ.DE selected as German tech TB proxy."
+    }
+  ]
+}

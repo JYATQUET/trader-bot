@@ -70,6 +70,11 @@ packages = ["src/trader_bot"]
 minversion = "8.0"
 addopts = "-ra --strict-markers"
 testpaths = ["tests"]
+# Prefer the worktree's local ``src/`` over the editable site-packages
+# install (which points at the main checkout). Without this, pytest in
+# a git-worktree resolves ``trader_bot`` to the main repo's copy and
+# silently misses worktree-only edits.
+pythonpath = ["src"]
 markers = [
     "integration: integration tests requiring network access (deselect with '-m \"not integration\"')",
 ]

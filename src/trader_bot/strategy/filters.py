@@ -30,7 +30,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -66,7 +66,19 @@ def evaluate_filter_a(
     config: StrategyConfig,
     ref_date: pd.Timestamp,
     a3_pivot_detector: PivotDetector | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterAResult:
+    # DEC-040 / module 37bis — charter_version routes to v2.0 LSL-faithful
+    # implementation when "v2.0". Default "v1.1" preserves all 1349
+    # Phase 2-3 tests + cascade callers production.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_a_v2,
+        )
+        return evaluate_filter_a_v2(
+            sp500_weekly, nasdaq_weekly, vix_daily,
+            config=config, ref_date=ref_date,
+        )
     """Evaluate FILTER A — bullish US macro regime required.
 
     Sub-criteria (AND):
@@ -146,7 +158,18 @@ def evaluate_filter_b(
     config: StrategyConfig,
     ref_date: pd.Timestamp,
     pivot_detector: PivotDetector | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterBResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_b_v2,
+        )
+        return evaluate_filter_b_v2(
+            weekly, daily,
+            config=config, ref_date=ref_date,
+            pivot_detector=pivot_detector,
+        )
     """Evaluate FILTER B — Miss Monde pattern (per ticker).
 
     Sub-criteria (AND):
@@ -192,7 +215,12 @@ def evaluate_filter_b(
         sub["b4"] = False
         details["b4"] = {"reason": "no pivot — B4 not evaluable"}
     else:
-        b4a, b4b = _evaluate_b4(daily, ref_date, pivot.value)
+        b4a, b4b = _evaluate_b4(
+            daily,
+            ref_date,
+            pivot.value,
+            config.filter_b_pattern.b4_tight_micro_base.params,
+        )
         sub["b4"] = bool(b4a and b4b)
         details["b4"] = {"b4a": b4a, "b4b": b4b}
 
@@ -209,7 +237,17 @@ def evaluate_filter_c(
     *,
     config: StrategyConfig,
     breakout_date: pd.Timestamp,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterCResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_c_v2,
+        )
+        return evaluate_filter_c_v2(
+            daily, pivot,
+            config=config, breakout_date=breakout_date,
+        )
     """Evaluate FILTER C on the candidate breakout candle ``breakout_date``.
 
     Sub-criteria (AND):
@@ -281,7 +319,20 @@ def evaluate_filter_d(
     earnings_lookup: EarningsLookup | None = None,
     entry_pct_above_close: float | None = None,
     stop_pct_below_close: float | None = None,
+    charter_version: Literal["v1.1", "v2.0"] = "v1.1",
 ) -> FilterDResult:
+    # DEC-040 / module 37bis routing.
+    if charter_version == "v2.0":
+        from trader_bot.strategy.filters_v2_lsl import (  # noqa: PLC0415
+            evaluate_filter_d_v2,
+        )
+        return evaluate_filter_d_v2(
+            daily,
+            ticker=ticker, config=config,
+            breakout_date=breakout_date, macro_report=macro_report,
+            entry_pct_above_close=entry_pct_above_close,
+            stop_pct_below_close=stop_pct_below_close,
+        )
     """Evaluate FILTER D — exclusions / hard rejects.
 
     Args:
@@ -431,42 +482,65 @@ def _evaluate_b1(
 def _evaluate_b2(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, ind: Any
 ) -> tuple[bool, bool]:
+    # DEC-038 / module 35 (Jean-Yves « go B » 2026-05-14) — tightness
+    # check excludes the breakout candle (current bar). The base is
+    # measured *before* the breakout, not on it (the breakout bar
+    # itself has expanded BB width + a higher high by construction).
     bb = bollinger_bands(weekly["close"], window=ind.bb_period, num_std=ind.bb_num_std)
     sub_idx = weekly.loc[weekly.index <= ref_date].index
-    if len(sub_idx) < ind.bb_width_lookback_weeks + 1:
+    # Need lookback + 2 bars : the percentile window uses the last
+    # ``lookback`` widths and we read the PRE-breakout bar at index
+    # ``-2`` (one bar before the breakout candle at ``-1``).
+    if len(sub_idx) < ind.bb_width_lookback_weeks + 2:
         return (False, False)
     bb_widths = bb.width.loc[sub_idx].dropna()
-    if len(bb_widths) < ind.bb_width_lookback_weeks:
+    if len(bb_widths) < ind.bb_width_lookback_weeks + 1:
         return (False, False)
 
     window_widths = bb_widths.iloc[-ind.bb_width_lookback_weeks :]
-    last_width = bb_widths.iloc[-1]
+    # b2a — pre-breakout BB width (index -2) compared to percentile.
+    last_width = bb_widths.iloc[-2]
     threshold = window_widths.quantile(ind.bb_width_percentile)
     b2a = bool(last_width <= threshold)
 
     sub = weekly.loc[sub_idx]
-    last_5_high = sub["high"].iloc[-5:].max()
-    prev_5_high = sub["high"].iloc[-10:-5].max()
+    if len(sub) < 11:
+        return (b2a, False)
+    # b2b — 5 weekly highs *before* the breakout candle, compared to
+    # the 5 weekly highs immediately preceding that pre-breakout window.
+    last_5_high = sub["high"].iloc[-6:-1].max()
+    prev_5_high = sub["high"].iloc[-11:-6].max()
     b2b = bool(last_5_high <= prev_5_high * 1.02)
 
     return (b2a, b2b)
 
 
 def _evaluate_b4(
-    daily: pd.DataFrame, ref_date: pd.Timestamp, pivot_value: float
+    daily: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot_value: float,
+    params: Any,
 ) -> tuple[bool, bool]:
-    sub = daily.loc[daily.index <= ref_date].tail(5)
-    if len(sub) < 5 or pivot_value <= 0:
+    # DEC-038 / module 35 — daily micro-base check excludes the
+    # breakout candle (current daily bar). The micro-base is
+    # measured *before* the breakout, not on it.
+    #
+    # DEC-039 / module 36 — thresholds (b4a_range_pct, b4b_distance_pct)
+    # sourced from ``StrategyConfig.filter_b_pattern.b4_tight_micro_base
+    # .params`` (CLAUDE.md « Pas de magic numbers : tout en YAML »).
+    full = daily.loc[daily.index <= ref_date]
+    if len(full) < 6 or pivot_value <= 0:
         return (False, False)
+    sub = full.iloc[-6:-1]  # 5 pre-breakout daily bars
 
     range_5d = float(sub["high"].max() - sub["low"].min())
     mean_price_5d = float(sub["close"].mean())
     if mean_price_5d <= 0:
         return (False, False)
-    b4a = (range_5d / mean_price_5d) <= 0.03
+    b4a = (range_5d / mean_price_5d) <= params.b4a_range_pct
 
     max_high_5d = float(sub["high"].max())
-    b4b = (pivot_value - max_high_5d) / pivot_value <= 0.03
+    b4b = (pivot_value - max_high_5d) / pivot_value <= params.b4b_distance_pct
 
     return (b4a, b4b)
 
