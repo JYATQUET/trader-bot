@@ -46,14 +46,30 @@ permettre :
 
 ### §3.1. Charting Library Access Request
 
-Action Jean-Yves OU Trader :
-1. Aller sur https://www.tradingview.com/charting-library/
-2. Cliquer "Get the Library"
-3. Remplir le formulaire (usage personnel OK, projet non-commercial)
-4. Recevoir le lien de téléchargement par email (typiquement 1-3 jours)
+⚠️ **TradingView a rebrandé "Charting Library" en "Advanced Charts"** (constaté
+2026-05-16, ancien lien `/charting-library/` retourne 404).
 
-Une fois le ZIP reçu (~50-100 MB), extraire les assets dans
-`src/trader_bot/dashboard/static/charting_library/` (à créer).
+Action Jean-Yves OU Trader :
+1. Aller sur **https://www.tradingview.com/advanced-charts/**
+   (alternative comparatif : https://www.tradingview.com/free-charting-libraries/)
+2. Cliquer "Get the library" / formulaire d'accès
+3. Remplir le formulaire (usage personnel OK, projet non-commercial)
+4. Le repository est **privé sur GitHub** — accès accordé par invitation
+   GitHub repo après approbation TradingView case-by-case (typiquement
+   1-3 jours)
+
+Doc officielle : https://www.tradingview.com/charting-library-docs/
+
+Une fois l'invitation GitHub acceptée, cloner le repo et extraire les
+assets dans `src/trader_bot/dashboard/static/charting_library/` (à créer).
+
+⚠️ **Restrictions licence** :
+- Library **non redistribuable** (interdit de pousser les assets sur un
+  repo public GitHub)
+- Si trader-bot est poussé sur GitHub public un jour (GF-1 actuellement
+  no push) : ajouter `src/trader_bot/dashboard/static/charting_library/`
+  au `.gitignore`
+- Usage non-commercial OK pour notre cas (Jean-Yves SRL personnel)
 
 ### §3.2. Préservation de la régression DEC-044
 

@@ -11884,9 +11884,18 @@ Migration `tv.js` → **Charting Library** :
 
 ### Pre-requis bloquant
 
-**Charting Library Access Request** (https://www.tradingview.com/charting-library/) — gratuit, ~1-3 jours. ZIP ~50-100 MB extrait dans `src/trader_bot/dashboard/static/charting_library/` (NEW).
+⚠️ **URL corrigée 2026-05-16** : TradingView a rebrandé "Charting Library" en "Advanced Charts". Ancien lien `/charting-library/` retourne 404.
 
-**Action Jean-Yves** : remplir formulaire, transmettre ZIP au Trader OU à Claude Strategist.
+**Bon lien** : https://www.tradingview.com/advanced-charts/
+(alternative : https://www.tradingview.com/free-charting-libraries/)
+
+**Accès** : library hostée en **repo GitHub privé**, accès via invitation GitHub après approbation TradingView case-by-case (~1-3 jours). Pas de ZIP par email — clonage repo privé.
+
+**Doc officielle** : https://www.tradingview.com/charting-library-docs/
+
+**Action Jean-Yves** : remplir formulaire `/advanced-charts/`, accepter invitation GitHub repo privé, cloner le repo OU transmettre l'invitation au Trader (Claude Strategist n'a pas de compte GitHub propre).
+
+**Restriction licence** : non redistribuable — ajouter `src/trader_bot/dashboard/static/charting_library/` au `.gitignore` si trader-bot push GitHub un jour (GF-1 actuel = no push, donc non bloquant).
 
 **En attendant** : Trader peut démarrer Items 2-3 (UDF datafeed backend + persistence dates annotations) en parallèle.
 
@@ -11990,10 +11999,14 @@ Scope 8 items M-L ~10-15h :
 7. Documentation (Item 7, XS ~30 min)
 8. Commit + handoff (Item 8, XS ~30 min)
 
-Pre-requis bloquant Items 1/4 : Charting Library Access Request
-(https://www.tradingview.com/charting-library/) — gratuit, ~1-3 jours.
-Jean-Yves remplit formulaire, transmet ZIP. EN ATTENDANT : Items 2-3
-en parallèle possibles.
+Pre-requis bloquant Items 1/4 : Advanced Charts Access Request
+(https://www.tradingview.com/advanced-charts/, ex « Charting Library »
+rebrandée 2026-05-16) — gratuit, ~1-3 jours, accès via invitation
+GitHub repo privé. Doc : https://www.tradingview.com/charting-library-docs/
+Jean-Yves remplit formulaire, accepte invitation GitHub, clone repo OU
+transmet invitation au Trader. Library NON REDISTRIBUABLE — gitignore
+`src/trader_bot/dashboard/static/charting_library/`. EN ATTENDANT :
+Items 2-3 en parallèle possibles.
 
 11 conditions DEC-045 (brief §5) + feature flag YAML `chart_engine`
 fallback tv.js obligatoire (préservation régression DEC-044).
