@@ -11858,3 +11858,170 @@ Stand-by Jean-Yves audit visuel dashboard PRÉALABLE aux 3 options
 arbitrage (tag+module 38 / calibration weights / investigation gap
 drawdown adaptive).*
 
+---
+
+## 2026-05-16 — 🚀 GO module 40 Charting Library + annotations chartistes programmatiques
+
+**HEAD strategist** : à venir post-commit brief module 40
+**Brief** : [`docs/briefs/brief_module_40_charting_library_annotations_v1_0.md`](../docs/briefs/brief_module_40_charting_library_annotations_v1_0.md)
+
+### Contexte mandat Jean-Yves 2026-05-16
+
+Post-DEC-044 + 3 rounds UX fixes module 39 v2.0 (commits `7c6f55f` / `5829696` / `b22122f`), Jean-Yves identifie 3 limitations widget tv.js gratuit :
+
+1. Annotations 1/2a/2b/3 affichées **en texte** sous le chart, pas **dessinées sur** le chart
+2. Pas de `setVisibleRange()` — chart non centré sur date signal historique (ex: AOF.DE 09/10/2015 → widget affiche avril 2024-mai 2026)
+3. Data feeds restreints Euronext Brussels (JEN.BR, LOTB.BR) et Lisbon (COR.LS)
+
+**Décision** : Jean-Yves « Go module 40 » → migration **TradingView Charting Library** (voie A, open source, demande gratuite).
+
+### Mission module 40
+
+Migration `tv.js` → **Charting Library** :
+- Annotations programmatiques sur chart (`createMultipointShape`)
+- Centrage chart sur date BO (`setVisibleRange`)
+- Contrôle complet via API JS
+
+### Pre-requis bloquant
+
+**Charting Library Access Request** (https://www.tradingview.com/charting-library/) — gratuit, ~1-3 jours. ZIP ~50-100 MB extrait dans `src/trader_bot/dashboard/static/charting_library/` (NEW).
+
+**Action Jean-Yves** : remplir formulaire, transmettre ZIP au Trader OU à Claude Strategist.
+
+**En attendant** : Trader peut démarrer Items 2-3 (UDF datafeed backend + persistence dates annotations) en parallèle.
+
+### Scope brief — 8 items (M-L ~10-15h)
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Static assets Charting Library | S ~1h |
+| 2 | UDF Datafeed FastAPI (`/datafeed/config`, `/symbols`, `/history`) depuis cache parquet | M ~2-3h |
+| 3 | Backend persiste 4 dates annotations en SQLite (`annotation_1_start_date`, `_1_end_date`, `_2a_date`, `_2b_date`) — ALTER TABLE additif | S ~2h |
+| 4 | Frontend `signal_detail.html` Charting Library + `createMultipointShape` annotations 1/2a/2b/3 + pivot ligne horizontale | M ~3-4h |
+| 5 | Pine Script alternatif (optionnel) | S ~2h |
+| 6 | Tests datafeed + Charting Library render + régression tv.js fallback | S ~1-2h |
+| 7 | Documentation utilisateur (`launch_dashboard.bat` ou README) | XS ~30 min |
+| 8 | Commit + handoff | XS ~30 min |
+
+### Feature flag YAML — fallback tv.js
+
+```yaml
+# configs/strategy_shl_us_v2.0.yaml — section dashboard
+dashboard:
+  chart_engine: "charting_library"   # "tv_js" (legacy) | "charting_library"
+```
+
+Default : `charting_library` post-installation, `tv_js` fallback automatique si assets `static/charting_library/charting_library.standalone.js` manquants.
+
+### Sources annotations (Item 3)
+
+Pas de calcul JS approximatif — dates persistées en SQLite depuis `strategy/scoring.py` :
+- `annotation_1_start_date` = `bo_weekly_date - b1.lookback_window`
+- `annotation_1_end_date` = `annotation_2a_date`
+- `annotation_2a_date` = `bo_weekly_date - b4.lookback_weeks` (pivot detection fenêtre réelle)
+- `annotation_2b_date` = `bo_weekly_date - 1 semaine` (micro base pré-BO)
+
+Valeurs réelles depuis YAML scoring config, pas hardcodés. `scripts/backfill_signals_historical.py` met à jour ces champs lors du backfill.
+
+### 11 conditions DEC-045 acceptance
+
+1. Static assets Charting Library installés + servis FastAPI `StaticFiles`
+2. Datafeed UDF endpoint fonctionnel (3 routes)
+3. Backend persiste 4 dates annotations SQLite signals (ALTER TABLE additif)
+4. Backfill script recalcule + écrit ces dates
+5. Frontend dessine annotations 1/2a/2b/3 + pivot ligne horizontale sur chart
+6. `setVisibleRange()` centre chart sur BO ± 2 ans
+7. Feature flag YAML `chart_engine` opérationnel (fallback tv.js)
+8. ≥ 8 tests E2E nouveaux (datafeed + Charting Library render)
+9. 0 régression Phase 2-3 (charter_version="v1.1" préservé)
+10. Coverage modules dashboard ≥ 85%
+11. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+- **Si conditions 1-11 toutes MET** → DEC-045 émise → audit chartiste enrichi
+- **Si Charting Library assets non-reçus 1 semaine** → fallback temporaire iframe TradingView + Pine Script publié, différer Items 1/2/4
+
+### Rappels critiques
+
+- **GF-1** : no push sans Jean-Yves — worktree only
+- **GF-8 #4-bis** : grep authoritative avant implémentation
+- **Préservation widget tv.js** : feature flag fallback obligatoire
+- **Datafeed depuis SQLite/parquet cache** : pas de nouveau fetch yfinance pendant rendering
+- **Annotations basées sur dates persistées SQLite** (Item 3) — pas de calcul JS approximatif
+- **Pas de modifications scoring engine** dans ce module (out-of-scope ; recalibration Filter C obligatoire = module 41 futur)
+
+### Workflow attendu Round 2 → 3
+
+1. Trader Round 2 pre-code review brief (READY / READY ⚠️ RFC / BLOQUÉ) — focus :
+   - UDF Datafeed schema réponses (timestamps, resolutions supportées)
+   - Format dates persistées (ISO YYYY-MM-DD vs Unix epoch)
+   - Cohabitation `chart_engine` flag (DI FastAPI vs simple template var)
+   - Charting Library license (open source gratuit confirmé ?)
+2. Strategist acquittement RFCs (DEC-045 conditions ajustées si besoin)
+3. Trader Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance DEC-045
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO module 40 Charting Library + annotations chartistes programmatiques
+
+Brief : docs/briefs/brief_module_40_charting_library_annotations_v1_0.md
+
+Contexte : post-DEC-044 + 3 rounds UX fixes (7c6f55f / 5829696 / b22122f),
+Jean-Yves identifie 3 limitations widget tv.js (annotations texte vs chart,
+pas de setVisibleRange, data feeds Brussels/Lisbon). Mandat 2026-05-16
+« Go module 40 » → migration TradingView Charting Library (voie A,
+open source, demande gratuite).
+
+Mission : migration tv.js → Charting Library :
+- Annotations programmatiques 1/2a/2b/3 dessinées sur chart (createMultipointShape)
+- Centrage chart sur date BO (setVisibleRange)
+- Contrôle complet API JS
+
+Scope 8 items M-L ~10-15h :
+1. Static assets Charting Library (Item 1, S ~1h) — BLOQUÉ pre-requis ZIP
+2. UDF Datafeed FastAPI depuis cache parquet (Item 2, M ~2-3h) — START possible
+3. Backend persiste 4 dates annotations SQLite (Item 3, S ~2h) — START possible
+4. Frontend Charting Library + annotations + pivot ligne horizontale (Item 4, M ~3-4h)
+5. Pine Script alternatif (Item 5, S ~2h, optionnel)
+6. Tests (Item 6, S ~1-2h)
+7. Documentation (Item 7, XS ~30 min)
+8. Commit + handoff (Item 8, XS ~30 min)
+
+Pre-requis bloquant Items 1/4 : Charting Library Access Request
+(https://www.tradingview.com/charting-library/) — gratuit, ~1-3 jours.
+Jean-Yves remplit formulaire, transmet ZIP. EN ATTENDANT : Items 2-3
+en parallèle possibles.
+
+11 conditions DEC-045 (brief §5) + feature flag YAML `chart_engine`
+fallback tv.js obligatoire (préservation régression DEC-044).
+
+Workflow Round 2 → 3 :
+1. Round 2 pre-code review brief (RFC focus UDF schema + dates ISO/Unix
+   + flag DI vs template + Charting Library license)
+2. Strategist acquittement RFCs
+3. Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance DEC-045
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative), 0 régression Phase 2-3,
+pas de modifications scoring engine.
+
+bridge/inbox-trader.md mise à jour. Go Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 40 émis par Claude Strategist le 2026-05-16 post-DEC-044
+FULL ACCEPTANCE + 3 rounds UX fixes module 39 v2.0 (commits 7c6f55f /
+5829696 / b22122f). Mandat Jean-Yves « Go module 40 » 2026-05-16
+après identification limitations widget tv.js gratuit (annotations
+texte, pas de setVisibleRange, data feeds Brussels/Lisbon).
+Voie A Charting Library retenue (vs widget tv.js, Pine Script alternatif,
+panneau annotations texte). Phase 13bis ouverte (extension dashboard
+signaux post-DEC-044). Effort cible M-L ~10-15h Trader. Pre-requis
+bloquant : Charting Library Access Request TradingView (gratuit, ~1-3
+jours) — Items 2-3 démarrables en parallèle. 24ème cycle bidirectionnel
+#4-bis Phase 7-13bis (76ème cumulé).*
+
