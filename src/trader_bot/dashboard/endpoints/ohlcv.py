@@ -93,6 +93,27 @@ def get_ohlcv(
     cache = OHLCVCache(DEFAULT_CACHE_ROOT)
     frequency = "daily" if resolution == "D" else "weekly"
     cached = cache.get(ticker, frequency)
+
+    # Fallback : if weekly cache is missing (typical for European tickers
+    # backfilled pre-DEC-045 — daily-only), read daily + resample W-FRI
+    # on-the-fly. Matches ``scripts/backfill_signals_historical.py._to_weekly``.
+    if cached is None and frequency == "weekly":
+        cached_daily = cache.get(ticker, "daily")
+        if cached_daily is not None:
+            daily_df, actions, meta = cached_daily
+            if not daily_df.empty:
+                weekly_df = daily_df.resample("W-FRI").agg({
+                    "open": "first", "high": "max", "low": "min",
+                    "close": "last", "volume": "sum",
+                }).dropna()
+                cached = (weekly_df, actions, meta)
+                logger.bind(
+                    event="ohlcv_weekly_fallback_resample", ticker=ticker,
+                ).debug(
+                    "Weekly cache miss for {} — resampled from daily ({} bars)",
+                    ticker, len(weekly_df),
+                )
+
     if cached is None:
         logger.bind(event="ohlcv_404", ticker=ticker).debug(
             "OHLCV cache miss for {} ({})", ticker, frequency,
