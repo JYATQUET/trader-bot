@@ -87,18 +87,29 @@ def signals_list(
     request: Request,
     persistence: PersistenceStore = Depends(get_persistence),  # noqa: B008
     min_score: int = Query(_DEFAULT_MIN_SCORE, ge=0, le=110),
-    ticker: str | None = Query(None, min_length=1, max_length=20),
-    pattern_type: str | None = Query(None, pattern=r"^(TA|TB|AMBIGUOUS)$"),
-    status: str | None = Query(
-        None, pattern=r"^(pending|validated|rejected|traded)$",
-    ),
+    ticker: str | None = Query(None, max_length=20),
+    pattern_type: str | None = Query(None),
+    status: str | None = Query(None),
     limit: int = Query(_DEFAULT_LIMIT, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ) -> HTMLResponse:
     """List signals filtered by score / ticker / pattern / validation status.
 
     Brief §4 Item 5 + RFC-6 : vanilla JS slider (no htmx CDN).
+
+    Note: HTML form sends empty strings when "—" placeholder is selected.
+    We coerce empty strings to None and validate enum values manually
+    to avoid Pydantic rejecting empty form submissions with 422.
     """
+    # Coerce empty form strings to None + validate enum membership.
+    if ticker is not None:
+        ticker_clean = ticker.strip()
+        ticker = ticker_clean if ticker_clean else None
+    if pattern_type not in ("TA", "TB", "AMBIGUOUS"):
+        pattern_type = None
+    if status not in ("pending", "validated", "rejected", "traded"):
+        status = None
+
     rows, total = persistence.list_signals(
         min_score=min_score, ticker=ticker, pattern_type=pattern_type,
         status=status, limit=limit, offset=offset,
