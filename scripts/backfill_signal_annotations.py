@@ -37,8 +37,54 @@ from trader_bot.data.cache import OHLCVCache  # noqa: E402
 from trader_bot.state.persistence import PersistenceStore  # noqa: E402
 from trader_bot.strategy.config import load_strategy_config  # noqa: E402
 from trader_bot.strategy.pivot import detect_pivot_horizontal  # noqa: E402
-from trader_bot.strategy.scoring import compute_annotation_dates  # noqa: E402
+from trader_bot.strategy.scoring import (  # noqa: E402
+    AnnotationDates,
+    compute_annotation_dates,
+)
 from trader_bot.utils.logging import configure_logging, logger  # noqa: E402
+
+
+def _fallback_annotations_from_pivot_eur(
+    weekly_sliced: pd.DataFrame,
+    pivot_eur: float,
+    *,
+    lookback_weeks: int,
+    max_spread_pct: float,
+    b1_trend_duration_weeks: int,
+) -> AnnotationDates | None:
+    """Build annotations from SQLite ``pivot_eur`` when re-detection fails.
+
+    Scan the last ``lookback_weeks`` of weekly bars and pick those whose
+    ``high`` falls within ``pivot_eur ± (max_spread_pct/2)``. First and
+    last matching bars become annotation_2a/2b + pivot_first/last_touch.
+
+    Returns ``None`` if no bar matches (genuine no-pivot case).
+    """
+    if pivot_eur is None or pivot_eur <= 0:
+        return None
+    window = weekly_sliced.iloc[-lookback_weeks:] if (
+        len(weekly_sliced) > lookback_weeks
+    ) else weekly_sliced
+    tolerance = pivot_eur * max_spread_pct / 2.0
+    matches: list[pd.Timestamp] = [
+        idx for idx, row in window.iterrows()
+        if abs(float(row["high"]) - pivot_eur) <= tolerance
+    ]
+    if not matches:
+        return None
+    first_iso = matches[0].date().isoformat()
+    last_iso = matches[-1].date().isoformat()
+    anno_1_start_iso = (
+        matches[0] - pd.Timedelta(weeks=b1_trend_duration_weeks)
+    ).date().isoformat()
+    return AnnotationDates(
+        annotation_1_start_date=anno_1_start_iso,
+        annotation_1_end_date=first_iso,
+        annotation_2a_date=first_iso,
+        annotation_2b_date=last_iso,
+        pivot_first_touch_date=first_iso,
+        pivot_last_touch_date=last_iso,
+    )
 
 V2_YAML = ROOT / "configs" / "strategy_shl_us_v2.0.yaml"
 
@@ -137,17 +183,33 @@ def main() -> int:  # noqa: PLR0915
         except Exception as err:
             logger.debug("[{}] pivot detect raised: {}", ticker, err)
             pivot = None
-        if pivot is None:
+
+        if pivot is not None:
+            anno = compute_annotation_dates(
+                pivot, bo_ts, b1_trend_duration_weeks=b1_trend_weeks,
+            )
+        else:
+            # Fallback : use SQLite pivot_eur + scan weekly highs for touches.
+            # Handles signals where detect_pivot_horizontal re-detection
+            # diverges from the original scoring run (cache/scoring drift).
+            anno = _fallback_annotations_from_pivot_eur(
+                weekly_sliced, float(pivot_eur),
+                lookback_weeks=cfg_b4.lookback_weeks,
+                max_spread_pct=cfg_b4.max_spread_pct,
+                b1_trend_duration_weeks=b1_trend_weeks,
+            )
+            if anno is None:
+                logger.debug(
+                    "[{}] {} no pivot redetected + fallback empty"
+                    " (pivot_eur={}) — skip",
+                    ticker, signal_id, pivot_eur,
+                )
+                skipped_no_pivot += 1
+                continue
             logger.debug(
-                "[{}] {} no pivot redetected (pivot_eur={}) — skip",
+                "[{}] {} pivot fallback from SQLite pivot_eur={}",
                 ticker, signal_id, pivot_eur,
             )
-            skipped_no_pivot += 1
-            continue
-
-        anno = compute_annotation_dates(
-            pivot, bo_ts, b1_trend_duration_weeks=b1_trend_weeks,
-        )
 
         if args.dry_run:
             logger.info(

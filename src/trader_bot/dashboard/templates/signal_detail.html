@@ -275,6 +275,19 @@
           text: "3 — BO",
           size: 2,
         });
+        // Marker 'o' label (pivot zone) aboveBar 2 sem avant BO — Jean-Yves
+        // audit 2026-05-16 : visible directement sur le chart, complète
+        // la ligne grise horizontale axis-label (right side).
+        if (pivotEur > 0) {
+          var boTs = new Date(anno3 + "T00:00:00Z");
+          var oTs = new Date(boTs.getTime() - 14 * 86400000);
+          var oIso = oTs.toISOString().slice(0, 10);
+          markers.push({
+            time: oIso, position: "aboveBar",
+            color: "#9ca3af", shape: "circle",
+            text: "o " + pivotEur.toFixed(2) + "€",
+          });
+        }
       }
       // LWC requires markers sorted ascending by time.
       markers.sort(function(a, b) {
@@ -402,7 +415,8 @@
     }
   });
 
-  // Bootstrap tooltip init.
+  // Bootstrap tooltip init + collapse arrow rotation.
+  // Jean-Yves audit 2026-05-16 : flèche ▼ tourne en ▶ quand collapsed.
   document.addEventListener("DOMContentLoaded", function() {
     var els = document.querySelectorAll('[data-bs-toggle="tooltip"]');
     els.forEach(function(el) {
@@ -410,6 +424,23 @@
         new bootstrap.Tooltip(el);
       }
     });
+    // Rotate arrow on collapse show/hide events.
+    document.querySelectorAll('[data-bs-toggle="collapse"]').forEach(
+      function(trigger) {
+        var target = document.querySelector(
+          trigger.getAttribute("data-bs-target")
+        );
+        if (!target) return;
+        var arrow = trigger.querySelector(".collapse-arrow");
+        if (!arrow) return;
+        function syncArrow() {
+          arrow.textContent = target.classList.contains("show") ? "▼" : "▶";
+        }
+        syncArrow();
+        target.addEventListener("shown.bs.collapse", syncArrow);
+        target.addEventListener("hidden.bs.collapse", syncArrow);
+      }
+    );
   });
   </script>
 </section>
@@ -417,7 +448,7 @@
 <section class="page-section">
   <h2 data-bs-toggle="collapse" data-bs-target="#sections_chartiste_body"
       style="cursor:pointer;" aria-expanded="true">
-    <span class="me-2">▼</span>Sections chartiste (format module 37septies)
+    <span class="me-2 collapse-arrow">▼</span>Sections chartiste (format module 37septies)
   </h2>
   <div id="sections_chartiste_body" class="collapse show">
 
@@ -621,7 +652,7 @@
 <section class="page-section">
   <h2 data-bs-toggle="collapse" data-bs-target="#detail_score_body"
       style="cursor:pointer;" aria-expanded="false">
-    <span class="me-2">▼</span>Détail score {{ signal.score_total }}/100
+    <span class="me-2 collapse-arrow">▼</span>Détail score {{ signal.score_total }}/100
   </h2>
   <div id="detail_score_body" class="collapse">
   <div class="row g-3">
