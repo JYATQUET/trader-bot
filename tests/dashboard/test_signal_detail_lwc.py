@@ -85,16 +85,22 @@ class TestLWCTemplateRender:
         resp = client.get(f"/signals/{sid}")
         assert "/static/lightweight_charts/" in resp.text
 
-    def test_annotations_passed_to_template(
+    def test_bo_date_passed_to_template(
         self, client: TestClient, store: PersistenceStore,
     ) -> None:
-        """RFC-1 acquittement — 4 ISO dates injected for markers."""
+        """BO date is the single source of truth for chart markers
+        (Jean-Yves audit R7 2026-05-16) — annotations 1/2a/2b are
+        computed client-side via ``BO - {44, 24, 1}`` weeks heuristic
+        in :file:`signal_detail.html drawAnnotations`. SQLite
+        ``annotation_*_date`` fields remain persisted for the future
+        module 41 scoring recalibration audit, but are NOT injected
+        into the chart rendering as long as
+        :func:`detect_pivot_horizontal` ``lookback_weeks=78`` produces
+        zone-historical false positives.
+        """
         sid = _insert_signal_with_annotations(store)
         resp = client.get(f"/signals/{sid}")
-        assert "2013-04-13" in resp.text  # annotation_1_start
-        assert "2013-07-12" in resp.text  # 2a
-        assert "2013-10-25" in resp.text  # 2b
-        assert "2013-11-01" in resp.text  # BO
+        assert "2013-11-01" in resp.text  # BO date present
 
     def test_lwc_visible_range_iso(
         self, client: TestClient, store: PersistenceStore,

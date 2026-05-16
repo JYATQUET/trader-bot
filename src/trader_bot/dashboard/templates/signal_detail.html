@@ -230,14 +230,26 @@
     }
 
     function drawAnnotations(series) {
-      // RFC-1 acquittement : 4 ISO dates server-computed via
-      // compute_annotation_dates(pivot, breakout_date) from Pivot.touches.
-      var anno1Start = "{{ signal.annotation_1_start_date or '' }}";
-      var anno1End   = "{{ signal.annotation_1_end_date or '' }}";
-      var anno2a     = "{{ signal.annotation_2a_date or '' }}";
-      var anno2b     = "{{ signal.annotation_2b_date or '' }}";
+      // Jean-Yves audit 2026-05-16 R7 : unifier les dates entre chart
+      // markers et texte "Annotations chartiste — dates approximatives".
+      // Convention LSL pattern TA/TB ~24 sem, trend pré-pattern ~20 sem.
+      // Source de vérité unique : BO weekly - N semaines (heuristique).
+      //
+      // Les SQLite annotation_*_date (sourcées Pivot.touches[0/-1]) sont
+      // toujours persistées pour audit module 41 mais NON utilisées pour
+      // l'affichage tant que detect_pivot_horizontal lookback=78 sem
+      // n'est pas recalibré (cause faux positifs zone historique).
       var anno3      = "{{ signal.date_bo_weekly }}";
       var pivotEur   = parseFloat("{{ signal.pivot_eur or 0 }}");
+      var boDate = new Date(anno3 + "T00:00:00Z");
+      function subWeeksIso(weeks) {
+        return new Date(boDate.getTime() - weeks * 7 * 86400000)
+          .toISOString().slice(0, 10);
+      }
+      var anno1Start = subWeeksIso(44);  // ~10 mois avant BO
+      var anno1End   = subWeeksIso(24);  // ~6 mois avant BO
+      var anno2a     = subWeeksIso(24);  // ~6 mois avant BO (= anno1End)
+      var anno2b     = subWeeksIso(1);   // 1 sem avant BO
 
       var markers = [];
       // Annotation 1 — mouvement haussier pré-pattern. Jean-Yves audit
@@ -313,14 +325,19 @@
       }
     }
 
-    // Compute pattern breakout level = max(high) between annotation_2a
-    // and annotation_2b candles. Drawn as a blue horizontal line.
-    // Jean-Yves audit 2026-05-16 : "ligne au niveau de la cassure du
-    // pattern (en bleu)".
+    // Compute pattern breakout level = max(high) between approximated
+    // annotation_2a (BO-24w) and annotation_2b (BO-1w) candles. Drawn
+    // as a blue horizontal line.
+    // Jean-Yves audit 2026-05-16 R7 : aligné sur les mêmes approximations
+    // LSL que les markers — cohérence chart vs SQLite (module 41 future).
     function _drawBreakoutLine(series, candles) {
-      var anno2a = "{{ signal.annotation_2a_date or '' }}";
-      var anno2b = "{{ signal.annotation_2b_date or '' }}";
-      if (!anno2a || !anno2b || !candles || !candles.length) return;
+      var bo = "{{ signal.date_bo_weekly }}";
+      if (!bo || !candles || !candles.length) return;
+      var boDate = new Date(bo + "T00:00:00Z");
+      var anno2a = new Date(boDate.getTime() - 24 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      var anno2b = new Date(boDate.getTime() - 1 * 7 * 86400000)
+        .toISOString().slice(0, 10);
       var maxHigh = 0;
       for (var i = 0; i < candles.length; i++) {
         var t = candles[i].time;
