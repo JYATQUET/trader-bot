@@ -30,9 +30,9 @@
     </div>
   </div>
   <p class="text-muted mb-3 small">
-    BO weekly {{ signal.date_bo_weekly }}
+    BO weekly {{ signal.date_bo_weekly|dmy }}
     {% if signal.date_bo_daily %}
-      — BO daily {{ signal.date_bo_daily }}
+      — BO daily {{ signal.date_bo_daily|dmy }}
     {% endif %}
     — Pattern <strong>{{ signal.pattern_type or 'N/A' }}</strong>
     — Status
@@ -49,11 +49,19 @@
             data-bs-html="true"
             title="Données OHLCV depuis cache local (parquet). Bascule automatique sur tv.js si Lightweight Charts indisponible.">ℹ️</span>
     </h2>
-    <button type="button" class="btn btn-sm btn-outline-secondary"
-            onclick="toggleChartFullscreen()" id="chart_fullscreen_btn"
-            title="Agrandir / réduire">
-      ⛶ Plein écran
-    </button>
+    <div class="d-flex gap-2">
+      <a class="btn btn-sm btn-outline-primary"
+         href="https://www.tradingview.com/chart/?symbol={{ tv_symbol }}"
+         target="_blank" rel="noopener noreferrer"
+         title="Ouvrir {{ tv_symbol }} sur tradingview.com (nouvel onglet)">
+        ↗ Ouvrir sur TradingView
+      </a>
+      <button type="button" class="btn btn-sm btn-outline-secondary"
+              onclick="toggleChartFullscreen()" id="chart_fullscreen_btn"
+              title="Agrandir / réduire">
+        ⛶ Plein écran
+      </button>
+    </div>
   </div>
 
   {# DEC-045 module 40 v2.0 — Lightweight Charts primary, tv.js fallback.
@@ -245,10 +253,13 @@
         });
       }
       if (anno3) {
+        // Jean-Yves 2026-05-16 : BO marker mauve aboveBar (plus visible)
+        // au lieu de vert belowBar discret.
         markers.push({
-          time: anno3, position: "belowBar",
-          color: "#16a34a", shape: "arrowUp",
+          time: anno3, position: "aboveBar",
+          color: "#9333ea", shape: "arrowDown",
           text: "3 — BO",
+          size: 2,
         });
       }
       // LWC requires markers sorted ascending by time.
@@ -482,9 +493,9 @@
       </li>
       <li>
         <strong>3 — Breakout</strong> :
-        {{ signal.date_bo_weekly }} (weekly close)
+        {{ signal.date_bo_weekly|dmy }} (weekly close)
         {% if signal.date_bo_daily %}
-          / {{ signal.date_bo_daily }} (daily candle BO)
+          / {{ signal.date_bo_daily|dmy }} (daily candle BO)
         {% endif %}
         {% if 'c2' in breakdown and breakdown['c2'].value is mapping
               and breakdown['c2'].value.vol_ratio is not none %}
@@ -502,18 +513,19 @@
     var boStr = "{{ signal.date_bo_weekly }}";
     if (!boStr) return;
     var bo = new Date(boStr + "T00:00:00Z");
-    function subWeeks(weeks) {
+    function subWeeksDmy(weeks) {
       var d = new Date(bo.getTime() - weeks * 7 * 86400000);
-      return d.toISOString().slice(0, 10);
+      var iso = d.toISOString().slice(0, 10);  // YYYY-MM-DD
+      return iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4);
     }
     var anno1Start = document.getElementById("anno_1_start_date");
     var anno1End = document.getElementById("anno_1_end_date");
     var anno2a = document.getElementById("anno_2a_date");
     var anno2b = document.getElementById("anno_2b_date");
-    if (anno1Start) anno1Start.textContent = subWeeks(44);  // ~10 mois avant
-    if (anno1End) anno1End.textContent = subWeeks(24);      // ~6 mois avant
-    if (anno2a) anno2a.textContent = subWeeks(24);          // ~6 mois avant
-    if (anno2b) anno2b.textContent = subWeeks(1);           // 1 sem avant
+    if (anno1Start) anno1Start.textContent = subWeeksDmy(44);  // ~10 mois avant
+    if (anno1End) anno1End.textContent = subWeeksDmy(24);      // ~6 mois avant
+    if (anno2a) anno2a.textContent = subWeeksDmy(24);          // ~6 mois avant
+    if (anno2b) anno2b.textContent = subWeeksDmy(1);           // 1 sem avant
   })();
   </script>
 

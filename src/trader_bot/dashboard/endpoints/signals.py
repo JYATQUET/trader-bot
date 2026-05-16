@@ -34,6 +34,22 @@ from trader_bot.utils.logging import logger
 _TEMPLATES_DIR = files("trader_bot.dashboard").joinpath("templates")
 _templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
+
+def _dmy_filter(value: str | None) -> str:
+    """Reformat ISO ``YYYY-MM-DD`` -> ``DD-MM-YYYY`` (Jean-Yves 2026-05-16).
+
+    Returns the input unchanged when not a valid ISO date prefix.
+    """
+    if not value or not isinstance(value, str) or len(value) < 10:
+        return value or ""
+    head = value[:10]
+    if head[4] != "-" or head[7] != "-":
+        return value
+    return f"{head[8:10]}-{head[5:7]}-{head[0:4]}"
+
+
+_templates.env.filters["dmy"] = _dmy_filter
+
 _DEFAULT_MIN_SCORE: int = 75
 _DEFAULT_LIMIT: int = 100
 
