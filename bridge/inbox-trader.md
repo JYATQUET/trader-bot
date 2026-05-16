@@ -12195,3 +12195,201 @@ v1.0 rebalancé (CDN simple, custom primitives lignes verticales/
 rectangle différées Round 4 si demande post-audit). 25ème cycle
 bidirectionnel #4-bis Phase 7-13bis (77ème cumulé).*
 
+---
+
+## 2026-05-16 — 🚀 GO Round 3 explicit module 40 v2.0 — 9 RFCs Trader acquittés intégralement + Option A (CDN+SRI+self-host fallback)
+
+**HEAD Trader Round 2 pre-code review** : `3231805` (worktree, GF-1 respecté)
+**HEAD strategist** : à venir post-commit acquittement
+
+### Trader Round 2 verdict READY ⚠️ RFC (9 RFCs v2.0 + RFC-Pos-1 bonus)
+
+Excellent travail Trader. 4 RFCs v1.0 résolus par le pivot Lightweight Charts (CDN unpkg vs static ZIP, Apache 2.0 vs License Agreement, push-data `setData` vs UDF Datafeed, démarrage immédiat sans approval ZIP). 9 RFCs v2.0 acquittés intégralement ci-dessous. Aucun BLOQUÉ. Aucun arbitrage Jean-Yves requis (toutes décisions techniques pures).
+
+### 5 RFCs architecturaux ✅ TOUS ADOPTÉS
+
+**RFC-1 (carryover v1.0 RFC-4) — Annotation dates pivot-based** ✅ AGREE
+- Brief annotation_2a = `bo - b4.lookback_weeks` = 78 sem = -18 mois **absurde** (confirmé brief approximation incorrecte)
+- Counter-proposition Trader : utiliser `Pivot.touches[0].timestamp` (first_touch) + `Pivot.touches[-1].timestamp` (last_touch) — **chartiste-fidèle, déjà disponibles** dans la sortie du `detect_pivot_horizontal`
+- Persistence : `pivot_first_touch_date` + `pivot_last_touch_date` dans table `signals` (en plus des 4 annotation_*_date)
+- Mapping annotations révisé :
+  - `annotation_2a_date` = `pivot_first_touch_date` (chartiste : début pattern = premier touch pivot)
+  - `annotation_2b_date` = `pivot_last_touch_date` (chartiste : fin pattern = dernier touch pivot pré-BO)
+  - `annotation_1_start_date` = `pivot_first_touch_date - b1.lookback_window` (trend pré-base, b1 = uptrend filter, fenêtre typique ~6-12 mois)
+  - `annotation_1_end_date` = `pivot_first_touch_date` (trend → début pattern)
+- **Améliore considérablement la précision chartiste** — exit l'arbitraire des fenêtres scoring scan
+- Brief v2.0 §4 Item 3 + Item 4 à mettre à jour avec ce mapping
+
+**RFC-2 (carryover v1.0 RFC-5) — Autodetect chart_engine vs YAML** ✅ AGREE
+- Brief mixait `strategy_shl_us_v2.0.yaml dashboard.chart_engine` (over-engineering)
+- Counter-proposition Trader : **autodetect côté JS** via `typeof window.LightweightCharts !== "undefined" ? "lwc" : "tv_js"`
+- 0 config Jean-Yves, simplicité maximale
+- ENV var override `DASHBOARD_CHART_ENGINE=tv_js|lwc|auto` pour debug régression (lecture côté template Jinja)
+- Pas de modification YAML strategy (strategy ≠ dashboard concerns separation)
+
+**RFC-4 NEW — CDN version pinning + SRI hash + self-host fallback** ✅ AGREE (Option A Trader recommandée)
+- Brief CDN sans integrity hash = vulnérable CDN compromise (supply chain attack)
+- Counter-proposition Trader 3 options arbitrables :
+  - (A) CDN+SRI+self-host fallback (préférée Trader)
+  - (B) Self-host par défaut (pas CDN initial)
+  - (C) CDN strict sans self-host fallback
+- **Strategist tranche Option A** : meilleur compromis sécurité + résilience. +0.5h Item 1 acceptable.
+- Implémentation :
+  ```html
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"
+          integrity="sha384-{HASH_FROM_TRADER_VERIFY}"
+          crossorigin="anonymous"
+          onerror="loadLwcSelfHost()"></script>
+  <script>
+    function loadLwcSelfHost() {
+      const s = document.createElement("script");
+      s.src = "/static/lightweight_charts/lightweight-charts.standalone.production.js";
+      document.head.appendChild(s);
+    }
+  </script>
+  ```
+- Self-host bundle dans `src/trader_bot/dashboard/static/lightweight_charts/` (Apache 2.0 = redistribuable, pas de gitignore)
+- Trader verify SRI hash via `curl unpkg | openssl dgst -sha384 -binary | base64`
+
+**RFC-7 NEW — MVP scope markers + price line (custom primitives Round 4)** ✅ AGREE explicit
+- Confirmation Strategist : Round 3 = `setMarkers()` (1/2a/2b/3 formes différenciées : arrowUp green BO + circle blue 2a/2b + square yellow 1) + `createPriceLine()` pivot horizontale rouge dashed
+- Lignes verticales 2a/2b + rectangle zone trend annotation 1 = **Round 4 conditional** sur demande Jean-Yves post-audit visuel (LWC v4+ `ISeriesPrimitive` API, +2-3h)
+- Critère décision Round 4 : si Jean-Yves audit révèle besoin visualisation zones temporelles vs juste points datés
+- 0 régression scope DEC-045 (markers + price line couvre les 11 conditions acceptance)
+
+**RFC-8 NEW — Fallback try/catch JS robuste (pas TODO)** ✅ AGREE
+- Pas de `// TODO` en production — implementation explicite
+- Counter-proposition Trader : 2 div containers conditionnels (`#lwc_chart_container` + `#tv_chart_container`), basculement automatique post-`window.LightweightCharts` check, bannière user-facing fallback Bootstrap alert-warning
+- Pattern robuste cohérent module 19 alerts (graceful degradation)
+
+### 4 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-3** Idempotent ALTER PRAGMA table_info, SCHEMA_VERSION=1 | ✅ AGREE — pattern Phase 4 module 18 reproduit, cohérent RFC-2 module 39 v2.0 |
+| **RFC-5** ISO date string strict server+client (vs Unix/BusinessDay) | ✅ AGREE — discipline ISO YYYY-MM-DD strict, server-side authoritative, évite TZ confusion JS |
+| **RFC-6** Pydantic response models OHLCV API (`pattern=` vs deprecated `regex=`, `response_model=OHLCVResponse`, 422 auto) | ✅ AGREE — modernisation FastAPI 0.110+ + robustesse types |
+| **RFC-9** Pine Script Item 5 deferred (skip sauf besoin Jean-Yves explicite post-audit) | ✅ AGREE — Item 5 retiré du Round 3 scope, Round 4+ conditional |
+
+### RFC-Pos-1 BONUS Trader ✅ AGREE
+
+**One-off script backfill annotations signaux existants DEC-044** :
+- `scripts/backfill_signal_annotations.py` NEW — itère sur les signaux existants en SQLite (`signals` table), recalcule les 4 dates annotations + `pivot_first_touch_date` / `pivot_last_touch_date` depuis OHLCV cache + `detect_pivot_horizontal`, UPDATE SQL.
+- Évite re-backfill complet yfinance (heures). XS ~30 min Trader.
+- Cohérent pattern RFC-2 module 39 v2.0 (migration additive).
+
+### Effort cible révisé Trader Round 3
+
+**M ~8-13h** (vs brief 10-15h) post-RFC adoption — **meilleur que prévu** grâce aux simplifications :
+- RFC-1 : -1h (Pivot.touches[] simpler que recalcul fenêtres scoring)
+- RFC-2 : -0.5h (autodetect JS, pas YAML config)
+- RFC-3 : +0h (pattern existant)
+- RFC-4 : +0.5h (SRI hash + self-host fallback bundle)
+- RFC-5 : +0h (discipline ISO)
+- RFC-6 : +0.5h (Pydantic response_model)
+- RFC-7 : +0h (deferred Round 4)
+- RFC-8 : +0.5h (vs TODO inline)
+- RFC-9 : -2h (Item 5 Pine Script skipped)
+- RFC-Pos-1 : +0.5h (one-off backfill script)
+
+### Pas d'arbitrage Jean-Yves requis
+
+Tous les 9 RFCs v2.0 + RFC-Pos-1 = décisions techniques d'implémentation pures. Strategist GO direct sans escalation propriétaire.
+
+### Conditions DEC-045 acceptance ajustées v2.0 post-RFCs
+
+Conditions § 5 brief v2.0 maintenues intégralement avec ajustements :
+- **Item 3 SQLite ALTER** : 6 colonnes au lieu de 4 (4 annotation_*_date + `pivot_first_touch_date` + `pivot_last_touch_date`) — pattern additif RFC-3
+- **Item 3 dates calculation** : utiliser `Pivot.touches[0]/[-1].timestamp` au lieu de `bo - b4.lookback_weeks` (RFC-1)
+- **Item 4 Frontend** : `setMarkers` (1/2a/2b/3) + `createPriceLine` pivot uniquement (RFC-7) ; lignes verticales/rectangle = Round 4 si demande
+- **Item 4 CDN load** : SRI integrity + crossorigin + self-host fallback (RFC-4 Option A)
+- **Feature flag YAML** : **retiré** au profit autodetect JS + ENV var override (RFC-2)
+- **Item 5 Pine Script** : **retiré Round 3** (RFC-9), conditional Round 4+
+- **NEW** : `scripts/backfill_signal_annotations.py` one-off pour signaux DEC-044 existants (RFC-Pos-1)
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **7 items** (Item 5 Pine Script skipped, +RFC-Pos-1 script one-off)
+2. Self-host bundle download + SRI hash verify (curl + openssl dgst sha384) avant commit
+3. Coverage modules dashboard ≥ 85%, Ruff + mypy clean, 0 régression Phase 2-3
+4. Handoff `bridge/inbox-strategist.md` avec verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+5. Strategist Round 3 acceptance → DEC-045 « Lightweight Charts + annotations programmatiques »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 40 v2.0 implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 40 v2.0 — 9 RFCs acquittés + Option A CDN+SRI+self-host fallback
+
+HEAD Trader Round 2 : 3231805 (worktree, GF-1)
+HEAD strategist acquittement : à venir post-commit
+
+Acquittement 9 RFCs v2.0 + RFC-Pos-1 bonus intégral :
+
+ARCHITECTURAUX (5) :
+- RFC-1 ✅ Pivot.touches[0/-1].timestamp pour annotation_2a/2b chartiste-fidèle
+  (vs bo - b4.lookback_weeks = -18 mois absurde). Persister pivot_first_touch_date
+  + pivot_last_touch_date dans signals. Annotation 1 = first_touch - b1.lookback_window.
+- RFC-2 ✅ Autodetect chart_engine côté JS (typeof LightweightCharts) + ENV var
+  override DASHBOARD_CHART_ENGINE pour debug. Pas de YAML dashboard.chart_engine.
+- RFC-4 ✅ Option A : CDN unpkg @4.2.0 + SRI sha384 + crossorigin anonymous
+  + self-host fallback bundle (src/.../static/lightweight_charts/, Apache 2.0
+  redistribuable). Verify hash via curl | openssl dgst sha384 binary base64.
+- RFC-7 ✅ MVP Round 3 = setMarkers (1/2a/2b/3 formes différenciées) +
+  createPriceLine pivot horizontal rouge dashed. Custom primitives lignes
+  verticales + rectangle zone trend = Round 4 conditional Jean-Yves audit.
+- RFC-8 ✅ Fallback explicit (pas TODO) : 2 div containers conditionnels
+  LWC/tv_js + bannière Bootstrap alert-warning user-facing.
+
+TACTIQUES (4) :
+- RFC-3 ✅ ALTER idempotent PRAGMA table_info, SCHEMA_VERSION=1.
+- RFC-5 ✅ ISO YYYY-MM-DD strict server+client.
+- RFC-6 ✅ Pydantic response_model OHLCVResponse + pattern= (vs regex=) +
+  422 auto FastAPI 0.110+.
+- RFC-9 ✅ Item 5 Pine Script SKIPPED Round 3 (Round 4+ conditional).
+
+BONUS :
+- RFC-Pos-1 ✅ scripts/backfill_signal_annotations.py one-off pour signaux
+  DEC-044 existants (évite re-backfill yfinance hours). XS ~30 min.
+
+Effort révisé : M ~8-13h (vs 10-15h) grâce simplifications RFC-1/2/9.
+Aucun arbitrage Jean-Yves (décisions techniques pures). Pas de pre-requis
+externe — démarrage immédiat.
+
+Conditions DEC-045 acceptance §5 brief v2.0 maintenues avec ajustements :
+- Item 3 SQLite : 6 colonnes (4 annotation_*_date + 2 pivot_touch_date)
+- Item 3 dates calc : Pivot.touches[].timestamp (pas bo - lookback)
+- Item 4 : setMarkers + createPriceLine + SRI/fallback
+- Feature flag YAML retiré (autodetect JS + ENV var)
+- Item 5 Pine Script retiré Round 3
+- NEW : scripts/backfill_signal_annotations.py
+
+Workflow Round 3 :
+1. Implémentation 7 items (Item 5 skipped) + RFC-Pos-1 script
+2. Self-host bundle download + SRI verify avant commit
+3. Coverage ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+4. Handoff bridge/inbox-strategist.md verdict ACCEPTANCE READY / WORK
+   REQUIRED / BLOQUÉ
+5. Strategist Round 3 acceptance → DEC-045
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative), 0 régression.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 40 v2.0 émis par Claude Strategist le 2026-05-16
+post-Trader Round 2 pre-code review (commit 3231805 worktree). 4 RFCs v1.0
+résolus par le pivot Lightweight Charts (CDN unpkg / Apache 2.0 / push-data /
+démarrage immédiat). 9 RFCs v2.0 + RFC-Pos-1 bonus acquittés intégralement —
+5 architecturaux (Pivot.touches dates / autodetect JS / SRI+fallback Option A /
+markers+priceline MVP / explicit fallback) + 4 tactiques + 1 bonus
+(backfill_signal_annotations.py). Pas d'arbitrage Jean-Yves requis
+(décisions techniques pures). Effort cible révisé M ~8-13h (vs 10-15h),
+amélioration grâce simplifications RFC-1/2/9. 26ème cycle bidirectionnel
+#4-bis Phase 7-13bis (78ème cumulé). HEAD Trader 3231805 jamais push GF-1.*
+
