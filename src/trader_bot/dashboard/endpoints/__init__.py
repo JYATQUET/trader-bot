@@ -12,6 +12,10 @@ from trader_bot.dashboard.endpoints.audit import (
     audit_router,
     extend_app_with_audit_router,
 )
+from trader_bot.dashboard.endpoints.ohlcv import (
+    extend_app_with_ohlcv_router,
+    ohlcv_router,
+)
 from trader_bot.dashboard.endpoints.signals import (
     extend_app_with_signals_router,
     signals_router,
@@ -24,8 +28,10 @@ from trader_bot.dashboard.endpoints.web import (
 __all__ = [
     "audit_router",
     "extend_app_with_audit_router",
+    "extend_app_with_ohlcv_router",
     "extend_app_with_signals_router",
     "extend_app_with_web_router",
+    "ohlcv_router",
     "signals_router",
     "web_router",
 ]

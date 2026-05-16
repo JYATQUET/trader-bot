@@ -53,6 +53,11 @@ echo [4/4] Demarrage du serveur FastAPI sur http://127.0.0.1:8000/
 echo        Le navigateur s'ouvrira automatiquement dans ~3 secondes.
 echo        Ctrl+C dans cette fenetre pour arreter le serveur.
 echo.
+echo   Chart engine: Lightweight Charts (Apache 2.0) via CDN unpkg
+echo                 avec SRI sha384, fallback self-host bundle.
+echo                 Override debug: set DASHBOARD_CHART_ENGINE=tv_js
+echo                 pour forcer l'ancien widget tv.js (regression).
+echo.
 start "" /B cmd /c "timeout /t 3 /nobreak >nul && start http://127.0.0.1:8000/"
 
 REM Lancer le dashboard (bloquant, Ctrl+C pour arreter)

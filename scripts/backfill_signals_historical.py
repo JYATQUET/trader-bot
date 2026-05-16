@@ -176,6 +176,7 @@ def backfill_ticker(
                     )
 
         now = datetime.now(tz=UTC)
+        anno = score.annotation_dates
         rec = SignalRecord(
             signal_id=None,
             ticker=ticker,
@@ -204,6 +205,12 @@ def backfill_ticker(
             charter_version="v2.0_scoring",
             detected_at=now,
             created_at=now,
+            annotation_1_start_date=anno.annotation_1_start_date,
+            annotation_1_end_date=anno.annotation_1_end_date,
+            annotation_2a_date=anno.annotation_2a_date,
+            annotation_2b_date=anno.annotation_2b_date,
+            pivot_first_touch_date=anno.pivot_first_touch_date,
+            pivot_last_touch_date=anno.pivot_last_touch_date,
         )
         store.insert_signal(rec)
         inserted += 1

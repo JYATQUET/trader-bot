@@ -222,6 +222,9 @@ class SignalRecord:
     See ``state/persistence.py`` ``_SCHEMA_DDL`` for column units. The
     ``score_breakdown_json`` field is the canonical RFC-7 schema
     serialised by :meth:`trader_bot.strategy.scoring.SignalScore.to_json`.
+
+    DEC-045 module 40 v2.0 — 6 additional annotation/pivot fields
+    (RFC-1 acquittement, additif strict via PRAGMA table_info migration).
     """
 
     signal_id: int | None  # None pre-insert ; AUTOINCREMENT populates
@@ -249,6 +252,13 @@ class SignalRecord:
     charter_version: str
     detected_at: datetime
     created_at: datetime
+    # DEC-045 module 40 v2.0 — annotation dates for LWC chart.
+    annotation_1_start_date: str | None = None  # ISO YYYY-MM-DD
+    annotation_1_end_date: str | None = None
+    annotation_2a_date: str | None = None
+    annotation_2b_date: str | None = None
+    pivot_first_touch_date: str | None = None  # RFC-1 pivot.touches[0]
+    pivot_last_touch_date: str | None = None  # RFC-1 pivot.touches[-1]
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,31 +408,37 @@ _SCHEMA_DDL: tuple[str, ...] = (
     # the timestamps so older code paths can insert minimal rows.
     """
     CREATE TABLE IF NOT EXISTS signals (
-        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-        ticker                TEXT NOT NULL,
-        market                TEXT,
-        date_bo_weekly        TEXT NOT NULL,
-        date_bo_daily         TEXT,
-        pattern_type          TEXT,
-        pivot_eur             REAL,
-        entry_eur             REAL,
-        stop_loss_eur         REAL,
-        r_amplitude_pct       REAL,
-        r1_target_eur         REAL,
-        r2_target_eur         REAL,
-        r3_target_eur         REAL,
-        r_initial_pct         REAL,
-        score_total           INTEGER NOT NULL,
-        score_filter_b        INTEGER NOT NULL DEFAULT 0,
-        score_filter_c        INTEGER NOT NULL DEFAULT 0,
-        score_filter_d        INTEGER NOT NULL DEFAULT 0,
-        score_bonus           INTEGER NOT NULL DEFAULT 0,
-        score_malus           INTEGER NOT NULL DEFAULT 0,
-        score_breakdown_json  TEXT NOT NULL DEFAULT '{}',
-        level                 TEXT NOT NULL DEFAULT 'faible',
-        charter_version       TEXT NOT NULL DEFAULT 'v2.0_scoring',
-        detected_at           TEXT NOT NULL,
-        created_at            TEXT NOT NULL
+        id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticker                   TEXT NOT NULL,
+        market                   TEXT,
+        date_bo_weekly           TEXT NOT NULL,
+        date_bo_daily            TEXT,
+        pattern_type             TEXT,
+        pivot_eur                REAL,
+        entry_eur                REAL,
+        stop_loss_eur            REAL,
+        r_amplitude_pct          REAL,
+        r1_target_eur            REAL,
+        r2_target_eur            REAL,
+        r3_target_eur            REAL,
+        r_initial_pct            REAL,
+        score_total              INTEGER NOT NULL,
+        score_filter_b           INTEGER NOT NULL DEFAULT 0,
+        score_filter_c           INTEGER NOT NULL DEFAULT 0,
+        score_filter_d           INTEGER NOT NULL DEFAULT 0,
+        score_bonus              INTEGER NOT NULL DEFAULT 0,
+        score_malus              INTEGER NOT NULL DEFAULT 0,
+        score_breakdown_json     TEXT NOT NULL DEFAULT '{}',
+        level                    TEXT NOT NULL DEFAULT 'faible',
+        charter_version          TEXT NOT NULL DEFAULT 'v2.0_scoring',
+        detected_at              TEXT NOT NULL,
+        created_at               TEXT NOT NULL,
+        annotation_1_start_date  TEXT,
+        annotation_1_end_date    TEXT,
+        annotation_2a_date       TEXT,
+        annotation_2b_date       TEXT,
+        pivot_first_touch_date   TEXT,
+        pivot_last_touch_date    TEXT
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_signals_score ON signals(score_total DESC)",
@@ -458,6 +474,30 @@ def _parse_dt(value: str | None) -> datetime | None:
     if value is None:
         return None
     return datetime.fromisoformat(value)
+
+
+def _add_columns_if_missing(
+    conn: sqlite3.Connection,
+    *,
+    table: str,
+    columns: dict[str, str],
+) -> None:
+    """Apply ``ALTER TABLE ADD COLUMN`` only for missing columns.
+
+    DEC-045 module 40 v2.0 / RFC-3 — idempotent additive migration via
+    ``PRAGMA table_info`` introspection. Existing tables with all
+    columns present become a no-op ; freshly created tables (via
+    ``CREATE TABLE IF NOT EXISTS``) already have the columns and skip.
+
+    SCHEMA_VERSION is intentionally NOT bumped — pure additive
+    change, backward-compatible.
+    """
+    cur = conn.execute(f"PRAGMA table_info({table})")
+    existing = {row[1] for row in cur.fetchall()}  # row[1] = column name
+    for col_name, col_type in columns.items():
+        if col_name in existing:
+            continue
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_type}")
 
 
 # ---------------------------------------------------------------------------
@@ -593,6 +633,21 @@ class PersistenceStore:
         with conn:
             for stmt in _SCHEMA_DDL:
                 conn.execute(stmt)
+            # DEC-045 module 40 v2.0 / RFC-3 idempotent additif :
+            # apply ALTER TABLE ADD COLUMN for any columns missing from
+            # pre-existing signals tables (zero-impact when columns are
+            # already present, no SCHEMA_VERSION bump).
+            _add_columns_if_missing(
+                conn, table="signals",
+                columns={
+                    "annotation_1_start_date": "TEXT",
+                    "annotation_1_end_date": "TEXT",
+                    "annotation_2a_date": "TEXT",
+                    "annotation_2b_date": "TEXT",
+                    "pivot_first_touch_date": "TEXT",
+                    "pivot_last_touch_date": "TEXT",
+                },
+            )
             existing = conn.execute(
                 "SELECT schema_version, operating_mode FROM meta LIMIT 1",
             ).fetchone()
@@ -1168,8 +1223,12 @@ class PersistenceStore:
                 "score_total, score_filter_b, score_filter_c, "
                 "score_filter_d, score_bonus, score_malus, "
                 "score_breakdown_json, level, charter_version, "
-                "detected_at, created_at) VALUES "
-                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "detected_at, created_at, "
+                "annotation_1_start_date, annotation_1_end_date, "
+                "annotation_2a_date, annotation_2b_date, "
+                "pivot_first_touch_date, pivot_last_touch_date"
+                ") VALUES "
+                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     signal.ticker, signal.market, signal.date_bo_weekly,
                     signal.date_bo_daily, signal.pattern_type,
@@ -1184,6 +1243,12 @@ class PersistenceStore:
                     signal.score_breakdown_json,
                     signal.level, signal.charter_version,
                     _iso(signal.detected_at), now,
+                    signal.annotation_1_start_date,
+                    signal.annotation_1_end_date,
+                    signal.annotation_2a_date,
+                    signal.annotation_2b_date,
+                    signal.pivot_first_touch_date,
+                    signal.pivot_last_touch_date,
                 ),
             )
             signal_id = int(cur.lastrowid or 0)
@@ -1205,7 +1270,9 @@ class PersistenceStore:
             "r_initial_pct, score_total, score_filter_b, score_filter_c, "
             "score_filter_d, score_bonus, score_malus, "
             "score_breakdown_json, level, charter_version, detected_at, "
-            "created_at FROM signals WHERE id = ?",
+            "created_at, annotation_1_start_date, annotation_1_end_date, "
+            "annotation_2a_date, annotation_2b_date, "
+            "pivot_first_touch_date, pivot_last_touch_date FROM signals WHERE id = ?",
             (signal_id,),
         ).fetchone()
         return _row_to_signal(row) if row is not None else None
@@ -1269,7 +1336,9 @@ class PersistenceStore:
             "r_initial_pct, score_total, score_filter_b, score_filter_c, "
             "score_filter_d, score_bonus, score_malus, "
             "score_breakdown_json, level, charter_version, detected_at, "
-            "created_at FROM signals" + where_clause
+            "created_at, annotation_1_start_date, annotation_1_end_date, "
+            "annotation_2a_date, annotation_2b_date, "
+            "pivot_first_touch_date, pivot_last_touch_date FROM signals" + where_clause
             + " ORDER BY score_total DESC, date_bo_weekly DESC LIMIT ? "
             "OFFSET ?",
             [*params, int(limit), int(offset)],
@@ -1308,6 +1377,41 @@ class PersistenceStore:
                 (signal_id, status, notes, now, validated_by),
             )
             return int(cur.lastrowid or 0)
+
+    def update_signal_annotations(
+        self,
+        signal_id: int,
+        *,
+        annotation_1_start_date: str | None,
+        annotation_1_end_date: str | None,
+        annotation_2a_date: str | None,
+        annotation_2b_date: str | None,
+        pivot_first_touch_date: str | None,
+        pivot_last_touch_date: str | None,
+    ) -> bool:
+        """Update the 6 annotation/pivot_touch ISO date columns on a signal.
+
+        RFC-Pos-1 helper for the one-off
+        ``scripts/backfill_signal_annotations.py`` that fills in dates
+        for signals persisted before DEC-045. Returns ``True`` if a row
+        was updated.
+        """
+        conn = self._ensure_open()
+        with conn:
+            cur = conn.execute(
+                "UPDATE signals SET "
+                "annotation_1_start_date = ?, annotation_1_end_date = ?, "
+                "annotation_2a_date = ?, annotation_2b_date = ?, "
+                "pivot_first_touch_date = ?, pivot_last_touch_date = ? "
+                "WHERE id = ?",
+                (
+                    annotation_1_start_date, annotation_1_end_date,
+                    annotation_2a_date, annotation_2b_date,
+                    pivot_first_touch_date, pivot_last_touch_date,
+                    signal_id,
+                ),
+            )
+        return cur.rowcount > 0
 
     def get_latest_signal_validation(
         self, signal_id: int,
@@ -1378,6 +1482,12 @@ def _row_to_signal(row: tuple[Any, ...]) -> SignalRecord:
         charter_version=row[22],
         detected_at=_parse_dt(row[23]),  # type: ignore[arg-type]
         created_at=_parse_dt(row[24]),  # type: ignore[arg-type]
+        annotation_1_start_date=row[25] if len(row) > 25 else None,
+        annotation_1_end_date=row[26] if len(row) > 26 else None,
+        annotation_2a_date=row[27] if len(row) > 27 else None,
+        annotation_2b_date=row[28] if len(row) > 28 else None,
+        pivot_first_touch_date=row[29] if len(row) > 29 else None,
+        pivot_last_touch_date=row[30] if len(row) > 30 else None,
     )
 
 

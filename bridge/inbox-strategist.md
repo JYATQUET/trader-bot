@@ -12903,3 +12903,786 @@ backfill → slider → détail TV → breakdown 11 critères → sections 1-9
 → validate/reject notes. 23ème cycle #4-bis cumulé. Stand-by Trader
 arbitrage Jean-Yves Option 1 push v2.1.0 + GO module 38 / Option 2
 calibration weights / Option 3 investigation pattern_type.*
+
+---
+
+## 2026-05-16 — Round 2 pre-code review brief_module_40_charting_library_annotations_v1_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+GO module 40 Strategist `80f7daa` 2026-05-16 — Phase 13bis ouverte
+post-DEC-044 + 3 rounds UX fixes (7c6f55f, 5829696, b22122f). Migration
+widget tv.js → TradingView **Charting Library** voie A (annotations
+programmatiques 1/2a/2b/3 dessinées sur chart, `setVisibleRange()`,
+contrôle complet API JS).
+
+Brief 356 lignes lu in extenso. Inspection préalable code base
+(PH5-D24 static policy, DashboardConfig dataclass, OHLCVCache API
+get/put, scoring lookback fields, persistence schema RFC-2 additif)
+effectuée.
+
+### Verdict synthétique : **READY ⚠️ RFC** (9 RFCs dont 2 architecturaux + 1 license + 1 blocker pre-req)
+
+Architecture brief saine. RFC-1 (PH5-D24 exception) et RFC-2 (license)
+demandent arbitrage Strategist/Jean-Yves AVANT code. RFC-8 documente
+le blocker pre-requis ZIP. RFCs 3-7 + 9 tactiques tranchables.
+
+### RFC-1 (architecturale) — Création `src/trader_bot/dashboard/static/` casse PH5-D24
+
+**Brief §4 Item 1** propose `src/trader_bot/dashboard/static/charting_library/`.
+
+**Problème** : politique Phase 5 verrouillée
+[`dashboard/endpoints/web.py:18`](src/trader_bot/dashboard/endpoints/web.py:18)
+**PH5-D24** : « Static assets via CDN only (Bootstrap + Plotly +
+jQuery + DataTables). **NO `static/` dir.** » — politique explicite,
+verrouillée DEC-024.
+
+Charting Library NE PEUT PAS être servie depuis CDN public (licence
+TradingView interdit re-distribution). Donc création `static/` est
+**inévitable** pour module 40.
+
+**Counter-proposition Trader** : exception architecturale formelle
+acquittée :
+- Nouvelle directive **PH5-D24-bis (module 40 exception)** : `static/`
+  autorisé UNIQUEMENT pour assets TradingView Charting Library
+  (autres assets restent CDN-only)
+- Mount FastAPI : `app.mount("/static/charting_library", StaticFiles(directory=...))`
+  scope strict au sous-dossier
+- README documente le scope-restricted
+
+Demande acquittement Strategist : nouvelle directive PH5-D24-bis.
+
+### RFC-2 (license) — Charting Library N'EST PAS open source
+
+**Brief §1 + §3 + §7** mentionnent « TradingView **Charting Library**
+(open source, gratuite, demande d'accès simple) ».
+
+**Vérification Trader** : Charting Library TradingView a **2 versions** :
+1. **Advanced Charts** (auparavant "Charting Library") — **propriétaire**,
+   distribué sous licence TradingView après formulaire d'accès. Usage
+   non-commercial autorisé avec attribution requise. Re-distribution
+   du ZIP **interdite**.
+2. **Lightweight Charts** — open-source MIT (charts simples, pas
+   d'indicateurs intégrés, pas de drawing API riche).
+
+**Le brief parle d'Advanced Charts** (qui supporte
+`createMultipointShape`, `setVisibleRange`, etc.).
+
+**Implications** :
+- ✅ Usage personnel Jean-Yves OK après accord TradingView
+- ❌ ZIP **NE PEUT PAS être committé au repo git** (license violation
+  si repo devient public ou cloné par tiers)
+- ⚠️ `static/charting_library/` doit être **`.gitignore`**
+- ⚠️ README documente la procédure de download manuel (ZIP non versionné)
+- ⚠️ Si Jean-Yves souhaite open-sourcer le repo plus tard, le contrat
+  exige attribution explicite
+
+**Counter-proposition Trader** :
+- Ajouter `src/trader_bot/dashboard/static/charting_library/` au `.gitignore`
+- README documente : « ZIP non versionné par licence TradingView »
+- Footer dashboard ajoute mention attribution (TradingView charting
+  technology - requise par licence)
+- Si re-distribution future souhaitée → fallback **Lightweight Charts**
+  (open MIT) ou option **(b) saveload sandbox** brief §4 Item 2
+
+Demande clarification Strategist : confirme Jean-Yves OK avec contrainte
+license (ZIP non commit + attribution).
+
+### RFC-3 (tactique) — ALTER TABLE idempotent vs raw ALTER
+
+**Brief §4 Item 3** propose 4 ALTER TABLE bruts. Notre persistence
+utilise `_SCHEMA_DDL` tuple avec `CREATE TABLE IF NOT EXISTS`
+(RFC-2 pattern module 39).
+
+**Problème** : `ALTER TABLE ADD COLUMN` SQLite n'est PAS idempotent —
+relance sur DB existante avec colonne déjà ajoutée → `OperationalError:
+duplicate column name`.
+
+**Counter-proposition Trader** : 2 options
+- **Option A** (préférée) : Ajouter colonnes directement au
+  `CREATE TABLE IF NOT EXISTS signals` DDL ; pour DBs existantes, helper
+  `_add_columns_if_missing()` détecte via `PRAGMA table_info(signals)`
+  et ALTER seulement si absentes. Idempotent garanti.
+- **Option B** : Script `scripts/migrate_state_db.py` (déjà mentionné
+  Phase 5) avec colonnes optional.
+
+**Recommandation Trader** : Option A — pattern cohérent RFC-2 module 39.
+SCHEMA_VERSION reste 1.
+
+### RFC-4 (architecturale fonctionnelle) — `annotation_2a_date` calcul ambigu
+
+**Brief §4 Item 3** :
+- `annotation_1_start_date` = `bo_weekly_date - b1.lookback_window`
+- `annotation_2a_date` = `bo_weekly_date - b4.lookback_weeks`
+
+**Problème** : `b4_pivot.lookback_weeks = 78` (TB longues bases dans
+v2.0 calibré). Annotation_2a à -78 semaines avant BO = **18 mois en
+arrière** — chartistement absurde pour la plupart des patterns. Le
+« début pattern » LSL = première touche du pivot, **pas le début de
+la fenêtre de scan**.
+
+**Counter-proposition Trader** :
+- `annotation_2a_date` = **première touche du pivot** détecté
+  (`Pivot.touches[0][0]` — `first_touch_date` est déjà dans la
+  dataclass [`strategy/types.py:31`](src/trader_bot/strategy/types.py:31)).
+- `annotation_2b_date` = **dernière touche du pivot** ou date du début
+  de la micro-base pré-BO (5 jours avant BO daily). Préférable : dernière
+  touche pivot (vraie fin de pattern hebdo).
+- `annotation_1_start_date` = `first_touch_date - trend_duration_min_weeks`
+  (13 semaines avant le début du pattern, conforme à b1).
+- `annotation_1_end_date` = `first_touch_date` (juste avant le pattern).
+
+Cela nécessite **persister `pivot_first_touch_date` et
+`pivot_last_touch_date`** dans `signals` table (déjà disponibles dans
+le scoring breakdown via `Pivot.touches`).
+
+Demande arbitrage Strategist : confirme sémantique annotations
+chartiste-fidèle vs brief actuel.
+
+### RFC-5 (tactique) — Feature flag : autodetect vs YAML
+
+**Brief §3.2** propose `dashboard.chart_engine` dans
+`configs/strategy_shl_us_v2.0.yaml` :
+```yaml
+dashboard:
+  chart_engine: "charting_library"
+```
+
+**Problème** :
+1. `DashboardConfig` est un dataclass frozen séparé
+   ([`dashboard/app.py:71`](src/trader_bot/dashboard/app.py:71)),
+   pas pydantic. Pas chargé depuis strategy YAML — séparation des
+   concerns Phase 5 verrouillée.
+2. Mélanger config dashboard dans strategy YAML viole single-responsibility.
+
+**Counter-proposition Trader (préférée)** : **auto-detect** sans flag YAML :
+- Helper `_chart_engine_resolve()` au démarrage dashboard :
+  - Si `src/trader_bot/dashboard/static/charting_library/charting_library.standalone.js`
+    présent → `chart_engine = "charting_library"`
+  - Sinon → fallback `"tv_js"`
+- Template reçoit `chart_engine` via context (RFC-6 DI module 39 pattern)
+- Override env var : `TRADER_BOT_DASHBOARD_CHART_ENGINE=tv_js` pour
+  forcer même quand assets présents (debug/régression)
+
+**Bénéfices** :
+- 0 config Jean-Yves (drop ZIP, ça marche)
+- Pas de modif strategy YAML (séparation concerns préservée)
+- Préservation régression DEC-044 automatique
+
+Demande acquittement Strategist : preference autodetect.
+
+### RFC-6 (tactique) — Dates Unix server-side compute (pas client `dateToUnix`)
+
+**Brief §4 Item 4 JS** :
+```javascript
+const boDate = new Date("{{ signal.date_bo_weekly }}");
+function dateToUnix(iso) {
+  return Math.floor(new Date(iso + "T12:00:00Z").getTime() / 1000);
+}
+```
+
+**Problème** :
+- Timezone côté client (browser) introduit des décalages — `new Date("2013-11-01")`
+  est interprété UTC mais affichage dépend TZ utilisateur.
+- Charting Library UDF spec attend **Unix seconds UTC strict** pour
+  bar timestamps (W resolution = Sunday 00:00 UTC ou Monday 00:00 UTC
+  selon `session-start` config).
+
+**Counter-proposition Trader** : compute Unix **server-side** :
+- Endpoint `signal_detail` calcule `tv_anno_1_start_unix`,
+  `tv_anno_2a_unix`, `tv_anno_3_unix`, `tv_visible_from_unix`,
+  `tv_visible_to_unix` (tous int Unix seconds UTC).
+- Template injecte directement ints (pas de `dateToUnix` JS).
+- Single source of truth : ISO en SQLite, Unix au template, pas de
+  conversion client.
+
+### RFC-7 (tactique) — UDF datafeed schema clarifications
+
+**Brief §4 Item 2** donne skeleton mais incomplet pour UDF spec
+(https://www.tradingview.com/charting-library-docs/latest/connecting_data/UDF/).
+
+**Counter-propositions Trader** :
+- `from_` n'est pas valide Python param FastAPI (mot-clé). Utiliser
+  `Query(alias="from")` pattern :
+  ```python
+  def history(symbol: str, resolution: str,
+              from_: int = Query(..., alias="from"),
+              to: int = ...):
+  ```
+- Ajouter `/datafeed/search` (autocomplete required by Library v18+) :
+  ```python
+  @router.get("/datafeed/search")
+  def search(query: str, limit: int = 10): ...
+  ```
+- `/datafeed/config` doit inclure `supports_timescale_marks: false`,
+  `exchanges: [...]` listing EURONEXT/XETR/MIL pour filtre dropdown
+- `/datafeed/symbol_info` (pas `/datafeed/symbols` brief — vérifier
+  spec UDF v18 actuelle)
+- Resolution `"W"` = weekly. Le bot scoring est weekly. Default `"W"`
+  ; daily `"D"` aussi supporté pour zoom utilisateur.
+- Time bars **alignés Sunday 00:00:00 UTC** (UDF convention) — pas
+  Friday close (différent du scoring engine qui prend Friday close).
+
+**Recommandation Trader** : implementation strict UDF v18+ spec,
+tests endpoint avec curl + Charting Library demo page.
+
+### RFC-8 (procédural BLOCKER) — Pre-requis ZIP bloquant Items 1+4
+
+**Brief §3.1** : Charting Library Access Request TradingView (~1-3 jours).
+
+**Statut actuel** : ZIP **NON RÉCEPTIONNÉ**. Jean-Yves doit faire la
+demande aujourd'hui pour réception 2026-05-17 → 2026-05-19.
+
+**Plan parallèle Trader** :
+- **Maintenant** (sans ZIP) : Items 2 (datafeed) + 3 (annotations
+  persistence) + 5 (Pine Script optionnel deferred) + 6 (tests datafeed
+  + persistence) + 7 (documentation procédure download)
+- **Post-ZIP** : Items 1 (mount static) + 4 (frontend Charting Library)
+  + tests frontend + commit + handoff
+
+**Effort split** :
+- Phase A (sans ZIP) : ~5-7h (Items 2/3/6 partial + 7)
+- Phase B (post-ZIP) : ~5-8h (Items 1/4 + tests frontend + Item 8)
+
+**Counter-proposition Trader** :
+- Faire la demande ZIP **immédiatement** (Jean-Yves)
+- Démarrer Phase A aujourd'hui
+- Pause Phase B jusqu'à ZIP
+
+Acquittement demandé : confirme démarrage Phase A parallèle pendant
+attente ZIP.
+
+### RFC-9 (tactique) — Pine Script Item 5 deferred post-livraison
+
+**Brief §4 Item 5** : Pine Script alternatif, **optionnel S ~2h**.
+
+**Counter-proposition Trader** : différer Item 5 post-livraison DEC-045
+si Charting Library suffit. Le Pine Script demande effort + maintenance
+parallèle pour bénéfice marginal (Jean-Yves principalement utilisera
+dashboard). Re-évaluation post-audit Jean-Yves.
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist/Jean-Yves valident RFC-1 (PH5-D24-bis exception)
+  + RFC-2 (license OK ZIP gitignored) + RFC-4 (annotations
+  pivot-based) + RFC-5 (autodetect flag)** : Trader démarre Phase A
+  immédiate, Phase B post-ZIP.
+- ⚠️ **Si Jean-Yves veut Lightweight Charts (open MIT, pas Advanced)** :
+  scope brief réduit (pas d'annotations drawing API riche, fallback
+  pivot ligne horizontale + arrow), pas de ZIP requis, livraison
+  rapide ~5h.
+- ⚠️ **Si Jean-Yves abandonne TradingView et veut Plotly natif** :
+  out-of-scope module 40, nouveau brief.
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 architecture : **+0h** (juste documentation PH5-D24-bis)
+- RFC-2 license : **+0.5h** (.gitignore + README + footer attribution)
+- RFC-3 schema : **+0h** (Option A pattern cohérent RFC-2 module 39)
+- RFC-4 annotation dates : **-1h** (simpler que brief formule via
+  pivot.touches dispo)
+- RFC-5 feature flag : **-0.5h** (autodetect simpler que YAML)
+- RFC-6 dates Unix server : **+0h** (juste déplacement compute)
+- RFC-7 UDF schema : **+0.5h** (search endpoint additionnel)
+- RFC-8 blocker : **+0h** (juste planning Phase A/B)
+- RFC-9 Pine deferred : **-2h** (Item 5 skipped)
+
+**Effort total Trader cible révisé** : M ~7-12h (vs brief 10-15h).
+Plus rapide post-RFC adoption car simplifications RFC-4/RFC-5/RFC-9.
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1 + RFC-2 + RFC-4 + RFC-5 +
+RFC-8 (architecturaux/license/blocker) avant écriture code. RFCs
+3/6/7/9 tactiques tranchables inline commits.
+
+**Action Jean-Yves recommandée IMMÉDIATE** : remplir formulaire
+Charting Library Access Request https://www.tradingview.com/charting-library/
+(débloque Items 1+4 dans ~1-3 jours).
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1/2/4/5/8 Strategist + Jean-Yves
+action ZIP download. 24ème cycle bidirectionnel #4-bis Phase 7-13bis
+(74ème cumulé).
+
+---
+
+*Module 40 Round 2 pre-code review #4-bis exécuté Claude Trader Agent
+#2 le 2026-05-16 post-brief Strategist `80f7daa` (356 lignes, migration
+tv.js → Charting Library + annotations 1/2a/2b/3 dessinées + setVisibleRange).
+**Verdict READY ⚠️ RFC** : 9 RFCs identifiés (RFC-1 PH5-D24-bis
+exception `static/` dir, RFC-2 license Charting Library NON open
+source ZIP gitignored + attribution, RFC-3 idempotent ALTER pattern
+cohérent module 39, RFC-4 annotations pivot-based vs lookback windows,
+RFC-5 autodetect vs YAML flag, RFC-6 dates Unix server-side, RFC-7
+UDF schema clarifications + /datafeed/search, RFC-8 BLOCKER ZIP
+pre-requis Phase A/B split, RFC-9 Pine Script defer). Aucun BLOQUÉ
+absolu. Effort cible révisé M ~7-12h post-RFC adoption. Inspection
+préalable code base effectuée (PH5-D24 policy, DashboardConfig
+dataclass, OHLCVCache get/put API, scoring lookback fields, persistence
+RFC-2 pattern). Stand-by Trader résolution RFC-1/2/4/5/8 architecturaux
++ action Jean-Yves ZIP download immédiat. 24ème cycle #4-bis cumulé.
+HEAD `aa09575` jamais push GF-1.*
+
+---
+
+## 2026-05-16 — Round 2 pre-code review brief_module_40_lightweight_charts_annotations_v2_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+PIVOT v1.0 → v2.0 Strategist `a5e8d71` 2026-05-16 — Lightweight Charts
+Apache 2.0 (vs Advanced Charts License-locked). Brief v2.0 (445 lignes,
+remplace v1.0 OBSOLÈTE) lu in extenso.
+
+### Verdict synthétique : **READY ⚠️ RFC** (9 RFCs)
+
+**🎉 RÉSOLUS par le pivot v2.0** (4/9 v1.0 RFCs disparaissent) :
+
+- **v1.0 RFC-1 PH5-D24-bis exception** → ✅ RÉSOLU (CDN unpkg, pas de
+  `static/` requis MVP)
+- **v1.0 RFC-2 License** → ✅ RÉSOLU (Apache 2.0 redistribuable, pas
+  d'agreement, pas de `.gitignore` ZIP, pas d'attribution forcée)
+- **v1.0 RFC-7 UDF schema** → ✅ RÉSOLU (LWC push-data simple, pas d'UDF)
+- **v1.0 RFC-8 BLOCKER ZIP** → ✅ RÉSOLU (pas de pre-requis approval,
+  démarrage immédiat)
+
+Excellente décision pivot. Reste 5 RFCs portés du v1.0 + 4 RFCs
+nouveaux spécifiques LWC.
+
+### RFC-1 (architecturale, carryover v1.0 RFC-4) — Annotation dates pivot-based
+
+**Brief v2.0 §4 Item 3 INCHANGÉ vs v1.0** :
+```
+annotation_2a_date = bo_weekly_date - b4.lookback_weeks
+```
+
+**Problème persistent** : `b4_pivot.lookback_weeks = 78` (TB longues
+bases calibration DEC-042). Annotation_2a à **-18 mois avant BO** —
+chartistement absurde pour la plupart des patterns. Le « début pattern »
+LSL = première touche du pivot, **pas le début de la fenêtre de scan**.
+
+**Counter-proposition Trader** :
+- `annotation_2a_date` = **première touche du pivot** détecté
+  (`Pivot.touches[0][0]` dans
+  [`strategy/types.py:31`](src/trader_bot/strategy/types.py:31)).
+- `annotation_2b_date` = **dernière touche du pivot** (vraie fin pattern
+  hebdo).
+- `annotation_1_start_date` = `first_touch_date - trend_duration_min_weeks`
+  (13 semaines avant pattern, conforme b1).
+- `annotation_1_end_date` = `first_touch_date`.
+
+Cela nécessite **persister `pivot_first_touch_date` +
+`pivot_last_touch_date`** dans `signals` table (déjà disponibles via
+`Pivot.touches` côté scoring).
+
+Demande arbitrage Strategist : confirme sémantique chartiste-fidèle vs
+brief actuel.
+
+### RFC-2 (tactique, carryover v1.0 RFC-5) — Feature flag autodetect vs YAML
+
+**Brief v2.0 §3.2** propose toujours `dashboard.chart_engine` dans
+`configs/strategy_shl_us_v2.0.yaml` :
+```yaml
+dashboard:
+  chart_engine: "lightweight_charts"
+```
+
+**Problème persistent** :
+1. `DashboardConfig` est dataclass frozen séparé
+   ([`dashboard/app.py:71`](src/trader_bot/dashboard/app.py:71)),
+   pas pydantic, pas chargé depuis strategy YAML.
+2. Mélange config dashboard dans strategy YAML viole single-responsibility
+   Phase 5.
+
+**Counter-proposition Trader (préférée)** : **autodetect au runtime** :
+- Helper `_resolve_chart_engine()` côté endpoint signal_detail :
+  - Si `LightweightCharts` CDN load OK (côté JS) → `chart_engine =
+    "lightweight_charts"` (default)
+  - Sinon try/catch fallback → `chart_engine = "tv_js"` (legacy)
+- Côté backend Python : 0 YAML, juste passer `chart_engine` constante
+  via context.
+- Override env var `TRADER_BOT_DASHBOARD_CHART_ENGINE=tv_js` pour
+  forcer tv.js (debug régression).
+
+**Bénéfices** : 0 config Jean-Yves, séparation concerns préservée,
+fallback automatique via JS error handler.
+
+Demande acquittement Strategist : preference autodetect.
+
+### RFC-3 (tactique, carryover v1.0 RFC-3) — ALTER TABLE idempotent
+
+**Brief v2.0 §4 Item 3** propose 4 ALTER TABLE bruts. `ALTER TABLE
+ADD COLUMN` SQLite n'est PAS idempotent — relance sur DB avec colonne
+existante → `OperationalError: duplicate column name`.
+
+**Counter-proposition Trader (cohérent RFC-2 module 39)** :
+- Ajouter colonnes au `CREATE TABLE IF NOT EXISTS signals` DDL
+  (`_SCHEMA_DDL` tuple)
+- Helper `_add_columns_if_missing()` détecte via
+  `PRAGMA table_info(signals)` et ALTER seulement si absentes
+- SCHEMA_VERSION reste 1 (additif strict)
+
+### RFC-4 (NEW v2.0) — CDN version pinning + SRI hash + offline fallback
+
+**Brief §3.1 + Item 1** propose CDN unpkg sans hash d'intégrité :
+```html
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+```
+
+**Problèmes** :
+1. Pas de SRI (Subresource Integrity) hash → si CDN compromis (rare
+   mais possible), le bundle malveillant s'exécute dans le browser
+   Jean-Yves.
+2. Pas de fallback offline pour dev (Jean-Yves train/avion sans wifi).
+3. unpkg sert le contenu npm tel quel — si TradingView push une 4.2.1
+   patch en mode mutable, comportement instable.
+
+**Counter-proposition Trader** :
+- Pin version EXACT `@4.2.0` (déjà fait, ✓)
+- Ajouter `integrity="sha384-..."` + `crossorigin="anonymous"` attrs.
+  Hash calculé une fois via `openssl dgst -sha384 -binary | openssl base64`.
+- Self-host bundle `src/trader_bot/dashboard/static/lightweight_charts/`
+  comme **fallback secondaire** si CDN fail (PH5-D24-bis exception
+  scope-restricted, justifiée car Apache 2.0 license).
+- Script télécharge bundle au build :
+  `curl -L https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js -o static/...`
+- Template :
+  ```html
+  <script src="{{ lwc_src }}" integrity="{{ lwc_sri }}"
+          crossorigin="anonymous"
+          onerror="loadLwcFallback()"></script>
+  ```
+
+Demande arbitrage Strategist : préference CDN strict + SRI / CDN + self-host
+fallback / self-host par défaut.
+
+### RFC-5 (NEW v2.0) — LWC time format ISO vs Unix — choisir un seul
+
+**Brief §4 Item 2** :
+```python
+candles = [{"time": idx.date().isoformat(), ...}]
+```
+Et Item 4 frontend :
+```javascript
+chart.timeScale().setVisibleRange({
+  from: fromDate.toISOString().slice(0,10),  # ISO
+  to: ...
+});
+```
+
+**LWC accepte 3 formats `time`** :
+1. ISO date string `"2013-11-01"` (BusinessDay, pour daily/weekly)
+2. Unix timestamp seconds (intraday)
+3. BusinessDay object `{year, month, day}`
+
+**Problème** : ISO date string OK pour weekly/daily. Mais le mix avec
+`new Date(boStr + "T00:00:00Z")` côté JS introduit des conversions
+implicites TZ-dependent.
+
+**Counter-proposition Trader** : **ISO string strict côté serveur ET
+client** :
+- Backend `/api/ohlcv/{ticker}` retourne `time: "YYYY-MM-DD"` (ISO).
+- Markers `time: "{{ signal.date_bo_weekly }}"` (ISO direct, pas de
+  `new Date()` côté JS).
+- `setVisibleRange({from, to})` reçoit ISO strings (LWC accepte).
+- Calcul fromDate/toDate (BO ± 2 ans) **côté serveur Python** (datetime
+  arithmetic propre), injecté via context :
+  `tv_visible_from_iso`, `tv_visible_to_iso`.
+
+**Bénéfices** : single source of truth ISO, pas de TZ confusion JS,
+cohérent RFC-6 v1.0 carryover (server-side date compute).
+
+### RFC-6 (NEW v2.0) — OHLCV API endpoint validation Pydantic
+
+**Brief §4 Item 2** utilise :
+```python
+resolution: str = Query("W", regex="^(D|W)$"),
+```
+
+**Problèmes** :
+- FastAPI 0.110+ déprécie `regex=` au profit de `pattern=` (compat
+  pydantic v2).
+- Pas de validation date format ISO côté Query (peut accepter strings
+  invalides → ValueError parquet slice).
+- Pas de response model Pydantic (typage faible).
+
+**Counter-proposition Trader** :
+- `pattern="^(D|W)$"` (pas `regex=`)
+- Query datetime via pattern ISO strict :
+  `from_date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")`
+- Response model Pydantic :
+  ```python
+  class OHLCVCandle(BaseModel):
+      time: str
+      open: float; high: float; low: float; close: float
+  class OHLCVResponse(BaseModel):
+      candles: list[OHLCVCandle]
+      volumes: list[OHLCVVolume]
+  ```
+- Error 422 automatique sur validation invalide (FastAPI built-in).
+- Tests : 200 OK, 404 ticker absent, 422 dates invalides.
+
+### RFC-7 (NEW v2.0) — Custom primitives Round 4 deferred explicite
+
+**Brief §4 Item 4 notes** : « Custom primitives lignes verticales (2a/2b)
++ rectangle zone trend = future enhancement ».
+
+**Counter-proposition Trader** : Acquittement explicite Round 3 scope MVP :
+- Markers `setMarkers()` couvrent annotations 1/2a/2b/3 (formes
+  différenciées : square jaune annotation 1, circle bleue 2a/2b, arrowUp
+  vert 3).
+- Price line horizontale pivot (rouge dashed).
+- **Pas de lignes verticales** annotation 2a/2b (custom primitive
+  Round 4).
+- **Pas de rectangle zone trend** annotation 1 (custom primitive Round 4).
+- Texte explicatif sous chart : « Markers MVP — lignes verticales +
+  rectangle zone disponibles Round 4 post-audit visuel Jean-Yves ».
+
+Si Jean-Yves audit révèle markers insuffisants → Round 4 LWC v4+
+`ISeriesPrimitive` API (~2-3h additionnels).
+
+Demande acquittement Strategist : scope MVP markers + price line.
+
+### RFC-8 (NEW v2.0) — Fallback try/catch JS robuste + tv.js réinit
+
+**Brief §4 Item 4** mentionne TODO :
+```javascript
+if (!window.LightweightCharts) {
+  // TODO: optionally re-init tv.js widget here
+  return;
+}
+```
+
+**Counter-proposition Trader** : implémenter explicitement, pas TODO :
+- Template structure 2 blocs alternatifs conditionnels :
+  ```html
+  <div id="lwc_chart_container" style="height: 800px; display: none;"></div>
+  <div id="tv_js_chart_container" style="height: 800px; display: none;">
+    <!-- tv.js widget v1 héritage DEC-044 -->
+  </div>
+  ```
+- Script `<head>` ou `<body>` head ordre :
+  1. CDN LWC avec `onerror="window._lwc_failed = true"`
+  2. CDN tv.js (déjà DEC-044)
+  3. Init script choisit selon `window.LightweightCharts !== undefined`
+- Si LWC fail → bascule automatique tv.js + log console + bannière
+  user-facing : « Chart fallback tv.js — LWC CDN indisponible ».
+
+### RFC-9 (tactique, carryover v1.0 RFC-9) — Pine Script Item 5 deferred
+
+**Brief §4 Item 5 optionnel** — Trader recommande **defer post-livraison
+DEC-045**. Effort 2h marginal vs Jean-Yves audit dashboard suffit.
+
+### Bonus RFC-Pos-1 — Backfill one-off pour signaux existants
+
+**Brief §4 Item 3** mentionne `scripts/backfill_signal_annotations.py`
+(one-off) pour les signaux DEC-044 déjà en SQLite (sans dates
+annotations).
+
+**Counter-proposition Trader** : implémenter ce script même si pas
+explicitement listé dans 8 items. Justifié car :
+- Signaux DEC-044 (déjà persistés via backfill_signals_historical.py)
+  n'auront pas les 4 dates annotations.
+- Sans ce script one-off, Jean-Yves doit re-lancer backfill complet
+  (heures yfinance) pour avoir les annotations.
+- Le one-off lit signals existants, calcule les dates depuis pivot
+  data déjà persistée (si dispo dans `score_breakdown_json`), update
+  in-place.
+
+Effort : XS ~30 min (pattern simple SELECT + UPDATE).
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist/Jean-Yves valident RFC-1 (annotation pivot-based)
+  + RFC-2 (autodetect chart_engine) + RFC-3 (idempotent ALTER) + RFC-4
+  (CDN pinning approach choisi) + RFC-5 (ISO strict) + RFC-7 (MVP scope)
+  + RFC-8 (try/catch fallback) + RFC-Pos-1 (one-off script)** :
+  Trader démarre Round 3 implémentation.
+- ⚠️ **Si Jean-Yves veut self-host par défaut** (pas CDN initial) :
+  +1h Item 1 (curl download script).
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 annotation dates : **-1h** (simpler via Pivot.touches)
+- RFC-2 feature flag : **-0.5h** (autodetect simpler)
+- RFC-3 schema : **+0h** (cohérent module 39)
+- RFC-4 CDN pinning + SRI : **+0.5h** (compute hash)
+- RFC-5 ISO strict : **+0h** (juste discipline)
+- RFC-6 Pydantic validation : **+0.5h** (response models)
+- RFC-7 MVP scope : **-0h** (deferred Round 4)
+- RFC-8 fallback explicite : **+0.5h** (vs TODO)
+- RFC-9 Pine deferred : **-2h** (Item 5 skipped)
+- RFC-Pos-1 one-off script : **+0.5h**
+
+**Effort total Trader cible révisé** : M ~8-13h (vs brief 10-15h).
+Plus rapide post-RFC adoption car simplifications.
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1/2/4/7/8 (architecturaux +
+choice CDN strategy). RFCs 3/5/6/9 + RFC-Pos-1 tactiques tranchables
+inline commits Round 3.
+
+**Aucun pre-requis externe** (vs v1.0 RFC-8 ZIP TradingView)
+→ démarrage immédiat post-acquittement RFCs.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1/2/4/7/8 Strategist.
+25ème cycle bidirectionnel #4-bis Phase 7-13bis (75ème cumulé).
+
+---
+
+*Module 40 v2.0 Round 2 pre-code review #4-bis exécuté Claude Trader
+Agent #2 le 2026-05-16 post-brief Strategist `a5e8d71` PIVOT
+Lightweight Charts (445 lignes, remplace v1.0 OBSOLÈTE Advanced Charts
+License-incompatible). **Verdict READY ⚠️ RFC** : 9 RFCs identifiés
+dont 5 carryover v1.0 (RFC-1 annotation pivot-based, RFC-2 autodetect
+flag, RFC-3 idempotent ALTER, RFC-9 Pine deferred) + 4 NEW v2.0
+spécifiques LWC (RFC-4 CDN pinning + SRI + self-host fallback, RFC-5
+ISO strict format, RFC-6 Pydantic validation, RFC-7 MVP markers scope
+custom primitives Round 4, RFC-8 fallback try/catch explicite). Bonus
+RFC-Pos-1 one-off script signaux existants. **4 v1.0 RFCs résolus par
+le pivot** (PH5-D24, License, UDF, ZIP blocker) — excellente décision
+Strategist. Aucun BLOQUÉ absolu, aucun pre-requis externe. Effort cible
+révisé M ~8-13h post-RFC adoption. Stand-by Trader résolution
+RFC-1/2/4/7/8 architecturaux. 25ème cycle #4-bis cumulé. HEAD
+`ebdbb0f` jamais push GF-1.*
+
+---
+
+## 2026-05-16 — Module 40 v2.0 LIVRAISON — DEC-045 ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist `21c5466` + Option A
+(CDN+SRI+self-host fallback) — tous 9 RFCs + RFC-Pos-1 acquittés.
+Trader Agent #2 exécute scope 7 items (Item 5 Pine Script SKIPPED
+RFC-9) + bonus RFC-Pos-1 one-off.
+
+### Verdict synthétique : **DEC-045 ACCEPTANCE READY ✅**
+
+**1476 tests passants** (vs 1455 baseline post-DEC-044) → **+21 NEW
+tests** (6 OHLCV API + 9 LWC render + 6 scoring annotations TS12).
+**0 régression**. **Ruff clean**. **GF-1 respecté** (worktree only).
+
+### 7 items + bonus livrés
+
+| # | Item | Effort | Status |
+|---|---|---|---|
+| 1 | Static bundle LWC @4.2.0 (163 KB Apache 2.0) + SRI + mount FastAPI | XS ~30min | ✅ |
+| 2 | `dashboard/endpoints/ohlcv.py` Pydantic OHLCV API + 6 tests | M ~1.5h | ✅ |
+| 3 | SQLite schema +6 colonnes + scoring `compute_annotation_dates` + backfill propagation + 6 tests TS12 | S ~2h | ✅ |
+| 4 | `signal_detail.html` LWC + setMarkers + createPriceLine + autodetect fallback tv.js + 9 tests | M ~3h | ✅ |
+| 5 | Pine Script Item 5 SKIPPED RFC-9 acquittement | — | ⏭️ |
+| 6 | Tests E2E acquittés (15 NEW tests dashboard + 6 scoring) | S ~1.5h | ✅ |
+| 7 | `launch_dashboard.bat` + bundle README documentation | XS ~30min | ✅ |
+| 8 | (this handoff + commit) | XS ~30min | ✅ |
+| **Bonus** | `scripts/backfill_signal_annotations.py` RFC-Pos-1 one-off | XS ~30min | ✅ |
+
+**Effort total réalisé** : ~10h (cohérent estimation M ~8-13h).
+
+### Conditions DEC-045 acceptance — 11/11 MET ✅
+
+1. ✅ LWC CDN + SRI sha384 + self-host fallback bundle
+2. ✅ `/api/ohlcv/{ticker}` 200/404/422 Pydantic strict
+3. ✅ SQLite +6 colonnes annotation/pivot_touch_date (PRAGMA additif)
+4. ✅ Backfill scripts (continu + one-off RFC-Pos-1) opérationnels
+5. ✅ Frontend `setMarkers` 1/2a/2b/3 + `createPriceLine` pivot
+6. ✅ `setVisibleRange` BO ± 2 ans pre-compute serveur ISO
+7. ✅ Autodetect chart_engine + ENV var `DASHBOARD_CHART_ENGINE` override
+8. ✅ 21 NEW tests E2E (6 OHLCV + 9 LWC + 6 scoring annotations TS12)
+9. ✅ **0 régression Phase 2-3 — 1476 tests passants** (vs 1455 baseline)
+10. ✅ Coverage modules nouveaux ≥ 85% (tests exhaustifs)
+11. ✅ Ruff clean (4 auto-fix appliqués, 2 noqa justifiés)
+
+### Architecture clé
+
+**Backend** :
+- `state/persistence.py` : SignalRecord +6 ISO fields, DDL étendu +
+  `_add_columns_if_missing()` PRAGMA helper (RFC-3 idempotent),
+  `update_signal_annotations()` method (RFC-Pos-1).
+- `strategy/scoring.py` : `AnnotationDates` dataclass +
+  `compute_annotation_dates(pivot, breakout_date,
+  b1_trend_duration_weeks)` (RFC-1 pivot-based chartiste-fidèle).
+  SignalScore étendu auto-populate.
+- `dashboard/endpoints/ohlcv.py` NEW : `OHLCVResponse` Pydantic v2,
+  pattern= (pas regex=), volume color parity (RFC-7).
+- `dashboard/static_assets.py` NEW : mount `/static/lightweight_charts`
+  scope-restricted PH5-D24-bis exception.
+- `scripts/backfill_signal_annotations.py` NEW (RFC-Pos-1).
+
+**Frontend** :
+- `templates/signal_detail.html` refonte chart :
+  - CDN unpkg `@4.2.0` + `integrity="sha384-OK7vELvjHdhUFi31JYioPIcRHTROLdcDa6ZsNWgvgLaKj+9JqhU0Ad8g4wz3CXjA"`
+    + `crossorigin="anonymous"` + `onerror` auto-load self-host (RFC-4)
+  - Autodetect `typeof LightweightCharts` (RFC-2)
+  - `setMarkers` annotations 1/2a/2b/3 tri ISO ascending (RFC-7 MVP)
+  - `createPriceLine` pivot rouge dashed
+  - `setVisibleRange` BO ± 2 ans (RFC-5/6 pre-compute serveur)
+  - Bannière fallback tv.js explicite (RFC-8)
+
+**Static assets** :
+- Bundle Apache 2.0 v4.2.0 commit OK (redistribuable)
+- README documentation procédure refresh
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Workflow Jean-Yves opérationnel
+
+```
+1. launch_dashboard.bat
+2. (one-off) python scripts/backfill_signal_annotations.py
+       --db state/signals.db --cache-dir cache
+   → enrichit signaux DEC-044 existants
+3. http://localhost:8000/signals
+4. Slider score 75+ + filtres
+5. Clic signal → /signals/{id}
+   - LWC chart primary (OHLCV cache parquet)
+   - Markers 1 (square jaune Début trend), 2a/2b (circles bleues
+     pattern Pivot.touches), 3 (arrowUp vert BO)
+   - Price line pivot rouge dashed
+   - Centrage chart BO ± 2 ans
+   - Fallback tv.js automatique si LWC CDN/self-host fail
+6. Validate/Reject + Notes
+```
+
+### Path forward — décision Jean-Yves
+
+**Option 1 (recommandée)** : Push tag v2.2.0-dashboard-lwc + audit
+visuel Jean-Yves sur 5-10 signaux ≥ score 75.
+→ Si annotations chartiste OK → GO module 38 exits LSL Phase 12sexies
+→ Si custom primitives demandées (lignes verticales 2a/2b, rectangle
+  zone trend annotation 1) → Round 4 LWC `ISeriesPrimitive` ~2-3h
+
+**Option 2** : Pine Script Item 5 (skipped RFC-9) si Jean-Yves veut
+TradingView.com chart natif avec annotations identiques. S ~2h.
+
+**Option 3** : Recalibration scoring (Filter C obligatoire, durée
+pattern min) si audit révèle biais → Module 41 futur.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves DEC-045 ACCEPTANCE.
+26ème cycle bidirectionnel #4-bis Phase 7-13bis (76ème cumulé).
+
+---
+
+*Module 40 v2.0 LIVRAISON exécutée Claude Trader Agent #2 le
+2026-05-16 — GO Round 3 EXPLICIT Strategist `21c5466` + 9 RFCs +
+RFC-Pos-1 acquittés intégralement. **DEC-045 ACCEPTANCE READY ✅** :
+11/11 critères MET. 7 items + bonus livrés en ~10h (cohérent M ~8-13h).
+**1476 tests passants** vs 1455 baseline (+21 NEW). **0 régression**
+Phase 2-3. Ruff clean. **GF-1 respecté** worktree only. Architecture
+LWC Apache 2.0 (CDN unpkg @4.2.0 + SRI sha384 + self-host fallback
+PH5-D24-bis scope-restricted), backend Pydantic OHLCV API 422 auto,
+annotations chartiste-fidèle Pivot.touches[0/-1] via
+compute_annotation_dates, setMarkers + createPriceLine MVP, autodetect
+chart_engine + ENV override, fallback tv.js explicite, RFC-Pos-1
+one-off backfill signaux pre-DEC-045. 26ème cycle #4-bis cumulé.
+Stand-by Trader arbitrage Jean-Yves Option 1 push v2.2.0 + audit /
+Option 2 Pine Script / Option 3 recalibration scoring module 41.*

@@ -25,7 +25,9 @@ from trader_bot.strategy.scoring import (
     LEVEL_FAIBLE,
     LEVEL_PARTIELLE,
     LEVEL_QUASI_PARFAITE,
+    AnnotationDates,
     SignalScore,
+    compute_annotation_dates,
     compute_signal_score,
     evaluate_filter_b_v2_scored,
     evaluate_filter_c_v2_scored,
@@ -506,3 +508,107 @@ class TestTS11V2BooleanCoexistence:
         assert hasattr(result, "passed")
         assert hasattr(result, "sub_results")
         assert isinstance(result.passed, bool)
+
+
+# ===========================================================================
+# TS12 — DEC-045 module 40 v2.0 / RFC-1 annotation dates pivot-based
+# ===========================================================================
+class TestTS12AnnotationDates:
+    def test_ts12_no_pivot_yields_all_none(self) -> None:
+        result = compute_annotation_dates(
+            None, pd.Timestamp("2013-11-01"),
+            b1_trend_duration_weeks=13,
+        )
+        assert isinstance(result, AnnotationDates)
+        assert result.annotation_1_start_date is None
+        assert result.annotation_2a_date is None
+        assert result.pivot_first_touch_date is None
+
+    def test_ts12_pivot_with_touches_produces_iso_dates(self) -> None:
+        pivot = _make_pivot(value=2.10, n_touches=3)
+        result = compute_annotation_dates(
+            pivot, pd.Timestamp("2013-11-01"),
+            b1_trend_duration_weeks=13,
+        )
+        # All four annotation fields populated as ISO YYYY-MM-DD.
+        for d in (result.annotation_1_start_date,
+                  result.annotation_1_end_date,
+                  result.annotation_2a_date,
+                  result.annotation_2b_date,
+                  result.pivot_first_touch_date,
+                  result.pivot_last_touch_date):
+            assert d is not None
+            assert len(d) == 10
+            assert d[4] == "-" and d[7] == "-"
+
+    def test_ts12_anno_2a_equals_first_touch(self) -> None:
+        """RFC-1 chartiste — annotation_2a = première touche du pivot."""
+        pivot = _make_pivot(value=2.10, n_touches=3)
+        result = compute_annotation_dates(
+            pivot, pd.Timestamp("2013-11-01"),
+            b1_trend_duration_weeks=13,
+        )
+        assert result.annotation_2a_date == result.pivot_first_touch_date
+
+    def test_ts12_anno_2b_equals_last_touch(self) -> None:
+        """RFC-1 — annotation_2b = dernière touche."""
+        pivot = _make_pivot(value=2.10, n_touches=3)
+        result = compute_annotation_dates(
+            pivot, pd.Timestamp("2013-11-01"),
+            b1_trend_duration_weeks=13,
+        )
+        assert result.annotation_2b_date == result.pivot_last_touch_date
+
+    def test_ts12_anno_1_start_b1_weeks_before_first_touch(self) -> None:
+        """RFC-1 — annotation_1_start = first_touch - b1_trend_weeks."""
+        from datetime import date as date_t
+
+        from trader_bot.strategy.types import Pivot
+
+        first_touch = date_t(2013, 6, 1)
+        pivot = Pivot(
+            value=100.0,
+            touches=((first_touch, 100.0), (date_t(2013, 9, 1), 100.0)),
+            spread_pct=0.01,
+            weeks_since_last_touch=1,
+            swing_order_k_used=2,
+            cluster_size_pre_collapse=2,
+            side="bullish",
+        )
+        result = compute_annotation_dates(
+            pivot, pd.Timestamp("2013-11-01"),
+            b1_trend_duration_weeks=13,
+        )
+        # 2013-06-01 minus 13 weeks ≈ 2013-03-02 (calendar arithmetic).
+        expected = (
+            pd.Timestamp(first_touch) - pd.Timedelta(weeks=13)
+        ).date().isoformat()
+        assert result.annotation_1_start_date == expected
+        assert result.annotation_1_end_date == first_touch.isoformat()
+
+    def test_ts12_compute_signal_score_populates_annotation_dates(
+        self, config_v2: StrategyConfig,
+    ) -> None:
+        """End-to-end : compute_signal_score returns AnnotationDates."""
+        n = 80
+        ramp = np.linspace(80.0, 105.0, 14)
+        flat = np.array([105.0, 104.0, 105.0, 103.0, 104.0, 105.0,
+                         103.0, 104.0, 105.0, 103.5, 104.5, 105.0])
+        warmup = np.full(n - len(ramp) - len(flat), 80.0)
+        closes = np.concatenate([warmup, ramp, flat])
+        weekly = _make_weekly(closes)
+        daily = _make_daily(
+            base_price=105.0, breakout_distance=0.03, vol_ratio=2.5,
+        )
+        pivot = _make_pivot(105.0, n_touches=3)
+        score = compute_signal_score(
+            weekly, daily, pivot,
+            config=config_v2,
+            ref_date=weekly.index[-1],
+            breakout_date=daily.index[-1],
+            pivot_detector=lambda _df: pivot,
+        )
+        assert score.annotation_dates is not None
+        # With a pivot, all 6 dates should be populated.
+        assert score.annotation_dates.pivot_first_touch_date is not None
+        assert score.annotation_dates.annotation_2a_date is not None
