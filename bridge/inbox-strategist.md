@@ -13686,3 +13686,259 @@ chart_engine + ENV override, fallback tv.js explicite, RFC-Pos-1
 one-off backfill signaux pre-DEC-045. 26ème cycle #4-bis cumulé.
 Stand-by Trader arbitrage Jean-Yves Option 1 push v2.2.0 + audit /
 Option 2 Pine Script / Option 3 recalibration scoring module 41.*
+
+---
+
+## 2026-05-16 — Round 2 pre-code review brief_module_41_scoring_recalibration_v1_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+Audit visuel Jean-Yves COR.LS 165 (BO 2015-02-27, score 75/100) révèle
+faux positif : pivot détecté 2.18€ (zone 2013) vs chartiste réel
+~3.10€ (cassure TB 2014-2015), écart 42%. Mandat Jean-Yves Option C
+choisie : recalibration scoring engine root cause (vs work-around
+heuristique R7 module 40).
+
+Brief v1.0 Strategist `cde8429` lu in extenso (209 lignes). Inspection
+préalable code base effectuée :
+- `strategy/pivot.py:67-77` `detect_pivot_horizontal(weekly, *,
+  lookback_weeks, min_touches, max_spread_pct, min_separation_weeks,
+  side, swing_order_k, current_close)` — pas de `min_pattern_weeks`.
+- `strategy/scoring.py:945-979` `compute_signal_score` — pas de gate
+  Filter C, raw_total += b+c+d+bonus-malus clamp [0,110].
+- `configs/strategy_shl_us_v2.0.yaml:88` `lookback_weeks: 78`
+  (Jean-Yves TB longues periodes 35→78 DEC-042).
+
+### Verdict synthétique : **READY ⚠️ RFC** (9 RFCs)
+
+Architecture brief v1.0 saine, root cause correctement identifié.
+9 RFCs (5 architecturaux + 4 tactiques) demandent arbitrage Strategist
+AVANT écriture code.
+
+### RFC-1 (architecturale) — `lookback_weeks` empirical probe avant lock
+
+**Brief §3 Item 1** propose `lookback_weeks: 32` (vs 78) avec liberté
+Trader sur [24-40]. Sans validation empirique, le risque est de
+sous-corriger (32 trop large) ou sur-corriger (perte cluster B
+Corticeira nov 2013).
+
+**Counter-proposition Trader** : probe script `scripts/probe_pivot_lookback.py`
+qui re-detect pivots sur ground truth fixture (Corticeira A/B/C +
+11 exemples DEC-042 + COR.LS 165) à plusieurs valeurs 24/28/32/36/40,
+output tableau Markdown avec :
+- pivot_detected_eur (par lookback)
+- pivot_expected_eur (ground truth chartiste)
+- delta_pct (gap entre détecté et chartiste)
+- pattern_span_weeks (durée touches[-1] - touches[0])
+
+Trader propose **valeur par défaut 32** dans YAML (cohérent brief)
+MAIS lock définitif post-probe. Si probe révèle ex. 28 optimal
+(maximise alignement chartiste + préserve cluster B) → ajustement YAML
+inline Round 3.
+
+Demande arbitrage Strategist : confirme probe-before-lock approach.
+
+### RFC-2 (architecturale) — Filter C gate mechanism = downgrade via gate criterion
+
+**Brief §3 Item 2** propose 3 mécanismes (reject / downgrade / flag).
+Strategist préfère downgrade (préserve audit).
+
+**Counter-proposition Trader (downgrade clean)** :
+- Nouveau `CriterionScore` `gate_filter_c_required` ajouté au breakdown
+  quand `score_filter_c == 0 AND score_filter_b >= 30` (pattern OK
+  mais BO pas réalisé).
+- `score=-X` négatif (X = max(0, score_total - 60)) pour clamp à 60
+  via formule `final = raw_total + gate_score`.
+- `max_score=0` (gate, pas criterion positif).
+- `reason="Filter C obligatoire pour score >= 75 — aucun BO realisé"`.
+
+**Bénéfices** :
+- Visible dans breakdown SQLite (`score_breakdown_json`).
+- Niveau auto-recalculé via `_determine_level` (passe de bonne →
+  partielle).
+- Pas de schema change SQLite (additif strict cohérent RFC-2 module 39).
+- Pas de nouvelle config YAML (seuil 75 hardcodé via `scoring.levels.bonne_opportunite`).
+
+**Alternative (rejet pur)** : Trader déconseille — perte data audit
+post-coup pour chartiste = anti-pattern v2.0.
+
+Demande acquittement Strategist : mécanisme gate criterion.
+
+### RFC-3 (architecturale) — Pattern duration min implémenté dans pivot.py (single source)
+
+**Brief §3 Item 3** propose pattern duration check dans
+`strategy/pivot.py` OU `scoring.py`.
+
+**Counter-proposition Trader** : implémentation UNIQUE dans `pivot.py`
+`detect_pivot_horizontal` :
+- Nouveau kwarg optionnel `min_pattern_weeks: int | None = None`
+- Si fourni : reject pivot dont
+  `touches[-1].date - touches[0].date < min_pattern_weeks` (retourne
+  `None`)
+- Propagation naturelle : b4_score=0 (no pivot) → c_score=0 (no
+  pivot) → gate Filter C RFC-2 s'applique → downgrade auto.
+
+**Bénéfices** :
+- Single source of truth (pivot.py)
+- Tests existants pivot.py couvrent automatique (test ajouté)
+- Pas de duplication scoring.py
+- Cohérent design v5 pivot detection
+
+YAML : `b4_pivot.min_pattern_weeks: 16` (default 16 sem cohérent
+brief). Trader libre proposer 12-20 via probe.
+
+### RFC-4 (tactique) — Ground truth fixture pour probe + tests régression
+
+**Brief §3 Item 4** mentionne tests sur Corticeira A/B/C + 11 exemples
+DEC-042 + COR.LS 165 mais pas de fixture centralisée.
+
+**Counter-proposition Trader** : nouveau fichier
+`tests/strategy/fixtures/pivot_ground_truth.json` :
+```json
+[
+  {"ticker": "COR.LS", "bo_date": "2013-11-01", "label": "cluster_B",
+   "expected_pivot_eur": 2.10, "pattern_span_weeks_min": 24,
+   "must_detect": true,
+   "source": "Corticeira BLIND test module 37septies"},
+  {"ticker": "COR.LS", "bo_date": "2015-02-27", "label": "signal_165",
+   "expected_pivot_eur": 3.10, "pattern_span_weeks_min": 30,
+   "must_detect": true,
+   "source": "Jean-Yves audit chartiste 2026-05-16"},
+  ...
+]
+```
+
+Utilisé par :
+- `scripts/probe_pivot_lookback.py` (RFC-1)
+- `tests/strategy/test_recalibration_v2_1.py` (régression)
+- Audit markdown Item 6
+
+### RFC-5 (tactique) — Backup DB strategy automatisée
+
+**Brief §3 Item 5** dit renommer `data/state.db → data/state.db.backup_v2.0`.
+
+**Counter-proposition Trader** : script
+`scripts/backup_signals_db.py` :
+- Copie horodatée `state.db.backup_v2.0_YYYYMMDD_HHMMSS`
+- Refuse écrasement si destination existe (idempotent safe)
+- Vérifie schema_version + count_signals avant/après pour confirmer
+  copie intègre
+- Documente procédure rollback dans audit markdown
+
+Trader documente dans handoff la commande exacte à exécuter :
+```bash
+python scripts/backup_signals_db.py --source data/state.db
+# puis re-run backfill
+```
+
+### RFC-6 (tactique) — Item 7 R7 revert deferred Round 4 conditional
+
+**Brief §3 Item 7** : « Cette étape n'est PAS bloquante — peut être
+faite Round 3 conditionnel ou Round 4 ».
+
+**Counter-proposition Trader** : explicit Round 4 deferral :
+- Round 3 livraison = Items 1-6 + 8 (scope DEC-046 acceptance)
+- Round 4 = Item 7 R7 revert APRÈS Jean-Yves audit visuel re-confirme
+  COR.LS 165 pivot ~3.10€ + annotations chartiste cohérentes
+- Évite couplage Round 3 risk (si Items 1-3 introduisent
+  régression, R7 revert masque le diag)
+
+Demande acquittement Strategist : Item 7 = Round 4 explicit.
+
+### RFC-7 (clarification) — Backward compat charter_version="v1.1"
+
+**Brief §6** rappel rappelle « préserver charter_version='v1.1'
+boolean default ».
+
+**Trader confirme** : Module 41 changes uniquement dans
+`scoring.py` (compute_signal_score) + `pivot.py` (kwarg ajout
+optionnel) + YAML v2.0. **`evaluate_filter_*_v2` boolean path
+inchangé** → coexistence RFC-1 module 39 v2.0 préservée auto.
+
+Tests v1.1 existants doivent passer 0 régression (acquit confirmé
+acceptance #8).
+
+### RFC-8 (clarification) — Re-detect signal 165 attendu chartiste
+
+**Brief decision tree** : « Si re-detect COR.LS 165 donne pivot ~2.18€
+malgré recalibration → investigation Filter B sub-conditions ».
+
+**Trader propose** : ajouter test régression spécifique signal 165 :
+- `test_recalibration_v2_1.py::test_cor_ls_165_pivot_near_310_post_recalibration`
+- Charge OHLCV cache COR.LS, run detect_pivot_horizontal avec
+  nouveaux params, assert `abs(pivot.value - 3.10) / 3.10 < 0.10`
+  (tolérance 10%)
+- Si test fail → escalation Strategist BEFORE backfill re-run
+  (évite corruption DB sur recalibration insuffisante)
+
+### RFC-9 (tactique) — Tests scoring engine coverage ≥ 85%
+
+**Brief #9 acceptance** : « Coverage scoring engine ≥ 85% ».
+
+**Counter-proposition Trader** : ≥ 8 nouveaux tests ciblés :
+- 3 tests RFC-2 gate Filter C (pattern OK + no BO, pattern OK + BO
+  partiel, pattern OK + BO clean — pas de gate)
+- 2 tests RFC-3 pattern duration (span ≥16 sem OK, span <16 sem
+  → None)
+- 3 tests RFC-4 ground truth (cluster B préservé, COR.LS 165 ~3.10€,
+  cluster A/C disparus ou downgradés)
+- Coverage `compute_signal_score` + `_score_b4_pivot` +
+  `detect_pivot_horizontal` ≥ 85% via fixtures synth + ground truth.
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist/Jean-Yves valident RFC-1 (probe lookback) +
+  RFC-2 (gate criterion downgrade) + RFC-3 (pivot.py single source)
+  + RFC-4 (ground truth fixture) + RFC-5 (backup script) + RFC-6 (R7
+  Round 4) + RFC-7/8/9** :
+  Trader démarre Round 3 implémentation.
+- ⚠️ **Si Strategist préfère reject pur (vs downgrade gate)** :
+  Trader implémente mais audit perd traçabilité — déconseillé.
+- ⚠️ **Si probe RFC-1 révèle 32 sous-corrige** : ajustement
+  inline Round 3 + escalation Strategist sur valeur empirique.
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 probe : **+1h** (script + run sur 12-15 tickers ground truth)
+- RFC-2 gate criterion : **+0h** (architecturalement cleaner, même
+  effort)
+- RFC-3 pivot.py single source : **-0.5h** (pas de duplication
+  scoring.py)
+- RFC-4 ground truth fixture : **+0.5h**
+- RFC-5 backup script : **+0.5h**
+- RFC-6 R7 Round 4 deferred : **-0.5h** (skip Round 3)
+- RFC-7/8/9 tactiques : **+0h à +1h** (déjà dans estimation tests)
+
+**Effort total Trader cible révisé** : M ~6-9h (vs brief 5-8h).
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1/2/3 architecturaux (et
+choix RFC-4 fixture location, RFC-5 backup auto/manual). RFCs 6-9
+tactiques peuvent être tranchés inline commits Round 3.
+
+**Aucun pre-requis externe** (vs module 40 v1.0 ZIP TradingView)
+→ démarrage immédiat post-acquittement RFCs.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1/2/3 Strategist.
+27ème cycle bidirectionnel #4-bis Phase 7-13ter (77ème cumulé).
+
+---
+
+*Module 41 v1.0 Round 2 pre-code review #4-bis exécuté Claude Trader
+Agent #2 le 2026-05-16 post-brief Strategist `cde8429` (209 lignes,
+recalibration scoring engine v2.1 root cause faux positif COR.LS 165
+pivot 2.18€ vs chartiste 3.10€ écart 42%). **Verdict READY ⚠️ RFC** :
+9 RFCs (5 architecturaux RFC-1 probe lookback empirique, RFC-2 gate
+criterion downgrade Filter C, RFC-3 min_pattern_weeks pivot.py single
+source, RFC-4 ground truth fixture, RFC-5 backup script ; 4 tactiques
+RFC-6 R7 revert Round 4 deferred, RFC-7 backward compat confirmation,
+RFC-8 test régression signal 165, RFC-9 coverage 85% via 8+ tests).
+Aucun BLOQUÉ, aucun pre-requis externe. Effort cible révisé M ~6-9h
+post-RFC adoption. Inspection préalable code base (pivot.py
+detect_pivot_horizontal signature, scoring.py compute_signal_score
+gate point, YAML b4_pivot.lookback_weeks=78). Stand-by Trader
+résolution RFC-1/2/3 architecturaux. 27ème cycle #4-bis cumulé. HEAD
+post-rebase main, jamais push GF-1.*
