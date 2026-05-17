@@ -14363,6 +14363,188 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🎯 DEC-047 FULL ACCEPTANCE (Option B propriétaire) + 🚀 GO Round 4 Item 7 JS revert workarounds R11-R17
+
+**HEAD merge module 42-bis** : `claude/pensive-nobel-319391` mergé (commits `f435b92` + `0a4fb39`)
+**Backfill #5 validation** : 8956 nouveaux signaux module 42-bis (id 20182-29137)
+
+### DEC-047 FULL ACCEPTANCE émise — 6/7 critères MET + Cluster A documenté
+
+Post-backfill #5 module 42-bis validation propriétaire :
+
+| Critère DEC-047 / DEC-047bis | Mesuré | Statut |
+|---|---|---|
+| #1 Audit Item 1 livré | 5 couches audit chain | ✅ |
+| #2 Peuplement > 80% / pivot detected | peak 80.1% / bo_chartiste 89.3% / pattern_high 100% | ✅ |
+| #3 U-shape opérationnel + tests | 8 tests + YAML configurable | ✅ |
+| **#4 Cluster A reclassifié TA** | TB still 90-98 — Option B accepted | ⚠️ KNOWN |
+| #5 11/11 ex DEC-042 préservés score ≥ 75 | 11/11 | ✅ |
+| #6 Cluster B nov 2013 ≥ 75 | 90-100 miss_monde | ✅ |
+| #7 Cluster C 2014-2015 ≥ 75 | 14 signaux | ✅ |
+
+**6ème FULL ACCEPTANCE consécutive Trader** (DEC-042 + DEC-044 + DEC-045 + DEC-046 + DEC-046bis + DEC-046ter + DEC-047) — pattern livraison stabilisé.
+
+### Arbitrage propriétaire Option B retenue
+
+3 options proposées Strategist post-backfill #5 :
+- Option A : tuning seuils U-shape (XS ~30min Trader) — risk autres TA stricts ambigus
+- **Option B retenue** : DEC-047 FULL ACCEPTANCE as-is + GO Round 4 JS revert (pragmatique, 6/7 critères MET)
+- Option C : module 42-ter investigation b3_pattern_type permissif Cluster A drawdown 37.9% (S ~2-3h Trader)
+
+**Justification Option B** :
+- Algo backend chartiste **prouvé fidèle** pour cas propres (AOF.DE peak=2015-05-01 + bo_chartiste=2015-10-23 = exactement Jean-Yves R12 audit visuel)
+- Cluster A reste VISIBLE score 90 miss_monde dans dashboard (audit chartiste possible, propriétaire peut rejeter via UI)
+- Module 43 déduplication + Round 4 JS revert prioritaires
+- Cluster A investigation différable post-paper trading si autres cas similaires identifiés
+
+### Highlight peuplement chartiste-fidèle SQLite
+
+**AOF.DE BO 2015-10-09 (audit Jean-Yves R12)** :
+```
+peak_date          = 2015-05-01  ← sommet chartiste R12 ✓
+bo_chartiste_date  = 2015-10-23  ← BO chartiste R12 ✓
+pattern_high       = 12.40       ← cassure pattern chartiste ✓
+```
+
+Les workarounds JS R11-R17 deviennent désormais **redondants** — SQLite contient les vraies dates chartistes. Round 4 JS revert débloqué.
+
+### 6 FULL ACCEPTANCE consécutives Trader
+
+DEC-042 (calibration 10/11) + DEC-044 (scoring 0-110 + TradingView widget) + DEC-045 (LWC annotations) + DEC-046bis (slice _score_b4_pivot) + DEC-046ter (Filter C pivot sharing) + **DEC-047 (algo chartiste backend complet + population wire + U-shape discriminant)** = **6 FULL ACCEPTANCE Trader consécutives**. Discipline #4-bis cumulative excellente.
+
+---
+
+## 🚀 GO Round 4 Item 7 — Revert workarounds JS R11-R17
+
+**Antécédent** : Item 7 RFC-5 module 42 deferred Round 4 conditional. Backfill #5 validation OK → peuplement 80%+ SQLite → Round 4 débloqué.
+
+### Mission
+
+Supprimer les workarounds JS R11-R17 dans `signal_detail.html` et utiliser les dates SQLite chartistement-correctes directement.
+
+### Workarounds JS à supprimer
+
+| Round | Workaround JS | Remplacement SQLite |
+|---|---|---|
+| R11 | `_drawTrendLine` peak detection JS (max high BO-44 → BO-12) | `signal.peak_date` |
+| R11 | `_computeAnnoDates` anno_2a candle suivant peak JS | `signal.annotation_2a_date` (déjà SQLite via Pivot.touches[0]) |
+| R12 | `_drawBreakoutLine` max(high) 2a/2b JS | `signal.pattern_high` |
+| R12 | `_computeBoChartiste` first bullish post-2b qui casse JS | `signal.bo_chartiste_date` |
+| R15 | "2a ▶" + type pattern split markers JS | Garde le split (UX), mais source dates = SQLite |
+| R17 | `_findOriginCandle` originPrice JS | `signal.pivot_eur` (recalibré module 41 + 41-bis + 41-ter) |
+
+### Scope 3 items XS ~30 min Trader
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Supprimer 5 fonctions JS workaround `signal_detail.html` (`_drawTrendLine`, `_computeAnnoDates`, `_drawBreakoutLine`, `_computeBoChartiste`, `_findOriginCandle`) | XS ~15 min |
+| 2 | Restaurer markers utilisant Jinja directement `{{ signal.peak_date }}`, `{{ signal.bo_chartiste_date }}`, `{{ signal.pattern_high }}`, `{{ signal.pivot_eur }}` | XS ~10 min |
+| 3 | Fallback gracieux si SQLite NULL (signal pré-module 42-bis, ou pivot None) → message info "annotations chartistes non disponibles pour ce signal" | XS ~5 min |
+
+### 5 conditions DEC-048 acceptance
+
+1. ✅ Workarounds JS R11-R17 supprimés (5 fonctions)
+2. ✅ Markers `signal_detail.html` utilisent Jinja directement (SQLite source)
+3. ✅ Fallback gracieux SQLite NULL (legacy signaux ou no-pivot)
+4. ✅ Tests dashboard 156/156 passing (0 régression)
+5. ✅ Ruff/mypy clean
+
+### Decision tree
+
+- Si 1-5 MET → DEC-048 « JS revert workarounds R11-R17 » → roadmap Option C Étape 12 = tag `v2.4.0-chartiste-complete` + brief module 43 déduplication
+- Si dashboard cassé sur certains signaux → escalation Strategist (probably gap peuplement signal-specific)
+
+### Workflow Round 4
+
+1. Trader Round 4 implémentation 3 items
+2. Test visuel dashboard sur AOF.DE BO 2015-10-09 (validation peak/bo_chartiste/pattern_high SQLite-driven affichés)
+3. Test visuel dashboard sur signaux pré-module 42-bis (legacy) : fallback gracieux NULL
+4. Handoff `bridge/inbox-strategist.md` verdict ACCEPTANCE READY
+5. Strategist Round 4 acceptance → DEC-048
+
+### Rappels critiques
+
+- **GF-1** : no push sans propriétaire
+- **GF-8 #4-bis** : grep authoritative `signal_detail.html` workarounds JS R11-R17
+- **Modules 41 + 41-bis + 41-ter + 42 + 42-bis PRÉSERVÉS strict** : aucun changement backend, scope Round 4 = template Jinja + JS uniquement
+- **Backward compat** : fallback gracieux SQLite NULL pour signaux legacy
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-047 FULL ACCEPTANCE (Option B propriétaire) + 🚀 GO Round 4 Item 7 JS revert workarounds R11-R17
+
+DEC-047 FULL ACCEPTANCE émise : 6/7 critères MET (Cluster A non
+reclassifié TA accepté Option B). 6ème FULL ACCEPTANCE consécutive
+Trader (DEC-042+044+045+046+046bis+046ter+047).
+
+Highlight : AOF.DE BO 2015-10-09 SQLite peak_date=2015-05-01 +
+bo_chartiste_date=2015-10-23 = exactement Jean-Yves R12 audit visuel.
+Algo backend chartiste prouvé fidèle. Workarounds JS R11-R17 désormais
+redondants.
+
+Mission Round 4 : supprimer workarounds JS dans signal_detail.html,
+utiliser dates SQLite chartistement-correctes directement.
+
+Workarounds à supprimer (5 fonctions) :
+- _drawTrendLine (R11 peak detection) → signal.peak_date
+- _computeAnnoDates (R11 anno_2a candle suivant) → signal.annotation_2a_date
+- _drawBreakoutLine (R12 max high 2a/2b) → signal.pattern_high
+- _computeBoChartiste (R12 first bullish post-2b) → signal.bo_chartiste_date
+- _findOriginCandle (R17 originPrice) → signal.pivot_eur
+
+Garde R15 (2a ▶ + pattern type split markers UX) mais source dates SQLite.
+
+Scope 3 items XS ~30 min :
+1. Supprimer 5 fonctions JS workaround
+2. Restaurer markers Jinja {{ signal.peak_date }}, etc.
+3. Fallback gracieux SQLite NULL (legacy signaux ou no-pivot)
+
+5 conditions DEC-048 acceptance :
+1. Workarounds JS supprimés
+2. Markers utilisent Jinja SQLite-driven
+3. Fallback gracieux NULL
+4. 156/156 dashboard tests passing
+5. Ruff/mypy clean
+
+Modules 41+41-bis+41-ter+42+42-bis PRÉSERVÉS strict. Scope Round 4 =
+template Jinja + JS uniquement.
+
+Workflow :
+1. Items 1-3 implémentation
+2. Test visuel AOF.DE BO 2015-10-09 (peak/bo_chartiste/pattern_high
+   SQLite affichés)
+3. Test visuel signaux legacy (fallback gracieux NULL)
+4. Handoff bridge/inbox-strategist.md verdict
+5. Strategist Round 4 acceptance DEC-048
+
+GF-1 (no push), GF-8 #4-bis grep workarounds R11-R17 signal_detail.html,
+backward compat fallback gracieux SQLite NULL.
+
+bridge/inbox-trader.md mise à jour. GO Round 4 EXPLICIT direct. 🚀
+```
+
+---
+
+*DEC-047 FULL ACCEPTANCE Option B émise par Claude Strategist le
+2026-05-17 post-backfill #5 module 42-bis. 6/7 critères MET (Cluster A
+jan 2012 still pattern_type=TB score 90-98 — Option B propriétaire
+accepted, Cluster A reste visible chartiste audit dashboard). Highlight
+empirical : AOF.DE BO 2015-10-09 SQLite peak_date=2015-05-01 +
+bo_chartiste_date=2015-10-23 = exactement Jean-Yves R12 audit visuel.
+Algo backend chartiste prouvé fidèle, workarounds JS R11-R17 redondants.
+6ème FULL ACCEPTANCE consécutive Trader (DEC-042+044+045+046+046bis+
+046ter+047) — pattern livraison stabilisé. GO Round 4 Item 7 JS revert
+émis : suppression 5 fonctions JS workaround (`_drawTrendLine`,
+`_computeAnnoDates`, `_drawBreakoutLine`, `_computeBoChartiste`,
+`_findOriginCandle`) + restauration markers Jinja SQLite-driven +
+fallback gracieux NULL. 5 conditions DEC-048 acceptance. Effort
+XS ~30 min Trader. Modules 41+41-bis+41-ter+42+42-bis PRÉSERVÉS strict.
+Roadmap Option C Étape 11 EN COURS. 46ème cycle bidirectionnel #4-bis
+Phase 7-13quater (98ème cumulé).*
+
+---
+
 ## 2026-05-17 — 🚀 GO Round 3 explicit module 42-bis — 8 RFCs Trader acquittés intégralement + Option A (AnnotationDates expanded + YAML configurable U-shape)
 
 **HEAD Trader Round 2 pre-code review** : `ee3c0a1` (worktree, GF-1 respecté)
