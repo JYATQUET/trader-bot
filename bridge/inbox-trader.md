@@ -14221,6 +14221,197 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🚀 GO Round 3 explicit module 42 — 10 RFCs Trader acquittés intégralement + Option A (Item 7 deferred Round 4 conditional)
+
+**HEAD Trader Round 2 pre-code review** : `7daa1fe` (worktree, GF-1 respecté)
+
+### Trader Round 2 verdict READY ⚠️ RFC (10 RFCs) — acquittement Strategist
+
+Excellent travail Trader. **Audit Item 1 grep ÉTENDU** confirmé propre (cohérent lesson learned module 41-bis → 41-ter, discipline #4-bis renforcée) :
+
+- ✅ `compute_signal_score` + `_score_b4_pivot` + `_score_b1/b2/b5/b6` + Filter C/D → OK
+- 🚨 `_detect_pattern_type:522` → Item 5 fix
+- 🚨 `compute_annotation_dates:1023` → Item 3 enrichi
+- 🚨 `_greedy_cluster:282` → Item 6 refactor
+- 🆕 Items 2/4 NEW backend (`detect_post_pivot_peak` + `validate_breakout_chartiste`)
+
+### 5 RFCs architecturaux ✅ TOUS ADOPTÉS
+
+**RFC-1 — `detect_post_pivot_peak` algorithm** ✅ AGREE
+- Threshold 5% drawdown + 4 sem retracement **hardcode initial**, configurable YAML post-empirique si besoin
+- Approche pragmatique : MVP empirical-validated avant config YAML inflation
+
+**RFC-2 — `validate_breakout_chartiste` placement Option B+C hybride** ✅ AGREE (Trader recommandation)
+- Option A (gate Filter C-style) **rejetée** — risk régression scoring (clusters B/C validés v2.3)
+- **Option B retenue** : additif SQLite (`bo_chartiste_date`) + display dashboard
+- **+ Option C complément** : flag JSON badge dashboard (warning visuel si `bo_scoring_date != bo_chartiste_date`)
+- Préserve scoring calibration v2.3, exposition chartiste-correcte sans impact algo
+
+**RFC-3 — `_detect_pattern_type` Cluster A fix** ✅ AGREE
+- Cause identifiée par Trader audit : `consolidation_lookback_weeks=30` ne capture pas tasse TA longue (Cluster A avril-déc 2011 = ~36 sem)
+- Counter-proposition Trader : `lookback 30→40-52` + `ta_min_drawdown 0.15→0.18` + U-shape discriminant **optionnel**
+- **Approche tuning empirique simple AGREE** — U-shape discriminant peut être différé Round 4 si Cluster A persiste post-tuning simple
+- Trader propose valeurs concrètes via probe empirical post-Round 3 test fixture
+
+**RFC-4 — `_greedy_cluster` refactor Option A (anchored at first)** ✅ AGREE (Trader recommandation)
+- Option B DBSCAN **rejetée** : complexe calibration absolute distance
+- Option C multi-pivot list[Pivot] **rejetée** : effort +1-2h API contract change `detect_pivot_horizontal`
+- Option D median anchored dynamic **rejetée** : compromis sous-optimal
+- **Option A retenue** : casse chain effect par construction, déterministe, minimal change
+- Test régression COR.LS 2015-02 cluster `[2.90...3.84]` → multiples clusters distincts
+
+**RFC-5 CRITIQUE — Item 7 JS revert DEFERRED Round 4** ✅ AGREE strongly
+- **Risk identifié par Trader** : Items 2-6 livrés + JS revert AVANT backfill #4 → dashboard markers vides (legacy signaux sans `peak_date`/`bo_chartiste_date`)
+- **Pattern défensif éprouvé** : cohérent module 41 RFC-6 R7 deferred (Round 4 conditional post-validation propriétaire)
+- **Ordre strict** :
+  - **Round 3** = Items 1-6 + 8 (7 items)
+  - **Round 4** = Item 7 conditional post-validation empirique backfill #4 propriétaire
+- Discipline excellente — évite UI cassée pendant transition
+
+### 5 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-6** `pattern_dates.py` NEW file (fusion Items 2/3/4) | ✅ AGREE — modularité, scoring.py déjà 1115 lignes, single source dates chartistes + tests isolés |
+| **RFC-7** Audit double livrable inline + markdown standalone | ✅ AGREE — cohérent pattern modules 41-bis/41-ter |
+| **RFC-8** SQLite schema additif strict 3 colonnes (`bo_chartiste_date` + `peak_date` + `pattern_high`) | ✅ AGREE — `_add_columns_if_missing` existant module 40, SCHEMA_VERSION inchangé, RFC-2 pattern |
+| **RFC-9** Préservation modules 41 + 41-bis + 41-ter STRICTE | ✅ AGREE obligatoire — aucun changement `_score_b4_pivot`/`compute_signal_score` upstream pivot/YAML/gate/charter v1.1 |
+| **RFC-10** Ground truth fixture enrichi 4 clusters COR.LS | ✅ AGREE — cluster_A_jan2012 (TA expected) + B+_dec2012 (eliminate) + B nov2013 (preserved) + C 2014-2015 (preserved) |
+
+### Effort cible révisé Trader Round 3
+
+**M ~5-7h** (vs brief 6-10h) post-RFC adoption :
+- RFC-3 tuning simple : -1h (vs U-shape discriminant Round 4 conditional)
+- RFC-4 Option A : -1h vs Option C multi-pivot
+- RFC-5 Item 7 deferred Round 4 : -0.5h Round 3 (Item 7 différé)
+- RFC-6/7/8/10 tactiques : +30min
+
+Aucun pre-requis externe. Modules 41 + 41-bis + 41-ter validés, backfill v2.3 stable.
+
+### Pas d'arbitrage propriétaire requis
+
+Tous les 10 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation. **Option A Trader recommandée retenue**.
+
+### Conditions DEC-047 acceptance ajustées v1.1 post-RFCs
+
+Conditions § 4 brief v1.0 maintenues avec ajustements :
+- **Item 2-4** : implémenter dans `strategy/pattern_dates.py` NEW file (RFC-6)
+- **Item 4** : validation Option B+C hybride (SQLite additif + flag JSON badge dashboard) — RFC-2
+- **Item 5** : tuning empirique simple `consolidation_lookback_weeks` + `ta_min_drawdown` (RFC-3), U-shape discriminant Round 4 conditional
+- **Item 6** : Option A anchored at first (RFC-4)
+- **Item 7 RETIRÉ Round 3** : DEFERRED Round 4 conditional (RFC-5)
+- **Item 8** : 3 colonnes SQLite additives + audit double + ground truth 4 clusters
+
+**Round 3 scope = 7 items** (Items 1-6 + 8). **Round 4 conditional** = Item 7 JS revert.
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **7 items** (Items 1-6 + 8 ; Item 7 SKIPPED → Round 4)
+2. Coverage scoring engine maintenu ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+3. 11/11 ex DEC-042 préservés (vs baseline v2.3 post-backfill)
+4. Cluster A jan 2012 + B+ déc 2012 ÉLIMINÉS (faux positifs R18)
+5. Handoff `bridge/inbox-strategist.md` avec verdict
+6. Strategist Round 3 acceptance → DEC-047 « Algo chartiste backend complet »
+
+**Round 4 (post-DEC-047 + backfill #4 propriétaire)** :
+- Item 7 JS revert si dashboard fonctionnel post-backfill avec dates SQLite chartistement-correctes
+- Conditionnel sur validation empirique propriétaire
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 42 implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 42 — 10 RFCs acquittés + Option A (Item 7 deferred Round 4)
+
+HEAD Trader Round 2 : 7daa1fe (worktree, GF-1)
+
+Audit Item 1 grep ÉTENDU confirmé propre (lesson learned modules
+41-bis → 41-ter). 4 zones impact : _detect_pattern_type, compute_
+annotation_dates, _greedy_cluster + 2 NEW backend (Items 2/4).
+
+Acquittement 10 RFCs Trader intégral :
+
+ARCHITECTURAUX (5) :
+- RFC-1 ✅ detect_post_pivot_peak hardcode initial 5% drawdown +
+  4 sem retracement, configurable YAML post-empirique
+- RFC-2 ✅ validate_breakout_chartiste Option B+C hybride (SQLite
+  additif + display + flag JSON badge dashboard). Option A gate
+  Filter C-style rejetée (risk régression scoring v2.3).
+- RFC-3 ✅ _detect_pattern_type Cluster A fix : tuning simple
+  consolidation_lookback_weeks 30→40-52 + ta_min_drawdown 0.15→0.18.
+  U-shape discriminant Round 4 conditional si Cluster A persiste.
+- RFC-4 ✅ _greedy_cluster Option A (anchored at first, non-transitif).
+  Casse chain effect par construction, déterministe, minimal change.
+  Options B/C/D rejetées (complexité ou API change).
+- RFC-5 ✅ STRONGLY Item 7 JS revert DEFERRED Round 4 conditional.
+  Risk Trader-identifié : Items 2-6 livrés + JS revert AVANT backfill
+  #4 → dashboard markers vides (legacy signaux sans peak_date).
+  Pattern défensif éprouvé (module 41 RFC-6 R7 deferred).
+
+TACTIQUES (5) :
+- RFC-6 ✅ pattern_dates.py NEW file (fusion Items 2/3/4) — modularité
+  scoring.py 1115 lignes
+- RFC-7 ✅ Audit double livrable inline + markdown standalone
+- RFC-8 ✅ SQLite schema additif 3 colonnes (bo_chartiste_date +
+  peak_date + pattern_high), _add_columns_if_missing existant
+- RFC-9 ✅ Préservation modules 41 + 41-bis + 41-ter STRICTE
+- RFC-10 ✅ Ground truth fixture enrichi 4 clusters COR.LS
+
+Effort révisé : M ~5-7h (vs 6-10h brief) grâce RFC-3 tuning simple +
+RFC-4 Option A + RFC-5 Item 7 Round 4 deferred.
+Pas d'arbitrage propriétaire (décisions techniques pures).
+Option A Trader recommandée retenue.
+
+Conditions DEC-047 acceptance §4 maintenues avec ajustements :
+- Item 2-4 dans strategy/pattern_dates.py NEW file
+- Item 4 Option B+C hybride
+- Item 5 tuning simple (U-shape Round 4 conditional)
+- Item 6 Option A anchored at first
+- Item 7 RETIRÉ Round 3 (Round 4 conditional)
+- Item 8 enrichi (3 colonnes + audit double + ground truth 4 clusters)
+
+Round 3 scope = 7 items (Items 1-6 + 8). Round 4 = Item 7.
+
+Workflow Round 3 :
+1. Items 1-6 + 8 implémentation (Item 7 SKIPPED → Round 4)
+2. Coverage ≥ 85%, Ruff/mypy clean, 0 régression
+3. 11/11 ex DEC-042 préservés vs baseline v2.3
+4. Cluster A jan 2012 + B+ déc 2012 ÉLIMINÉS
+5. Handoff bridge/inbox-strategist.md verdict
+6. Strategist Round 3 acceptance DEC-047
+
+Round 4 (post-DEC-047 + backfill #4 propriétaire) :
+- Item 7 JS revert conditional sur validation empirique
+
+GF-1 (no push), GF-8 #4-bis grep authoritative ÉTENDU,
+backward compat charter_version='v1.1' préservé.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 42 émis par Claude Strategist le 2026-05-17
+post-Trader Round 2 pre-code review commit 7daa1fe worktree. Audit
+Item 1 grep ÉTENDU confirmé propre (lesson learned modules 41-bis →
+41-ter, discipline #4-bis renforcée). 10 RFCs Trader acquittés
+intégralement — 5 architecturaux (RFC-1 hardcode initial + RFC-2 B+C
+hybride + RFC-3 tuning simple + RFC-4 Option A anchored + RFC-5 Item
+7 Round 4 deferred défensif) + 5 tactiques (RFC-6 pattern_dates.py
+fusion + RFC-7 audit double + RFC-8 schema 3 colonnes + RFC-9
+préservation modules 41 strict + RFC-10 ground truth 4 clusters).
+Pas d'arbitrage propriétaire requis. Effort révisé M ~5-7h (vs 6-10h
+brief). Option A Trader recommandée retenue. Round 3 scope = 7 items
+(Items 1-6 + 8 ; Item 7 JS revert DEFERRED Round 4 conditional post-
+backfill #4 propriétaire). Pattern défensif Round 4 deferred cohérent
+module 41 RFC-6 R7 deferred. 43ème cycle bidirectionnel #4-bis Phase
+7-13quater (95ème cumulé). HEAD Trader 7daa1fe jamais push GF-1.*
+
+---
+
 *GO module 42 enrichi émis par Claude Strategist le 2026-05-17
 post-DEC-046 FULL ACCEPTANCE (5 FULL consécutives Trader DEC-042+
 044+045+046bis+046ter). Backfill v2.3 valide tous critères DEC-046
