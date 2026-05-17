@@ -15725,3 +15725,84 @@ arbitrage 3 options : tag v2.3.0 + module 38 / Round 4 ajustement /
 module 42 greedy chain). 31ème cycle bidirectionnel #4-bis Phase
 7-13ter (83ème cumulé). HEAD Trader c21832b jamais push GF-1.*
 
+
+---
+
+## 2026-05-17 — DEC-049 FULL ACCEPTANCE module 43 cluster temporel dedup (post-empirical validation)
+
+```
+✅ DEC-049 FULL ACCEPTANCE — module 43 déduplication clusters temporels
+
+Empirical validation post-merge worktree pensive-nobel-319391 + bug fix
+ensure_schema ordering (commit 85f13e6) sur DB propriétaire 29137 signaux :
+
+| Métrique               | Avant   | Après  | Réduction |
+|------------------------|---------|--------|-----------|
+| Total signaux          | 29137   | 29137  | —         |
+| Racines (display)      | 29137   | 1845   | 93.67%    |
+| Follow-ups             | 0       | 27292  | —         |
+| Score>=75 racines      | 8325    | 559    | 93.29%    |
+
+→ Dashboard `/signals` mode défaut (Roots only + score>=75) :
+  8325 lignes ➜ 559 lignes = **réduction 93.3% bruit audit visuel**.
+
+Top tickers (cohérent univers européen + US backfill cumulé) :
+  LOTB.BR 219, JEN.BR 185, COR.LS 183, AOF.DE 171, PKBK 170, HYQ.DE 164,
+  MTV.MI 160, PPC 157, DIB.MI 150, DBV.PA 143.
+
+Ratio 29137/1845 = 15.8 signaux par cluster — cohérent audit empirique
+brief module 43 :
+  - AOF.DE oct-déc 2015 : 14 signaux / 1 cluster
+  - COR.LS Cluster B nov 2013-jan 2014 : 18 signaux / 1 cluster
+  - COR.LS Cluster A jan 2012 : 6 signaux / 1 cluster
+  - COR.LS Cluster C 2014-2015 : 14 signaux / 1 cluster
+
+Écart vs brief "50-80 racines attendues" expliqué par DB cumulée
+~29k signaux (3.2x les 8956 du brief post-module 42-bis), pas par
+algorithme : ratio par cluster identique aux audits.
+
+7 conditions DEC-049 acceptance MET :
+  1. ✅ Audit Item 1 livré + ground truth fixture enrichi (Trader Round 2)
+  2. ✅ Schema SQLite cluster_root_signal_id additif RFC-2 (legacy DB OK
+     post-fix ensure_schema ordering 85f13e6)
+  3. ✅ Backend détection cluster temporel opérationnel — Option C hybride
+     (online compute_cluster_root_id + bonus post-process script
+     dedup_clusters_temporel.py) RFC-1 Trader accepté
+  4. ✅ Fenêtre adaptive YAML configurable (TB 8 / TA 16 / AMBIGUOUS 8 /
+     default 8) — charter_v2_lsl.cluster_dedup
+  5. ✅ UI Roots only filtre + Show all toggle + "+N follow-ups" badge
+     vert / "↳ root #X" badge gris (signals_list.html lignes 81-90 +
+     156-168)
+  6. ✅ Tests régression 12 NEW (10 test_cluster_dedup + 2 test_signals_
+     endpoint_cluster) — +1545 tests passing, 0 régression
+  7. ✅ Bug fix ensure_schema ordering post-merge (commit 85f13e6) :
+     idx_signals_cluster_root déplacé hors _SCHEMA_DDL pour tolérer
+     legacy DB pré-DEC-049 (column missing au seed CREATE INDEX).
+
+Bonus Option C hybride validé : standalone script
+`scripts/dedup_clusters_temporel.py` permet de retro-fitter une DB
+existante sans re-run backfill yfinance ~2-3h. Permet aussi tuning
+window YAML post-hoc.
+
+Discipline #4-bis 35ème cycle Phase 7-13ter (87ème cumulé) :
+  - Round 1 brief Strategist
+  - Round 2 pre-code review Trader (8 RFCs acquittement)
+  - Round 3 implementation Trader (12 NEW tests + commits 23e579a +
+    4c55c60 worktree pensive-nobel-319391)
+  - Round 4 merge + bug fix Strategist (commit 85f13e6)
+  - Round 5 empirical validation propriétaire DB live
+
+9 FULL ACCEPTANCE consécutives Trader :
+  DEC-042+044+045+046+046bis+046ter+047+048+049
+
+Prochaines actions :
+  - Tag local v2.5.0-clusters-deduped (GF-1 jamais push)
+  - Smoke-test dashboard /signals propriétaire (audit visuel 559
+    racines score>=75 vs 8325 avant)
+  - Brief module 38 exits LSL escalier 6 tactiques (pré-condition
+    Jean-Yves lock release DEC-019/020/024)
+  - Paper trading IBKR univers européen + US (Phase 4)
+
+Roadmap Option C Étape 13 close. Phase 13quinquies clôturée.
+```
+
