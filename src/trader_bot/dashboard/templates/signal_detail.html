@@ -202,7 +202,7 @@
         .then(function(data) {
           candleSeries.setData(data.candles);
           volumeSeries.setData(data.volumes);
-          drawAnnotations(candleSeries);
+          drawAnnotations(candleSeries, data.candles);
           _drawBreakoutLine(candleSeries, data.candles);
           _drawTrendLine(chart, data.candles);
           try {
@@ -230,27 +230,65 @@
         });
     }
 
-    function drawAnnotations(series) {
-      // Jean-Yves audit 2026-05-16 R7 : unifier les dates entre chart
-      // markers et texte "Annotations chartiste — dates approximatives".
-      // Convention LSL pattern TA/TB ~24 sem, trend pré-pattern ~20 sem.
-      // Source de vérité unique : BO weekly - N semaines (heuristique).
-      //
-      // Les SQLite annotation_*_date (sourcées Pivot.touches[0/-1]) sont
-      // toujours persistées pour audit module 41 mais NON utilisées pour
-      // l'affichage tant que detect_pivot_horizontal lookback=78 sem
-      // n'est pas recalibré (cause faux positifs zone historique).
-      var anno3      = "{{ signal.date_bo_weekly }}";
-      var pivotEur   = parseFloat("{{ signal.pivot_eur or 0 }}");
-      var boDate = new Date(anno3 + "T00:00:00Z");
-      function subWeeksIso(weeks) {
-        return new Date(boDate.getTime() - weeks * 7 * 86400000)
-          .toISOString().slice(0, 10);
+    // Compute annotation dates from candles — Jean-Yves audit R11
+    // 2026-05-16 : "1" = vrai sommet (max high entre BO-44 et BO-12)
+    // et "2a" = candle juste après le sommet (pas une fenêtre fixe).
+    // Stocké en variable function-scope pour partage drawAnnotations +
+    // _drawTrendLine + _drawBreakoutLine (refactor R11).
+    var _cachedAnno = null;
+    function _computeAnnoDates(candles) {
+      if (_cachedAnno) return _cachedAnno;
+      var bo = "{{ signal.date_bo_weekly }}";
+      if (!bo || !candles || !candles.length) return null;
+      var boDate = new Date(bo + "T00:00:00Z");
+      var trendStartIso = new Date(boDate.getTime() - 44 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      // Fenêtre élargie BO-12 (au lieu de BO-24) pour capturer sommets
+      // tardifs comme AOF.DE 01-05-2015 (= 23 sem avant BO 09-10-2015).
+      var trendEndIso = new Date(boDate.getTime() - 12 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      var peakCandle = null;
+      var peakIndex = -1;
+      var peakHigh = -Infinity;
+      for (var i = 0; i < candles.length; i++) {
+        var t = candles[i].time;
+        if (t >= trendStartIso && t <= trendEndIso) {
+          if (candles[i].high > peakHigh) {
+            peakHigh = candles[i].high;
+            peakCandle = candles[i];
+            peakIndex = i;
+          }
+        }
       }
-      var anno1Start = subWeeksIso(44);  // ~10 mois avant BO
-      var anno1End   = subWeeksIso(24);  // ~6 mois avant BO
-      var anno2a     = subWeeksIso(24);  // ~6 mois avant BO (= anno1End)
-      var anno2b     = subWeeksIso(1);   // 1 sem avant BO
+      var anno2bIso = new Date(boDate.getTime() - 1 * 7 * 86400000)
+        .toISOString().slice(0, 10);
+      _cachedAnno = {
+        anno1Start: trendStartIso,
+        anno1End: peakCandle ? peakCandle.time : trendEndIso,
+        anno2a: (peakCandle && peakIndex + 1 < candles.length)
+          ? candles[peakIndex + 1].time
+          : (peakCandle ? peakCandle.time : trendEndIso),
+        anno2b: anno2bIso,
+        bo: bo,
+        peakCandle: peakCandle,
+        peakHigh: peakHigh > -Infinity ? peakHigh : null,
+      };
+      return _cachedAnno;
+    }
+
+    function drawAnnotations(series, candles) {
+      // Jean-Yves audit R11 2026-05-16 : utilise candles pour détecter
+      // sommet réel "1" (max high entre BO-44 et BO-12) puis "2a" =
+      // candle juste après. Évite le bug fenêtre fixe BO-24 qui place
+      // 2a avant le sommet (cas AOF.DE 01-05-2015).
+      var anno = _computeAnnoDates(candles);
+      if (!anno) return;
+      var anno1Start = anno.anno1Start;
+      var anno1End   = anno.anno1End;
+      var anno2a     = anno.anno2a;
+      var anno2b     = anno.anno2b;
+      var anno3      = anno.bo;
+      var pivotEur   = parseFloat("{{ signal.pivot_eur or 0 }}");
 
       var markers = [];
       // Jean-Yves audit R9 2026-05-16 : "o" (début zone ascendante) =
@@ -321,30 +359,10 @@
     // (= pivot début zone ascendante) et anno_2a (= début pattern).
     // Le marker est placé au-dessus de la candle qui forme le sommet.
     function _drawTrendLine(chart, candles) {
-      // Note: kept the function name for backward-compat with callers
-      // but now draws a single "Fin hausse" marker, not a diagonal line.
-      var bo = "{{ signal.date_bo_weekly }}";
-      if (!bo || !candles || !candles.length) return;
-      var boDate = new Date(bo + "T00:00:00Z");
-      var startIso = new Date(boDate.getTime() - 44 * 7 * 86400000)
-        .toISOString().slice(0, 10);
-      var endIso = new Date(boDate.getTime() - 24 * 7 * 86400000)
-        .toISOString().slice(0, 10);
-      // Find peak (max high) between anno_1_start and anno_2a.
-      var peakCandle = null;
-      var peakHigh = -Infinity;
-      for (var i = 0; i < candles.length; i++) {
-        var t = candles[i].time;
-        if (t >= startIso && t <= endIso) {
-          if (candles[i].high > peakHigh) {
-            peakHigh = candles[i].high;
-            peakCandle = candles[i];
-          }
-        }
-      }
-      if (!peakCandle) return;
-      // Use a single-point invisible LineSeries to host the marker so
-      // it does not pollute the main candleSeries.setMarkers() list.
+      // R11 2026-05-16 : utilise _computeAnnoDates partagé (fenêtre
+      // élargie BO-44 → BO-12 pour capturer sommets tardifs AOF.DE).
+      var anno = _computeAnnoDates(candles);
+      if (!anno || !anno.peakCandle) return;
       var peakSeries = chart.addLineSeries({
         color: "rgba(0,0,0,0)",
         lineWidth: 1,
@@ -352,32 +370,30 @@
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      peakSeries.setData([{ time: peakCandle.time, value: peakCandle.high }]);
+      peakSeries.setData([{
+        time: anno.peakCandle.time, value: anno.peakCandle.high,
+      }]);
       peakSeries.setMarkers([{
-        time: peakCandle.time, position: "aboveBar",
+        time: anno.peakCandle.time, position: "aboveBar",
         color: "#1d4ed8", shape: "arrowDown",
         text: "1 — Fin hausse",
         size: 2,
       }]);
     }
 
-    // Compute pattern breakout level = max(high) between approximated
-    // annotation_2a (BO-24w) and annotation_2b (BO-1w) candles. Drawn
-    // as a blue horizontal line.
-    // Jean-Yves audit 2026-05-16 R7 : aligné sur les mêmes approximations
-    // LSL que les markers — cohérence chart vs SQLite (module 41 future).
+    // Compute pattern breakout level = max(high) between annotation_2a
+    // (candle après sommet "1") et annotation_2b (BO - 1w). Drawn as
+    // a blue horizontal line.
+    // R11 2026-05-16 : utilise _computeAnnoDates partagé. Pour AOF.DE
+    // ça change "Cassure pattern" du max(BO-24, BO-1) vers max(2a, 2b)
+    // post-sommet = vraie cassure pattern TA.
     function _drawBreakoutLine(series, candles) {
-      var bo = "{{ signal.date_bo_weekly }}";
-      if (!bo || !candles || !candles.length) return;
-      var boDate = new Date(bo + "T00:00:00Z");
-      var anno2a = new Date(boDate.getTime() - 24 * 7 * 86400000)
-        .toISOString().slice(0, 10);
-      var anno2b = new Date(boDate.getTime() - 1 * 7 * 86400000)
-        .toISOString().slice(0, 10);
+      var anno = _computeAnnoDates(candles);
+      if (!anno) return;
       var maxHigh = 0;
       for (var i = 0; i < candles.length; i++) {
         var t = candles[i].time;
-        if (t >= anno2a && t <= anno2b) {
+        if (t >= anno.anno2a && t <= anno.anno2b) {
           if (candles[i].high > maxHigh) maxHigh = candles[i].high;
         }
       }

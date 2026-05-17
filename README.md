@@ -89,6 +89,8 @@ python -m trader_bot.dashboard.main
 
 Le dashboard utilise **Lightweight Charts (Apache 2.0)** via CDN unpkg
 avec self-host fallback bundle (no License Agreement, redistribuable).
+C'est la library qui produit les charts visibles dans `/signals/{id}`
+(candles + volume + markers + price lines).
 
 **TradingView Advanced Charts (License Agreement)** est NON intégré —
 le License Agreement Advanced Charts (v.0325.FAC) impose 3 contraintes
