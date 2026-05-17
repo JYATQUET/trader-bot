@@ -13574,6 +13574,96 @@ propriétaire 3 options. 35ème cycle bidirectionnel #4-bis Phase 7-13ter
 
 ---
 
+## 2026-05-17 — 📋 Roadmap consolidée post-DEC-046bis — module 43 déduplication signaux clusters temporels (Option C séquentielle Jean-Yves)
+
+**Statut** : Décision propriétaire Option C séquentielle. Roadmap consignée pour Trader. **Module 43 PAS encore briefé formellement** — rédaction post-module 42 livraison.
+
+### Constat chartiste Jean-Yves 2026-05-17
+
+Backfill historical produit **N signaux pour le même ticker / BO dates consécutives** (1 par vendredi évalué). Exemple Cluster Corticeira B nov 2013 : 7 signaux ids 98-104 BOs 2013-11-15 → 2013-12-27, tous pivot 2.18€ buggy mais surtout **chartistement = même opportunité**.
+
+**Convention LSL** : un trader humain entre **une fois** sur BO confirmé, gère la position avec exits escalier. Pas re-entrée chaque semaine. Les N-1 signaux suivants = follow-throughs algorithmiques, pas nouveaux trades.
+
+### Module 43 — Déduplication signaux clusters temporels (NEW, post-module 42)
+
+Scope brief futur (à formaliser post-module 42 livraison) :
+
+1. **Schema SQLite additif** (RFC-2 pattern) :
+   ```sql
+   ALTER TABLE signals ADD COLUMN cluster_root_signal_id
+     INTEGER NULLABLE REFERENCES signals(id);
+   ```
+   - Signal racine premier du cluster : `cluster_root_signal_id = NULL`
+   - Signal follow-up : `cluster_root_signal_id = id du signal racine`
+
+2. **Backend détection cluster** dans `backfill_signals_historical.py` (ou `compute_signal_score` inline) :
+   - Fenêtre cluster typique : **8 semaines** (durée position LSL avec exits escalier) — Trader libre proposer via RFC
+   - Logique : avant insert, query `SELECT id FROM signals WHERE ticker=? AND cluster_root_signal_id IS NULL AND date_bo_weekly BETWEEN bo-8w AND bo`. Si match → nouveau signal = follow-up.
+
+3. **UI dashboard `signals_list.html`** :
+   - Filtre par défaut **"Roots only"** activé → 1 ligne par cluster
+   - Toggle **"Show all sub-signals"** → mode complet avec follow-ups indentés
+   - Compteur "+N follow-ups" sur la ligne racine
+
+4. **Re-run backfill propriétaire** : repopuler `cluster_root_signal_id` post-fix
+
+5. **Tests régression** : Cluster Corticeira A/B/C (= 3 racines + N follow-ups chacun), 11 ex DEC-042
+
+### Effort estimé module 43
+
+**S ~3-5h Trader** post-DEC-046bis + module 42.
+
+### Roadmap consolidée Option C (Jean-Yves arbitrage 2026-05-17)
+
+```
+Étape 1 : Trader module 41-bis Round 3 (en cours)        [~2-3h]
+            ↓
+Étape 2 : Re-run backfill propriétaire + audit visuel    [~2-4h backfill]
+            ↓
+Étape 3 : Arbitrage DEC-046 (Options 1/2/3)
+            ↓
+Étape 4 : Brief module 42 enrichi                         [M ~5-9h Trader]
+   - Algo complet 0/1/2a/2b/3 backend
+   - Greedy cluster chain effect fix
+   - BO date validation chartiste
+   - AnnotationDates schema extension
+   - Revert workarounds JS R11-R17 (Item 7 R7 extended)
+            ↓
+Étape 5 : Brief module 43 déduplication clusters          [S ~3-5h Trader]
+   - cluster_root_signal_id SQLite
+   - Détection cluster temporel backend
+   - UI filtre Roots only / Show all
+            ↓
+Étape 6 : Re-run backfill final + audit visuel propriétaire
+            ↓
+Étape 7 : Tag v2.4.0 + GO module 38 exits LSL + paper trading
+```
+
+Délai total estimé : ~1 semaine cumulé Trader.
+
+### Pas d'action immédiate Trader
+
+Module 41-bis Round 3 = priorité absolue (bug critique slicing).
+Modules 42 + 43 brief = sera rédigé Strategist post-livraison séquentielle.
+
+### Discipline Strategist confirmée
+
+Pas de workaround JS additionnel. Tous calculs annotations + déduplication = backend scoring engine. UI = afficheur passif des dates/valeurs SQLite (post-modules 42 + 43).
+
+---
+
+*Roadmap consolidée Option C émise par Claude Strategist le 2026-05-17
+post-décision propriétaire (vs Option A immédiat / B parallèle module
+41-bis / D fusion 42+43). Plan séquentiel : module 41-bis Round 3
+(en cours) → backfill + audit DEC-046 arbitrage → module 42 algo complet
+backend + revert workarounds JS → module 43 déduplication signaux
+clusters temporels → tag v2.4.0 + module 38 + paper trading. Délai
+cumulé ~1 semaine Trader. Module 43 PAS encore briefé formellement
+(rédaction post-module 42 livraison). 36ème cycle bidirectionnel
+#4-bis Phase 7-13ter (88ème cumulé).*
+
+---
+
 *GO Round 3 explicit module 41-bis émis par Claude Strategist le
 2026-05-17 post-Trader Round 2 pre-code review commit 0cbdc81 worktree.
 Audit Item 1 grep authoritative 12 helpers Filter B/C/D prouve
