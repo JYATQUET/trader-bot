@@ -14694,3 +14694,180 @@ pivot affecté (12 helpers + Filter D + bonus/malus tous OK). Aucun
 BLOQUÉ, aucun pre-requis externe. Effort cible révisé S ~2-2.5h
 post-RFC adoption. Stand-by Trader résolution RFC-1 architectural.
 34ème cycle #4-bis cumulé. HEAD post-rebase main, jamais push GF-1.*
+
+---
+
+## 2026-05-17 — Module 41-ter LIVRAISON — DEC-046ter ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist + Option A Trader (7 RFCs acquittés
+intégralement). Trader exécute Items 1-3 (Item 4 backfill =
+propriétaire authority pure RFC-7 cohérent module 41-bis).
+
+### Verdict synthétique : **DEC-046ter ACCEPTANCE READY ✅** (6/6 MET)
+
+**1507 tests passants** (vs 1501 baseline post-DEC-046bis) → **+6 NEW**
+tests régression Filter C pivot sharing. **0 régression** Phase 2-3.
+**Ruff clean**. **GF-1 respecté** (worktree only).
+
+### Items livrés
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Audit grep authoritative ÉTENDU compute_signal_score orchestrateur (gap module 41-bis) — double livrable inline commit + `docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md` | ✅ |
+| 2 | `compute_signal_score:904-945` refactor upstream pivot detection (Option A) + `effective_pivot = detected_pivot` | ✅ |
+| 3 | 6 NEW tests régression + architectural invariant `inspect.signature` | ✅ |
+| 4 | Re-run backfill complet | ⏸️ propriétaire authority (RFC-7) |
+
+### Architecture livrée — ~22 lignes diff scoring.py
+
+**`compute_signal_score` (scoring.py:904-945)** :
+```python
+# DEC-046ter module 41-ter / RFC-1 Option A — Filter C pivot
+# sharing fix. Detect the pivot upstream UNE SEULE FOIS (slice
+# to ref_date) so the same pivot is used by b4 AND propagated to
+# Filter C via effective_pivot.
+detected_pivot: Pivot | None = pivot
+if detected_pivot is None and pivot_detector is not None:
+    weekly_sliced = weekly.loc[weekly.index <= ref_date]
+    try:
+        detected_pivot = pivot_detector(weekly_sliced)
+    except Exception as err:
+        logger.debug(
+            "compute_signal_score pivot_detector raised on "
+            "ref_date={}: {}", ref_date, err,
+        )
+        detected_pivot = None
+
+b = evaluate_filter_b_v2_scored(
+    weekly, daily, config=config, ref_date=ref_date,
+    pivot_detector=pivot_detector,  # b4 re-detects internally (Option A)
+)
+
+effective_pivot = detected_pivot  # ← FIX : was effective_pivot = pivot
+```
+
+**+ import `logger`** depuis `trader_bot.utils.logging`.
+
+**Aucun autre fichier source modifié** : `_score_b4_pivot`,
+`pivot.py`, YAML v2.0, `filters_v2_lsl.py`, `gate_filter_c_required`,
+charter v1.1 boolean path **INCHANGÉS** (RFC-6 preservation modules
+41 + 41-bis stricte).
+
+### Audit Item 1 ÉTENDU — orchestrateur + 12 helpers
+
+`compute_signal_score:911-915` UNIQUE OFFENDER confirmé. Tous les
+autres chemins propres (validés module 41-bis audit + extension
+orchestrateur module 41-ter). Détail complet :
+`docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md`.
+
+### Tests régression — 6 NEW (RFC-4) + invariant (RFC-2 bonus)
+
+`tests/strategy/test_filter_c_pivot_sharing.py` :
+- TR-FC-1 `test_compute_signal_score_propagates_pivot_to_filter_c`
+  (empirical regression — pivot=None + detector → c_score>0)
+- TR-FC-2 `test_external_pivot_priority` (RFC-2 sémantique)
+- TR-FC-3 `test_no_detector_no_pivot_filter_c_bypass` (legitimate
+  bypass préservé)
+- TR-FC-4 `test_cluster_b_nov2013_synthetic_full_score_post_fix`
+  (DEC-046 #4 OBLIGATOIRE régression empirique)
+- TR-FC-5 `test_compute_signal_score_handles_pivot_detector_exception`
+  (RFC-3 robustness)
+- TR-FC-6 `test_compute_signal_score_accepts_pivot_detector_kwarg`
+  (architectural invariant inspect.signature, RFC-4 bonus défensif)
+
+### Conditions DEC-046ter acceptance — 6/6 MET ✅
+
+1. ✅ Audit Item 1 livré (markdown standalone + table inline commit)
+2. ✅ `compute_signal_score` propage pivot detected à `effective_pivot`
+3. ✅ Tests régression (6 NEW vs 3 brief + invariant)
+4. ✅ 0 régression Phase 2-3 (1507 passing vs 1501 baseline)
+5. ✅ Ruff clean
+6. ✅ Backward compat caller `pivot=external_pivot` priorité (TR-FC-2)
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Path forward — Item 4 propriétaire authority
+
+Jean-Yves re-run backfill overnight :
+```cmd
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py ^
+    --tickers <univers européen> ^
+    --start 2010-01-01 --end 2025-12-31 ^
+    --db data/state.db --min-score 0
+```
+
+Attendu post-fix module 41-ter :
+- ✅ Cluster Corticeira B nov 2013 : pivot ~2.10, score ≥ 75
+  bonne_opportunite (DEC-046 OBLIGATOIRE #4)
+- ✅ 11 ex DEC-042 : ≥ 8/11 préservés (DEC-046 #5)
+- ✅ COR.LS Cluster C 2014-2015 : signaux préservés
+- ✅ DIB.MI / AOF.DE / HYQ.DE / JEN.BR / LOTB.BR : Filter C > 0,
+  signaux ≥ 75 réapparaissent (vs 0 pre-fix module 41-bis)
+
+Trader peut produire `docs/audits/calibration_v2_1ter_comparison.md`
+post-backfill si Jean-Yves partage counts SQLite via
+`bridge/inbox-trader.md`.
+
+### Discipline #4-bis lesson learned
+
+Audit Item 1 module 41-bis focalisé sur `_score_*` helpers Filter
+B/C/D n'a PAS inspecté `compute_signal_score` orchestrateur. Bug
+pivot sharing était au-dessus du périmètre audit.
+
+**Lesson généralisable** : pour chaque #4-bis pre-code review
+touchant scoring engine, étendre grep authoritative aux
+orchestrateurs (`compute_signal_score`,
+`evaluate_filter_*_v2_scored`) en plus des `_score_*` helpers.
+
+Brief 41-bis §4 decision tree avait anticipé : *"Si bug persiste
+post-fix → escalation Strategist (probablement Filter C ou
+_score_b1/b5 affectés aussi)"*. Confirmé empiriquement par backfill
+propriétaire. Pattern à généraliser pour audits scoring futurs.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves post-backfill.
+
+3 options post-validation :
+- **FULL ACCEPTANCE DEC-046** → tag `v2.3.0-recalibration-fixed-bis`
+  + Round 4 module 40 R7 revert (Item 7 module 41 deferred) + GO
+  module 38
+- **Rollback DB** si Cluster B ou 11 ex DEC-042 disparus →
+  escalation Round 4 (probablement Filter C scoring intrinsèque
+  affecté, pas juste résolution pivot)
+- **Module 42** greedy cluster chain effect investigation
+  (out-of-scope module 41-ter, finding bonus documenté
+  `calibration_v2_1_comparison.md §3`)
+
+35ème cycle bidirectionnel #4-bis Phase 7-13ter (87ème cumulé).
+
+---
+
+*Module 41-ter LIVRAISON exécutée Claude Trader Agent #2 le 2026-05-17
+— GO Round 3 EXPLICIT Strategist + 7 RFCs Round 2 acquittés
+intégralement Option A. **DEC-046ter ACCEPTANCE READY ✅** : 6/6
+critères MET. 3 items livrés en ~2h (cohérent estimation S ~2-2.5h).
+**1507 tests passants** vs 1501 baseline (+6 NEW). **0 régression**
+Phase 2-3. Ruff clean. GF-1 respecté worktree only. Architecture
+fix : `compute_signal_score` upstream pivot detection (slice
+`weekly.loc[<= ref_date]`) + priorité external pivot > detected
+fallback + logger.debug silent fail RFC-3 + `effective_pivot =
+detected_pivot` (remplace `effective_pivot = pivot` pre-fix). ~22
+lignes diff scoring.py + aucun autre fichier source modifié (modules
+41 + 41-bis préservés strict RFC-6 : `_score_b4_pivot`, `pivot.py`,
+YAML, `filters_v2_lsl.py`, `gate_filter_c_required` INCHANGÉS).
+Audit Item 1 ÉTENDU à compute_signal_score orchestrateur (gap
+module 41-bis qui s'était focalisé sur `_score_*` helpers).
+`compute_signal_score:911-915` UNIQUE offender confirmé. 6 NEW
+tests régression + invariant `inspect.signature` (RFC-4 bonus
+défensif). Item 4 backfill = propriétaire authority pure RFC-7.
+Discipline #4-bis lesson learned : étendre grep authoritative
+orchestrateurs scoring engine future. 35ème cycle #4-bis cumulé.
+Stand-by Trader Jean-Yves post-backfill arbitrage FULL ACCEPTANCE
+tag v2.3.0 / Rollback / Module 42 greedy investigation.*
