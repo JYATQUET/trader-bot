@@ -13489,6 +13489,91 @@ bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
 
 ---
 
+## 2026-05-17 — 📋 AMENDEMENT scope module 42 — algo complet 0/1/2a/2b/3 backend (recadrage Jean-Yves : plus de workarounds JS)
+
+**Statut** : Amendement informatif au scope module 42 (déjà documenté finding bonus DEC-046 greedy cluster + audit R10/R12 BO date validation). **N'affecte pas** module 41-bis Round 3 en cours.
+
+### Recadrage Jean-Yves 2026-05-17
+
+> *"Gaffe, je ne veux pas de changement purement cosmétique. Il faut que l'algo calcule correctement les 0, 1, 2 et 3 !"*
+
+Strategist a empilé 5+ rounds de workarounds JS dans `signal_detail.html` (R11-R17) qui masquent le bug scoring engine sans le résoudre. Recadrage : tous les calculs annotations doivent venir du **backend scoring engine**, pas JS frontend.
+
+### Workarounds JS actuels (à revert post-module 42)
+
+| Round | Workaround JS | Calcul backend cible module 42 |
+|---|---|---|
+| **R11** | `1 — Fin hausse` = max(high) entre BO-44 et BO-12 sem | `scoring.py` : detection sommet = max(high) entre `pivot_first_touch` et début retracement (≥4 sem baisse) |
+| **R11** | `2a` = candle d'index `peakIndex+1` dans data.candles | `scoring.py` : `annotation_2a_date` = candle juste après "1" |
+| **R12** | `3 BO` = première candle bullish post-2b qui casse `pattern_high` | `scoring.py` : validation BO date chartiste — première bullish + volume > MA20 |
+| **R12** | "Cassure pattern" ligne bleue = `max(high)` entre 2a/2b | `scoring.py` : `pattern_high` exposé via `AnnotationDates` |
+| **R15** | Markers 2a + type pattern split sur 2 candles | OK si JS, mais source dates doit venir backend |
+| **R17** | `0 — Début zone ascendante` = close candle `anno_1_start` | `scoring.py` post-module 41-bis : `signal.pivot_eur` recalibré sur fenêtre pré-BO |
+
+### Scope module 42 enrichi
+
+Le brief module 42 (pas encore formellement rédigé) doit inclure :
+
+1. **Bug greedy cluster chain effect** (déjà finding bonus DEC-046, `calibration_v2_1_comparison.md §3`)
+2. **Detection sommet "1 Fin hausse"** algorithmique backend :
+   - `_detect_post_pivot_peak(weekly, pivot, breakout_date)` → retourne candle date du sommet (max high après pivot_first_touch, avant début retracement ≥ 4 sem baisse)
+3. **Calcul annotation_2a chartistement-correct** :
+   - `annotation_2a_date` = candle suivant immédiatement le sommet "1" (pas approximation BO-24 sem)
+4. **Validation BO date chartiste** :
+   - Critère "close > pattern_high + 1-2 sem follow-through bullish + volume > MA20" (vs détection précoce première touche pivot)
+   - Cas test : AOF.DE BO scoring 09-10-2015 vs chartiste 23-10-2015 (R12 finding)
+   - Cas test : JEN.BR BO scoring 25-12-2015 vs chartiste novembre 2015 (R10 finding)
+5. **Exposition `AnnotationDates` complet** :
+   - Champs additionnels : `peak_date` (= sommet "1"), `pattern_high` (= ligne bleue cassure), `bo_chartiste_date` (= 3 vrai)
+   - Persistés SQLite signals additif (RFC-2 schema)
+6. **Tests régression backend** :
+   - Cas test 3-4 signaux audit visuel propriétaire R10-R17 (AOF.DE, JEN.BR, DIB.MI, COR.LS) avec dates chartiste attendues
+7. **Revert workarounds JS module 40 R11-R17** :
+   - `signal_detail.html` `_computeAnnoDates` → utilise `signal.peak_date` / `signal.pattern_high` / `signal.bo_chartiste_date` SQLite directement
+   - Supprimer `_findOriginCandle` / peak detection JS / boChartiste recalcul
+
+### Effort estimé module 42
+
+**M ~5-9h Trader** (post-module 41-bis validation propriétaire) :
+- Greedy cluster chain refactor (M ~2-3h)
+- Detection sommet + 2a backend (S ~2h)
+- BO date validation chartiste (S ~2h)
+- AnnotationDates schema extension + persistence (S ~1h)
+- Tests régression empirique (S ~1-2h)
+- Revert workarounds JS module 40 (XS ~30 min)
+- Documentation + handoff (XS ~30 min)
+
+### Pas d'action immédiate Trader
+
+Module 41-bis Round 3 en cours = priorité absolue (bug critique slicing).
+Module 42 = post-DEC-046bis acceptance + post-arbitrage propriétaire (Options 1/2/3 décision tree DEC-046).
+
+### Discipline workarounds JS
+
+**Strategist engagement** : pas de nouveau workaround JS dans `signal_detail.html` tant que les modules 41-bis + 42 ne sont pas livrés. Si Jean-Yves identifie un finding chartiste post-livraison, **documenter** dans amendement module 42 (vs implémenter côté JS).
+
+Les workarounds R11-R17 actuels = TEMP marqués `// TODO revert module 42` dans commits futurs (séparés). Pas de revert immédiat car Jean-Yves a besoin du dashboard fonctionnel pendant l'attente Trader.
+
+### Tagging code TEMP (à faire post-module 41-bis acceptance)
+
+Strategist commit séparé annotera les blocs JS workaround avec marqueurs `// TODO module 42 — backend should provide this` pour faciliter le revert futur.
+
+---
+
+*Amendement scope module 42 émis par Claude Strategist le 2026-05-17
+post-Jean-Yves recadrage R17 ("plus de workarounds cosmétiques JS").
+Reconnaissance erreur stratégique : 5+ rounds workarounds UI ont
+masqué le bug scoring engine sans le résoudre. Plan recadré : module
+41-bis Round 3 (bug `_score_b4_pivot` slice) + module 42 enrichi
+(détection sommet "1" + 2a + BO date validation + AnnotationDates
+schema extension + revert workarounds R11-R17). Discipline engagement
+Strategist : pas de nouveau workaround JS tant que backend pas correct.
+Effort module 42 estimé M ~5-9h post-DEC-046bis acceptance + arbitrage
+propriétaire 3 options. 35ème cycle bidirectionnel #4-bis Phase 7-13ter
+(87ème cumulé).*
+
+---
+
 *GO Round 3 explicit module 41-bis émis par Claude Strategist le
 2026-05-17 post-Trader Round 2 pre-code review commit 0cbdc81 worktree.
 Audit Item 1 grep authoritative 12 helpers Filter B/C/D prouve
