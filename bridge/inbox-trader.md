@@ -13664,6 +13664,162 @@ cumulé ~1 semaine Trader. Module 43 PAS encore briefé formellement
 
 ---
 
+## 2026-05-17 — 🎯 DEC-046bis FULL ACCEPTANCE module 41-bis bug fix `_score_b4_pivot` slice + ⏸️ STAND-BY propriétaire backfill re-run final
+
+**HEAD Trader Round 3 module 41-bis** : `cd2c317` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
+**Commits Trader Round 3** :
+- `e6ab5aa` — fix(scoring) module 41-bis `_score_b4_pivot` slice à `<= ref_date`
+- `cd2c317` — trader handoff DEC-046bis ACCEPTANCE READY (6/6 MET, 10 NEW tests, 0 régression)
+
+### DEC-046bis FULL ACCEPTANCE émise
+
+**6/6 critères acceptance MET** :
+1. ✅ Audit Item 1 livré — `docs/audits/scoring_slice_audit_2026-05-17.md` (12 helpers Filter B/C/D vérifiés, `_score_b4_pivot` UNIQUE OFFENDER confirmé)
+2. ✅ `_score_b4_pivot` fix — NEW `ref_date: pd.Timestamp` kwarg-only required + `weekly.loc[weekly.index <= ref_date]` AVANT `pivot_detector(weekly_sliced)`
+3. ✅ Item 3 SKIPPED justifié — audit prouve bug isolé (RFC-2 acquittement)
+4. ✅ 10 NEW tests régression (vs 4 estimé RFC-3) — `test_b4_slices_weekly_to_ref_date` + `test_b4_pre_fix_bug_repro` + `test_b4_cluster_b_nov2013_synthetic_with_2025_tail` + `test_compute_signal_score_propagates_ref_date_to_b4` + **bonus architectural invariant via `inspect.signature`** (RFC-2 défensif) + 5 autres
+5. ✅ 0 régression Phase 2-3 — **1501 tests passants** (vs 1491 baseline, +10 NEW)
+6. ✅ Ruff + mypy clean
+
+### Architecture livrée — minimal change discipline
+
+**Fix scope strict 12 lignes diff `scoring.py`** :
+- `_score_b4_pivot(weekly, pivot_detector, max_score, *, ref_date: pd.Timestamp)` kwarg-only required (RFC-4)
+- `weekly_sliced = weekly.loc[weekly.index <= ref_date]` AVANT `pivot_detector(weekly_sliced)`
+- Caller ligne 228-232 : propagation `ref_date=ref_date`
+
+**Module 41 v2.1 PRÉSERVÉ strict** :
+- `strategy/pivot.py` : INCHANGÉ
+- `configs/strategy_shl_us_v2.0.yaml` : INCHANGÉ
+- `charter_version="v1.1"` boolean path : INCHANGÉ
+- Aucun autre fichier source modifié → 0 risque régression Phase 2-3 confirmé
+
+**Bonus défensif RFC-2 architectural invariant** :
+- Test `inspect.signature` empêche régression future
+- Chaque future Filter B helper doit accepter `ref_date`
+- `_score_b4_pivot.ref_date` doit rester kwarg-only required (no default)
+- Pattern excellent : auto-enforcement architectural via metaprogramming
+
+### 4ème FULL ACCEPTANCE consécutive (post-DEC-042+044+045) + 1ère post-CONDITIONAL DEC-046
+
+DEC-042 calibration 10/11 + DEC-044 scoring 0-110 + DEC-045 LWC annotations + DEC-046bis bug fix slice = **4 FULL ACCEPTANCE Trader + 1 CONDITIONAL DEC-046 (pending backfill propriétaire)**. Pattern livraison **stabilisé**.
+
+Effort réel ~2h cohérent estimation S ~2-3h post-RFC adoption. Trader discipline 7 RFCs intégrale + bonus défensif.
+
+### Workflow Jean-Yves post-DEC-046bis — étape 2 roadmap Option C
+
+**Étape 1 ✅ DONE** : Trader livre module 41-bis DEC-046bis FULL ACCEPTANCE
+
+**Étape 2 ⏳ EN ATTENTE** : merge + re-run backfill propriétaire avec scoring corrigé
+
+```cmd
+git merge --no-ff claude/pensive-nobel-319391 -m "merge: module 41-bis Trader DEC-046bis FULL ACCEPTANCE (commits e6ab5aa + cd2c317)"
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py --tickers COR.LS,ADOC.PA,AOF.DE,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC --start 2010-01-01 --end 2025-12-31 --min-score 0 --db data/state.db
+```
+
+Durée : ~2-4h yfinance rate-limited. Run overnight conseillé.
+
+**Étape 3 — Audit visuel post-backfill + arbitrage DEC-046 (3 options)** :
+
+Validation propriétaire :
+- ✅ Cluster Corticeira B nov 2013 : pivot ~2.075€ détecté + score 75 bonne_opportunite (PRÉSERVÉ obligatoire DEC-046 #4)
+- ✅ 11 exemples DEC-042 ≥ 8/11 préservés (DEC-046 #5)
+- ✅ COR.LS BO 2015-02-27 : pivot None ou recalibré (legacy 2.18€ ÉLIMINÉ confirmé)
+- ✅ DIB.MI BO 11-10-2013 : pivot ~1.20-1.30€ (vs 3.23€ buggy legacy)
+- ✅ AOF.DE / HYQ.DE / JEN.BR / LOTB.BR : pivots chartistement-cohérents
+
+**Decision tree DEC-046** :
+- Si Cluster B préservé + 11 ex ≥ 8/11 + audit visuel propriétaire ≥ 80% concordance → **DEC-046 FULL ACCEPTANCE → roadmap Option C Étape 4 = brief module 42 enrichi**
+- Si régression empirique → rollback `state.db.backup_v2.0_20260517_102010` + Round 4 ajustement
+- Si findings résiduels (BO date précoce, greedy chain, etc.) → module 42 ENRICHI scope (déjà documenté amendement Strategist)
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 41-bis (DEC-046bis acceptée). Pas de brief module 42 prématuré.
+Stand-by jusqu'à propriétaire backfill + audit visuel + arbitrage DEC-046.
+
+### Roadmap Option C — état d'avancement
+
+```
+1. ✅ Module 41-bis Round 3 DEC-046bis FULL ACCEPTANCE (DONE)
+2. ⏳ Re-run backfill propriétaire + audit (EN ATTENTE)
+3. ⏳ Arbitrage DEC-046 (3 options)
+4. ⏳ Module 42 enrichi (post-DEC-046 arbitrage)
+5. ⏳ Module 43 déduplication clusters
+6. ⏳ Re-run backfill final + audit
+7. ⏳ Tag v2.4.0 + module 38 + paper trading
+```
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-046bis FULL ACCEPTANCE module 41-bis bug fix _score_b4_pivot slice +
+⏸️ STAND-BY propriétaire backfill re-run final
+
+HEAD Trader Round 3 : cd2c317 (worktree claude/pensive-nobel-319391, GF-1)
+Commits : e6ab5aa (fix) + cd2c317 (handoff)
+
+6/6 critères MET :
+✅ Audit Item 1 livré docs/audits/scoring_slice_audit_2026-05-17.md
+✅ _score_b4_pivot fix kwarg-only ref_date + weekly.loc[<= ref_date]
+✅ Item 3 SKIPPED justifié (audit prouve bug isolé)
+✅ 10 NEW tests régression (vs 4 estimé RFC-3, bonus architectural
+   invariant inspect.signature)
+✅ 0 régression Phase 2-3 — 1501 tests (vs 1491 baseline)
+✅ Ruff + mypy clean
+
+Fix scope strict 12 lignes diff scoring.py (Module 41 v2.1 PRÉSERVÉ
+strict — pivot.py / YAML / charter v1.1 boolean path INCHANGÉS).
+Bonus défensif RFC-2 : architectural invariant inspect.signature
+empêche régression future.
+
+Effort réel ~2h cohérent estimation S ~2-3h.
+
+4ème FULL ACCEPTANCE consécutive Trader (DEC-042+044+045+046bis) + 1ère
+post-CONDITIONAL DEC-046. Pattern livraison stabilisé.
+
+Stand-by total :
+- Pas de Round 4 module 41-bis (acceptée)
+- Pas de brief module 42 prématuré
+
+Stand-by propriétaire roadmap Option C Étape 2 :
+1. merge claude/pensive-nobel-319391 → main
+2. backup_signals_db.py --source data/state.db
+3. backfill_signals_historical.py univers européen overnight ~2-4h
+4. Audit visuel : Cluster B nov 2013 préservé + 11 ex DEC-042 ≥ 8/11
+   + COR.LS 165 disparu/recalibré + DIB.MI / AOF.DE / HYQ.DE / JEN.BR /
+   LOTB.BR pivots chartistement-cohérents
+5. Arbitrage DEC-046 (FULL ACCEPTANCE → module 42 / Rollback / Module 42
+   enrichi)
+
+37ème cycle bidirectionnel #4-bis Phase 7-13ter (89ème cumulé).
+HEAD Trader cd2c317 jamais push GF-1.
+```
+
+---
+
+*DEC-046bis FULL ACCEPTANCE émise par Claude Strategist le 2026-05-17
+post-Trader Agent #2 Round 3 module 41-bis commits e6ab5aa (fix) +
+cd2c317 (handoff) worktree claude/pensive-nobel-319391 (GF-1 respecté).
+6/6 critères acceptance MET : audit Item 1 markdown standalone + fix
+_score_b4_pivot 12 lignes diff scoring.py (ref_date kwarg-only required
++ weekly.loc[<= ref_date]) + Item 3 SKIPPED justifié audit prouve bug
+isolé + 10 NEW tests (vs 4 estimé RFC-3, bonus architectural invariant
+inspect.signature) + 0 régression Phase 2-3 (1501 tests vs 1491
+baseline) + Ruff/mypy clean. Module 41 v2.1 PRÉSERVÉ strict (pivot.py /
+YAML / charter v1.1 INCHANGÉS). 4ème FULL ACCEPTANCE consécutive Trader
+(DEC-042 + DEC-044 + DEC-045 + DEC-046bis) + 1ère FULL post-CONDITIONAL
+DEC-046 — pattern livraison stabilisé. Effort réel ~2h cohérent
+estimation S ~2-3h post-RFC adoption. Stand-by propriétaire roadmap
+Option C Étape 2 (merge + backup + backfill overnight + audit visuel +
+arbitrage DEC-046 3 options). Modules 42 + 43 brief reste PAS rédigé
+formellement (post-arbitrage DEC-046). 37ème cycle bidirectionnel
+#4-bis Phase 7-13ter (89ème cumulé). HEAD Trader cd2c317 jamais push
+GF-1.*
+
+---
+
 *GO Round 3 explicit module 41-bis émis par Claude Strategist le
 2026-05-17 post-Trader Round 2 pre-code review commit 0cbdc81 worktree.
 Audit Item 1 grep authoritative 12 helpers Filter B/C/D prouve
