@@ -350,14 +350,19 @@
       // Pas de marker séparé : c'est la price line solide qui porte le label.
       // (Implémenté via _drawOriginLine ci-dessous, pas un marker.)
       // 2a — début pattern TB / début tasse TA — bleu.
-      // R12 2026-05-16 — shape circle + text préfixé "▶" pour suggérer
-      // flèche horizontale (LWC v4 n'a pas arrowRight natif).
+      // R13 2026-05-16 — Jean-Yves : supprimer cercle visible, garder
+      // le ▶ unicode au-dessus de la candle + texte "2a — Début pattern"
+      // qui s'étend à droite. LWC v4 limitation : color s'applique au
+      // shape ET au text simultanément (pas de textColor séparé). Donc
+      // workaround : shape square + size 1 (minimum visible = petit
+      // carré quasi-discret), couleur préservée pour text. Solution
+      // propre = custom ISeriesPrimitive (out-of-scope module 42).
       if (anno2a) {
         markers.push({
           time: anno2a, position: "aboveBar",
-          color: "#1a73e8", shape: "circle",
+          color: "#1a73e8", shape: "square",
           text: "▶ 2a — Début pattern",
-          size: 2,
+          size: 1,
         });
       }
       // 2b — fin pattern TB (pré-BO) / début anse (TA) — bleu.
