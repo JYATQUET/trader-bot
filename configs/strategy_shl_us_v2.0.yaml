@@ -85,10 +85,19 @@ charter_v2_lsl:
       # source: 5_elements p.2 element 2 + Miss_Monde commentaires
       # source: Jean-Yves screening permissif 2026-05-15 — TB longues
       # periodes elargissement lookback 35 -> 78 (18 mois max)
-      lookback_weeks: 78           # source: Jean-Yves TB longues periodes (35->78)
+      # source: DEC-046 module 41 v2.1 (2026-05-16) — Jean-Yves audit
+      # COR.LS 165 a revele pivot 2.18 EUR zone historique 2013 (vs
+      # chartiste reel 3.10 EUR cassure pattern TB 2014-2015, ecart
+      # 42%). Cause: lookback 78 trop large (LSL pattern TA/TB
+      # typique 16-32 sem). Reduction 78 -> 32 + nouveau garde
+      # min_pattern_weeks=16 (RFC-3 rejet pivots span trop court).
+      # Valeur 32 lock post-probe empirique RFC-1
+      # (scripts/probe_pivot_lookback.py sur ground truth fixture).
+      lookback_weeks: 32           # source: DEC-046 module 41 (78->32, LSL 6-8 mois max)
       min_touches: 2               # DEC-037 PRESERVE (3 re-bloque ADOCIA)
       max_spread_pct: 0.20         # source: empirical 11 exemples (0.15->0.20)
       min_separation_weeks: 4      # source: empirical (5->4 plus de touches valides)
+      min_pattern_weeks: 16        # source: DEC-046 module 41 / RFC-3 (LSL TA/TB min 4 mois)
 
     # B5 — Bandes Bollinger stables (critere 3 LSL, refonte)
     b5_bb_stables:

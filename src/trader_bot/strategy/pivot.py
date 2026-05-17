@@ -74,6 +74,7 @@ def detect_pivot_horizontal(
     side: PivotSide = "bullish",
     swing_order_k: int = 2,
     current_close: float | None = None,
+    min_pattern_weeks: int | None = None,
 ) -> Pivot | None:
     """Detect a horizontal pivot on the weekly timeframe.
 
@@ -96,6 +97,13 @@ def detect_pivot_horizontal(
         current_close: Reference close used for tie-break #4 (closest
             from the relevant side wins). ``None`` disables that
             tie-break.
+        min_pattern_weeks: DEC-046 module 41 / RFC-3 — when provided,
+            reject pivots whose touch span
+            (``last_touch_date - first_touch_date``) is strictly
+            less than ``min_pattern_weeks`` weeks. Filters out
+            isolated touches + noise that don't form a proper LSL
+            TA/TB pattern (typical 16-32 weeks). ``None`` (default)
+            disables the check (cohérent legacy v1.1 callers).
 
     Returns:
         :class:`Pivot` describing the dominant horizontal level, or
@@ -168,7 +176,25 @@ def detect_pivot_horizontal(
             _tiebreak_distance(p, current_close, side),
         )
     )
-    return candidates[0]
+    winner = candidates[0]
+
+    # 5. DEC-046 / RFC-3 — pattern duration gate. Reject pivots whose
+    #    touch span is too short to constitute a proper LSL TA/TB
+    #    pattern. ``min_pattern_weeks=None`` keeps the legacy
+    #    behaviour (no gate, callers opting-out explicitly).
+    if min_pattern_weeks is not None and winner.touches:
+        touch_dates = sorted(d for d, _ in winner.touches)
+        span_days = (touch_dates[-1] - touch_dates[0]).days
+        span_weeks = span_days / 7.0
+        if span_weeks < min_pattern_weeks:
+            logger.info(
+                "pivot rejected — pattern span {:.1f} weeks < min "
+                "{} weeks (first_touch={}, last_touch={})",
+                span_weeks, min_pattern_weeks,
+                touch_dates[0], touch_dates[-1],
+            )
+            return None
+    return winner
 
 
 # ---------------------------------------------------------------------------

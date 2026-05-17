@@ -194,12 +194,17 @@ class FilterBV2LslB4PivotConfig(_BaseModel):
     min_touches=2 PRESERVE (DEC-037 Phase 10 acceptance — ADOCIA
     detection). LSL "a de nombreuses reprises" qualitatif ; min=3
     empiriquement re-bloque ADOCIA (verifie Phase 10).
+
+    DEC-046 module 41 / RFC-3 — ``min_pattern_weeks`` reject pivots
+    whose touch span is too short to form a proper LSL TA/TB pattern.
+    ``None`` (default) preserves legacy v1.1 callers.
     """
 
     lookback_weeks: int = 35
     min_touches: int = 2  # DEC-037 preserve — ADOCIA detection
     max_spread_pct: float = 0.15
     min_separation_weeks: int = 5
+    min_pattern_weeks: int | None = None
 
 
 class FilterBV2LslB5BBStablesConfig(_BaseModel):
