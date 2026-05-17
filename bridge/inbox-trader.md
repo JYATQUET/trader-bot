@@ -14221,6 +14221,165 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🚨 GO module 42-bis URGENT — peuplement 3 colonnes SQLite + U-shape discriminant Cluster A (DEC-047 CONDITIONAL → Option A propriétaire)
+
+**Brief** : [`docs/briefs/brief_module_42bis_population_wire_ushape_v1_0.md`](../docs/briefs/brief_module_42bis_population_wire_ushape_v1_0.md)
+**Statut DEC-047** : CONDITIONAL ACCEPTANCE (8/10 MET + 2 issues bloquant Round 4)
+
+### Audit propriétaire post-backfill #4 module 42 — 2 issues identifiées
+
+**Issue #1 — Peuplement 3 colonnes SQLite à 0%** :
+```
+Total module 42 signals: 8956
+  avec peak_date         : 0 (0%)
+  avec bo_chartiste_date : 0 (0%)
+  avec pattern_high      : 0 (0%)
+```
+
+Schema OK (Item 8a module 42 `_add_columns_if_missing` invoked) mais **wiring `compute_signal_score` → `SignalRecord` → `insert_signal` incomplet** :
+- `pattern_dates.AnnotationDates` enrichie module 42 contient probablement peak_date/bo_chartiste_date/pattern_high
+- MAIS `backfill_signals_historical.py SignalRecord` construction n'extrait pas ces champs
+- ET/OU `state/persistence.py SignalRecord dataclass` n'a pas ces attributs
+- ET/OU `insert_signal SQL` n'INSERT pas ces colonnes
+
+**Issue #2 — Cluster A COR.LS jan 2012 non éliminé** (DEC-047 #10 fail) :
+- Tuning simple Item 5 (RFC-3 `consolidation_lookback_weeks 30→40` + `ta_min_drawdown 0.15→0.18`) insuffisant
+- Cluster A still `pattern_type=TB` score 90-98 miss_monde (chartistement TA per audit R18)
+- U-shape discriminant (RFC-3 deferred Round 4 conditional module 42) **réactivé urgent**
+
+### Conséquence bloquante Item 7 Round 4 (JS revert)
+
+Sans peuplement `peak_date` / `bo_chartiste_date` / `pattern_high` :
+- Item 7 JS revert IMPOSSIBLE — `signal_detail.html` ne pourra pas remplacer workarounds JS R11-R17 par dates SQLite (toutes NULL)
+- Dashboard markers vides post-revert → UI cassée
+- Module 42-bis = **PREREQUISITE** Round 4
+
+### Arbitrage propriétaire Option A retenue
+
+**Option A** : Module 42-bis URGENT (fix peuplement + U-shape discriminant)
+- vs Option B : DEC-047 CONDITIONAL as-is + module 43 parallel
+- vs Option C : Round 4 immediate fix + JS revert ensemble
+
+Trader livre Items 1-4 (Item 4 propriétaire backfill #5 hors scope).
+
+### Mission module 42-bis
+
+Compléter wiring peak_date/bo_chartiste_date/pattern_high backfill → SQLite + ajouter U-shape discriminant `_detect_pattern_type` pour éliminer Cluster A faux positif TA mal classifié TB.
+
+### Scope 4 items S ~2-4h Trader
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Audit grep #4-bis chain `compute_signal_score` → `SQLite` + markdown standalone | S ~30 min |
+| 2 | Fix wiring peuplement 3 colonnes (backfill_signals_historical.py + SignalRecord dataclass + insert_signal SQL) | S ~1-2h |
+| 3 | U-shape discriminant `_detect_pattern_type` (left_rim ≈ right_rim ± 5%, cup_bottom middle 30-70% duration, drawdown ≥ 0.18, duration ≥ 40 sem) | S ~1-2h |
+| 4 | Tests régression Items 2-3 + handoff (Item 4 propriétaire authority hors scope Trader) | S ~30 min |
+
+### 7 conditions DEC-047bis acceptance
+
+1. Audit Item 1 livré (table markdown wire chain)
+2. `peak_date` / `bo_chartiste_date` / `pattern_high` peuplés > 80% post-backfill
+3. U-shape discriminant opérationnel + tests
+4. Cluster A jan 2012 reclassifié `pattern_type=TA` (vs TB current)
+5. 0 régression Phase 2-3 + 11/11 ex DEC-042 préservés
+6. Cluster B nov 2013 PRÉSERVÉ score ≥ 75 (DEC-046 #4 obligatoire)
+7. Cluster C 2014-2015 PRÉSERVÉ score ≥ 75 (audit R18)
+
+### Decision tree post-Round 3
+
+- Si 1-7 MET → DEC-047bis → propriétaire re-run backfill #5 → DEC-047 FULL ACCEPTANCE → Round 4 Item 7 JS revert → tag `v2.4.0-chartiste-complete` → roadmap Option C Étape 10 module 43 déduplication clusters
+- Si Cluster A persiste TB → escalation Round 4 (pivot_detection logic + b3 scoring revision)
+- Si peuplement < 80% → escalation Strategist (gap audit Item 1 vs implementation)
+
+### Rappels critiques
+
+- **GF-1** : no push sans propriétaire
+- **GF-8 #4-bis** : grep authoritative chain compute_signal_score → SQLite (Item 1)
+- **Modules 41 + 41-bis + 41-ter + 42 PRÉSERVÉS strict** : aucun changement `_score_b4_pivot`, `compute_signal_score` upstream pivot, YAML thresholds modules 41+42, `_greedy_cluster` Option A, `pattern_dates detect_post_pivot_peak`/`validate_breakout_chartiste`
+- **Backward compat** `charter_version="v1.1"` préservé
+- **Schema SQLite Item 8a module 42 PRÉSERVÉ** : 3 colonnes déjà présentes via `_add_columns_if_missing`, module 42-bis = POPULATION pas schema
+- **Backup DB obligatoire** AVANT re-run backfill #5
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief 42-bis — focus RFC :
+   - Architecture wire chain : `AnnotationDates` exposure vs `SignalScore` direct fields
+   - U-shape discriminant thresholds (rim_equality, cup_bottom_window, drawdown, duration)
+   - Préservation Cluster B/C TB classification (= scénarios sans U-shape)
+2. Strategist acquittement RFCs
+3. Trader Round 3 implémentation Items 1-3 (Item 4 propriétaire)
+4. Strategist Round 3 acceptance → DEC-047bis
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚨 GO module 42-bis URGENT — peuplement 3 colonnes SQLite + U-shape discriminant Cluster A
+
+Brief : docs/briefs/brief_module_42bis_population_wire_ushape_v1_0.md
+
+Contexte : DEC-047 CONDITIONAL ACCEPTANCE post-backfill #4 module 42.
+2 issues bloquant Round 4 Item 7 JS revert :
+
+1. Peuplement 3 colonnes SQLite à 0% post-backfill (peak_date /
+   bo_chartiste_date / pattern_high). Schema OK Item 8a mais
+   wiring compute_signal_score → SignalRecord → insert_signal
+   incomplet.
+
+2. Cluster A COR.LS jan 2012 non éliminé (DEC-047 #10 fail) — tuning
+   simple Item 5 insuffisant. U-shape discriminant RFC-3 deferred
+   Round 4 conditional réactivé urgent.
+
+Arbitrage propriétaire Option A : Module 42-bis URGENT (vs Option B
+CONDITIONAL as-is / Option C Round 4 immediate fix + JS revert).
+
+Mission : compléter wiring 3 colonnes + ajouter U-shape discriminant.
+
+Scope 4 items S ~2-4h :
+1. Audit grep wire chain compute_signal_score → SQLite (+ markdown)
+2. Fix wiring peuplement (backfill_signals_historical.py +
+   SignalRecord dataclass + insert_signal SQL)
+3. U-shape discriminant _detect_pattern_type (left_rim ≈ right_rim
+   ± 5%, cup_bottom middle 30-70% duration, drawdown ≥ 0.18,
+   duration ≥ 40 sem)
+4. Tests régression + handoff (Item 5 propriétaire backfill #5)
+
+7 conditions DEC-047bis acceptance (brief §4) dont :
+- peak_date / bo_chartiste_date / pattern_high peuplés > 80%
+- Cluster A jan 2012 reclassifié pattern_type=TA
+- Cluster B nov 2013 + Cluster C 2014-2015 PRÉSERVÉS
+- 11/11 ex DEC-042 préservés
+
+PRÉSERVE modules 41 + 41-bis + 41-ter + 42 strict (algo backend
+chartiste-complet, scope module 42-bis = POPULATION + U-shape uniquement).
+
+Schema SQLite déjà additif Item 8a module 42, _add_columns_if_missing
+invoked. Module 42-bis = POPULATION pas schema.
+
+Workflow Round 2 → 3 standard. GF-1 (no push), GF-8 #4-bis grep
+authoritative chain compute_signal_score → SQLite.
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 42-bis URGENT émis par Claude Strategist le 2026-05-17
+post-DEC-047 CONDITIONAL ACCEPTANCE révélant 2 issues bloquantes
+Round 4 Item 7 JS revert : (1) peuplement peak_date / bo_chartiste_date
+/ pattern_high à 0% post-backfill #4 module 42 (schema Item 8a OK mais
+wire population gap entre `compute_signal_score`, `SignalRecord`,
+`insert_signal`) ; (2) Cluster A jan 2012 non éliminé (DEC-047 #10
+fail, tuning simple Item 5 insuffisant) — U-shape discriminant RFC-3
+deferred Round 4 conditional **réactivé urgent**. Arbitrage propriétaire
+Option A retenue. Effort S ~2-4h Trader. Modules 41 + 41-bis + 41-ter +
+42 PRÉSERVÉS strict (algo backend chartiste-complet maintenu, scope
+module 42-bis = POPULATION + U-shape uniquement). Pre-requis aucun
+(schema déjà additif). Workflow Round 2 → 3 standard discipline #4-bis
+chain `compute_signal_score → SQLite`. 44ème cycle bidirectionnel
+#4-bis Phase 7-13quater (96ème cumulé).*
+
+---
+
 ## 2026-05-17 — 🚀 GO Round 3 explicit module 42 — 10 RFCs Trader acquittés intégralement + Option A (Item 7 deferred Round 4 conditional)
 
 **HEAD Trader Round 2 pre-code review** : `7daa1fe` (worktree, GF-1 respecté)
