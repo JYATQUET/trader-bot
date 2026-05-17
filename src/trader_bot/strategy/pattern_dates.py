@@ -54,6 +54,15 @@ class AnnotationDates:
     pivot_last_touch_date: str | None
     # DEC-047 module 42 / RFC-1 — NEW peak detection date.
     peak_date: str | None = None
+    # DEC-047bis module 42-bis / RFC-1 Option A — wire population.
+    # ``compute_annotation_dates`` orchestre ``validate_breakout_chartiste``
+    # interne et expose ses outputs ici (single source of truth pour
+    # backfill SQLite). Pre-fix module 42 : ces 2 champs étaient
+    # accessibles uniquement via ``BreakoutValidation`` standalone
+    # jamais appelée depuis ``compute_signal_score`` (issue #1
+    # DEC-047 CONDITIONAL post-backfill #4 : 0 % peuplement).
+    bo_chartiste_date: str | None = None
+    pattern_high: float | None = None
 
 
 # ===========================================================================
@@ -137,38 +146,43 @@ def detect_post_pivot_peak(
 def compute_annotation_dates(
     pivot: Pivot | None,
     weekly: pd.DataFrame,
+    daily: pd.DataFrame | None,
     breakout_date: pd.Timestamp,
     *,
     b1_trend_duration_weeks: int,
     retracement_threshold_pct: float = DEFAULT_RETRACEMENT_THRESHOLD_PCT,
     retracement_min_weeks: int = DEFAULT_RETRACEMENT_MIN_WEEKS,
 ) -> AnnotationDates:
-    """Compute LWC chart annotation dates — DEC-047 enriched.
+    """Compute LWC chart annotation dates — DEC-047bis enriched.
 
     DEC-045 module 40 v2.0 / RFC-1 schema preserved +
-    DEC-047 module 42 / RFC-1 enriched :
-    - ``peak_date`` (NEW) : sommet "1 Fin hausse" via
-      :func:`detect_post_pivot_peak`
-    - ``annotation_2a_date`` (Item 3 fix) : candle suivant peak
-      (vs first_touch approximation pre-fix). Fallback first_touch
-      si peak non détecté.
-    - ``annotation_2b_date`` (Item 3 fix) : `breakout_date - 1 week`
-      (vs last_touch).
+    DEC-047 module 42 / RFC-1 (peak_date) +
+    DEC-047bis module 42-bis / RFC-1 Option A enriched
+    (bo_chartiste_date + pattern_high orchestrated from
+    :func:`validate_breakout_chartiste` — single source wire SQLite).
 
     Args:
         pivot: detected pivot (or ``None``).
-        weekly: weekly OHLCV (required for peak detection NEW Item 2).
+        weekly: weekly OHLCV (required for peak detection).
+        daily: daily OHLCV (DEC-047bis NEW — required for
+            ``validate_breakout_chartiste`` follow-through check).
+            ``None`` skips BO validation (legacy callers without
+            daily, fields remain ``None``).
         breakout_date: BO weekly Friday timestamp.
         b1_trend_duration_weeks: pre-pattern trend window length.
         retracement_threshold_pct: peak detection threshold (RFC-1).
         retracement_min_weeks: peak detection consecutive weeks (RFC-1).
 
     Returns:
-        :class:`AnnotationDates` with ISO ``YYYY-MM-DD`` strings.
+        :class:`AnnotationDates` with all chartiste dates +
+        ``pattern_high`` float populated (single source wire SQLite).
     """
     if pivot is None or not pivot.touches:
         return AnnotationDates(
-            None, None, None, None, None, None, peak_date=None,
+            None, None, None, None, None, None,
+            peak_date=None,
+            bo_chartiste_date=None,
+            pattern_high=None,
         )
 
     sorted_touches = sorted(pivot.touches, key=lambda t: t[0])
@@ -177,7 +191,7 @@ def compute_annotation_dates(
     first_touch_iso = _to_iso(first_touch_date)
     last_touch_iso = _to_iso(last_touch_date)
 
-    # DEC-047 Item 2 — NEW peak detection (sommet "1 Fin hausse").
+    # DEC-047 Item 2 — peak detection (sommet "1 Fin hausse").
     peak_ts = detect_post_pivot_peak(
         weekly, pivot, ref_date=breakout_date,
         retracement_threshold_pct=retracement_threshold_pct,
@@ -200,6 +214,31 @@ def compute_annotation_dates(
     )
     anno_1_start_iso = _to_iso(anno_1_start_ts)
 
+    # DEC-047bis module 42-bis / RFC-1 Option A — orchestrate
+    # validate_breakout_chartiste for bo_chartiste_date + pattern_high
+    # wire population (single source of truth AnnotationDates).
+    # Issue #1 DEC-047 CONDITIONAL post-backfill #4 : 0 % peuplement
+    # car validate_breakout_chartiste standalone jamais appelée.
+    bo_chartiste_iso: str | None = None
+    pattern_high_val: float | None = None
+    if daily is not None and not daily.empty:
+        try:
+            validation = validate_breakout_chartiste(
+                daily, weekly, pivot,
+                breakout_date=breakout_date,
+                peak_date=peak_ts,
+            )
+            bo_chartiste_iso = validation.validated_bo_date
+            pattern_high_val = validation.pattern_high
+        except Exception as err:
+            # Cohérent _score_b4_pivot post-fix (module 41-bis) +
+            # compute_signal_score upstream (module 41-ter) silent
+            # fail pattern.
+            logger.debug(
+                "compute_annotation_dates validate_breakout_chartiste "
+                "raised on breakout_date={}: {}", breakout_date, err,
+            )
+
     return AnnotationDates(
         annotation_1_start_date=anno_1_start_iso,
         annotation_1_end_date=first_touch_iso,
@@ -208,6 +247,8 @@ def compute_annotation_dates(
         pivot_first_touch_date=first_touch_iso,
         pivot_last_touch_date=last_touch_iso,
         peak_date=peak_iso,
+        bo_chartiste_date=bo_chartiste_iso,
+        pattern_high=pattern_high_val,
     )
 
 

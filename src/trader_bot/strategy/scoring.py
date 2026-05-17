@@ -1038,8 +1038,13 @@ def compute_signal_score(
     # DEC-045 module 40 v2.0 / RFC-1 — compute annotation dates from the
     # detected pivot's first/last touches (chartiste-fidèle vs naive
     # ``bo - lookback_weeks`` arithmetic).
+    # DEC-047bis module 42-bis / RFC-1 Option A — pass ``daily`` so
+    # ``compute_annotation_dates`` orchestre ``validate_breakout_chartiste``
+    # interne et expose ``bo_chartiste_date`` + ``pattern_high`` via
+    # ``AnnotationDates`` (single source wire SQLite, fix issue #1
+    # DEC-047 CONDITIONAL post-backfill #4 0 % peuplement).
     annotation_dates = compute_annotation_dates(
-        effective_pivot, weekly, breakout_date,
+        effective_pivot, weekly, daily, breakout_date,
         b1_trend_duration_weeks=v2.filter_b_pattern.b1_trend.trend_duration_min_weeks,
     )
 
@@ -1059,26 +1064,34 @@ def compute_signal_score(
 def compute_annotation_dates(
     pivot: Pivot | None,
     weekly: pd.DataFrame,
+    daily: pd.DataFrame | None,
     breakout_date: pd.Timestamp,
     *,
     b1_trend_duration_weeks: int,
 ) -> AnnotationDates:
-    """Compute LWC chart annotation dates — DEC-047 enriched delegate.
+    """Compute LWC chart annotation dates — DEC-047bis enriched delegate.
 
     DEC-047 module 42 / RFC-6 — implementation moved to
     :mod:`trader_bot.strategy.pattern_dates`. This thin wrapper keeps
     the scoring.py public API while delegating to the chartiste-
-    fidèle implementation (peak_date detection + annotation_2a =
-    candle suivant peak vs first_touch approximation pre-fix).
+    fidèle implementation.
+
+    DEC-047bis module 42-bis / RFC-1 Option A — ``daily`` arg added
+    so the delegated implementation can orchestrate
+    ``validate_breakout_chartiste`` and populate
+    ``bo_chartiste_date`` + ``pattern_high`` in the returned
+    :class:`AnnotationDates`.
 
     Args:
         pivot: detected pivot (or ``None``).
-        weekly: weekly OHLCV (NEW required for peak detection RFC-1).
+        weekly: weekly OHLCV (required for peak detection).
+        daily: daily OHLCV (DEC-047bis required for BO validation,
+            ``None`` skips validation).
         breakout_date: BO weekly Friday timestamp.
         b1_trend_duration_weeks: pre-pattern trend window length.
     """
     return _compute_annotation_dates_pattern(
-        pivot, weekly, breakout_date,
+        pivot, weekly, daily, breakout_date,
         b1_trend_duration_weeks=b1_trend_duration_weeks,
     )
 

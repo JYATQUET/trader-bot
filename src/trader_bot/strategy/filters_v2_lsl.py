@@ -519,10 +519,90 @@ def _evaluate_b1_v2(
     }
 
 
+def _is_ta_ushape(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    cfg: Any,
+) -> bool:
+    """DEC-047bis module 42-bis / RFC-2 — U-shape discriminant TA.
+
+    Convention chartiste LSL Miss_Monde p.7 : TA "tasse" = U-shape avec
+    bord gauche ≈ bord droit + fond profond au milieu temporel + anse
+    finale. TB = base latérale serrée (consolidation plate sans U-shape).
+
+    Critères U-shape (3 chartiste) :
+    1. left_rim = max(high) sur le premier tiers de la fenêtre
+    2. right_rim = max(high) sur le dernier tiers
+    3. cup_bottom = min(low) entre les deux tiers (middle ratio
+       ``cup_bottom_min_position`` à ``cup_bottom_max_position`` de la
+       fenêtre, default 30-70 %)
+    4. left_rim ≈ right_rim (tolérance ``ushape_rim_equality_pct``,
+       default 5 %)
+    5. Drawdown left_rim → cup_bottom ≥ ``ta_min_drawdown`` (existing)
+    6. Duration window ≥ ``consolidation_lookback_weeks`` (existing,
+       garanti par slice tail)
+
+    Returns ``True`` si tous critères satisfaits ; ``False`` sinon.
+
+    Bénéfice protection DEC-046 #4 : Cluster B nov 2013 (drawdown ~10 %
+    + base latérale serrée) → U-shape false → preserved TB classification.
+    Cluster A jan 2012 (drawdown ~22 % + tasse U-shape avril-déc 2011)
+    → U-shape true → reclassif TA.
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    if len(sub) < lookback + 5:
+        return False
+
+    window = sub.tail(lookback)
+    if len(window) < 6:
+        return False
+
+    # Split window into thirds for rim detection.
+    third = max(1, len(window) // 3)
+    left_third = window.iloc[:third]
+    right_third = window.iloc[-third:]
+
+    left_rim = float(left_third["high"].max())
+    right_rim = float(right_third["high"].max())
+    if left_rim <= 0:
+        return False
+
+    # Rim equality check.
+    rim_diff_pct = abs(left_rim - right_rim) / left_rim
+    if rim_diff_pct > cfg.ushape_rim_equality_pct:
+        return False
+
+    # Cup bottom : min(low) anywhere in window.
+    cup_bottom = float(window["low"].min())
+    cup_bottom_idx = int(window["low"].argmin())
+    cup_position = cup_bottom_idx / max(1, len(window) - 1)
+
+    # Cup bottom must sit in the middle band of the window.
+    if not (
+        cfg.ushape_cup_bottom_min_position
+        <= cup_position
+        <= cfg.ushape_cup_bottom_max_position
+    ):
+        return False
+
+    # Drawdown left_rim → cup_bottom must reach ta_min_drawdown.
+    drawdown = (left_rim - cup_bottom) / left_rim
+    return drawdown >= cfg.ta_min_drawdown
+
+
 def _detect_pattern_type(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
 ) -> _PatternTypeDetection:
-    """Detect TA (Tasse & Anse) vs TB (Tight Base) on consolidation window."""
+    """Detect TA (Tasse & Anse) vs TB (Tight Base) on consolidation window.
+
+    DEC-047bis module 42-bis / RFC-3 — U-shape discriminant first (TA
+    priority), threshold-based fallback. U-shape discriminant is
+    a chartiste-fidèle structural check (rim equality + cup_bottom
+    middle position) that overrides the simple drawdown threshold
+    decision (insufficient for Cluster A jan 2012 misclassif TB → TA
+    post-module 42 simple tuning).
+    """
     sub = weekly.loc[weekly.index <= ref_date]
     lookback = cfg.consolidation_lookback_weeks
     if len(sub) < lookback + 5:
@@ -543,6 +623,18 @@ def _detect_pattern_type(
         )
     drawdown = (pre_high - cons_low) / pre_high
 
+    # DEC-047bis RFC-3 — U-shape discriminant first (TA priority).
+    # Cluster B (drawdown ~10 % TB threshold) + U-shape false →
+    # preserved TB (protection DEC-046 #4 obligatoire).
+    if _is_ta_ushape(weekly, ref_date, cfg):
+        return _PatternTypeDetection(
+            pattern_type="TA",
+            max_drawdown=drawdown,
+            pre_consolidation_high=pre_high,
+            consolidation_low=cons_low,
+        )
+
+    # Existing threshold-based fallback.
     if drawdown >= cfg.ta_min_drawdown:
         pattern = "TA"
     elif drawdown <= cfg.tb_max_drawdown:
