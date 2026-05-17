@@ -13123,6 +13123,71 @@ HEAD Trader c21832b jamais push GF-1.
 
 ---
 
+## 2026-05-16 — 📋 AMENDEMENT module 41 / scope module 42 — findings audit visuel R11+R12 Jean-Yves (AOF.DE algo backend cohérent dates)
+
+**Statut** : Amendement informatif post-DEC-046 CONDITIONAL. À intégrer dans **scope module 42** futur (greedy cluster chain effect déjà documenté + nouvelles findings ci-dessous). **N'affecte pas** Trader stand-by ni Round 4 R7 revert différé.
+
+### Findings R11 + R12 Jean-Yves audit visuel AUDIT.DE BO 09-10-2015
+
+**Convention chartiste LSL re-clarifiée R11-R12** :
+
+| Marker | Définition chartiste R11+R12 |
+|---|---|
+| **o** (pivot gris) | Début zone ascendante (sortie accumulation) — sourcé `signal.pivot_eur` SQLite |
+| **1** (au sommet) | **Fin hausse** = max(high) entre BO-44 sem et BO-12 sem (fenêtre élargie R11 vs BO-24 sem précédent — capture sommets tardifs cas TA "tasse longue") |
+| **2a** (cercle bleu + ▶) | **Candle juste après le sommet "1"** (= peakIndex + 1 dans data.candles). Pas une fenêtre fixe BO-N. Visuellement flèche horizontale via unicode "▶ Début pattern" (LWC v4 n'a pas `arrowRight` natif) |
+| **2b** (flèche bleue) | BO - 1 sem (inchangé R10) |
+| **3 BO** (flèche mauve) | **BO chartiste recalculé** = première candle post-2b qui `close > pattern_high` (max high entre 2a-2b) AND `close > open` (bullish). Fallback `signal.date_bo_weekly` SQLite si aucune candle ne casse |
+
+**Cas test AOF.DE 606 BO scoring 09-10-2015** :
+- BO chartiste recalculé R12 : **23-10-2015** (semaine 2 après scoring date)
+- Cause divergence : scoring détecte un BO précoce (close 09-10 > pattern probablement à la limite + volume insuffisant)
+- Vrai BO chartiste = grosse bougie verte avec volume au-dessus moyenne, casse nette pattern_high
+
+### Implication scoring engine — bug "BO scoring précoce"
+
+**Root cause hypothèse** : Filter C critères c1-c4 (volume, bullish candle, distance pivot, position semaine) sont satisfaits **dès la première touche au-dessus** de pivot, sans vérifier que la cassure est **soutenue** (close > pattern_high + 1-2 sem follow-through).
+
+**Cas potentiels affectés** :
+- AOF.DE BO 09-10-2015 (Jean-Yves R12 — 2 sem avant vrai BO)
+- JEN.BR BO 25-12-2015 (Jean-Yves R10 — décalage suspect)
+- Potentiellement autres signaux pré-DEC-046 dont le BO est marginal
+
+### Scope module 42 enrichi
+
+Le brief module 42 (déjà mentionné DEC-046 finding bonus — greedy cluster chain effect) devrait également couvrir :
+
+1. **BO date validation** : ajouter critère "close > pattern_high + 1 sem follow-through bullish" pour confirmer BO réalisé (vs détection précoce)
+2. **Algorithme cohérent dates UI**  : exposer côté scoring engine les dates chartistes équivalentes au JS R11+R12 (peak detection + candle après sommet + BO chartiste recalculé) → permet revert R7 work-around module 40 (chart utilise SQLite dates plutôt que JS heuristic)
+3. Greedy cluster chain effect (déjà mentionné `calibration_v2_1_comparison.md §3`)
+
+### Pas d'action Trader immédiate
+
+- DEC-046 CONDITIONAL stand-by maintenu (backfill propriétaire)
+- Round 4 R7 revert différé conditionnel (RFC-6) inchangé
+- Module 42 brief = post-validation finale DEC-046 + arbitrage propriétaire Options 1-3
+
+### UI work-around R11+R12 livré
+
+`signal_detail.html` commits `9a6cd3a` (R11 peak BO-12 + 2a candle suivant) + `f7c5558` (R12 BO chartiste recalcule + 2a flèche unicode + sync texte/chart). Sera revert si module 42 expose les vraies dates depuis le scoring engine post-recalibration.
+
+---
+
+*Amendement module 41 / scope module 42 émis par Claude Strategist
+2026-05-16 post-audit visuel Jean-Yves R11+R12 sur AOF.DE 606
+(BO scoring 09-10-2015 vs chartiste 23-10-2015 = 2 sem précoce).
+Convention chartiste LSL re-clarifiée + finding bug "BO scoring
+précoce" hypothèse Filter C critères satisfaits première touche
+sans follow-through. UI work-around R11+R12 livré (peak fenêtre
+élargie BO-12 + 2a candle après sommet + BO chartiste recalculé
+JS + sync texte/chart). Scope module 42 enrichi avec BO date
+validation + algo cohérent dates UI + greedy cluster chain (déjà
+finding bonus DEC-046). N'affecte pas Trader stand-by ni Round 4
+R7 revert différé. 32ème cycle bidirectionnel #4-bis Phase 7-13ter
+(84ème cumulé).*
+
+---
+
 *DEC-046 CONDITIONAL ACCEPTANCE émise par Claude Strategist le 2026-05-16
 post-Trader Agent #2 Round 3 module 41 v2.1 commits 155695f + c21832b
 (worktree claude/pensive-nobel-319391, GF-1 respecté). 8/10 critères
