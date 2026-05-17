@@ -16862,3 +16862,292 @@ Discipline #4-bis respectée — Trader Agent #3 attend acquittement Round 2 Str
 36ème cycle bidirectionnel #4-bis Phase 7-13sexies (88ème cumulé). HEAD Trader (worktree thirsty-goldwasser-4cebf1) inchangé depuis 14505cc (GF-1 strict).
 
 — Trader Agent #3
+
+---
+
+## 2026-05-17 — DEC-050 module 44 Round 3 HANDOFF (Trader Agent #3)
+
+```
+✅ ROUND 3 IMPLEMENTATION COMPLET — module 44 chartiste fidelity remediation
+
+Brief : docs/briefs/brief_module_44_chartiste_fidelity_remediation_v1_0.md
+GO Round 3 : Strategist acquittement Round 2 (6/6 RFCs accordés + 8/8
+             risques acceptés + 6 Q-sub réponses)
+Trader     : Agent #3 worktree claude/thirsty-goldwasser-4cebf1
+Branche    : claude/thirsty-goldwasser-4cebf1 (HEAD bca0f78, GF-1 strict)
+```
+
+### A. Commits Round 3 (8 commits, par item brief)
+
+| Commit | Item | Description |
+|---|---|---|
+| `0aa9130` | Items 1-2 | Round 2 livré bridge + fixture enrichie 24 entries + cap score 100 (RFC-4) |
+| `5cdb026` | Item 3 | Anse detector `_is_ta_handle_present` + side-fix F3 lenient (RFC-1) |
+| `c880453` | Item 4 | Rim recovery validator pré-BO + câblage compute_signal_score (RFC-2) |
+| `a763ae7` | Item 5 | b1 trend reinforcement numpy.polyfit + drawdown (RFC-3) |
+| `e91e54e` | Item 6 | 23 NEW tests régression DEC-050 (RFC-5) |
+| `8a59d81` | Item 7 | Probe pré-merge no-write + audit markdown (RFC-6) |
+| `bca0f78` | Item 8 | Coverage report par fichier engagement #6 |
+
+**HEAD Trader Round 3 = `bca0f78`** — jamais push GF-1.
+
+### B. Acquittement 7/7 conditions DEC-050 acceptance
+
+| # | Critère brief §3 | Statut | Preuve |
+|---|---|---|---|
+| 1 | Audit Item 1 quantitatif faux positifs livré | ✅ MET | [docs/audits/chartiste_fidelity_post_module_44_remediation.md](docs/audits/chartiste_fidelity_post_module_44_remediation.md) (probe Option C RFC-6, 79 lignes markdown) |
+| 2 | Cap score_total à 100 (display + DB) backward compat | ✅ MET | `scoring.py:991` lit YAML `scoring.total_max=100` + filter Jinja `_clamp_score_filter` + 6 occurrences templates `\| clamp_score` + slider `le=_SCORE_DISPLAY_MAX=100`. 9 racines DB legacy 103-105 conservées en DB, affichées 100 |
+| 3 | Anse detector TA opérationnel + YAML configurable | ✅ MET | `filters_v2_lsl.py:594-657` `_is_ta_handle_present` + kill-switch YAML `ta_handle_required: true` + 5 fields YAML (`ta_handle_min/max_weeks`, `ta_handle_rim_proximity_pct`, `ta_handle_max_range_pct`) |
+| 4 | Rim recovery validator pré-BO + YAML | ✅ MET | `filters_v2_lsl.py:661-707` `_validate_rim_recovery` + `compute_signal_score` câblage downgrade pattern → AMBIGUOUS + YAML top-level `breakout_validation` (3 fields) |
+| 5 | b1 zone ascendante durable renforcé + YAML | ✅ MET | `scoring.py:_score_b1_trend` extension numpy.polyfit + drawdown gate + 3 fields YAML `b1_trend.pre_pattern_uptrend_weeks/min_slope_pct_per_week/max_pre_pattern_drawdown_pct`. Docstring rename note (alignement nom existant Strategist GO) |
+| 6 | Tests régression 7 cas + ground truth enrichi | ✅ MET | `tests/strategy/test_chartiste_fidelity_remediation.py` 23 NEW tests (TR1-TR14 + TestJeanYves7Cases parametrize + 2 fixture format). Fixture enrichie 10 → 24 entries (10 baseline + 7 Jean-Yves + 7 boundary). 1568 tests baseline passants (0 régression) |
+| 7 | Post clean re-backfill #7 taux FP Miss Monde ≤ 20% | 🚫 Hors scope Round 3 | Propriétaire authority — sequence RFC-6 confirmée : (a) merge Trader → main (b) `python scripts/backup_signals_db.py --source data/state.db` (c) `python scripts/backfill_signals_historical.py --no-fetch ...` (~5 min cache parquet) (d) audit visuel ~30-40 Miss Monde + ~150-180 score≥75 |
+
+### C. Tests baseline préservés — ZÉRO régression
+
+```
+PYTHONPATH=src python -m pytest tests/ -q
+============================== 1568 passed, 4 skipped, 1 warning in 79.66s
+```
+
+- **1568 tests passants** (vs **1545 baseline pré-DEC-050**)
+- **+23 NEW tests DEC-050** (14 unit + 7 Jean-Yves parametrize + 2 fixture format)
+- **0 régression** Phase 2-3-4
+- 4 skipped : weasyprint absent (2) + COR.LS parquet cache absent (2) — pre-DEC-050 conditional
+
+**Tests TS2 b1_gain_medium / b1_gain_high** : warmup ramp 60→100 ajouté pour
+satisfaire le NEW pre-pattern uptrend gate (slope ~0.77%/w > 0.5% threshold).
+Sans cette rampe le gate rejette correctement = behavior chartiste-fidèle
+attendu (rejette JEN.BR 2021 type post-crash recovery).
+
+### D. Coverage par fichier touché (engagement #6 ≥ 90%)
+
+Référence : [docs/audits/coverage_report_dec050_round3.md](docs/audits/coverage_report_dec050_round3.md)
+
+| Fichier | Cover global | Cover NEW DEC-050 | Engagement #6 |
+|---|---|---|---|
+| `config.py` | 99.3% | 100% (NEW = 3 fields + 1 class) | ✅ |
+| `scoring.py` | 90.3% | ~95%+ NEW (TR8-12) | ✅ |
+| `signals.py` | 87.4% | **100% NEW** (TR11 + Jinja render) | ✅ legacy missed déjà existant |
+| `filters_v2_lsl.py` | 76.2% | **95.3% NEW** (141/148 lignes) | ✅ ≥ 90% sur livré |
+
+**7 lignes NEW missed filters_v2_lsl.py** : 6 défensives documentées
+(early returns sur OHLCV impossibles) + 1 branch désactivation
+(`rim_recovery_pre_bo_weeks=0`). **Aucune vraie lacune** Round 3.
+
+Le 76.2% global filters_v2_lsl.py est dominé par code LEGACY pré-DEC-050
+(helpers Filter A v2, _evaluate_b5_bb_stables sub-branches, etc.) hors-scope
+brief module 44. **Engagement #6 s'applique au code LIVRÉ, pas à la
+couverture totale du fichier.**
+
+### E. Probe Option C pré-merge (RFC-6)
+
+Référence : [docs/audits/chartiste_fidelity_post_module_44_remediation.md](docs/audits/chartiste_fidelity_post_module_44_remediation.md)
+
+Script : `scripts/probe_chartiste_fidelity_fp_estimate.py` (read-only DB,
+SQLite `file:?mode=ro` defensive).
+
+**Empirical findings DB courante (post-DEC-049 clean re-backfill 8956 signaux)** :
+
+| Métrique | Valeur |
+|---|---|
+| Total signaux | 8956 |
+| Racines (cluster_root NULL) | 611 |
+| Racines score≥75 | 210 |
+| Racines Miss Monde score≥90 | 44 |
+| Signaux overflow >100 (raw) | 20 |
+| Racines overflow >100 | 1 (PPC 2014-03-14 score 103) |
+
+**Cross-reference 7 cas Jean-Yves audit 2026-05-17** :
+- ✅ 7/7 cas présents en DB avec score 100-103
+- ✅ 7/7 cas correctement identifiés comme FP problématiques actuels
+  (current band='miss_monde' vs expected='faible'|'partielle')
+- ✅ **W% pré-DEC-050 = 100%** = **CONFIRMATION empirique diagnose brief**
+
+**Sémantique W% — clarification** :
+- W% mesuré ici = **PRÉ-DEC-050** (DB courante)
+- W% Strategist GO RFC-6 ≤ 30% = **POST Option A backfill --no-fetch**
+- Cache parquet OHLCV non disponible localement worktree (Trader Agent #3
+  ne peut pas re-run scoring sur OHLCV réel) — le W% post-DEC-050 sera
+  mesuré par audit propriétaire post Option A backfill.
+- **100% pré-DEC-050 ≥ 70% threshold "confirmation diagnose"** → merge
+  + backup + Option A backfill autorisée par script (cf. §5 audit markdown).
+
+### F. Architecture clé livrée
+
+```
+┌─ RFC-1 anse detector (Bug #1) ─────────────────────────────┐
+│ _is_ta_handle_present(weekly, ref_date, cfg) → bool        │
+│   slice post cup_bottom → tail(max_weeks) →                │
+│   range/max < 12% AND tail_high >= right_rim * 0.95        │
+│                                                            │
+│ _detect_pattern_type AND-gate U-shape + handle :           │
+│   - U-shape OK + handle present → TA                       │
+│   - U-shape OK + handle absent + handle_required → AMBIGUOUS│
+│   - Threshold fallback zone grise → AMBIGUOUS (side-fix F3)│
+└────────────────────────────────────────────────────────────┘
+
+┌─ RFC-2 rim recovery validator (Bug #2) ────────────────────┐
+│ _validate_rim_recovery(weekly, ref_date, pivot, cfg) → bool│
+│   slice [ref_date - pre_bo_weeks, ref_date) → max close    │
+│   PASS si max_close >= pivot * (1 - tolerance)             │
+│                                                            │
+│ compute_signal_score câblage AVANT _evaluate_bonus_malus : │
+│   pattern.pattern_type ∈ {TA, TB} + rim_recovery FAIL      │
+│   → downgrade pattern → AMBIGUOUS (pas nouveau gate score) │
+└────────────────────────────────────────────────────────────┘
+
+┌─ RFC-3 b1 reinforcement (Bug #3) ──────────────────────────┐
+│ _score_b1_trend extension :                                │
+│   slice pré-pattern [duration-pre_weeks-1 ; duration-1]    │
+│   numpy.polyfit(deg=1) slope → reject si < 0.5%/sem        │
+│   max drawdown slice → reject si > 30% (exclus post-crash) │
+│   pre_pattern_uptrend_weeks=0 désactive (compat legacy)    │
+└────────────────────────────────────────────────────────────┘
+
+┌─ RFC-4 cap score 100 (Bug #4) ─────────────────────────────┐
+│ scoring.py:991 : min(scoring.total_max, raw_total) [YAML]  │
+│ signals.py:    _clamp_score_filter Jinja register          │
+│ 6 templates :  {{ score_total | clamp_score }}/100          │
+│ Slider :       Query(le=_SCORE_DISPLAY_MAX=100)            │
+│ Backward compat : 9 racines DB legacy 103-105 raw conservé │
+│                   display 100 (audit historique préservé)  │
+└────────────────────────────────────────────────────────────┘
+```
+
+### G. Modules 41-43 PRÉSERVÉS strict
+
+- ✅ Module 41 v2.1 (pivot lookback 32 sem) — `pivot.py` INCHANGÉ
+- ✅ Module 42 (drawdown TA 0.18) — `b3_pattern_type` fields existants INCHANGÉS
+- ✅ Module 42-bis (U-shape discriminant) — `_is_ta_ushape` INCHANGÉ
+- ✅ Module 43 (cluster dedup) — `cluster_dedup.py` + `scripts/dedup_clusters_temporel.py` INCHANGÉS
+- ✅ Schema additif strict (RFC-2 pattern module 40) — aucune migration DB destructive
+- ✅ Tests régression DEC-046/047bis/049 fixture entries (10 baseline) INCHANGÉES
+
+### H. Files modifiés / créés Round 3
+
+```bash
+$ git diff --stat 14505cc..HEAD
+ bridge/inbox-strategist.md                                         | 519 +++++++++++++++++++++++++
+ configs/strategy_shl_us_v2.0.yaml                                  |  44 ++-
+ docs/audits/chartiste_fidelity_post_module_44_remediation.md       |  79 ++++
+ docs/audits/coverage_report_dec050_round3.md                       | 117 ++++++
+ scripts/probe_chartiste_fidelity_fp_estimate.py                    | 384 ++++++++++++++++++
+ src/trader_bot/dashboard/endpoints/signals.py                      |  22 +-
+ src/trader_bot/dashboard/templates/signal_detail.html              |   8 +-
+ src/trader_bot/dashboard/templates/signals_list.html               |   4 +-
+ src/trader_bot/strategy/config.py                                  |  46 ++-
+ src/trader_bot/strategy/filters_v2_lsl.py                          | 140 ++++++-
+ src/trader_bot/strategy/scoring.py                                 | 105 ++++-
+ tests/strategy/fixtures/pivot_ground_truth.json                    | 380 +++++++++++++++++-
+ tests/strategy/test_chartiste_fidelity_remediation.py              | 500 ++++++++++++++++++++++++
+ tests/strategy/test_scoring.py                                     |  16 +-
+ 14 files changed
+```
+
+**13 fichiers code/config/tests + 1 bridge inbox** = scope contenu cohérent
+bucket M ~9.5h vs brief M ~5-8h (+18% haut bucket, accepté Strategist GO).
+
+### I. Workflow propriétaire post-handoff (RFC-6 sequence)
+
+**Étape 1 — Strategist audit Round 3** (= Jean-Yves canal /claude.ai) :
+1. Examiner 8 commits worktree `claude/thirsty-goldwasser-4cebf1` (0aa9130..bca0f78)
+2. Vérifier acquittement 7/7 critères DEC-050 + tests 1568 passing + coverage NEW ≥ 90%
+3. Décision GO/NO-GO merge vs Round 3.1 ajustement YAML
+
+**Étape 2 — Si GO merge propriétaire** :
+```cmd
+cd C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot
+git merge claude/thirsty-goldwasser-4cebf1 --no-ff -m "merge: DEC-050 module 44 chartiste fidelity remediation (RFCs 1-6 + Bugs #1-4)"
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py --tickers ADOC.PA,AOF.DE,COR.LS,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC --start 2010-01-01 --end 2025-12-31 --min-score 0 --no-fetch
+```
+
+**Étape 3 — Audit visuel propriétaire** :
+- Dashboard `/signals` mode défaut (Roots only + score≥75)
+- Volume attendu : ~8-12 Miss Monde (vs 44 actuel) + ~30-50 score≥75 (vs 210 actuel)
+- Probe propriétaire sur 10 racines score≥90 : taux FP empirique W%
+- Si W% ≤ 20% → ✅ DEC-050 FULL ACCEPTANCE → tag `v2.6.0-fidelity-restored`
+- Si W% > 20% → Round 3.1 tuning YAML (Strategist arbitrage défaults)
+
+### J. Risques R1-R8 — statut Round 3
+
+| Risque | Mitigation | Statut Round 3 |
+|---|---|---|
+| R1 régression Cluster A jan 2012 (ushape=true) | Test no-regress fixture entry préservée | ✅ Fixture entry inchangée, 1568 tests pass |
+| R2 régression Cluster B nov 2013 (must_detect) | Test no-regress fixture entry préservée | ✅ Fixture entry inchangée |
+| R3 over-rejection ATOSS slow burn | Test TS2 + TR8 b1 uptrend accepts canonical | ✅ TS2/TR8 pass avec ramp 60→100 |
+| R4 line 643 lenient → AMBIGUOUS impact volume | Audit Option C probe (1/44 Miss Monde overflow réel) | ✅ Audit livré, impact mesuré post-merge |
+| R5 backward compat 9 signaux DB 103-105 | Filter Jinja display-only + sort raw preserved | ✅ DB raw conservé, display 100 |
+| R6 fixture overload | 24 entries (10→24) reste lisible (~410 lignes JSON) | ✅ Validé valid JSON |
+| R7 tests Phase 2-3-4 baseline préservés | `pytest tests/` avant chaque commit | ✅ 1545 baseline + 23 NEW = 1568 = 0 régression |
+| R8 GF-1 no push | HEAD jamais push, branche worktree uniquement | ✅ HEAD bca0f78 worktree only |
+
+### K. Effort réel vs estimation Round 2
+
+| Item brief | Estimation Round 2 | Réel Round 3 | Écart |
+|---|---|---|---|
+| 1. Fixture | S ~1h | S ~30min | -50% (Item 2 cap a absorbé) |
+| 2. Cap score | S ~1h | S ~45min | -25% |
+| 3. Anse + F3 | M ~2h | M ~1.5h | -25% |
+| 4. Rim recovery | M ~2h | M ~1h | -50% |
+| 5. b1 reinforcement | M ~1.5h | M ~1.5h + 30min fix TS2 | +ramp |
+| 6. Tests 14 NEW | M ~2h | M ~1.5h | -25% |
+| 7. Probe + audit | (hors brief) | S ~45min | NEW |
+| 8. Coverage report | (hors brief) | S ~30min | NEW (engagement #6) |
+| **Total Trader** | **M ~9.5h** | **M ~7.5h** | **-21%** |
+
+**Effort réel inférieur estimation Round 2** — fluidité due à RFC-1 Option A
+séparée (pas refactor _is_ta_ushape) + scipy fallback numpy.polyfit déjà dispo
++ pattern de downgrade via `dataclass.__class__()` direct.
+
+### L. Sub-questions Q-RFC1..6 — statuts post-implementation
+
+| Q-RFC | Recommandation Round 2 | Décision Strategist | Implementation Round 3 |
+|---|---|---|---|
+| Q-RFC1 kill-switch | OUI default true | ✅ Accordé | `ta_handle_required: true` YAML + escape hatch false |
+| Q-RFC2 boolean b1 | NON Round 3 | ✅ Accordé | `_evaluate_b1_v2` boolean INCHANGÉ, RFC-3 sur scored path uniquement |
+| Q-RFC4 display vs DB col | Filter Jinja suffit | ✅ Accordé | Filter Jinja `_clamp_score_filter` + write-side YAML, pas de colonne DB |
+| Q-RFC5 14 NEW tests | OUI couvre 7+4+3 | ✅ Accordé | **23 tests livrés** (TR1-14 + 7 JY parametrize + 2 fixture) |
+| Q-RFC6 séquence | Probe pré-merge + Option A post | ✅ Accordé | Probe livré (Item 7), Option A propriétaire authority |
+| Q-RFC3 sub : rename `_score_b1_trend` | OUI cohérence | ✅ Accordé | Rename docstring note ajoutée scoring.py:_score_b1_trend |
+
+### M. Discipline #4-bis + Engagement #6 + Standing orders
+
+- ✅ **GF-1 absolu** : HEAD `bca0f78` jamais push worktree thirsty-goldwasser-4cebf1
+- ✅ **GF-8 #4-bis** : Round 2 pre-code review livré AVANT toute écriture
+- ✅ **Engagement #6** : coverage report par fichier livré dans handoff (95.3% NEW ≥ 90%)
+- ✅ **Modules 41-43 PRÉSERVÉS** strict (zéro touch dedup + scoring v2.1 + pivot lookback)
+- ✅ **Schema additif** : RFC-4 Option A read-side filter, pas ALTER UPDATE DB
+- ✅ **YAML config-driven** : 5 + 3 + 3 + 1 = 12 NEW fields YAML avec defaults conservateurs
+- ✅ **Backup DB** : sequence RFC-6 propriétaire authority, Trader livre Option C audit pré-merge
+- ✅ **Tests pytest pass localement** : 1568/1568 avant handoff
+
+### N. Decision tree post-Round 3
+
+⏭ **Strategist verdict ACCEPTANCE DEC-050** :
+- Si 7/7 critères MET → DEC-050 FULL ACCEPTANCE → propriétaire merge + backup + Option A backfill → audit visuel
+- Si concerns mineures → DEC-050 CONDITIONAL ACCEPTANCE (X/7 local + propriétaire backfill conditional)
+- Si problème majeur → escalation Round 3.1 tuning YAML
+
+⏭ **Propriétaire workflow post-Strategist GO** :
+1. Merge `claude/thirsty-goldwasser-4cebf1` → `main` (GF-1 propriétaire authority)
+2. `python scripts/backup_signals_db.py --source data/state.db`
+3. `python scripts/backfill_signals_historical.py --no-fetch ...` (~5 min)
+4. Audit visuel ~30-40 Miss Monde + ~150-180 score≥75 dashboard
+5. Si W% ≤ 20% → tag local `v2.6.0-fidelity-restored`
+6. Si W% > 20% → Round 3.1 escalation Strategist
+
+### O. Roadmap post-DEC-050
+
+- Module 38 exits LSL escalier 6 tactiques (pré-condition Jean-Yves lock release DEC-019/020/024)
+- Paper trading IBKR univers européen + US (Phase 4 unblocked)
+- Roadmap Option C Étape 14 close → Étape 15 (post-DEC-050 acceptance)
+
+**10ème FULL ACCEPTANCE Trader visée** (DEC-042+044+045+046+046bis+046ter+047+048+049+050).
+
+**36ème cycle bidirectionnel #4-bis Phase 7-13sexies (88ème cumulé)**.
+
+⏸ Attente Strategist verdict ACCEPTANCE Round 3 DEC-050 module 44.
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD bca0f78, GF-1 strict)
