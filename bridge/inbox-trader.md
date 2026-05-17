@@ -15806,3 +15806,81 @@ Prochaines actions :
 Roadmap Option C Étape 13 close. Phase 13quinquies clôturée.
 ```
 
+
+---
+
+## 2026-05-17 — Brief module 44 — Remédiation chartiste fidélité TA/TB (post-audit propriétaire)
+
+```
+🚨 ESCALATION STRATEGIST — finding critique post DEC-049
+
+Audit visuel propriétaire 2026-05-17 sur 5 premiers Miss Monde score
+100+ (post clean re-backfill 8956 signaux DB 1.00x duplication) :
+80% faux positifs catastrophiques.
+
+| Ticker  | BO          | Score | Verdict propriétaire                       |
+|---------|-------------|-------|--------------------------------------------|
+| PPC     | 2014-03-14  | 103   | ❌ Fin tasse ne rejoint pas pivot + score >100 |
+| AOF.DE  | 2025-06-06  | 100   | ❌ Ni TA ni TB                             |
+| JEN.BR  | 2021-06-18  | 100   | ❌ Pas de zone ascendante préalable        |
+| HYQ.DE  | 2016-05-27  | 100   | ❌ Tasse sans anse (= U-shape, pas TA)     |
+| COR.LS  | 2015-01-30  | 100   | ⚠️ OK partiellement                        |
+
+Verdict propriétaire : « le moteur détecte moins bien qu'avant ».
+
+4 bugs algo identifiés :
+  Bug #1 — Critère anse (handle) TOTALEMENT absent du detector TA
+           (TA = Tasse-ET-Anse Miss_Monde p.7, le code ne valide
+           que la tasse via _is_ta_ushape() module 42-bis)
+  Bug #2 — Critère lèvre droite ≈ pivot avant BO ABSENT (mini-base
+           pré-cassure non vérifiée)
+  Bug #3 — b1 zone ascendante préalable trop permissive (récupération
+           post-crash 36→19→30 EUR validée comme uptrend pour JEN.BR)
+  Bug #4 — Score overflow cap 110 (pas 100) — affichage "X/100"
+           trompeur (PPC 103/100). 9 signaux racines score 103-105
+           détectés.
+
+Brief complet : docs/briefs/brief_module_44_chartiste_fidelity_remediation_v1_0.md
+
+Scope : 6 items M ~5-8h Trader
+  1. Audit ground truth fixture quantitatif faux positifs (S ~1h)
+  2. Cap score_total à 100 backward compat (S ~30 min)
+  3. Anse (handle) detector TA + YAML (M ~2h)
+  4. Rim recovery validator pré-BO + YAML (M ~1-2h)
+  5. b1 zone ascendante durable renforcé + YAML (S ~1h)
+  6. Tests régression 5 cas + ground truth enrichi (M ~1-2h)
+
+7 conditions DEC-050 acceptance, cible empirique :
+  → Taux faux positifs Miss Monde ≤ 20% (vs 80% actuel) sur audit
+    10 racines score≥90 post-remédiation Trader Round 3.
+
+Rappels critiques :
+  - GF-1 : no push sans propriétaire
+  - GF-8 #4-bis : grep authoritative scoring → filters_v2_lsl →
+    persistence → dashboard
+  - Modules 41-43 PRÉSERVÉS strict (dedup module 43 fonctionne)
+  - Schema additif seulement, YAML config-driven
+  - Backup DB obligatoire AVANT re-run backfill #7
+
+État DB courant (post DEC-049 + clean re-backfill) :
+  - 8956 signaux total
+  - 611 racines (réduction 93.18%)
+  - 210 racines score≥75 (dashboard défaut)
+  - 44 Miss Monde score≥90
+  - 1.00x duplication (clean)
+
+Workflow Round 2 attendu :
+  - Pre-code review Trader avec RFCs sur :
+    * Approche anse detector (rim proximity vs separate mini-base)
+    * Rim recovery position (compute_signal_score vs validate_breakout_chartiste)
+    * b1 reinforcement (slope linregress vs simple gain%)
+    * Cap score migration (DB column vs display only)
+  - GO Round 3 implementation Strategist
+
+Roadmap : Module 44 = Étape 14 Option C. Si DEC-050 OK → tag
+v2.6.0-fidelity-restored → module 38 exits LSL escalier (pré-condition
+lock release DEC-019/020/024).
+
+⏸ Trader Agent #2 acquittement Round 2 attendu.
+```
+
