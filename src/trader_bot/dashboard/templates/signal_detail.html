@@ -350,20 +350,44 @@
       // Pas de marker séparé : c'est la price line solide qui porte le label.
       // (Implémenté via _drawOriginLine ci-dessous, pas un marker.)
       // 2a — début pattern TB / début tasse TA — bleu.
-      // R13 2026-05-16 — Jean-Yves : supprimer cercle visible, garder
-      // le ▶ unicode au-dessus de la candle + texte "2a — Début pattern"
-      // qui s'étend à droite. LWC v4 limitation : color s'applique au
-      // shape ET au text simultanément (pas de textColor séparé). Donc
-      // workaround : shape square + size 1 (minimum visible = petit
-      // carré quasi-discret), couleur préservée pour text. Solution
-      // propre = custom ISeriesPrimitive (out-of-scope module 42).
+      // R14 2026-05-16 — Jean-Yves : SUPPRIMER cercle visible, garder
+      // ▶ au-dessus de la candle + "2a — Début pattern" à droite dans
+      // l'espace retracement (pas au-dessus de candle "1 Fin hausse").
+      //
+      // Solution : 2 markers séparés à 2 dates différentes (LWC v4
+      // limitation = 1 shape+text par marker, color s'applique aux deux) :
+      // - Marker A : ▶ sur candle 2a (size 0 = shape invisible, juste
+      //   le caractère unicode ▶ rendu via text)
+      // - Marker B : "2a — Début pattern" sur candle 2a+4sem (~milieu
+      //   retracement, label dans zone libre)
       if (anno2a) {
         markers.push({
           time: anno2a, position: "aboveBar",
-          color: "#1a73e8", shape: "square",
-          text: "▶ 2a — Début pattern",
-          size: 1,
+          color: "#1a73e8", shape: "circle",
+          text: "▶",
+          size: 0,
         });
+        // Label décalé +4 sem dans zone retracement.
+        var anno2aDate = new Date(anno2a + "T00:00:00Z");
+        var labelTime = new Date(anno2aDate.getTime() + 4 * 7 * 86400000)
+          .toISOString().slice(0, 10);
+        // Vérifie que labelTime existe dans les candles (alignement W-FRI).
+        // Si pas exact, prend la candle la plus proche.
+        var labelCandle = null;
+        for (var i = 0; i < candles.length; i++) {
+          if (candles[i].time >= labelTime) {
+            labelCandle = candles[i];
+            break;
+          }
+        }
+        if (labelCandle) {
+          markers.push({
+            time: labelCandle.time, position: "aboveBar",
+            color: "#1a73e8", shape: "circle",
+            text: "2a — Début pattern",
+            size: 0,
+          });
+        }
       }
       // 2b — fin pattern TB (pré-BO) / début anse (TA) — bleu.
       if (anno2b) {
