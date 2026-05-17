@@ -195,6 +195,20 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
     ushape_rim_equality_pct: float = 0.05
     ushape_cup_bottom_min_position: float = 0.30
     ushape_cup_bottom_max_position: float = 0.70
+    # DEC-050 module 44 / RFC-1 — anse (handle) detector + side-fix F3.
+    # source: brief module 44 §1 Bug #1 + LSL Miss_Monde p.7 convention
+    # TA = Tasse-ET-Anse. Pre-DEC-050 le _is_ta_ushape ne validait que
+    # la tasse (rim + cup_bottom + drawdown) sans exiger la poignée
+    # finale. Le _is_ta_handle_present add-on scan une mini-base 2-6
+    # sem près de la lèvre droite pré-BO (range/max < 12% + tail_high
+    # ≥ right_rim * (1 - rim_proximity)). Kill-switch defensive
+    # ta_handle_required: true par défaut, false toggle YAML pour
+    # escape hatch over-rejection Round 3.1 propriétaire.
+    ta_handle_required: bool = True
+    ta_handle_min_weeks: int = 2
+    ta_handle_max_weeks: int = 6
+    ta_handle_rim_proximity_pct: float = 0.05
+    ta_handle_max_range_pct: float = 0.12
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):

@@ -96,6 +96,22 @@ charter_v2_lsl:
       ushape_rim_equality_pct: 0.05            # source: DEC-047bis (left_rim ≈ right_rim ± 5%)
       ushape_cup_bottom_min_position: 0.30     # source: DEC-047bis (cup_bottom middle 30%-70%)
       ushape_cup_bottom_max_position: 0.70     # source: DEC-047bis
+      # source: DEC-050 module 44 / RFC-1 — anse (handle) detector +
+      # side-fix F3. Bug #1 brief : TA = Tasse-ET-Anse Miss_Monde p.7,
+      # le _is_ta_ushape pré-DEC-050 ne validait que la tasse sans la
+      # poignée finale. _is_ta_handle_present scan une mini-base 2-6
+      # sem près de la lèvre droite pré-BO. Kill-switch defensive
+      # ta_handle_required: true (chartiste-fidèle) ; toggle false
+      # disponible escape hatch Round 3.1 propriétaire over-rejection.
+      # Cas brief : HYQ.DE 2016-05-27 (tasse-sans-anse) → AMBIGUOUS.
+      # Side-fix F3 : zone grise drawdown∈(0.10, 0.18) sans U-shape →
+      # AMBIGUOUS au lieu de "TA lenient" (cas AOF.DE 2025-06-06
+      # verdict propriétaire "ni TA ni TB").
+      ta_handle_required: true
+      ta_handle_min_weeks: 2
+      ta_handle_max_weeks: 6
+      ta_handle_rim_proximity_pct: 0.05        # 5% sous rim droite OK
+      ta_handle_max_range_pct: 0.12            # plage anse max 12%
 
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:
