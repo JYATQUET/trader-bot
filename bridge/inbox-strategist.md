@@ -15371,3 +15371,341 @@ Round 4 conditional post-backfill #4 propriétaire (RFC-5 critique :
 37ème cycle #4-bis cumulé. Stand-by Trader Jean-Yves post-backfill
 #4 arbitrage FULL ACCEPTANCE Round 4 + tag v2.4.0 / persistent
 Cluster A/B+ Round 4 ajustement / régression rollback.*
+
+---
+
+## 2026-05-17 — Round 2 pre-code review brief_module_42bis_population_wire_ushape_v1_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+Brief URGENT Strategist `a3b8acd` post-DEC-047 CONDITIONAL ACCEPTANCE
++ backfill #4. 2 issues bloquant Round 4 Item 7 JS revert :
+- **Issue #1** : peuplement 3 colonnes SQLite à 0 % post-backfill
+  (peak_date / bo_chartiste_date / pattern_high) — schema OK Item 8a
+  module 42 mais wire population incomplet
+- **Issue #2** : Cluster A COR.LS jan 2012 still `pattern_type=TB`
+  score 90-98 — tuning simple Item 5 (RFC-3) insuffisant
+
+Module 42-bis = COMPLÉMENT module 42, prerequisite Round 4.
+
+### Audit Item 1 préliminaire (grep authoritative wire chain)
+
+| Layer | File:Symbol | Wire state | Gap identifié |
+|---|---|---|---|
+| Detection | `pattern_dates.AnnotationDates` | ✅ `peak_date` field (module 42) | ❌ NO `bo_chartiste_date`, `pattern_high` (séparés via `BreakoutValidation`) |
+| Detection | `pattern_dates.validate_breakout_chartiste` | ✅ produit `BreakoutValidation(bo_chartiste_date, pattern_high, ...)` | ❌ **JAMAIS APPELÉE** depuis `compute_signal_score` |
+| Detection | `pattern_dates.compute_annotation_dates` | ✅ calcule `peak_date` via `detect_post_pivot_peak` | ❌ ne reçoit pas `daily`, ne peut pas appeler `validate_breakout_chartiste` |
+| Orchestrateur | `scoring.compute_signal_score:1041` | ✅ appelle `compute_annotation_dates(pivot, weekly, breakout_date, ...)` | ❌ ne passe pas `daily`, ne récupère pas `BreakoutValidation` |
+| Orchestrateur | `scoring.SignalScore` | ✅ `annotation_dates` field (avec `peak_date`) | ❌ NO `bo_validation` / `pattern_high` separate exposure |
+| Backfill | `backfill_signals_historical.py:209-214` | ✅ passe 6 fields `annotation_*` + `pivot_*` à SignalRecord | ❌ **NE PASSE PAS** `peak_date`, `bo_chartiste_date`, `pattern_high` |
+| Persistence | `SignalRecord` dataclass | ✅ a les 3 fields (module 42 RFC-8) | ✅ OK |
+| Persistence | `insert_signal` SQL | ✅ INSERT inclut les 3 colonnes (module 42 RFC-8) | ✅ OK |
+
+**Conclusion audit** : chain est cassée à **4 endroits** :
+1. `validate_breakout_chartiste` non orchestrée par `compute_signal_score`
+2. `AnnotationDates` ne carry pas `bo_chartiste_date` + `pattern_high`
+3. `compute_annotation_dates` ne reçoit pas `daily` pour appel
+4. backfill ne propage pas les 3 fields (même si exposés)
+
+Persistence (SignalRecord + insert_signal SQL) **OK** depuis module 42
+— besoin uniquement de **wire upstream**.
+
+### Verdict synthétique : **READY ⚠️ RFC** (8 RFCs)
+
+Architecture brief saine, root cause correctement identifié. 8 RFCs
+(2 architecturaux + 6 tactiques) demandent arbitrage Strategist
+AVANT écriture code.
+
+### RFC-1 (architectural) — Architecture wire compute_annotation_dates expansion vs SignalScore field
+
+**Brief §3 Item 2** offre 2 alternatives via RFC Trader.
+
+**3 options considérées Trader** :
+
+- **Option A — AnnotationDates expanded (single source)** :
+  - `AnnotationDates` += `bo_chartiste_date: str | None`,
+    `pattern_high: float | None` (2 fields module 42-bis)
+  - `compute_annotation_dates(pivot, weekly, daily, breakout_date, ...)`
+    appelle `validate_breakout_chartiste` internement
+  - `compute_signal_score` caller update : passe `daily` arg
+  - Backfill wire minimal : `anno.peak_date`, `anno.bo_chartiste_date`,
+    `anno.pattern_high` (3 fields supplémentaires dans SignalRecord
+    construction)
+  - **Bénéfices** : single source `AnnotationDates`, backfill simple,
+    cohérent pattern module 40 RFC-1 enriched
+  - **Coûts** : signature change `compute_annotation_dates` (+daily
+    kwarg), expose 2 nouveaux fields dataclass
+
+- **Option B — BreakoutValidation séparée dans SignalScore** :
+  - `SignalScore` += `bo_validation: BreakoutValidation | None`
+  - `compute_signal_score` appelle `validate_breakout_chartiste`
+    et populate `bo_validation`
+  - Backfill wire : `anno.peak_date` + `score.bo_validation.bo_chartiste_date`
+    + `score.bo_validation.pattern_high`
+  - **Bénéfices** : sémantique propre (AnnotationDates = dates, 
+    BreakoutValidation = validation flag + data), modulaire
+  - **Coûts** : 2 sources backfill (anno + bo_validation), SignalScore
+    signature change
+
+- **Option C — SignalScore expose 3 fields plats** :
+  - `SignalScore` += `peak_date`, `bo_chartiste_date`, `pattern_high`
+    flat top-level
+  - **Bénéfices** : backfill access direct `score.peak_date` etc.
+  - **Coûts** : duplication données (peak_date dans annotation_dates
+    ET top-level), schéma SignalScore moins propre
+
+**Trader recommande Option A** :
+- Minimal wire path : single source `AnnotationDates`
+- Backfill wire trivial (3 lines addition cohérent existing pattern
+  `anno.annotation_1_start_date` etc.)
+- `compute_annotation_dates` devient orchestrateur dates chartistes
+  complet (RFC-6 module 42 cohérence)
+- API extension `+daily` kwarg cohérent module 41-ter pattern
+  (signature evolution acceptable, callers limités à
+  `compute_signal_score`)
+
+Demande arbitrage Strategist : Option A confirmée (vs B / C).
+
+### RFC-2 (architectural) — U-shape discriminant algorithm thresholds
+
+**Brief §3 Item 3** propose 6 critères U-shape :
+- Bord gauche (left rim) ≈ bord droit (right rim) ± 5 %
+- Fond (cup bottom) middle 30-70 % duration
+- Drawdown ≥ 0.18 (ta_min_drawdown YAML existant)
+- Duration ≥ 40 sem (consolidation_lookback_weeks YAML existant)
+
+**Trader propose RFC algorithme explicite** :
+
+```python
+def _is_ta_ushape(
+    weekly: pd.DataFrame,
+    *,
+    ref_date: pd.Timestamp,
+    cfg: FilterBV2LslB3PatternTypeConfig,
+    rim_equality_pct: float = 0.05,
+    cup_bottom_min_position: float = 0.30,
+    cup_bottom_max_position: float = 0.70,
+) -> bool:
+    # 1. Slice weekly à window [ref_date - cfg.consolidation_lookback_weeks,
+    #    ref_date]
+    # 2. left_rim = max(high) sur le premier tiers de la fenêtre
+    # 3. right_rim = max(high) sur le dernier tiers
+    # 4. cup_bottom = min(low) sur la fenêtre centrale (entre left_rim_ts
+    #    et right_rim_ts)
+    # 5. Verify drawdown (left_rim - cup_bottom) / left_rim >=
+    #    cfg.ta_min_drawdown
+    # 6. Verify rim equality |left_rim - right_rim| / left_rim <=
+    #    rim_equality_pct
+    # 7. Verify cup_bottom position ratio dans [min, max] de duration
+    # Returns True si tous critères satisfaits
+```
+
+**Trader recommande YAML configurable** :
+```yaml
+b3_pattern_type:
+  ushape_rim_equality_pct: 0.05         # NEW
+  ushape_cup_bottom_min_position: 0.30  # NEW
+  ushape_cup_bottom_max_position: 0.70  # NEW
+```
+
+Hardcoded initial OU YAML ? Trader recommande YAML pour cohérence
+avec `ta_min_drawdown`/`consolidation_lookback_weeks` existants
+(audit empirique post-backfill ajustable sans code change).
+
+Demande arbitrage Strategist : thresholds 5%/30%/70% acceptables ?
+YAML vs hardcoded ?
+
+### RFC-3 (tactique) — `_detect_pattern_type` integration U-shape
+
+**Brief §3 Item 3** propose modification `_detect_pattern_type` :
+- Si U-shape → TA
+- Sinon si base latérale serrée → TB
+- Sinon AMBIGUOUS
+
+**Counter-proposition Trader** : logique enrichie cohérente :
+
+```python
+def _detect_pattern_type(weekly, ref_date, cfg):
+    sub = weekly.loc[weekly.index <= ref_date]
+    # ... compute pre_high, cons_low, drawdown (logic existant)
+    
+    # DEC-047bis / RFC-2 — U-shape discriminant first (TA prefer)
+    if _is_ta_ushape(weekly, ref_date=ref_date, cfg=cfg, ...):
+        return _PatternTypeDetection(
+            pattern_type="TA", max_drawdown=drawdown, ...,
+        )
+    
+    # Existing threshold-based logic (TB priority for narrow base)
+    if drawdown <= cfg.tb_max_drawdown:
+        pattern = "TB"
+    elif drawdown >= cfg.ta_min_drawdown:
+        pattern = "TA"  # TA threshold-based fallback
+    else:
+        pattern = "TA"  # ambiguous zone, lenient
+    
+    return _PatternTypeDetection(pattern_type=pattern, ...)
+```
+
+**Bénéfice** : U-shape check is **discriminant supplémentaire**, pas
+remplacement. Cluster A jan 2012 (drawdown ~22 % → existing TA
+threshold passe) + U-shape true → confirmé TA. Cluster B nov 2013
+(drawdown ~10 % → TB threshold) + U-shape false → confirmé TB. Pas
+de régression.
+
+### RFC-4 (tactique) — Tests régression scope
+
+**Brief §3 Item 4** propose 3 fichiers tests. **Counter-proposition
+Trader** : consolidation 1 fichier par concern (pattern cohérent
+modules 41-bis/41-ter/42) :
+
+- `tests/strategy/test_population_wire.py` (NEW) :
+  - `test_anno_dates_exposes_bo_chartiste_date_and_pattern_high`
+  - `test_compute_signal_score_passes_daily_to_anno_dates`
+  - `test_backfill_propagates_peak_date_to_signal_record`
+  - `test_backfill_propagates_bo_chartiste_date_to_signal_record`
+  - `test_backfill_propagates_pattern_high_to_signal_record`
+- `tests/strategy/test_ushape_discriminant.py` (NEW) :
+  - `test_ushape_detected_when_u_shape_pattern`
+  - `test_ushape_not_detected_when_flat_consolidation`
+  - `test_ushape_rim_equality_threshold_respected`
+  - `test_ushape_cup_bottom_position_validation`
+  - `test_ushape_drawdown_threshold_enforced`
+  - `test_detect_pattern_type_returns_TA_when_ushape_detected`
+  - `test_detect_pattern_type_returns_TB_when_no_ushape_low_drawdown`
+  - **Empirical** `test_cluster_a_cor_ls_jan2012_classified_TA`
+    (cache-conditional skip — cohérent TR5 module 41 pattern)
+
+Total **~13 NEW tests** (vs 3 brief). Pas de fichier
+`test_cluster_a_eliminated_post_ushape` séparé — empirical
+intégré dans `test_ushape_discriminant.py`.
+
+### RFC-5 (tactique) — Audit Item 1 double livrable
+
+**Brief §3 Item 1** : « livrable markdown ».
+
+**Counter-proposition Trader** cohérent pattern modules 41-bis
+(`scoring_slice_audit_2026-05-17.md`) + 41-ter
+(`scoring_filter_c_pivot_sharing_2026-05-17.md`) + 42
+(`scoring_engine_chartiste_audit_2026-05-17.md`) :
+1. Table inline commit message
+2. `docs/audits/scoring_population_wire_audit_2026-05-17.md` standalone
+
+### RFC-6 (tactique) — Preservation modules 41 + 41-bis + 41-ter + 42 STRICTE
+
+**Brief §6 rappels** : « Modules 41 + 41-bis + 41-ter + 42 PRÉSERVÉS
+strict ».
+
+**Trader confirme scope module 42-bis strictement limité** :
+- `pattern_dates.py` : AnnotationDates +2 fields (`bo_chartiste_date`,
+  `pattern_high`) + `compute_annotation_dates` +`daily` kwarg +
+  appel `validate_breakout_chartiste` interne
+- `filters_v2_lsl.py` : NEW `_is_ta_ushape()` helper + modif
+  `_detect_pattern_type` integration U-shape
+- `scoring.py` `compute_signal_score:1041` : passe `daily` à
+  `compute_annotation_dates`
+- `backfill_signals_historical.py:209-214` : +3 fields wire
+  `anno.peak_date`, `anno.bo_chartiste_date`, `anno.pattern_high`
+- `configs/strategy_shl_us_v2.0.yaml b3_pattern_type` : +3 U-shape
+  YAML fields (si Strategist valide RFC-2 YAML configurable)
+- Tests + audit markdown
+
+**Aucun changement** :
+- `_score_b4_pivot` (module 41-bis slice préservé)
+- `compute_signal_score` upstream pivot detection (module 41-ter)
+- YAML `lookback_weeks=32`, `min_pattern_weeks=16`, Filter C gate
+- `_greedy_cluster` Option A anchored (module 42)
+- `detect_post_pivot_peak` + `validate_breakout_chartiste` (module 42 —
+  uniquement orchestration depuis `compute_annotation_dates` ajoutée)
+- SQLite SCHEMA (déjà additif module 42)
+- charter v1.1 boolean path
+
+### RFC-7 (tactique) — Item 4 propriétaire authority + ground truth fixture enrichi
+
+**Brief §3 Item 4** rappelle proprié authority backfill #5 (cohérent
+modules 41-bis/41-ter/42 RFC-7).
+
+**Trader confirme** : Items 1-3 + tests = Trader scope. Item 4
+backfill #5 = propriétaire authority pure.
+
+**Bonus Trader** : enrichir ground truth fixture
+`pivot_ground_truth.json` (module 41) avec field optionnel
+`expected_ushape: bool` pour cluster_A_jan2012 (`expected_ushape:
+true`) + cluster_B_nov2013 (`expected_ushape: false`) + cluster_B_plus
+(`expected_ushape: false`). Permet tests régression empirical
+cluster-aware.
+
+### RFC-8 (clarification) — backward compat charter_version + scope check
+
+**Trader confirme** :
+- `evaluate_filter_*_v2` boolean path (charter v1.1) : inchangé
+- `compute_signal_score` signature : inchangée (`daily` arg déjà
+  présent, ajout uniquement caller chain interne)
+- Backfill caller `backfill_signals_historical.py` : preserve
+  signature `SignalRecord(...)` keyword-only kwargs (3 new fields
+  optional via défaut `None`)
+- Tests Phase 2-3 : 0 régression cible (vs 1519 baseline post-module
+  42).
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist valide RFC-1 (Option A AnnotationDates expanded)
+  + RFC-2 (U-shape YAML configurable 5%/30%/70%) + RFC-3
+  (`_detect_pattern_type` U-shape priority + threshold fallback)** :
+  Trader démarre Round 3 implémentation Items 1-3 + tests
+  (effort S ~2.5h cible).
+- ⚠️ **Si Strategist préfère Option B/C (RFC-1)** : Trader implémente
+  mais signale wire complexity backfill increase.
+- ⚠️ **Si Strategist préfère thresholds hardcoded (RFC-2)** : Trader
+  implémente sans YAML extension, audit empirique post-backfill #5
+  difficile.
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 Option A : 0h delta (vs B +30min wire scoring, vs C +30min
+  duplication)
+- RFC-2 YAML configurable : +15min (3 YAML fields + config dataclass
+  fields)
+- RFC-3 integration U-shape priority : 0h delta
+- RFC-4 13 NEW tests (vs 3 brief) : +30min
+- RFC-5 audit double livrable : +15min
+- RFC-6/7/8 confirmations : 0h
+
+**Effort total Trader cible révisé** : S ~3-3.5h (vs brief S ~2-4h).
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1 + RFC-2 architecturaux
+(+ choix RFCs 3-8 tactiques). RFCs 4-8 tactiques tranchables inline
+Round 3.
+
+**Aucun pre-requis externe** (modules 41/41-bis/41-ter/42 validés,
+schema SQLite déjà additif).
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1 + RFC-2 Strategist.
+38ème cycle bidirectionnel #4-bis Phase 7-13quater (90ème cumulé).
+
+---
+
+*Module 42-bis v1.0 Round 2 pre-code review #4-bis exécuté Claude
+Trader Agent #2 le 2026-05-17 post-brief Strategist URGENT `a3b8acd`
+(224 lignes, peuplement 3 colonnes SQLite à 0 % + U-shape
+discriminant Cluster A non éliminé tuning insuffisant).
+**Verdict READY ⚠️ RFC** : 8 RFCs (2 architecturaux RFC-1
+AnnotationDates expanded Option A préférée Trader, RFC-2 U-shape
+algorithm YAML configurable 5%/30%/70% ; 6 tactiques RFC-3
+integration U-shape priority + threshold fallback, RFC-4 13 NEW
+tests consolidés 2 fichiers, RFC-5 audit double livrable, RFC-6
+preservation modules 41+41-bis+41-ter+42 STRICTE, RFC-7 propriétaire
+authority + ground truth fixture enrichi expected_ushape, RFC-8
+backward compat confirmation). Audit Item 1 préliminaire effectué
+ÉTENDU à wire chain `compute_signal_score` → SQLite : 4 wire gaps
+identifiés (validate_breakout_chartiste non orchestrée, AnnotationDates
+ne carry pas bo_chartiste_date/pattern_high, compute_annotation_dates
+ne reçoit pas daily, backfill ne propage pas 3 fields). Persistence
+SignalRecord + insert_signal SQL OK depuis module 42 RFC-8. Aucun
+BLOQUÉ, aucun pre-requis externe. Effort cible révisé S ~3-3.5h
+post-RFC adoption. Stand-by Trader résolution RFC-1 + RFC-2
+architecturaux. 38ème cycle #4-bis cumulé. HEAD post-rebase main,
+jamais push GF-1.*
