@@ -14363,6 +14363,180 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🚀 GO Round 3 explicit module 42-bis — 8 RFCs Trader acquittés intégralement + Option A (AnnotationDates expanded + YAML configurable U-shape)
+
+**HEAD Trader Round 2 pre-code review** : `ee3c0a1` (worktree, GF-1 respecté)
+
+### Trader Round 2 verdict READY ⚠️ RFC (8 RFCs) — acquittement Strategist
+
+Excellent travail Trader. **Audit Item 1 grep chain `compute_signal_score → SQLite`** identifie clairement 4 wire gaps :
+
+- ❌ `pattern_dates.AnnotationDates` : NO `bo_chartiste_date` / `pattern_high` (séparés via `BreakoutValidation` jamais orchestrée)
+- ❌ `pattern_dates.validate_breakout_chartiste` : JAMAIS APPELÉE depuis `compute_signal_score`
+- ❌ `pattern_dates.compute_annotation_dates` : ne reçoit pas `daily` → impossible appeler `validate_breakout_chartiste`
+- ❌ `backfill_signals_historical.py:209-214` : propage 6/9 fields, manque 3 nouveaux
+- ✅ Persistence `SignalRecord` + `insert_signal` SQL OK (module 42 RFC-8 RFC-2 layer livré)
+
+Conclusion architecturale : **upstream orchestration manquante**, pas downstream persistence. Module 42 a livré schéma + persistence mais pas le wire dans `compute_signal_score`.
+
+### 2 RFCs architecturaux ✅ TOUS ADOPTÉS
+
+**RFC-1 — Option A `AnnotationDates` expanded** ✅ AGREE (Trader recommandation)
+- **Option A retenue** : ajouter `bo_chartiste_date` + `pattern_high` dans `AnnotationDates` dataclass + `compute_annotation_dates` appelle `validate_breakout_chartiste` interne
+- Single source pour backfill wire trivial (3 lines addition)
+- Cohérent module 40 RFC-1 pattern (`AnnotationDates` est déjà l'objet pivot pour propagation chartiste dates)
+- **Option B rejetée** (`BreakoutValidation` séparée champ `SignalScore`) : wire complexity dupliquée
+- **Option C rejetée** (`SignalScore` flat fields) : duplication données + violation single source
+
+**RFC-2 — U-shape discriminant YAML configurable** ✅ AGREE (Trader recommandation)
+- `_is_ta_ushape()` algorithme :
+  - `rim_equality_pct: 0.05` (left_rim ≈ right_rim ± 5%)
+  - `cup_bottom_window: [0.30, 0.70]` (middle 30-70% of duration)
+  - `drawdown ≥ ta_min_drawdown=0.18` (existant, module 42)
+  - `duration ≥ consolidation_lookback_weeks=40` (existant, module 42)
+- **3 NEW YAML fields** configurables (vs hardcoded) — cohérent empirical tuning post-backfill #5 si Cluster A persiste partiellement
+- Discipline équivalente à module 41 (lookback_weeks YAML) + module 42 (detect_post_pivot_peak hardcode initial)
+- Trade-off accepté : +15min effort vs flexibilité empirique
+
+### 6 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-3** `_detect_pattern_type` integration U-shape priority + threshold fallback (Cluster B drawdown ~10% + U-shape false → preserved TB) | ✅ AGREE — **protection Cluster B/C préservation obligatoire** DEC-046 #4. U-shape = discriminant **supplémentaire** pas remplacement |
+| **RFC-4** 13 NEW tests consolidés 2 fichiers (vs 3 brief) — `test_population_wire.py` (5) + `test_ushape_discriminant.py` (8 incl. empirical `cluster_a_cor_ls_jan2012` cache-conditional) | ✅ AGREE — coverage régression robuste, cache-conditional pattern bon pour CI vs yfinance dependency |
+| **RFC-5** Audit double livrable inline + `scoring_population_wire_audit_2026-05-17.md` standalone | ✅ AGREE — cohérent pattern modules 41-bis / 41-ter / 42 |
+| **RFC-6** Préservation modules 41 + 41-bis + 41-ter + 42 STRICTE (scope strict `pattern_dates.py` + `filters_v2_lsl.py _detect_pattern_type` + `scoring.py` call site + `backfill` + YAML) | ✅ AGREE obligatoire — aucun changement `_score_b4_pivot`, `compute_signal_score` upstream pivot, YAML b4 (lookback=32 / min_pattern=16), Filter C gate, `_greedy_cluster` Option A, `detect_post_pivot_peak`, `validate_breakout_chartiste` (uniquement orchestration ajoutée) |
+| **RFC-7** Item 4 propriétaire authority + **bonus** ground truth fixture enrichi `expected_ushape` field (cluster_A_jan2012=true, cluster_B/B+=false) | ✅ AGREE — bonus défensif excellent, permet validation algorithmique futur (cohérent RFC-2 inspect.signature pattern module 41-bis) |
+| **RFC-8** Backward compat confirmé (`evaluate_filter_*_v2` boolean inchangé, `compute_signal_score` signature inchangée, `SignalRecord` kwargs optional défaut None) | ✅ AGREE — cohérent invariant Phase 7+ |
+
+### Effort cible révisé Trader Round 3
+
+**S ~3-3.5h** (cohérent brief S ~2-4h) post-RFC adoption :
+- RFC-1 Option A : 0h delta (= proposition brief initial)
+- RFC-2 YAML configurable : +15min (3 YAML fields)
+- RFC-4 13 tests vs 3 : +30min
+- RFC-5 audit double : +15min
+- RFC-3/6/7/8 confirmations : 0h
+
+Aucun pre-requis externe. Modules 41+41-bis+41-ter+42 validés et préservés strict.
+
+### Pas d'arbitrage propriétaire requis
+
+Tous les 8 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation. **Option A Trader recommandée retenue**.
+
+### Conditions DEC-047bis acceptance ajustées v1.1 post-RFCs
+
+Conditions § 4 brief v1.0 maintenues avec ajustements :
+- **Item 2** Population wire : RFC-1 Option A `AnnotationDates` expanded (+2 fields) + `compute_annotation_dates` orchestre `validate_breakout_chartiste` interne + backfill wire 3 lines
+- **Item 3** U-shape discriminant : RFC-2 YAML configurable (3 NEW fields `rim_equality_pct`, `cup_bottom_window`, et reutilisation `ta_min_drawdown` + `consolidation_lookback_weeks` existants)
+- **Item 4** Tests : 13 NEW (vs 3 brief) — RFC-4
+- **Item 4 BONUS** : ground truth fixture `expected_ushape` field — RFC-7
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **3 items** (Item 5 propriétaire backfill #5) :
+   - Item 1 audit livré inline + `docs/audits/scoring_population_wire_audit_2026-05-17.md`
+   - Item 2 fix wiring `AnnotationDates` expanded + backfill propagation
+   - Item 3 U-shape discriminant YAML configurable + `_detect_pattern_type` priority
+   - Item 4 13 tests régression + ground truth `expected_ushape` bonus
+2. Coverage scoring engine maintenu ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+3. Handoff `bridge/inbox-strategist.md` verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+4. Strategist Round 3 acceptance → DEC-047bis « Population wire + U-shape Cluster A »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 42-bis implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 42-bis — 8 RFCs acquittés + Option A (AnnotationDates expanded + YAML configurable U-shape)
+
+HEAD Trader Round 2 : ee3c0a1 (worktree, GF-1)
+
+Audit Item 1 chain compute_signal_score → SQLite identifie 4 wire gaps :
+1. AnnotationDates manque bo_chartiste_date + pattern_high
+2. validate_breakout_chartiste jamais appelée
+3. compute_annotation_dates ne reçoit pas daily
+4. backfill propage 6/9 fields, manque 3 nouveaux
+✅ Persistence layer OK (module 42 RFC-8 + RFC-2)
+
+Acquittement 8 RFCs Trader intégral :
+
+ARCHITECTURAUX (2) :
+- RFC-1 ✅ Option A AnnotationDates expanded (+2 fields bo_chartiste_date
+  + pattern_high). compute_annotation_dates orchestre validate_breakout_
+  chartiste interne. Single source minimal wire (3 lines backfill).
+  Options B (BreakoutValidation séparée) / C (SignalScore flat) rejetées.
+- RFC-2 ✅ U-shape YAML configurable 3 NEW fields (rim_equality_pct 0.05,
+  cup_bottom_window [0.30, 0.70], + réutilise ta_min_drawdown=0.18
+  + consolidation_lookback_weeks=40 existants). Permet empirical tuning
+  sans code change post-backfill #5.
+
+TACTIQUES (6) :
+- RFC-3 ✅ U-shape priority + threshold fallback (Cluster B drawdown ~10%
+  + U-shape false → preserved TB). Protection DEC-046 #4 obligatoire.
+- RFC-4 ✅ 13 NEW tests (vs 3 brief) consolidés 2 fichiers
+  (test_population_wire.py + test_ushape_discriminant.py).
+  Empirical cache-conditional cluster_a_cor_ls_jan2012 excellent.
+- RFC-5 ✅ Audit double livrable scoring_population_wire_audit_2026-05-17.md
+  + inline commit
+- RFC-6 ✅ Préservation modules 41+41-bis+41-ter+42 STRICTE
+- RFC-7 ✅ Item 4 bonus ground truth expected_ushape field
+  (cluster_A_jan2012=true, cluster_B/B+=false)
+- RFC-8 ✅ Backward compat confirmé
+
+Effort révisé : S ~3-3.5h (vs 2-4h brief). RFC-2 +15min YAML +
+RFC-4 +30min tests + RFC-5 +15min audit double.
+Pas d'arbitrage propriétaire (décisions techniques pures).
+Option A Trader recommandée retenue.
+
+Conditions DEC-047bis acceptance §4 maintenues avec ajustements :
+- Item 2 AnnotationDates expanded + backfill wire 3 lines
+- Item 3 YAML configurable 3 NEW fields
+- Item 4 13 tests NEW + ground truth expected_ushape bonus
+
+Round 3 scope = 3 items (Items 1-3 + 4). Item 5 propriétaire.
+
+Workflow Round 3 :
+1. Items 1-4 implémentation (Item 5 propriétaire backfill #5)
+2. Coverage ≥ 85%, Ruff/mypy clean, 0 régression
+3. 11/11 ex DEC-042 préservés vs baseline v2.3
+4. Cluster A jan 2012 reclassifié pattern_type=TA
+5. Cluster B/C PRÉSERVÉS DEC-046 #4 + audit R18
+6. peak_date / bo_chartiste_date / pattern_high peuplés > 80%
+7. Handoff bridge/inbox-strategist.md verdict
+8. Strategist Round 3 acceptance DEC-047bis
+
+GF-1 (no push), GF-8 #4-bis grep chain compute_signal_score → SQLite,
+backward compat charter_version='v1.1' préservé.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 42-bis émis par Claude Strategist le
+2026-05-17 post-Trader Round 2 pre-code review commit ee3c0a1 worktree.
+Audit Item 1 grep chain `compute_signal_score → SQLite` identifie 4
+wire gaps (AnnotationDates manque bo_chartiste_date/pattern_high +
+validate_breakout_chartiste jamais appelée + compute_annotation_dates
+ne reçoit pas daily + backfill propage 6/9 fields). Persistence layer
+OK (module 42 RFC-8 + RFC-2). 8 RFCs Trader acquittés intégralement —
+2 architecturaux (RFC-1 Option A AnnotationDates expanded single
+source minimal wire + RFC-2 U-shape YAML configurable 3 NEW fields
+empirical tuning post-backfill) + 6 tactiques (RFC-3 U-shape priority
+threshold fallback protection Cluster B/C + RFC-4 13 NEW tests +
+RFC-5 audit double + RFC-6 préservation modules 41+41-bis+41-ter+42
+strict + RFC-7 ground truth expected_ushape bonus + RFC-8 backward
+compat). Pas d'arbitrage propriétaire. Effort révisé S ~3-3.5h
+(vs 2-4h brief). Option A Trader recommandée retenue. Round 3 scope
+= 3 items + tests (Item 5 propriétaire backfill #5). 45ème cycle
+bidirectionnel #4-bis Phase 7-13quater (97ème cumulé). HEAD Trader
+ee3c0a1 jamais push GF-1.*
+
+---
+
 *GO module 42-bis URGENT émis par Claude Strategist le 2026-05-17
 post-DEC-047 CONDITIONAL ACCEPTANCE révélant 2 issues bloquantes
 Round 4 Item 7 JS revert : (1) peuplement peak_date / bo_chartiste_date
