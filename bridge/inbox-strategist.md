@@ -14468,3 +14468,229 @@ Item 5 backfill = propriétaire authority pure RFC-7. 33ème cycle
 #4-bis cumulé. Stand-by Trader Jean-Yves post-backfill arbitrage
 FULL ACCEPTANCE tag v2.3.0 / Rollback / Module 42 greedy
 investigation.*
+
+---
+
+## 2026-05-17 — Round 2 pre-code review brief_module_41ter_filter_c_pivot_sharing_v1_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+Brief URGENT Strategist `1c08819` post-backfill propriétaire post-
+DEC-046bis : régression catastrophique 0/11 ex DEC-042, 0 signal
+score ≥ 75, Cluster B nov 2013 clamp 74 partielle (vs 75 attendu).
+
+Root cause confirmé Strategist : `scoring.py:911-915`
+`effective_pivot = pivot` sans fallback. Backfill caller
+(`backfill_signals_historical.py:139`) passe `pivot=None` → Filter C
+bypass "no pivot" forcé → gate downgrade clamp 75→74.
+
+Audit gap module 41-bis Item 1 : grep focalisé `_score_*` helpers
+(détaillé `scoring_slice_audit_2026-05-17.md` §2 table 12 helpers),
+n'a PAS inspecté `compute_signal_score` orchestrateur (couche
+higher-level). Brief 41-bis §4 decision tree anticipait exactement
+ce scénario : *"Si bug persiste post-fix → escalation Strategist
+(probablement Filter C ou _score_b1/b5 affectés aussi)"*. Confirmé.
+
+### Audit Item 1 préliminaire (grep authoritative étendu)
+
+Grep effectué sur `scoring.py` + tous callers `compute_signal_score`
+et `evaluate_filter_b_v2_scored` :
+
+| Layer | Symbol | Status |
+|---|---|---|
+| Orchestrateur | `compute_signal_score:878-1115` | **🚨 BUG** ligne 915 `effective_pivot = pivot` sans fallback détecté |
+| Filter B | `evaluate_filter_b_v2_scored:172` | OK (b4 fixé module 41-bis) |
+| Filter C | `evaluate_filter_c_v2_scored:515` | OK (slice breakout_date l.535) |
+| Filter D | `evaluate_filter_d_v2_scored:694` | OK (slice breakout_date l.709) — ne dépend pas pivot |
+| Bonus/Malus | `_evaluate_bonus_malus:762` | OK (utilise `_detect_pattern_type` indépendant pivot) |
+| Helpers _score_* | (12 helpers) | OK (audit module 41-bis confirmé) |
+
+Callers `compute_signal_score` :
+- `backfill_signals_historical.py:139` — `pivot=None` (bug trigger)
+- `test_recalibration_v2_1.py:206/231/265` — `pivot=existing_pivot` (tests OK)
+- `test_score_b4_pivot_slice.py:288` — `pivot=None` (tests passants car
+  scénario synthétique ne touche pas Filter C avec daily minimaliste)
+
+**Conclusion audit** : `compute_signal_score` ligne 911-944 est
+**l'unique point de propagation pivot affecté**. Tous les autres
+chemins sont propres (validés module 41-bis audit). Fix ponctuel
+suffit.
+
+### Verdict synthétique : **READY ⚠️ RFC** (7 RFCs)
+
+Architecture brief saine, root cause correctement identifié.
+7 RFCs (1 architectural + 6 tactiques) demandent arbitrage Strategist
+AVANT écriture code.
+
+### RFC-1 (architectural) — Single vs double pivot detection
+
+**Brief §3 Item 2** propose détection UPSTREAM + b4 re-detect
+interne (résultat identique, redondance acceptée).
+
+**3 options considérées Trader** :
+- **Option A (Strategist brief)** : détection upstream + b4
+  re-détecte = redondant ~2ms × 9k signaux = < 30s waste (vs
+  yfinance heures), API contracts inchangés.
+- **Option B (Trader counter)** : `precomputed_pivot` kwarg propagé
+  `compute_signal_score` → `evaluate_filter_b_v2_scored` →
+  `_score_b4_pivot` (skip re-detect si fourni). API plus complexe.
+- **Option C** : `_score_b4_pivot` expose full Pivot dans value
+  dict → `compute_signal_score` extrait pour Filter C. Mais Pivot
+  dataclass non JSON-clean (touches contient `date` objects), pas
+  idéal pour `score_breakdown_json`.
+
+**Trader recommande Option A (Strategist)** :
+- Minimal change point (1 fonction modifiée : `compute_signal_score`)
+- API contracts `evaluate_filter_b_v2_scored` + `_score_b4_pivot`
+  inchangés (préserve fix module 41-bis intact)
+- Performance overhead négligeable
+- Lower regression risk pour fix URGENT
+- Optimisation single-detection peut être différée refactor futur
+
+Demande acquittement Strategist : Option A confirmée.
+
+### RFC-2 (sémantique) — Priority external pivot vs detected
+
+**Brief §3 Item 2** : `effective_pivot = detected_pivot` (où
+`detected_pivot = pivot or pivot_detector_result`).
+
+**Trader confirme sémantique** :
+1. Si caller passe `pivot=external_pivot` (testing/pre-detected) →
+   priorité absolue
+2. Si `pivot=None` ET `pivot_detector` fourni → fallback détection
+3. Si `pivot=None` ET `pivot_detector=None` → `effective_pivot=None`
+   (Filter C bypass legitimately bypassed for callers sans détection)
+
+Pattern Pythonic : `detected_pivot = pivot or _try_detect(...)`.
+
+### RFC-3 (exception handling) — pivot_detector silent fail
+
+**Brief §3 Item 2** : `logger.debug("...")` sur exception, set
+`detected_pivot = None`.
+
+**Trader confirme** cohérence avec `_score_b4_pivot:373` (post-
+module 41-bis fix) qui utilise déjà ce pattern. Pas de log warning
+escalation (callers ont déjà loggé en amont si pertinent ; un
+ticker problématique pollue les logs inutilement).
+
+### RFC-4 (tests) — 4 NEW tests + invariant (vs 3 brief)
+
+**Brief §3 Item 3** propose 3 NEW + invariant. **Counter-proposition
+Trader** : 4 NEW tests + invariant pour couverture complète :
+
+1. `test_compute_signal_score_propagates_pivot_to_filter_c` :
+   pass `pivot=None` + valid `pivot_detector` → assert `c_score > 0`
+   (vs 0 pre-fix). Empirical regression du bug.
+2. `test_compute_signal_score_external_pivot_overrides_detected` :
+   pass `pivot=external_pivot` + `pivot_detector=other_detector` →
+   assert Filter C utilise `external_pivot.value` (priority external).
+3. `test_compute_signal_score_no_detector_no_pivot_filter_c_bypass` :
+   pass `pivot=None` + `pivot_detector=None` → assert
+   `c_score == 0` legitimately (callers sans détection acceptent
+   le bypass).
+4. `test_cluster_b_nov2013_synthetic_full_score_post_fix` :
+   synthétique style `test_score_b4_pivot_slice.py` mais avec
+   daily clean BO + ref_date pré-BO → assert `score_total >= 75`
+   bonne_opportunite (vs 74 partielle pre-fix). DEC-046 #4
+   OBLIGATOIRE preservation.
+5. `test_compute_signal_score_handles_pivot_detector_exception` :
+   `pivot_detector` raise Exception → `detected_pivot=None`, Filter
+   C bypass propre, pas de crash.
+6. **Invariant** `test_compute_signal_score_signature_invariant` :
+   `inspect.signature` assert `pivot_detector` kwarg accepté
+   (architectural — prévient régression future si refactor enlève
+   le param).
+
+### RFC-5 (livrable) — Double audit (inline + markdown standalone)
+
+**Brief §3 Item 1** : « livrable : audit markdown ».
+
+**Counter-proposition Trader** cohérent pattern module 41-bis :
+1. Table inline commit message
+2. `docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md`
+   standalone
+
+Pattern cohérent avec `scoring_slice_audit_2026-05-17.md` livré
+module 41-bis. Trader peut référencer modules 41/41-bis/41-ter
+en synthèse audit cumulative.
+
+### RFC-6 (preservation modules 41 + 41-bis) — confirmation
+
+**Brief §6 rappels** : « Module 41 v2.1 + 41-bis PRÉSERVÉS ».
+
+**Trader confirme scope module 41-ter strictement limité** :
+- `scoring.py` `compute_signal_score` ligne 904-945 (~15-20 lignes
+  diff : ajout détection upstream + remplacement `effective_pivot
+  = pivot` par `effective_pivot = detected_pivot`)
+- Tests régression nouveaux
+- Audit Item 1 markdown
+
+**Aucun changement** :
+- `_score_b4_pivot` (module 41-bis fix préservé strict)
+- `pivot.py` (`min_pattern_weeks` module 41 préservé)
+- YAML v2.0 (`lookback_weeks=32` + `min_pattern_weeks=16` préservés)
+- `filters_v2_lsl.py` (charter v1.1 boolean path inchangé)
+- Filter C gate downgrade `gate_filter_c_required` (préservé)
+
+### RFC-7 (Item 4 propriétaire authority) — cohérent module 41-bis
+
+**Brief §3 Item 4** : « Re-run backfill propriétaire (hors scope
+Trader) ».
+
+**Trader confirme** cohérence RFC-7 module 41-bis. Trader livre
+Items 1-3. Documentation post-backfill
+(`calibration_v2_1ter_comparison.md`) sera produite **si et
+seulement si** Jean-Yves partage counts SQLite via inbox-trader.md.
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist valide RFC-1 (Option A) + RFC-2/3/4/5/6/7** :
+  Trader démarre Round 3 implémentation Items 1-3 (effort S ~2h
+  cible).
+- ⚠️ **Si Strategist préfère Option B (precomputed_pivot kwarg)** :
+  Trader implémente mais signale risque régression (API contract
+  changes 3 fonctions).
+- ⚠️ **Si Strategist préfère Option C (Pivot in value dict)** :
+  Trader implémente avec sidecar `_pivot_obj` non-JSON dans
+  criterion value (évite Pivot dataclass serialization issue).
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 Option A : 0h delta (vs B/C qui ajouteraient 30-60min API
+  changes)
+- RFC-2/3/6/7 confirmations : 0h
+- RFC-4 4 NEW tests (vs 3 brief) : +15min
+- RFC-5 audit double : +15min
+
+**Effort total Trader cible** : S ~2-2.5h (cohérent brief S ~2-4h).
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1 architectural Strategist.
+RFCs 2-7 tactiques tranchables inline Round 3.
+
+**Aucun pre-requis externe** (rollback DB côté propriétaire = nettoyage
+triple duplication, n'affecte pas scope code Trader).
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1 Strategist.
+34ème cycle bidirectionnel #4-bis Phase 7-13ter (86ème cumulé).
+
+---
+
+*Module 41-ter v1.0 Round 2 pre-code review #4-bis exécuté Claude
+Trader Agent #2 le 2026-05-17 post-brief Strategist urgent `1c08819`
+(255 lignes, régression catastrophique post-backfill propriétaire
+DEC-046bis : 0/11 ex DEC-042 préservés, 0 signal ≥75, Cluster B
+clamp 74 partielle). **Verdict READY ⚠️ RFC** : 7 RFCs (1
+architectural RFC-1 Option A single-point fix vs B/C alternatives,
+6 tactiques RFC-2 sémantique fallback, RFC-3 exception handling,
+RFC-4 4 NEW tests + invariant, RFC-5 audit double livrable, RFC-6
+preservation modules 41 + 41-bis stricte, RFC-7 Item 4 propriétaire
+authority pure). Audit Item 1 préliminaire grep authoritative étendu
+effectué : `compute_signal_score:911-944` UNIQUE point de propagation
+pivot affecté (12 helpers + Filter D + bonus/malus tous OK). Aucun
+BLOQUÉ, aucun pre-requis externe. Effort cible révisé S ~2-2.5h
+post-RFC adoption. Stand-by Trader résolution RFC-1 architectural.
+34ème cycle #4-bis cumulé. HEAD post-rebase main, jamais push GF-1.*
