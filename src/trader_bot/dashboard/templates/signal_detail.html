@@ -270,6 +270,20 @@
           ? candles[peakIndex + 1].time
           : (peakCandle ? peakCandle.time : trendEndIso);
 
+      // R17 2026-05-17 — "0" Début zone ascendante chartiste recalculé.
+      // Convention LSL : "0" = close de la candle anno_1_start (=
+      // niveau de sortie de la zone d'accumulation latérale, début
+      // de la phase trend "1"). Bypass signal.pivot_eur SQLite buggy
+      // (cf bug _score_b4_pivot module 41-bis en cours de fix).
+      var originCandle = null;
+      for (var jj = 0; jj < candles.length; jj++) {
+        if (candles[jj].time >= trendStartIso) {
+          originCandle = candles[jj];
+          break;
+        }
+      }
+      var originPrice = originCandle ? originCandle.close : null;
+
       // R12 2026-05-16 — Détection BO chartiste réel : première
       // candle post-2b qui FERME au-dessus du pattern_high (= max high
       // entre 2a et 2b = ligne bleue "Cassure pattern") avec close >
@@ -302,6 +316,8 @@
         peakCandle: peakCandle,
         peakHigh: peakHigh > -Infinity ? peakHigh : null,
         patternHigh: patternHigh > 0 ? patternHigh : null,
+        originCandle: originCandle,
+        originPrice: originPrice,  // "0" Début zone ascendante chartiste
       };
       return _cachedAnno;
     }
@@ -320,12 +336,18 @@
       var anno2a = document.getElementById("anno_2a_date");
       var anno2b = document.getElementById("anno_2b_date");
       var anno3 = document.getElementById("anno_3_date");
+      var origin = document.getElementById("anno_0_price");
       if (anno1Start) anno1Start.textContent = toDmy(anno.anno1Start);
       if (anno1End) anno1End.textContent = toDmy(anno.anno1End);
       if (anno2a) anno2a.textContent = toDmy(anno.anno2a);
       if (anno2b) anno2b.textContent = toDmy(anno.anno2b);
       if (anno3 && anno.boChartiste) {
         anno3.textContent = toDmy(anno.boChartiste);
+      }
+      // R17 2026-05-17 — "0" Début zone ascendante chartistement
+      // recalculé (vs signal.pivot_eur SQLite buggy module 41-bis).
+      if (origin && anno.originPrice != null) {
+        origin.textContent = anno.originPrice.toFixed(2) + "€";
       }
     }
 
@@ -412,22 +434,21 @@
         series.setMarkers(markers);
       }
 
-      // Pivot horizontal — Jean-Yves audit R9 2026-05-16 :
-      // - Style solide continu (lineStyle 0, lineWidth 2) au lieu de
-      //   pointillé fin -> meilleure lisibilité
-      // - Label "Début zone ascendante X.XX€" comme "Cassure pattern"
-      //   (vs "o X.XX€" précédent peu explicite)
-      // Reste une ligne horizontale full-width (LWC priceLine limitation).
-      // L'alignement marker-au-niveau-pivot demanderait un custom
-      // primitive ISeriesPrimitive (Round 4 futur).
-      if (pivotEur > 0) {
+      // Pivot horizontal "0" — Jean-Yves audit R17 2026-05-17 :
+      // utilise originPrice chartistement recalculé (close de la candle
+      // anno_1_start = début zone trend) au lieu de signal.pivot_eur
+      // SQLite buggy (bug _score_b4_pivot slice manquant, module 41-bis
+      // en cours de fix). Workaround UI temporaire — sera obsolète
+      // post-fix backend.
+      var originPriceForLine = anno.originPrice;
+      if (originPriceForLine != null && originPriceForLine > 0) {
         series.createPriceLine({
-          price: pivotEur,
+          price: originPriceForLine,
           color: "#9ca3af",
           lineWidth: 2,
           lineStyle: 0,
           axisLabelVisible: true,
-          title: "Début zone ascendante " + pivotEur.toFixed(2) + "€",
+          title: "Début zone ascendante " + originPriceForLine.toFixed(2) + "€",
         });
       }
     }
@@ -623,12 +644,12 @@
     <ul class="mb-0 mt-2">
       <li>
         <strong>0 — Début zone ascendante</strong> :
-        {% if signal.pivot_eur is not none %}
-          {{ '%.2f'|format(signal.pivot_eur) }}€
-        {% else %}—{% endif %}
+        <span id="anno_0_price">…</span>
         <small class="text-muted">
-          (pivot horizontal historique, sortie d'accumulation latérale —
-          PRÉCÈDE toujours la zone "1" Tendance haussière préalable)
+          (pivot horizontal chartiste = close de la candle qui marque
+          le début de la trend "1". PRÉCÈDE toujours la zone "1"
+          Tendance haussière préalable. Recalculé côté JS work-around
+          en attendant fix bug `_score_b4_pivot` module 41-bis.)
         </small>
       </li>
       <li>
