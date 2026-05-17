@@ -205,6 +205,10 @@
           drawAnnotations(candleSeries, data.candles);
           _drawBreakoutLine(candleSeries, data.candles);
           _drawTrendLine(chart, data.candles);
+          // R12 — propage les dates JS-computed (1/2a/2b/3 chartiste)
+          // vers la section texte "Annotations chartiste" du DOM pour
+          // cohérence chart vs annotations affichées.
+          _updateAnnoTextDates(_computeAnnoDates(data.candles));
           try {
             chart.timeScale().setVisibleRange({
               from: fromIso, to: toIso,
@@ -262,18 +266,67 @@
       }
       var anno2bIso = new Date(boDate.getTime() - 1 * 7 * 86400000)
         .toISOString().slice(0, 10);
+      var anno2aIso = (peakCandle && peakIndex + 1 < candles.length)
+          ? candles[peakIndex + 1].time
+          : (peakCandle ? peakCandle.time : trendEndIso);
+
+      // R12 2026-05-16 — Détection BO chartiste réel : première
+      // candle post-2b qui FERME au-dessus du pattern_high (= max high
+      // entre 2a et 2b = ligne bleue "Cassure pattern") avec close >
+      // open (bullish). Évite le BO scoring précoce (AOF.DE 09-10-2015
+      // détecté vs chartiste 23-10-2015). Si aucune candle ne casse,
+      // fallback sur signal.date_bo_weekly SQLite.
+      var patternHigh = 0;
+      for (var k = 0; k < candles.length; k++) {
+        if (candles[k].time >= anno2aIso && candles[k].time <= anno2bIso) {
+          if (candles[k].high > patternHigh) patternHigh = candles[k].high;
+        }
+      }
+      var boChartiste = bo;
+      for (var m = 0; m < candles.length; m++) {
+        if (candles[m].time > anno2bIso
+            && candles[m].close > patternHigh
+            && candles[m].close > candles[m].open) {
+          boChartiste = candles[m].time;
+          break;
+        }
+      }
+
       _cachedAnno = {
         anno1Start: trendStartIso,
         anno1End: peakCandle ? peakCandle.time : trendEndIso,
-        anno2a: (peakCandle && peakIndex + 1 < candles.length)
-          ? candles[peakIndex + 1].time
-          : (peakCandle ? peakCandle.time : trendEndIso),
+        anno2a: anno2aIso,
         anno2b: anno2bIso,
-        bo: bo,
+        bo: bo,                 // scoring SQLite (potentiellement précoce)
+        boChartiste: boChartiste,  // BO recalculé chartiste réel
         peakCandle: peakCandle,
         peakHigh: peakHigh > -Infinity ? peakHigh : null,
+        patternHigh: patternHigh > 0 ? patternHigh : null,
       };
       return _cachedAnno;
+    }
+
+    // Met à jour les <span> de la section "Annotations chartiste"
+    // avec les vraies dates JS-computed (cohérence chart vs texte).
+    // R12 2026-05-16 — remplace ancienne logique subWeeksDmy fixe.
+    function _updateAnnoTextDates(anno) {
+      if (!anno) return;
+      function toDmy(iso) {
+        if (!iso) return "…";
+        return iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4);
+      }
+      var anno1Start = document.getElementById("anno_1_start_date");
+      var anno1End = document.getElementById("anno_1_end_date");
+      var anno2a = document.getElementById("anno_2a_date");
+      var anno2b = document.getElementById("anno_2b_date");
+      var anno3 = document.getElementById("anno_3_date");
+      if (anno1Start) anno1Start.textContent = toDmy(anno.anno1Start);
+      if (anno1End) anno1End.textContent = toDmy(anno.anno1End);
+      if (anno2a) anno2a.textContent = toDmy(anno.anno2a);
+      if (anno2b) anno2b.textContent = toDmy(anno.anno2b);
+      if (anno3 && anno.boChartiste) {
+        anno3.textContent = toDmy(anno.boChartiste);
+      }
     }
 
     function drawAnnotations(series, candles) {
@@ -296,12 +349,14 @@
       // "Début zone ascendante X.XX€" au début de la ligne (= anno_1_start).
       // Pas de marker séparé : c'est la price line solide qui porte le label.
       // (Implémenté via _drawOriginLine ci-dessous, pas un marker.)
-      // 2a — début pattern TB (base serrée) / début tasse (TA) — bleu.
+      // 2a — début pattern TB / début tasse TA — bleu.
+      // R12 2026-05-16 — shape circle + text préfixé "▶" pour suggérer
+      // flèche horizontale (LWC v4 n'a pas arrowRight natif).
       if (anno2a) {
         markers.push({
           time: anno2a, position: "aboveBar",
-          color: "#1a73e8", shape: "arrowDown",
-          text: "2a — Début pattern",
+          color: "#1a73e8", shape: "circle",
+          text: "▶ 2a — Début pattern",
           size: 2,
         });
       }
@@ -315,9 +370,12 @@
         });
       }
       // 3 — Breakout — mauve.
-      if (anno3) {
+      // R12 2026-05-16 — utilise BO chartiste recalculé (anno.boChartiste)
+      // au lieu de signal.date_bo_weekly scoring (potentiellement précoce).
+      var boForMarker = anno.boChartiste || anno3;
+      if (boForMarker) {
         markers.push({
-          time: anno3, position: "aboveBar",
+          time: boForMarker, position: "aboveBar",
           color: "#9333ea", shape: "arrowDown",
           text: "3 — BO",
           size: 2,
@@ -566,10 +624,13 @@
       </li>
       <li>
         <strong>3 — Breakout</strong> :
-        {{ signal.date_bo_weekly|dmy }} (weekly close)
+        <span id="anno_3_date">{{ signal.date_bo_weekly|dmy }}</span>
+        (chartiste, recalculé première bougie bullish post-2b cassant
+        la ligne bleue)
         {% if signal.date_bo_daily %}
-          / {{ signal.date_bo_daily|dmy }} (daily candle BO)
+          / {{ signal.date_bo_daily|dmy }} (daily candle BO scoring)
         {% endif %}
+        — BO scoring SQLite : {{ signal.date_bo_weekly|dmy }}
         {% if 'c2' in breakdown and breakdown['c2'].value is mapping
               and breakdown['c2'].value.vol_ratio is not none %}
           — vol ×{{ '%.2f'|format(breakdown['c2'].value.vol_ratio) }} MA20
@@ -577,30 +638,12 @@
       </li>
     </ul>
   </div>
-  <script>
-  // Compute annotation dates from BO weekly (LSL pattern 16-32 sem).
-  // Source: Jean-Yves ATOSS example 2026-05-16 (1: déc 2014-avril 2015 /
-  // 2a: 4 mai 2015 / 2b: 12 oct 2015 / 3: 19 oct 2015). Pattern = ~24 sem,
-  // trend pré-pattern = ~20 sem.
-  (function() {
-    var boStr = "{{ signal.date_bo_weekly }}";
-    if (!boStr) return;
-    var bo = new Date(boStr + "T00:00:00Z");
-    function subWeeksDmy(weeks) {
-      var d = new Date(bo.getTime() - weeks * 7 * 86400000);
-      var iso = d.toISOString().slice(0, 10);  // YYYY-MM-DD
-      return iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4);
-    }
-    var anno1Start = document.getElementById("anno_1_start_date");
-    var anno1End = document.getElementById("anno_1_end_date");
-    var anno2a = document.getElementById("anno_2a_date");
-    var anno2b = document.getElementById("anno_2b_date");
-    if (anno1Start) anno1Start.textContent = subWeeksDmy(44);  // ~10 mois avant
-    if (anno1End) anno1End.textContent = subWeeksDmy(24);      // ~6 mois avant
-    if (anno2a) anno2a.textContent = subWeeksDmy(24);          // ~6 mois avant
-    if (anno2b) anno2b.textContent = subWeeksDmy(1);           // 1 sem avant
-  })();
-  </script>
+  {# R12 2026-05-16 — ancien script subWeeksDmy(44/24/1) SUPPRIMÉ.
+     Les dates 1/2a/2b/3 sont maintenant calculées DYNAMIQUEMENT via
+     _computeAnnoDates(candles) côté JS (= max(high) sommet + candle
+     suivante + BO chartiste recalculé) puis injectées dans les <span>
+     via _updateAnnoTextDates(anno) post-fetch OHLCV. Cohérence chart
+     vs texte garantie. #}
 
   <h3 class="h6 mt-3">1. Identification visuelle pattern</h3>
   <p class="small text-muted">
