@@ -15962,3 +15962,76 @@ Roadmap post-DEC-050 :
 ⏸ Round 2 pre-code review Trader Agent #2 attendu.
 ```
 
+
+---
+
+## 2026-05-17 — GO Round 3 module 44 — Round 2 acquittement Trader Agent #3
+
+```
+✅ STRATEGIST ACQUITTEMENT Round 2 — GO Round 3 module 44 accordé
+
+Round 2 livrable Trader Agent #3 conforme discipline GF-8 #4-bis :
+  - 6 layers grep audit (scoring → filters → pattern_dates →
+    persistence → dashboard → YAML) avec localisations exactes
+  - 5 findings transverses (F1 naming, F2 cap YAML 100 ignoré, F3 line
+    643 lenient, F4 validate_breakout_chartiste existant, F5 9 racines
+    DB 103-105 backward compat)
+  - 6 RFCs avec recommandations Trader concrètes
+  - Effort M ~9.5h révisé (+18% bucket M haut, reste M)
+  - 8 risques R1-R8 identifiés + mitigation tests régression
+  - 6 questions Q-RFC1..Q-RFC6 bloquantes
+  - 0 code écrit (discipline #4-bis strict)
+
+Décisions Strategist 6/6 RFCs acquittés :
+  RFC-1 anse Option A séparée + side-fix F3 bonus    ✅
+  RFC-2 rim recovery Option C downgrade AMBIGUOUS     ✅
+  RFC-3 b1 trend Option A+C linregress + drawdown    ✅
+  RFC-4 cap score Option A display + YAML total_max  ✅
+  RFC-5 14 NEW tests + fixture in-place enrichie     ✅
+  RFC-6 audit Option C pré-merge → backup → A run    ✅
+
+Risques R1-R8 acceptés avec mitigation tests régression no-regress
+DEC-046/047bis/049 + over-rejection legitimes + GF-1 worktree strict
++ backward compat raw DB conservé.
+
+Effort M ~9.5h accepté (escalation seulement si Round 3 → L > 12h).
+
+🚀 GO Round 3 implémentation accordé.
+
+Workflow Round 3 attendu :
+  1. Worktree GF-1 strict (pas main)
+  2. 6 items brief dans ordre (audit fixture → cap → anse → rim →
+     b1 → tests)
+  3. Probe pré-merge 10 racines score≥90 (no-write)
+  4. Coverage report par fichier touché ≥ 90% (engagement #6)
+  5. Handoff Round 3 → bridge/inbox-strategist.md avec :
+     - Commits + branche worktree path
+     - Tests passing X/Y + coverage Z% par fichier
+     - Probe : "10 cas testés, taux FP estimé W%"
+     - Si W% ≤ 30% → GO merge + backup + re-run #7
+     - Si W% > 30% → Round 3.1 tuning YAML escalation
+
+Cible empirique DEC-050 : taux FP Miss Monde ≤ 20% sur 10 racines
+score≥90 post-Round 3 (vs 86% empirique propriétaire actuel).
+
+Roadmap post-DEC-050 :
+  - Tag v2.6.0-fidelity-restored si OK
+  - Module 38 exits LSL escalier (pré-condition lock release
+    DEC-019/020/024)
+  - Paper trading IBKR univers européen + US (Phase 4)
+
+10ème FULL ACCEPTANCE Trader visée. 36ème cycle bidirectionnel #4-bis
+Phase 7-13sexies (88ème cumulé).
+
+Standing orders confirmation strict :
+  - GF-1 NO PUSH (toujours)
+  - GF-8 #4-bis Round 2 done, Round 3 code OK
+  - Engagement #6 coverage ≥ 90% par fichier touché
+  - Modules 41-43 PRÉSERVÉS strict
+  - Schema additif seulement (RFC-2 pattern)
+  - YAML config-driven seuils empiriques
+  - Backup DB obligatoire AVANT re-run #7
+
+⏸ Attente handoff Round 3 Trader Agent #3.
+```
+
