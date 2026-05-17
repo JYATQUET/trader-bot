@@ -13799,6 +13799,80 @@ HEAD Trader cd2c317 jamais push GF-1.
 
 ---
 
+## 2026-05-17 — 📋 Findings audit visuel propriétaire COR.LS pré-backfill module 41-bis — 4 clusters qualifiés (ground truth modules 42 + 43)
+
+**Statut** : Findings propriétaire sur **DB legacy rollbackée** (2269 signaux pre-recalibration) pour préparer ground truth fixture modules 42 + 43. **PRÉCÈDE** le re-run backfill module 41-bis (étape 2 roadmap Option C).
+
+### 4 clusters COR.LS qualifiés chartiste
+
+| Cluster | Période BO | Signaux IDs | Verdict chartiste | Pattern réel |
+|---|---|---|---|---|
+| **A** | 13/20-01-2012 | 2-3 | ❌ FAUX POSITIF TB | TA chartiste avril-déc 2011 (tasse + anse) |
+| **B+** | 14/21/28-12-2012 | 50-52 | ❌ FAUX POSITIF | TB pas propre |
+| **B** | 15-11-2013 → 31-01-2014 | 98-109 | ✅ VRAI POSITIF ("pas mal") | TB confirmé |
+| **C** | 14-11-2014 → 06-03-2015 | 150-166 | ✅ VRAI POSITIF ("OK") | TB consolidation 1.85€-2.40€ |
+
+### 3 findings architecturaux pour module 42
+
+**Finding 1 — Bug `_detect_pattern_type` Cluster A misclassif TB vs TA**
+- Cluster A jan 2012 : `pattern_type=TB` détecté, chartistement = TA (tasse avril-déc 2011 + anse jan 2012)
+- Le `_detect_pattern_type` confond TB et TA dans certains cas → faux positif structurel
+- **Scope module 42** : revisiter `_detect_pattern_type` algorithm + tests régression
+- **Ground truth fixture** : ajouter entry `{"ticker": "COR.LS", "bo_date": "2012-01-13", "label": "faux_positif_TB_chartistement_TA", "expected_pattern_type": "TA", "source": "audit propriétaire 2026-05-17"}`
+
+**Finding 2 — Filter B critères trop permissifs Cluster B+ déc 2012**
+- Cluster B+ déc 2012 obtient score 70-75 / "TB pas propre" chartistement
+- Seuils Filter B b3 (drawdown TB) ou b4 (pivot touches) trop laxistes
+- **Scope module 42** : recalibration empirique seuils Filter B post-DEC-046 backfill (vs Cluster B nov 2013 vrai positif comparé)
+- **Ground truth fixture** : ajouter entry Cluster B+ comme faux positif référence
+
+**Finding 3 — Cluster C NEW vrai positif (14-11-2014 → 06-03-2015) — révision interprétation signal 165**
+- Cluster C inclut signal 165 BO 27-02-2015 initialement identifié faux positif R6 (pivot 2.18€ vs chartiste 3.10€)
+- **Révision propriétaire** : pattern existe chartistement (consolidation 1.85€-2.40€), mais pivot value buggy (= 2.18€ pivot historique 2012, pas 2.40€ Cassure pattern réelle)
+- **2 aspects distincts** à valider post-module 41-bis backfill :
+  - Pattern existence (`pattern_type=TB` détecté correctement) ✅
+  - Pivot value (`signal.pivot_eur` recalibré chartistement ~2.40€) ❓
+- **Ground truth fixture** : entry Cluster C `{"ticker": "COR.LS", "bo_date": "2015-02-27", "label": "vrai_positif_TB_pivot_~2.40", "expected_pivot_eur": 2.40, "tolerance_pct": 10, "must_detect": true, "source": "audit propriétaire 2026-05-17 R18 — révision R6"}`
+
+### Finding module 43 — fenêtre cluster temporel
+
+Patterns clusters propriétaire :
+- Cluster B : 15-11-2013 → 31-01-2014 = **~11 semaines** (signaux consécutifs)
+- Cluster C : 14-11-2014 → 06-03-2015 = ~16 semaines mais signaux **non-consécutifs** (gaps entre BO dates)
+
+**Implication module 43** : fenêtre cluster de **8 semaines** initiale brief peut être insuffisante pour Cluster C qui s'étale sur 16 sem avec gaps. Trader propose via RFC :
+- Option A : fenêtre 8 sem fixe (manque sub-clusters Cluster C)
+- Option B : fenêtre 16 sem fixe (sur-groupe parfois)
+- Option C (recommandée Strategist) : fenêtre adaptive selon `pattern_type` (TB = 8 sem typique, TA = 12-16 sem typique avec tasse longue)
+
+### Pas d'action immédiate Trader
+
+- Module 41-bis Round 3 = livré (DEC-046bis FULL ACCEPTANCE)
+- Module 42 + 43 = scope amendé (3 findings architecturaux + ground truth fixture entries + fenêtre cluster adaptive)
+- Brief formel modules 42 + 43 = post-arbitrage DEC-046 propriétaire
+
+### Workflow propriétaire confirmé — roadmap Option C Étape 2
+
+Audit visuel pré-backfill = **bonus didactique** (alimente ground truth fixture). Étape 2 reste : merge + backup + backfill module 41-bis overnight + re-audit visuel post-backfill avec scoring corrigé.
+
+Si propriétaire souhaite continuer audit visuel pré-backfill sur autres tickers (AOF.DE, JEN.BR, LOTB.BR, HYQ.DE, ADOC.PA, DBV.PA, etc.), Strategist consigne findings additionnels dans cet amendement pour enrichir ground truth.
+
+---
+
+*Findings audit visuel propriétaire COR.LS pré-backfill module 41-bis
+émis 2026-05-17 par Claude Strategist. 4 clusters qualifiés chartiste
+(A jan 2012 FAUX POSITIF TB chartiste TA, B+ déc 2012 FAUX POSITIF TB
+pas propre, B nov 2013-jan 2014 VRAI POSITIF "pas mal", C nov 2014-mars
+2015 VRAI POSITIF "OK"). 3 findings architecturaux pour module 42 : bug
+`_detect_pattern_type` TB vs TA + Filter B critères trop permissifs +
+révision signal 165 pattern OK pivot value buggy. Finding module 43 :
+fenêtre cluster adaptive selon pattern_type (TB ~8 sem, TA ~12-16 sem).
+Ground truth fixture entries documentées pour briefs futurs modules
+42 + 43. PRÉCÈDE étape 2 roadmap Option C (re-run backfill propriétaire).
+38ème cycle bidirectionnel #4-bis Phase 7-13ter (90ème cumulé).*
+
+---
+
 *DEC-046bis FULL ACCEPTANCE émise par Claude Strategist le 2026-05-17
 post-Trader Agent #2 Round 3 module 41-bis commits e6ab5aa (fix) +
 cd2c317 (handoff) worktree claude/pensive-nobel-319391 (GF-1 respecté).
