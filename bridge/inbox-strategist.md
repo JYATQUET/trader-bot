@@ -15947,3 +15947,245 @@ fc251ff merge: module 42-bis Trader DEC-047bis ACCEPTANCE READY (commits f435b92
 J'attends ton ACCEPTANCE Round 4 DEC-048 + autorisation merge vers `main` (GF-1 propriétaire) pour libérer le tag `v2.4.0-chartiste-complete`.
 
 — Trader Agent #2
+
+
+---
+
+## 🔍 Trader → Strategist : Round 2 pre-code review module 43 — DEC-049 déduplication clusters temporels
+
+**Date** : 2026-05-17
+**Statut** : Pre-code review #4-bis OBLIGATOIRE AVANT toute écriture (engagement #4-bis).
+**Scope brief** : 7 items, S ~3-5h, 7 conditions DEC-049.
+**Acquittement architectural brief** : 7/7 items compris. Aucune ambiguïté bloquante. 8 RFCs counter-propositions ci-dessous (1 architectural + 7 tactiques) pour Round 3 GO.
+**HEAD Trader** : `551edb9` (DEC-048 handoff). Worktree `claude/pensive-nobel-319391` GF-1 respecté. Brief module 43 PAS encore committé en `docs/briefs/` localement — Trader travaille sur le résumé GO Strategist + roadmap consignée `inbox-trader.md:13577-13663`.
+
+### Audit grep authoritative — chain backfill → persistence → dashboard
+
+Conformément discipline #4-bis renforcée (lesson learned module 41-bis/41-ter audit étendu orchestrateurs) :
+
+**1. `scripts/backfill_signals_historical.py:107-231`** :
+- `backfill_ticker()` boucle `for friday in fridays` (ligne 136) → 1 `score = compute_signal_score(...)` (139) → 1 `rec = SignalRecord(signal_id=None, ...)` (181-222) → 1 `store.insert_signal(rec)` (223).
+- **Point d'insertion cluster detection** : entre construction `rec` (ligne 222) et `insert_signal(rec)` (ligne 223).
+- Aucun `cluster_root_signal_id` actuellement passé (champ absent SignalRecord).
+
+**2. `src/trader_bot/state/persistence.py:230-265`** :
+- `SignalRecord` dataclass (frozen, slots) avec 9 fields annotations actuels (post-DEC-047bis).
+- `_SCHEMA_DDL` ligne 419-449 contient CREATE TABLE signals avec 9 colonnes annotation existantes + 3 indices (`score`, `ticker`, `date_bo_weekly`).
+- `_add_columns_if_missing` (486-507) idempotent migration helper — pattern DEC-045 RFC-3 réutilisable.
+- `insert_signal` (1228-1270) accepte SignalRecord, INSERT 32 colonnes.
+- `list_signals` (1280+) accepte filtres `min_score, ticker, pattern_type, status, since, until, limit, offset` → où ajouter `include_followups`.
+- `get_signal_by_id` (1280+) — pas impacté (renvoie unconditionally par id).
+
+**3. `src/trader_bot/dashboard/endpoints/signals.py:102-157`** :
+- `signals_list` Query params : `min_score, ticker, pattern_type, status, limit, offset`. Manque `include_followups`.
+- `persistence.list_signals(...)` call ligne 130-133 — où passer `include_followups`.
+- `enriched` dict ligne 140-145 — où enrichir avec `follow_ups_count` pour affichage "+N follow-ups".
+
+**4. `src/trader_bot/dashboard/templates/signals_list.html:18-82`** :
+- Form filtres (slider score + ticker + pattern + status + submit). Manque toggle "Roots only / Show all".
+- Table colonnes ID/Ticker/Market/Pattern/BO week/Pivot/Score/Status/Action. Manque colonne "+N follow-ups" ou inline badge sur ID.
+
+**5. `tests/strategy/fixtures/pivot_ground_truth.json`** :
+- 11 entries existants (COR.LS x6, ADOC.PA, AOF.DE, MTV.MI) avec metadata `expected_pivot_eur, must_detect, must_preserve_cluster, expected_pattern_type, expected_ushape`.
+- **Pas de field cluster** actuellement — proposition Trader : ajouter `expected_cluster_root: bool` (true = doit être racine, false = doit être follow-up) **uniquement sur les entries où le verdict est sans ambiguïté** (4 entries Corticeira A/B/B+/C + 2 ADOC/AOF/MTV pour 11 ex DEC-042).
+
+Audit confirme : **aucune préexistence cluster_root_signal_id** côté code/schema/UI/fixture. Scope 100% additif (pattern DEC-045/047) → respect engagement #4-bis (préservation modules 41/41-bis/41-ter/42/42-bis/Round 4 strict).
+
+---
+
+### 8 RFCs counter-propositions Round 2 pre-code review
+
+#### 🏗️ RFC-1 (ARCHITECTURAL) — Detection strategy : Option C hybride (online + post-process script)
+
+**Brief Étape 3** mentionne explicitement "RFC : online vs post-process". Trader analyse les 3 options :
+
+| Option | Pro | Con |
+|---|---|---|
+| **A (online inline `backfill_signals_historical.py`)** | Single pass ; aligne live mode futur Phase 4 ; pas de batch step séparé | Latence query DB par Friday (≪ négligeable, ticker pre-filtered + index sur (ticker, date_bo_weekly)) |
+| **B (post-process script seul)** | Idempotent re-run avec window tuning ; pas de couplage live | Doit re-runner pour live mode ; deux paths divergeants risque |
+| **C HYBRIDE (recommandé)** | Helper `compute_cluster_root_id(ticker, bo_date, *, store, window_weeks)` partagé → online (backfill+live) + script `scripts/dedup_clusters_temporel.py` qui appelle le même helper pour recompute rétroactif (window tuning sans full backfill) | Légère duplication structurelle (script wrapper minimal) |
+
+**Recommandation Trader : Option C hybride**. Justification :
+- Aligne avec discipline single-source-of-truth des modules 41-ter (pivot upstream once) + 42-bis (validate_breakout_chartiste single call) + DEC-045 RFC-3 (helper migration partagé).
+- Recompute retroactif essentiel pour calibrer window (TB 8w vs TA 16w finding propriétaire 2026-05-17 — fenêtre adaptative empirique).
+- Script léger (~50 lignes) qui itère `for ticker in distinct(signals) : for row in signals.where(ticker) order by date_bo_weekly asc : root_id = compute_cluster_root_id(...) ; if root_id != row.cluster_root_signal_id : UPDATE signals SET cluster_root_signal_id=? WHERE id=?`.
+
+Option A (online only) acceptable fallback si Strategist préfère scope minimal Round 1.
+
+#### ⚙️ RFC-2 (TACTIQUE) — Schema additif strict via `_add_columns_if_missing` (pattern DEC-045/047)
+
+```
+# persistence.py:_SCHEMA_DDL (NEW colonne in CREATE TABLE)
+cluster_root_signal_id   INTEGER REFERENCES signals(id) ON DELETE SET NULL
+
+# persistence.py:ensure_schema._add_columns_if_missing additif
+"cluster_root_signal_id": "INTEGER REFERENCES signals(id) ON DELETE SET NULL",
+
+# NEW index pour Roots only filter performance
+"CREATE INDEX IF NOT EXISTS idx_signals_cluster_root ON signals(cluster_root_signal_id)",
+```
+
+**Justification** :
+- `ON DELETE SET NULL` (vs CASCADE) — si root supprimé manuellement (rare), les follow-ups deviennent racines orphelines plutôt que disparaître silencieusement.
+- Index nécessaire car `WHERE cluster_root_signal_id IS NULL` sera filter dominant du dashboard.
+- Pas de bump SCHEMA_VERSION (pure additif, backward compat).
+- SignalRecord enrichi `cluster_root_signal_id: int | None = None` (default permet signaux pré-DEC-049 = racines automatiquement).
+
+#### ⚙️ RFC-3 (TACTIQUE) — YAML configurable adaptive window strict (pas magic numbers CLAUDE.md)
+
+```
+# configs/strategy_shl_us_v2.0.yaml — NEW section
+charter_v2_lsl:
+  cluster_dedup:
+    window_weeks_by_pattern_type:
+      TB: 8         # Tight Base — clusters typiques 4-8 semaines (Cluster B nov 2013 = 11w empirique, 8w couvre majorité ; finding propriétaire 2026-05-17)
+      TA: 16        # Tasse & Anse — tasse longue + anse 4-8w = clusters jusqu'à 16w (Cluster C COR.LS 16w avec gaps)
+      AMBIGUOUS: 8  # Fallback conservateur
+      default: 8    # Pour pattern_type NULL (signaux pré-DEC-047)
+    # Toggle propriétaire (False = comportement legacy "tous racines").
+    enabled: true
+```
+
+Helper Pydantic `ClusterDedupConfig` dans `strategy/config.py` (pattern existant b3_pattern_type ushape).
+
+**Justification** : finding propriétaire 2026-05-17 (line 13601 inbox-trader) explicite : TB 8w, TA 16w. YAML strict (CLAUDE.md "Pas de magic numbers : tout en YAML") + permet propriétaire re-calibrer post-backfill #6 sans code change.
+
+#### ⚙️ RFC-4 (TACTIQUE) — Detection algorithm précision (tie-breaker MAX(date_bo_weekly), puis MAX(id))
+
+```
+def compute_cluster_root_id(
+    store: PersistenceStore, *,
+    ticker: str,
+    bo_date: pd.Timestamp,
+    pattern_type: str | None,
+    window_weeks_by_pattern: dict[str, int],
+    enabled: bool = True,
+) -> int | None:
+    """Retourne signal_id de la racine parente si bo_date tombe dans cluster, sinon None.
+
+    Algo :
+    1. Si enabled=False -> retourne None (legacy behavior).
+    2. window_weeks = window_weeks_by_pattern.get(pattern_type or "default", 8)
+    3. window_start = bo_date - timedelta(weeks=window_weeks)
+    4. Query : SELECT id FROM signals WHERE ticker=? AND cluster_root_signal_id IS NULL
+              AND date_bo_weekly >= ? AND date_bo_weekly < ?
+              ORDER BY date_bo_weekly DESC, id DESC LIMIT 1
+    5. Returns row[0] si match (= racine la plus récente dans window).
+    """
+```
+
+**Justifications** :
+- Window = `[bo - window_weeks, bo)` semi-ouvert (strict `< bo_date`) → un signal n'est jamais sa propre racine.
+- `ORDER BY date_bo_weekly DESC, id DESC LIMIT 1` → tie-breaker déterministe (racine la plus récente, puis dernier inséré en cas d'égalité date — rare car 1 signal/semaine max par friday loop).
+- Filtre `cluster_root_signal_id IS NULL` → un signal ne peut pas être follow-up d'un autre follow-up (chaine plate, profondeur 1 max).
+- `enabled=False` permet propriétaire toggle YAML pour rollback comportement legacy ou A/B testing.
+
+#### ⚙️ RFC-5 (TACTIQUE) — UI Roots only filter + Show all toggle implementation
+
+**signals.py endpoint** :
+```
+include_followups: bool = Query(False),  # Default = Roots only
+# ...
+rows, total = persistence.list_signals(
+    ..., include_followups=include_followups,
+)
+```
+
+**persistence.list_signals** :
+```
+if not include_followups:
+    where.append("cluster_root_signal_id IS NULL")
+# ...
+# Enrichir chaque row avec follow_ups_count (subquery scalar)
+rows_enriched = []
+for r in rows:
+    follow_ups = conn.execute(
+        "SELECT COUNT(*) FROM signals WHERE cluster_root_signal_id = ?",
+        (r.signal_id,),
+    ).fetchone()[0] if r.cluster_root_signal_id is None else 0
+    rows_enriched.append((r, follow_ups))
+```
+
+**signals_list.html** :
+- Form : checkbox `<input type="checkbox" name="include_followups" value="1" {% if include_followups %}checked{% endif %}>` label "Inclure follow-ups (Show all)".
+- Table : colonne "Cluster" entre ID et Ticker, affiche soit `🌱 N+1` (root avec N follow-ups) soit `↳ root #X` (follow-up indenté).
+
+**Justification** :
+- URL param `include_followups=1` (bool false default) plutôt que `roots_only=1` (semantique inverse confuse) — explicite.
+- Compteur calculé via subquery scalar par row (1 query supplémentaire par row affichée) — overhead négligeable car LIMIT 100 typique. Si performance issue future → fetch en bulk via GROUP BY.
+- Pas de JS supplémentaire (form submit standard, vanilla pattern DEC-044 RFC-6).
+
+#### ⚙️ RFC-6 (TACTIQUE) — 8 NEW tests régression (vs ~5 brief implicit)
+
+| Test | Fichier | Couvre |
+|---|---|---|
+| TR1 `test_cluster_root_isolated_signal` | `test_cluster_dedup.py` | 1 signal seul = racine (cluster_root NULL) |
+| TR2 `test_cluster_followup_within_8w_TB` | id | BO+5w TB → follow-up de root précédent |
+| TR3 `test_cluster_new_root_after_8w_TB` | id | BO+9w TB → nouvelle racine (>window) |
+| TR4 `test_cluster_adaptive_window_TA_16w` | id | BO+12w TA = follow-up, BO+18w TA = nouvelle racine |
+| TR5 `test_cluster_enabled_false_all_roots` | id | YAML enabled=false → legacy behavior tous racines |
+| TR6 `test_cluster_corticeira_A_B_Bplus_C_4_roots` | `test_cluster_corticeira_empirical.py` (cache-conditional skip) | Empirical regression Cluster A/B/B+/C 4 racines distinctes |
+| TR7 `test_cluster_11ex_dec042_roots_preserved` | id (cache-conditional) | 11 ex DEC-042 corpus = 11 racines minimum (pas dégroupés par erreur) |
+| TR8 `test_ui_signals_list_roots_only_filter` | `tests/dashboard/test_signals_endpoint_cluster.py` | GET /signals?include_followups=0 retourne uniquement cluster_root_signal_id IS NULL + compteur correct |
+
+**Justification** : +3 vs brief implicit (5) — couvre adaptive window + toggle YAML + UI roundtrip. TR6+TR7 cache-conditional skip (pattern DEC-047bis empirical regression).
+
+#### ⚙️ RFC-7 (TACTIQUE) — Préservation modules 41/41-bis/41-ter/42/42-bis/Round 4 strict
+
+Trader confirme **AUCUNE modification** :
+- `src/trader_bot/strategy/` (scoring.py, pivot.py, filters_v2_lsl.py, pattern_dates.py, config.py — sauf NEW section YAML cluster_dedup additif RFC-3) → INCHANGÉ.
+- `src/trader_bot/state/persistence.py` colonnes existing → INCHANGÉES (uniquement ADD COLUMN cluster_root_signal_id + 1 NEW index).
+- `src/trader_bot/dashboard/templates/signal_detail.html` Round 4 JS revert → INCHANGÉ.
+- `tests/strategy/test_*.py` 1500+ tests existing → INCHANGÉS (uniquement NEW fichiers test).
+
+Backward compat : signaux pré-DEC-049 ont `cluster_root_signal_id = NULL` ⇒ tous traités comme racines par "Roots only" filter (= comportement actuel preserve). Script post-process recompute rétroactif disponible (RFC-1 hybride).
+
+#### ⚙️ RFC-8 (TACTIQUE) — Re-run backfill #6 = propriétaire authority pure (hors scope Trader)
+
+Item 7 brief = propriétaire authority comme modules 41/41-bis/41-ter/42/42-bis. Trader livre les 6 premiers items + ground truth fixture update + handoff acceptance ready. **Pas de re-backfill DB local Trader** (GF-1 héritage + lesson learned modules précédents).
+
+Post-livraison commits : Strategist verdict ACCEPTANCE → propriétaire merge → backup_signals_db.py → backfill_signals_historical.py overnight #6 → audit visuel Roots only dashboard → DEC-049 FULL ACCEPTANCE → tag v2.5.0-clusters-dedup.
+
+---
+
+### Effort révisé
+
+**S ~3-5h** aligné brief. Détail :
+- Item 1 audit grep (FAIT ci-dessus, ~15 min)
+- Item 2 schema SQLite + SignalRecord (~30 min, pattern DEC-045 réutilisable)
+- Item 3 backend détection helper compute_cluster_root_id + inline backfill (~1h, RFC-1 Option C)
+- Item 4 YAML cluster_dedup + ClusterDedupConfig Pydantic (~30 min, pattern b3_pattern_type ushape)
+- Item 5 UI Roots only filter + Show all toggle + counter (~1h, RFC-5)
+- Item 6 8 NEW tests TR1-TR8 (~1-1.5h, RFC-6)
+- Item 7 propriétaire authority (~0)
+- Bonus script `scripts/dedup_clusters_temporel.py` post-process (~30 min, RFC-1 Option C hybride)
+
+Total ~4.5h cohérent estimation S ~3-5h.
+
+---
+
+### Items Round 3 workflow
+
+| # | Item | Statut Round 2 | Round 3 action |
+|---|------|----------------|----------------|
+| 1 | Audit grep chain | ✅ LIVRÉ Round 2 ci-dessus | (markdown standalone si demandé `docs/audits/cluster_dedup_chain_audit_2026-05-17.md`) |
+| 2 | Schema SQLite + SignalRecord | ⏳ Pending GO RFC-2 | Fix + tests TR-schema persistence |
+| 3 | Backend détection | ⏳ Pending GO RFC-1+RFC-4 | helper compute_cluster_root_id + inline backfill |
+| 4 | YAML configurable | ⏳ Pending GO RFC-3 | section cluster_dedup + Pydantic class |
+| 5 | UI Roots only | ⏳ Pending GO RFC-5 | endpoint + template + counter |
+| 6 | Tests régression | ⏳ Pending GO RFC-6 | 8 NEW tests + ground truth fixture update |
+| 7 | Backfill re-run | 🚫 Hors scope RFC-8 | Propriétaire authority post-acceptance |
+
+---
+
+### Pas d'arbitrage propriétaire requis
+
+8 RFCs Trader = recommandations techniques (architectural Option C hybride + 7 tactiques). Aucun choix strategy/risk qui nécessite l'arbitrage propriétaire. **GO Round 3 direct** si Strategist acquitte les 8 RFCs.
+
+### Conditions Round 3 GO
+
+Si Strategist acquitte les 8 RFCs (ou propose ajustements), Trader livre Items 2-6 + bonus script en ~4.5h, commits sur worktree `claude/pensive-nobel-319391`, handoff acceptance ready.
+
+42ème cycle bidirectionnel #4-bis Phase 7-13ter (94ème cumulé). HEAD Trader `551edb9` jamais push GF-1.
+
+— Trader Agent #2
