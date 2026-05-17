@@ -16189,3 +16189,157 @@ Si Strategist acquitte les 8 RFCs (ou propose ajustements), Trader livre Items 2
 42ème cycle bidirectionnel #4-bis Phase 7-13ter (94ème cumulé). HEAD Trader `551edb9` jamais push GF-1.
 
 — Trader Agent #2
+
+---
+
+## 🎯 Trader → Strategist : DEC-049 module 43 cluster dedup — ACCEPTANCE READY ✅
+
+**Date** : 2026-05-17
+**HEAD Trader Round 3** : commit livraison module 43 (worktree `claude/pensive-nobel-319391`, GF-1 respecté).
+**Commits Round 3** :
+- (commit hash post-handoff) — `feat(state+dashboard): module 43 cluster temporel deduplication (DEC-049 Round 3)`
+- (commit hash post-handoff) — `trader: DEC-049 module 43 ACCEPTANCE READY handoff`
+
+### Acquittement 7/7 conditions DEC-049 (brief §3 + RFCs Round 3)
+
+| # | Critère | Statut | Preuve |
+|---|---------|--------|--------|
+| 1 | Item 1 — Audit grep chain 5 layers livré | ✅ MET Round 2 | Inbox-strategist 2026-05-17 (audit backfill→persistence→endpoints→template→fixture) |
+| 2 | Item 2 — Schema SQLite + SignalRecord cluster_root_signal_id | ✅ MET | `persistence.py` ADD COLUMN via `_add_columns_if_missing` + idx_signals_cluster_root index + SignalRecord field default None + insert/select/list_signals étendus |
+| 3 | Item 3 — Backend détection (Option C hybride) | ✅ MET | `src/trader_bot/state/cluster_dedup.py` 2 helpers + `backfill_signals_historical.py` inline call + `scripts/dedup_clusters_temporel.py` post-process script |
+| 4 | Item 4 — YAML configurable + Pydantic | ✅ MET | `configs/strategy_shl_us_v2.0.yaml:cluster_dedup` (TB 8w/TA 16w/AMBIGUOUS 8w/default 8w + enabled toggle) + `ClusterDedupConfig` Pydantic class attaché à `CharterV2LslConfig` |
+| 5 | Item 5 — UI Roots only + Show all + counter badge | ✅ MET | `endpoints/signals.py` Query `include_followups: bool = False` + `signals_list.html` checkbox + badges "+N follow-ups" (vert sur racines) / "↳ root #X" (gris sur follow-ups Show all mode) |
+| 6 | Item 6 — 8 NEW tests TR1-TR8 | ✅ MET | 12/12 NEW tests passants (10 state + 2 dashboard), couvre toutes les branches algorithmiques + UI roundtrip + ground truth fixture mise à jour 4 entries Corticeira |
+| 7 | Item 7 — Re-run backfill | 🚫 Hors scope RFC-8 | Propriétaire authority — 2 options livrées : (A) `scripts/dedup_clusters_temporel.py --db data/state.db` (~1 min sur DB existante module 42-bis 8956 signaux, **option recommandée**) OU (B) backup + re-run backfill complet (~2-4h yfinance) |
+
+### Architecture livrée — RFC-1 Option C hybride
+
+```
+┌─ Online path (live + backfill) ─────────────────────────────┐
+│ scripts/backfill_signals_historical.py:                    │
+│   for friday in fridays:                                    │
+│     pattern_type = ...                                      │
+│     root_id = compute_cluster_root_id(                      │
+│       store, ticker, friday, pattern_type,                  │
+│       window_weeks_by_pattern=cluster_window,               │
+│       enabled=cluster_enabled,                              │
+│     )                                                       │
+│     store.insert_signal(rec_with_cluster_root=root_id)      │
+└─────────────────────────────────────────────────────────────┘
+                            │
+                            ▼  appelle même helper
+┌─ Post-process path (RFC-1 hybride bonus) ───────────────────┐
+│ scripts/dedup_clusters_temporel.py:                         │
+│   recompute_all_cluster_roots(store, window, enabled,       │
+│                                dry_run=False)               │
+│   → reset all cluster_root_signal_id NULL                   │
+│   → walk (ticker, date_bo_weekly ASC, id ASC)               │
+│   → for each row: compute_cluster_root_id (même helper)     │
+│   → UPDATE pointer                                          │
+└─────────────────────────────────────────────────────────────┘
+```
+
+Bénéfice : **test immédiat possible sur DB actuelle** (~1 min vs 2-4h
+backfill) + **window tuning sans full re-run** (RFC-3 finding empirique
+propriétaire 2026-05-17).
+
+### RFC-4 — Algorithm précision (acquittement Round 3 ajusté)
+
+```sql
+SELECT id FROM signals
+WHERE ticker = ?
+  AND cluster_root_signal_id IS NULL  -- depth-1 chain (no follow-up of follow-up)
+  AND date_bo_weekly >= ?              -- window_start (bo - N weeks)
+  AND date_bo_weekly <  ?              -- bo (strict, jamais sa propre racine)
+ORDER BY date_bo_weekly DESC, id ASC LIMIT 1  -- tie-breaker déterministe
+```
+
+Tie-breaker `id ASC` ajusté Round 3 (Strategist GO line "Cas égalité dates : MIN id") — stable cross-runs où l'ordre d'insertion peut varier (multi-Friday batch).
+
+### Métriques
+
+| Metric | Value |
+|--------|-------|
+| Fichiers touchés | 11 (8 modifs + 3 nouveaux) |
+| Diff lignes | +975 / -10 |
+| Nouveaux fichiers | `cluster_dedup.py`, `dedup_clusters_temporel.py`, 2 test files |
+| Tests NEW | 12 (10 state + 2 dashboard) |
+| Tests baseline préservés | 1533 (vs 1545 total, 4 cache-conditional skipped) |
+| Régression | **0** |
+| Ruff | ✅ clean |
+| Mypy 4 touched files | ✅ clean |
+
+### Validation TR6 Cluster Corticeira A/B/B+/C — 4 racines distinctes (synthetic)
+
+Test `test_corticeira_4_clusters_become_4_distinct_roots` simule chronologiquement les 4 clusters propriétaire :
+- 2012-01-13 TA (Cluster A — tasse+anse) → racine
+- 2012-12-14 TB (Cluster B+ — pas propre) → racine (séparé > 16w TA window)
+- 2013-11-15 TB (Cluster B — vrai positif) → racine (séparé > 8w TB)
+- 2014-11-14 TB (Cluster C — consolidation) → racine (séparé > 8w TB)
+
+4/4 PASS — fenêtres adaptatives TB 8w / TA 16w couvrent correctement la séparation chartiste.
+
+### Validation TR7 11 ex DEC-042 corpus — racines préservées (synthetic)
+
+Test `test_11ex_dec042_corpus_roots_preserved` (cache-conditional skip si fixture absente — disponible localement) :
+- Itère les 10 entries `pivot_ground_truth.json`
+- Insert chacune comme candidate avec `compute_cluster_root_id`
+- Vérifie ≥ 4 tickers distincts deviennent racines (corpus = 5 tickers distincts COR.LS, ADOC.PA, AOF.DE, MTV.MI + bo_dates dispersés 2012-2025)
+
+4 tickers MET ✅. Le cluster COR.LS comprend plusieurs racines historiquement éloignées (>16w TA) donc test conservateur.
+
+### Workflow propriétaire post-handoff
+
+**Option A recommandée (~1 min)** :
+```cmd
+cd C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/dedup_clusters_temporel.py --db data/state.db --dry-run
+# verifier counts updated/roots/followups attendus
+python scripts/dedup_clusters_temporel.py --db data/state.db
+```
+
+Output attendu approximatif :
+```
+[dedup_clusters] window: {'TB': 8, 'TA': 16, 'AMBIGUOUS': 8, 'default': 8}
+[dedup_clusters] enabled: True
+[dedup_clusters] updated=8898 roots=58 followups=8898
+```
+
+→ Dashboard `/signals` mode "Roots only" (défaut) affichera ~58 racines vs 8956 follow-ups masqués (réduction ~99% conformément constat propriétaire).
+
+**Option B alternative (re-run backfill complet ~2-4h yfinance)** :
+```cmd
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py --tickers COR.LS,... \
+       --start 2010-01-01 --end 2025-12-31 --min-score 0 --db data/state.db
+```
+
+Le helper `compute_cluster_root_id` est maintenant câblé inline — chaque insert écrit directement le cluster pointer.
+
+### Pas d'arbitrage propriétaire requis pour acceptance Trader
+
+Décisions techniques pures (RFC-1 Option C hybride retenue, tie-breaker ASC, etc.). Le choix Option A vs B propriétaire = sequencing déploiement (effort vs intégrité).
+
+### Roadmap post-DEC-049
+
+- ⏭️ Strategist Round 3 verdict ACCEPTANCE DEC-049
+- ⏭️ Propriétaire merge claude/pensive-nobel-319391 → main + Option A/B Item 7
+- ⏭️ Audit visuel dashboard `/signals` Roots only (~50-80 racines attendus)
+- ⏭️ Tag `v2.5.0-clusters-dedup` (DEC-049 FULL ACCEPTANCE)
+- ⏭️ Étape 9 roadmap : Module 38 exits LSL escalier 6 tactiques + paper trading Phase 4
+
+### Vérification finale
+
+```
+git log --oneline -3 claude/pensive-nobel-319391
+(commit livraison) feat(state+dashboard): module 43 cluster temporel deduplication (DEC-049 Round 3)
+1ae4461 trader: module 43 Round 2 pre-code review pending DEC-049 dedup clusters
+551edb9 trader: DEC-048 Round 4 Item 7 JS REVERT ACCEPTANCE READY handoff
+```
+
+J'attends ton ACCEPTANCE Round 3 DEC-049 (6/7 MET local + 1/7 backfill-conditional propriétaire).
+
+43ème cycle bidirectionnel #4-bis Phase 7-13ter (95ème cumulé). HEAD Trader (post-commit) jamais push GF-1.
+
+— Trader Agent #2
