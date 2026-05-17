@@ -15709,3 +15709,173 @@ BLOQUÉ, aucun pre-requis externe. Effort cible révisé S ~3-3.5h
 post-RFC adoption. Stand-by Trader résolution RFC-1 + RFC-2
 architecturaux. 38ème cycle #4-bis cumulé. HEAD post-rebase main,
 jamais push GF-1.*
+
+---
+
+## 2026-05-17 — Module 42-bis LIVRAISON — DEC-047bis ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist + Option A Trader (8 RFCs acquittés
+intégralement). Trader exécute Items 1-4 (Item 5 backfill #5 =
+propriétaire authority pure RFC-7).
+
+### Verdict synthétique : **DEC-047bis ACCEPTANCE READY ✅** (3/7 MET local + 4/7 backfill-conditional)
+
+**1533 tests passants** (vs 1519 baseline post-module 42) → **+14
+NEW** (6 wire + 8 U-shape). **0 régression** Phase 2-3. **Ruff
+clean**. **GF-1 respecté** (worktree only).
+
+### Items livrés
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Audit grep ÉTENDU 5 couches wire chain + markdown standalone | ✅ |
+| 2 | AnnotationDates expanded + compute_annotation_dates +daily + backfill wire 3 fields | ✅ |
+| 3 | YAML 3 NEW U-shape fields + `_is_ta_ushape()` + `_detect_pattern_type` priority | ✅ |
+| 4 | 14 NEW tests (6 wire + 8 U-shape) + ground truth fixture enrichi | ✅ |
+| 5 | Re-run backfill #5 | ⏸️ propriétaire authority (RFC-7) |
+
+### Architecture livrée
+
+**`pattern_dates.py`** (RFC-1 Option A) :
+- `AnnotationDates` +2 fields `bo_chartiste_date` + `pattern_high`
+- `compute_annotation_dates` +`daily` kwarg, orchestre
+  `validate_breakout_chartiste` interne (single source wire SQLite)
+- Silent fail `logger.debug` cohérent modules 41-bis/41-ter
+
+**`scoring.py`** :
+- `compute_signal_score:1041` passe `daily` à
+  `compute_annotation_dates`
+- Thin wrapper `compute_annotation_dates` +`daily` kwarg
+
+**`filters_v2_lsl.py`** (RFC-2 + RFC-3) :
+- NEW `_is_ta_ushape()` helper : rim equality + cup_bottom middle
+  position + drawdown threshold + duration (4 critères)
+- `_detect_pattern_type` U-shape priority + threshold fallback
+  (protection DEC-046 #4 Cluster B preserved TB)
+
+**`config.py` + YAML `b3_pattern_type`** :
+- +3 U-shape fields YAML configurable
+  (`ushape_rim_equality_pct=0.05`,
+  `ushape_cup_bottom_min_position=0.30`,
+  `ushape_cup_bottom_max_position=0.70`)
+
+**`backfill_signals_historical.py:209-214`** :
+- +3 lines wire `anno.peak_date` / `anno.bo_chartiste_date` /
+  `anno.pattern_high` to `SignalRecord`
+
+**`tests/strategy/fixtures/pivot_ground_truth.json`** (RFC-7 bonus) :
+- +`expected_ushape` field documented + 3 entries enrichies
+
+### Tests régression — 14 NEW
+
+`tests/strategy/test_population_wire.py` (6 tests RFC-4) :
+- TW-1 anno_dates_exposes_bo_chartiste_date_and_pattern_high
+- TW-2 compute_signal_score_passes_daily_to_anno_dates (architectural
+  invariant inspect.signature)
+- TW-2bis compute_signal_score_populates_anno_dates_bo_chartiste
+  (E2E pattern_high computation)
+- TW-3 backfill_propagates_peak_date_to_signal_record
+- TW-4 backfill_propagates_bo_chartiste_date_to_signal_record
+- TW-5 backfill_propagates_pattern_high_to_signal_record
+
+`tests/strategy/test_ushape_discriminant.py` (8 tests RFC-4) :
+- TU-1 ushape_detected_when_u_shape_pattern (positive case)
+- TU-2 ushape_not_detected_when_flat_consolidation (TB preserved)
+- TU-3 rim_equality_threshold_respected
+- TU-4a/4b cup_bottom_position too_early / too_late rejected
+- TU-5 drawdown_threshold_enforced
+- TU-6 detect_pattern_type_returns_TA_when_ushape_detected
+- TU-7 detect_pattern_type_returns_TB_when_no_ushape (protection DEC-046 #4)
+- TU-8 cluster_a_cor_ls_jan2012_classified_TA (empirical
+  cache-conditional skip)
+
+### Conditions DEC-047bis acceptance — 3/7 MET local + 4/7 backfill-conditional
+
+1. ✅ Audit Item 1 livré (markdown + inline commit)
+2. ⏳ Peuplement > 80 % (à valider backfill #5)
+3. ✅ U-shape discriminant opérationnel + 8 NEW tests
+4. ⏳ Cluster A jan 2012 reclassifié `pattern_type=TA` (à valider
+   backfill #5)
+5. ✅ 0 régression Phase 2-3 — 1533 passing vs 1519 baseline /
+   11/11 ex DEC-042 à valider backfill #5
+6. ⏳ Cluster B nov 2013 PRÉSERVÉ score ≥ 75 (RFC-3 protection
+   théorique, valider backfill #5)
+7. ⏳ Cluster C 2014-2015 PRÉSERVÉ score ≥ 75 (idem)
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Path forward — backfill #5 propriétaire + Round 4
+
+Jean-Yves re-run backfill #5 :
+```cmd
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py ^
+    --tickers <univers européen> ^
+    --start 2010-01-01 --end 2025-12-31 ^
+    --db data/state.db --min-score 0
+```
+
+Attendu post-fix module 42-bis :
+- ✅ `peak_date` / `bo_chartiste_date` / `pattern_high` peuplés > 80 %
+- ✅ Cluster A jan 2012 `pattern_type=TA` (vs TB current)
+- ✅ Cluster B nov 2013 + C 2014-2015 PRÉSERVÉS (RFC-3 protection)
+- ✅ 11/11 ex DEC-042 préservés
+
+Si OK → **DEC-047 FULL ACCEPTANCE** → **Round 4 Item 7** JS revert
+R11-R17 workarounds (`signal_detail.html` utilise SQLite directement)
+→ tag `v2.4.0-chartiste-complete` → roadmap Option C Étape 8
+(brief module 43 déduplication clusters temporels).
+
+### Discipline #4-bis lesson learned cumulative
+
+Module 41-bis : audit `_score_*` helpers, gap orchestrateur.
+Module 41-ter : extension audit `compute_signal_score`.
+Module 42 : audit algorithmes, gap wire upstream nouveaux helpers.
+**Module 42-bis : extension audit chain COMPLÈTE 5 couches**
+(detection → orchestrateur → backfill → persistence dataclass →
+persistence SQL).
+
+Pattern à généraliser pour audits futurs scoring engine touchant
+wire population SQLite.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves post-backfill #5.
+
+3 options post-validation :
+- **FULL ACCEPTANCE DEC-047** → Round 4 Item 7 JS revert + tag
+  `v2.4.0-chartiste-complete` + module 43 déduplication
+- **Cluster A persiste TB** → Round 4 ajustement (probable révision
+  algorithm `_is_ta_ushape` ou b3 scoring refinement)
+- **Peuplement < 80 %** → escalation Strategist (gap audit vs
+  implementation)
+
+39ème cycle bidirectionnel #4-bis Phase 7-13quater (91ème cumulé).
+
+---
+
+*Module 42-bis LIVRAISON exécutée Claude Trader Agent #2 le
+2026-05-17 — GO Round 3 EXPLICIT Strategist + 8 RFCs Round 2
+acquittés intégralement Option A. **DEC-047bis ACCEPTANCE READY ✅** :
+3/7 critères MET local + 4/7 backfill-conditional. 4 items livrés
+en ~3h (cohérent estimation S ~3-3.5h). **1533 tests passants** vs
+1519 baseline (+14 NEW : 6 wire + 8 U-shape). **0 régression**
+Phase 2-3. Ruff clean. GF-1 respecté worktree only. Architecture :
+`pattern_dates.AnnotationDates` +2 fields (RFC-1 Option A single
+source), `compute_annotation_dates` +daily kwarg orchestre
+`validate_breakout_chartiste` interne, `_is_ta_ushape` NEW
+discriminant (RFC-2 algorithm + RFC-3 priority), YAML 3 NEW U-shape
+fields configurable, backfill wire 3 lines anno.peak_date /
+bo_chartiste_date / pattern_high. Modules 41+41-bis+41-ter+42
+préservés strict (RFC-6). 14 NEW tests TW-1 à TU-8 + ground truth
+fixture enrichi expected_ushape (RFC-7 bonus). Item 5 backfill #5 =
+propriétaire authority pure RFC-7. Discipline #4-bis lesson learned
+extension audit chain 5 couches (detection→orchestrateur→backfill→
+dataclass→SQL). 39ème cycle #4-bis cumulé. Stand-by Trader Jean-Yves
+post-backfill #5 arbitrage FULL ACCEPTANCE Round 4 + tag v2.4.0 /
+Cluster A persiste / peuplement insuffisant.*
