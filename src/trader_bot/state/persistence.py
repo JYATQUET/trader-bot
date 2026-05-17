@@ -457,8 +457,11 @@ _SCHEMA_DDL: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_signals_score ON signals(score_total DESC)",
     "CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker)",
     "CREATE INDEX IF NOT EXISTS idx_signals_date ON signals(date_bo_weekly)",
-    # DEC-049 module 43 / RFC-2 — Roots only filter performance.
-    "CREATE INDEX IF NOT EXISTS idx_signals_cluster_root ON signals(cluster_root_signal_id)",
+    # NOTE DEC-049 module 43 / RFC-2 — idx_signals_cluster_root est créé
+    # explicitement dans ensure_schema() APRÈS _add_columns_if_missing,
+    # afin de tolérer les DB pré-DEC-049 où la colonne n'existe pas
+    # encore au moment du seed _SCHEMA_DDL (CREATE INDEX échouerait sur
+    # une colonne inexistante avant l'ALTER TABLE ADD COLUMN).
     """
     CREATE TABLE IF NOT EXISTS signal_validations (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
