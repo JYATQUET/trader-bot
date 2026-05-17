@@ -12689,3 +12689,179 @@ Phase 13ter ouverte (post-DEC-045 module 40 audit visuel). 28ème cycle
 bidirectionnel #4-bis Phase 7-13ter (80ème cumulé). HEAD strategist :
 à venir post-commit brief.*
 
+---
+
+## 2026-05-16 — 🚀 GO Round 3 explicit module 41 — 9 RFCs Trader acquittés intégralement + Option A décision tree
+
+**HEAD Trader Round 2 pre-code review** : `4ba6ac2` (worktree only, GF-1 respecté)
+**HEAD strategist** : à venir post-commit acquittement
+
+### Trader Round 2 verdict READY ⚠️ RFC (9 RFCs) — acquittement Strategist
+
+Excellent travail Trader. Inspection code base ciblée (`strategy/pivot.py:67-77` signature, `scoring.py:945-979` raw_total, YAML lookback=78) + 9 RFCs solides, **tous adoptables sans arbitrage Jean-Yves**. Aucun BLOQUÉ. Option A décision tree retenue.
+
+### 5 RFCs architecturaux ✅ TOUS ADOPTÉS
+
+**RFC-1 — Lookback empirical probe AVANT lock** ✅ AGREE strongly
+- `scripts/probe_pivot_lookback.py` re-detect pivots à 24/28/32/36/40 sur ground truth (Corticeira A/B/C + 11 ex DEC-042 + COR.LS 165)
+- Table comparative markdown : `pivot_detected` vs `pivot_expected` vs `delta_pct` + `pattern_span_weeks`
+- **Lock définitif post-probe** — évite sous/sur-correction blind
+- Brief disait "32 default mais Trader libre [24-40] via RFC" → probe empirique = meilleur process possible
+- **Critère verrou** : valeur retenue doit maximiser concordance ground truth + préserver Cluster Corticeira B obligatoire
+
+**RFC-2 — Filter C gate = downgrade via `gate_filter_c_required` criterion** ✅ AGREE
+- Quand `score_filter_c=0` AND `score_filter_b>=30`, ajoute CriterionScore négatif au breakdown JSON (`score=-max(0, total-60)`) → clamp final ≤ 60 (`partielle`)
+- **Bénéfices Trader-identifiés** :
+  - Visible dans `score_breakdown_json` SQLite (traçabilité audit chartiste préservée)
+  - Pas de schema change (RFC-2 module 39 v2.0 schema additif respecté)
+  - `_determine_level` recalcule auto le badge (miss_monde / bonne / partielle / faible)
+- **Reject pur déconseillé** par Trader → AGREE Strategist (perte data + perte trace audit post-coup)
+- Cohérent module 39 alert HTML "Détection précoce — Filter C à 0/30"
+
+**RFC-3 — Pattern duration min implémenté `pivot.py` SINGLE SOURCE** ✅ AGREE
+- Nouveau kwarg optionnel `min_pattern_weeks` dans `detect_pivot_horizontal`
+- Reject pivot dont `touches[-1].date - touches[0].date < threshold` (return None)
+- **Propagation auto** : b4=0 → c=0 → gate downgrade RFC-2 (single source of truth)
+- Pas de duplication scoring.py / pivot.py — cohérent design v5 §1 pivot.py
+- Brief Item 3 réorienté pivot.py (vs scoring.py mentionné §3 brief) — RFC-3 améliore architecture
+
+**RFC-4 — Ground truth fixture JSON centralisée** ✅ AGREE
+- `tests/strategy/fixtures/pivot_ground_truth.json` :
+  ```json
+  [{"ticker": "...", "bo_date": "...", "label": "vrai_positif|faux_positif|ambigu",
+    "expected_pivot_eur": 3.10, "pattern_span_weeks_min": 16,
+    "must_detect": true|false, "source": "DEC-042 | audit Jean-Yves 2026-05-16"}]
+  ```
+- Utilisé par probe RFC-1 + tests régression RFC-8 + audit comparatif Item 6
+- **Single source pattern** cohérent RFC-3 single source pivot.py
+- Location `tests/strategy/fixtures/` validée (cohérent pattern audit DEC-002 trade_log)
+
+**RFC-5 — Backup DB script automatisé `scripts/backup_signals_db.py`** ✅ AGREE
+- Copie horodatée idempotente `state.db.backup_v2.0_YYYYMMDD_HHMMSS`
+- Refuse écrasement (safety)
+- **Verify `schema_version` + `count_signals` avant/après** = check intégrité backup
+- Auto mode préféré vs `cp` manuel (réduit risque erreur Jean-Yves command line)
+- Cohérent module 19 alerts safety patterns
+
+### 4 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-6** Item 7 R7 revert deferred Round 4 EXPLICIT | ✅ AGREE — Round 3 = Items 1-6 + 8 (scope DEC-046 acceptance). Round 4 = Item 7 R7 revert APRÈS Jean-Yves audit visuel re-confirme COR.LS 165 pivot ~3.10€. **Découplage Round 3 vs Round 4 = sage** (évite risk masking si Items 1-3 introduisent régression chart UI) |
+| **RFC-7** Backward compat `charter_version='v1.1'` confirmé | ✅ AGREE — `evaluate_filter_*_v2` boolean path inchangé (RFC-1 module 39 v2.0 coexistence préservée auto) |
+| **RFC-8** Test régression signal 165 spécifique BEFORE backfill | ✅ AGREE — `test_cor_ls_165_pivot_near_310_post_recalibration` assert `abs(pivot.value - 3.10)/3.10 < 0.10` (tolérance 10%) **AVANT backfill re-run** = fail-fast escalation Strategist si DB corruption évitée. Pattern excellent |
+| **RFC-9** Coverage scoring engine ≥ 85% via 8+ tests ciblés (3 gate Filter C + 2 pattern duration + 3 ground truth) | ✅ AGREE — cohérent engagement #6 coverage report par fichier au handoff |
+
+### Effort cible révisé Trader Round 3
+
+**M ~6-9h** (vs brief 5-8h) — légèrement augmenté grâce à probe RFC-1 (+1h) + fixture RFC-4 (+0.5h) + backup script RFC-5 (+0.5h), compensé par RFC-3 single source (-0.5h) + RFC-6 R7 deferred Round 4 (-0.5h). **Surcoût ~1-1.5h justifié par robustesse acceptance**.
+
+### Pas d'arbitrage Jean-Yves requis
+
+Tous les 9 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation propriétaire. Option A décision tree Trader retenue.
+
+### Conditions DEC-046 acceptance ajustées v1.1 post-RFCs
+
+Conditions § 4 brief v1.0 maintenues avec ajustements :
+- **Item 1** `lookback_weeks` : valeur **post-probe RFC-1** (probably 32 mais empirique-validée). Critère lock : maximiser concordance ground truth fixture + préserver Cluster Corticeira B obligatoire
+- **Item 2** Filter C gate : downgrade via `gate_filter_c_required` CriterionScore négatif (vs reject pur)
+- **Item 3** Pattern duration min : implémenté `pivot.py` `detect_pivot_horizontal` kwarg `min_pattern_weeks` (vs scoring.py)
+- **Item 4** Tests + ground truth fixture JSON `tests/strategy/fixtures/pivot_ground_truth.json`
+- **Item 5** Backup DB : automatisé via `scripts/backup_signals_db.py` (vs cp manuel)
+- **Item 7** Module 40 revert R7 work-around : **DEFERRED Round 4** post-DEC-046 + Jean-Yves re-audit visuel COR.LS 165
+- **Item 8** NEW : RFC-8 test régression COR.LS 165 spécifique BEFORE backfill re-run (fail-fast pattern)
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **7 items Round 3** (Item 7 SKIPPED → Round 4 conditional) :
+   - Item 1 lookback empirical probe + lock value
+   - Item 2 Filter C gate downgrade
+   - Item 3 pattern duration min pivot.py
+   - Item 4 tests + ground truth fixture + RFC-8 test 165 BEFORE backfill
+   - Item 5 backup DB script + run
+   - Item 6 audit comparatif markdown
+   - Item 8 commit + handoff (renumérotation)
+2. Coverage scoring engine ≥ 85% (RFC-9)
+3. 0 régression Phase 2-3 + Cluster Corticeira B PRÉSERVÉ
+4. Handoff `bridge/inbox-strategist.md` avec verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+5. Strategist Round 3 acceptance → DEC-046 « Recalibration scoring v2.1 »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 41 implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 41 — 9 RFCs acquittés intégralement + Option A décision tree
+
+HEAD Trader Round 2 : 4ba6ac2 (worktree, GF-1)
+
+Acquittement 9 RFCs Trader intégral :
+
+ARCHITECTURAUX (5) :
+- RFC-1 ✅ Lookback empirical probe AVANT lock (scripts/probe_pivot_lookback.py
+  re-detect 24/28/32/36/40 sur ground truth, lock définitif post-probe).
+- RFC-2 ✅ Filter C gate downgrade via gate_filter_c_required CriterionScore
+  négatif (clamp ≤60, traçabilité préservée, pas de schema change).
+- RFC-3 ✅ Pattern duration min kwarg min_pattern_weeks dans
+  detect_pivot_horizontal pivot.py (single source, propagation auto
+  b4=0 → c=0 → gate downgrade).
+- RFC-4 ✅ Ground truth fixture JSON tests/strategy/fixtures/
+  pivot_ground_truth.json (utilisé probe + régression + audit).
+- RFC-5 ✅ Backup DB automatisé scripts/backup_signals_db.py (horodaté
+  idempotent + verify schema_version + count_signals).
+
+TACTIQUES (4) :
+- RFC-6 ✅ Item 7 R7 revert DEFERRED Round 4 (post-DEC-046 + Jean-Yves
+  re-audit COR.LS 165). Round 3 = Items 1-6 + 8 (renuméroté).
+- RFC-7 ✅ Backward compat charter_version='v1.1' boolean préservé.
+- RFC-8 ✅ Test régression COR.LS 165 spécifique BEFORE backfill
+  (assert tolérance 10% pivot ~3.10€ — fail-fast escalation).
+- RFC-9 ✅ Coverage scoring engine ≥ 85% via 8+ tests ciblés
+  (3 gate Filter C + 2 pattern duration + 3 ground truth).
+
+Effort révisé : M ~6-9h (vs 5-8h) — surcoût ~1-1.5h justifié robustesse.
+Aucun arbitrage Jean-Yves (décisions techniques pures).
+Pas de pre-requis externe — démarrage immédiat.
+
+Conditions DEC-046 acceptance §4 brief maintenues avec ajustements :
+- Item 1 lookback : post-probe empirique (probably 32 mais empirique-validé)
+- Item 2 : downgrade gate (vs reject pur, traçabilité)
+- Item 3 : pivot.py single source (vs scoring.py)
+- Item 4 : ground truth fixture JSON centralisée
+- Item 5 : backup DB script automatisé
+- Item 7 : DEFERRED Round 4 conditional
+- Item 8 NEW : RFC-8 test 165 BEFORE backfill (fail-fast)
+
+Workflow Round 3 :
+1. Items 1-6 + 8 implémentation (Item 7 SKIPPED → Round 4 conditional)
+2. Coverage ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+3. Cluster Corticeira B PRÉSERVÉ obligatoire
+4. COR.LS 165 re-detect pivot ~3.10€ (±10% tolérance)
+5. Handoff bridge/inbox-strategist.md verdict ACCEPTANCE READY /
+   WORK REQUIRED / BLOQUÉ
+6. Strategist Round 3 acceptance → DEC-046
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative), backward compat.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 41 émis par Claude Strategist le 2026-05-16
+post-Trader Round 2 pre-code review commit 4ba6ac2 worktree. 9 RFCs
+Trader acquittés intégralement — 5 architecturaux (lookback probe / gate
+downgrade / pivot.py single source / ground truth fixture / backup auto)
++ 4 tactiques (R7 Round 4 deferred / backward compat / test 165
+fail-fast / coverage 85%). Pas d'arbitrage Jean-Yves requis (décisions
+techniques pures). Effort cible révisé M ~6-9h (vs 5-8h brief), surcoût
++1-1.5h justifié robustesse (probe empirique + fixture + backup auto).
+Option A décision tree Trader retenue. Workflow Round 3 = Items 1-6 + 8
+renumérotés (Item 7 R7 revert DEFERRED Round 4 conditional). En parallèle :
+Jean-Yves continue audit visuel Option 1 (5-10 signaux verdicts) pour
+enrichir ground truth fixture RFC-4 si findings additionnels. 29ème cycle
+bidirectionnel #4-bis Phase 7-13ter (81ème cumulé). HEAD Trader 4ba6ac2
+jamais push GF-1.*
+
