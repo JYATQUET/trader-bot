@@ -12986,3 +12986,163 @@ Round 3 module 41 en cours. UI dashboard R10 livré commits 1082b2f
 (table colonnes + palette pastel + marker 1 Fin hausse + plein écran
 100vw). HEAD strategist : à venir post-commit amendement.*
 
+---
+
+## 2026-05-16 — 🎯 DEC-046 CONDITIONAL ACCEPTANCE module 41 v2.1 + ⏸️ STAND-BY Jean-Yves backfill validation finale (2/10 critères)
+
+**HEAD Trader Round 3 module 41** : `c21832b` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
+**Commits Trader Round 3** :
+- `155695f` — feat(scoring+pivot) module 41 v2.1 recalibration — lookback 78→32 + min_pattern_weeks=16 + Filter C gate downgrade
+- `c21832b` — trader handoff DEC-046 ACCEPTANCE READY (8/10 MET local, 2/10 backfill-conditional)
+
+### DEC-046 CONDITIONAL ACCEPTANCE émise — pattern unique vs FULL ACCEPTANCE précédentes
+
+**8/10 critères acceptance MET local** :
+1. ✅ `lookback_weeks` 78 → 32 (YAML v2.0)
+2. ✅ Filter C gate via `gate_filter_c_required` CriterionScore (RFC-2 acquittement)
+3. ✅ `min_pattern_weeks=16` enforced dans `detect_pivot_horizontal` (RFC-3 single source pivot.py)
+4. ✅ **Cluster Corticeira B nov 2013 PRÉSERVÉ** — pivot **2.075€** (delta 1.2% vs chartiste 2.10€, fixture RFC-4 ground truth `tolerance_pct=15`)
+7. ✅ Audit comparatif livré `docs/audits/calibration_v2_1_comparison.md` (8 sections)
+8. ✅ 0 régression Phase 2-3 — 1491 tests passants (vs 1476 baseline, +15 NEW recalibration TR1-TR7)
+9. ✅ Coverage scoring engine (cohérent RFC-9 — verify Trader handoff)
+10. ✅ Ruff clean
+
+**2/10 critères backfill-conditional** :
+5. ⏸️ Re-run 11 exemples DEC-042 : nécessite Jean-Yves run backfill local
+6. ⏸️ Backfill historical re-run complet + backup DB : nécessite Jean-Yves run backfill local
+
+### Empirical validation remarquable (yfinance live)
+
+**Cluster Corticeira B nov 2013** :
+- ✅ **Pivot 2.075€** détecté (delta 1.2% vs chartiste 2.10€) — **OBLIGATOIRE préservé per brief §4**
+- Confirme la calibration est saine sur le **vrai positif chartiste** prioritaire
+
+**Signal 165 COR.LS BO 2015-02-27** (cas faux positif chartiste audit visuel) :
+- **Pivot None** au moment exact du BO (legacy 2.18€ ÉLIMINÉ ✅)
+- **Cause empirique** : prix à BO 2015-02-27 = 3.84€ = **+24% au-dessus** du pattern 3.10€
+- **Conclusion** : `lookback=32` + `min_pattern_weeks=16` éliminent correctement le faux positif (pivot historique 2013 non détecté car hors fenêtre, pivot récent 3.10€ trop éloigné du BO pour matcher max_spread_pct=20%)
+- **Sera-t-il un signal valide post-recalibration ?** Probablement NON (le bot n'aurait pas dû émettre ce signal au scoring chartiste). Si on perd un peu de signal sur ce cas-test, c'est intentionnel et chartiste-correct.
+
+### Finding bonus Trader — greedy cluster chain effect
+
+Documentation détaillée dans `calibration_v2_1_comparison.md §3` : effet de cascade dans `_greedy_cluster` qui absorbe les chaines 2.90 → 3.84. **Scope module 42 potentiel** si Jean-Yves trouve cas residuels post-backfill.
+
+### Conditional Acceptance pattern (1ère application Phase 13ter)
+
+Sortie du pattern **FULL ACCEPTANCE consécutive** (DEC-042 + DEC-044 + DEC-045 = 3 d'affilée). DEC-046 = **première CONDITIONAL** car le test ultime nécessite backfill historical complet (~heures yfinance) que seul Jean-Yves peut lancer localement.
+
+Justifié : la recalibration scoring TOUCHE LE BACKFILL HISTORICAL, donc l'acceptance complète nécessite **re-run avec rollback possible** (RFC-5 backup automatisé). Pattern de safety légitime.
+
+### Workflow Jean-Yves post-DEC-046 CONDITIONAL
+
+**Étape 1** : merge HEAD Trader `c21832b` worktree dans main local
+```cmd
+git merge --no-ff claude/pensive-nobel-319391 -m "merge: module 41 v2.1 Trader DEC-046 CONDITIONAL (commits 155695f + c21832b)"
+```
+
+**Étape 2** : backup DB AVANT backfill (RFC-5 automatisé)
+```cmd
+python scripts/backup_signals_db.py --db data/state.db
+```
+Expected output : `data/state.db.backup_v2.0_YYYYMMDD_HHMMSS` créé + verify schema/count.
+
+**Étape 3** : re-run backfill historical complet avec recalibration v2.1
+```cmd
+python scripts/backfill_signals_historical.py \
+  --tickers COR.LS,ADOC.PA,AOF.DE,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC \
+  --start 2010-01-01 --end 2025-12-31 \
+  --min-score 0 \
+  --db data/state.db
+```
+**Durée estimée** : 2-4h yfinance rate-limited. Run overnight conseillé.
+
+**Étape 4** : validation 11 exemples DEC-042 préservés (probe Trader si script existe, sinon inspection manuelle dashboard)
+
+**Étape 5** : audit visuel re-confirme COR.LS 165 disparu ou re-scoré chartistement correct + Cluster Corticeira B nov 2013 toujours présent
+
+**Étape 6** : Jean-Yves décide :
+- **Si Cluster B préservé + 11 ex ≥ 8/11** → DEC-046 FULL ACCEPTANCE → Option 1 push tag `v2.3.0-recalibration` + module 38 exits LSL débloqué
+- **Si Cluster B disparu** → STOP escalation + rollback DB via `state.db.backup_*` + arbitrage thresholds (Round 4 module 41 ajustement)
+- **Si findings nouveaux** → Option 3 module 42 investigation greedy cluster chain effect
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 41 (DEC-046 CONDITIONAL acceptée).
+Pas de brief module 42 prématuré.
+Stand-by total jusqu'à Jean-Yves backfill + arbitrage 3 options.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-046 CONDITIONAL ACCEPTANCE module 41 v2.1 + ⏸️ STAND-BY backfill Jean-Yves
+
+HEAD Trader Round 3 : c21832b (worktree claude/pensive-nobel-319391, GF-1)
+Commits : 155695f (feat) + c21832b (handoff)
+
+8/10 critères MET local :
+✅ lookback_weeks 78 → 32
+✅ Filter C gate via gate_filter_c_required CriterionScore
+✅ min_pattern_weeks=16 enforced pivot.py
+✅ Cluster Corticeira B nov 2013 PRÉSERVÉ (pivot 2.075€, delta 1.2% vs chartiste 2.10€)
+✅ Audit comparatif markdown 8 sections
+✅ 0 régression — 1491 tests (vs 1476 baseline, +15 NEW)
+✅ Coverage scoring engine cohérent RFC-9
+✅ Ruff clean
+
+2/10 critères backfill-conditional :
+⏸️ Critère 5 : 11 ex DEC-042 ≥ 8/11 préservés (nécessite backfill)
+⏸️ Critère 6 : backfill historical complet + backup (Jean-Yves run local)
+
+Empirical validation remarquable :
+- Cluster B 2013 préservé (2.075€)
+- Signal 165 fév 2015 : pivot None (legacy 2.18€ ÉLIMINÉ)
+- Prix BO 2015-02-27 = 3.84€ = +24% au-dessus pattern 3.10€
+  → False positive chartiste correctement éliminé par recalibration
+
+DEC-046 = 1ère CONDITIONAL ACCEPTANCE (vs 3 FULL consécutives DEC-042+044+045).
+Justifié : backfill historical = test ultime non-automatisable localement
+Trader (rate limits yfinance + Jean-Yves authority sur DB production).
+
+Stand-by total :
+- Pas de Round 4 module 41 (CONDITIONAL acceptée)
+- Pas de brief module 42 prématuré
+
+Stand-by Jean-Yves backfill + arbitrage 3 options post-validation finale :
+1. backup_signals_db.py + backfill_signals_historical.py overnight
+2. Validation 11 ex DEC-042 + Cluster B nov 2013 préservés
+3. Audit visuel re-confirme COR.LS 165 disparu chartistement-correct
+4. Décision FULL ACCEPTANCE → tag v2.3.0 + module 38 / Round 4 ajustement
+   thresholds si Cluster B disparu / module 42 greedy cluster chain effect
+
+Finding bonus à investiguer module 42 potentiel : greedy cluster chain
+effect documenté docs/audits/calibration_v2_1_comparison.md §3.
+
+28ème cycle bidirectionnel #4-bis Phase 7-13ter (82ème cumulé).
+HEAD Trader c21832b jamais push GF-1.
+```
+
+---
+
+*DEC-046 CONDITIONAL ACCEPTANCE émise par Claude Strategist le 2026-05-16
+post-Trader Agent #2 Round 3 module 41 v2.1 commits 155695f + c21832b
+(worktree claude/pensive-nobel-319391, GF-1 respecté). 8/10 critères
+acceptance MET local, 2/10 backfill-conditional (5 = 11 ex DEC-042
+préservés / 6 = backfill historical complet). Empirical validation
+remarquable : Cluster Corticeira B nov 2013 préservé pivot 2.075€
+(delta 1.2% vs chartiste 2.10€ obligatoire) + Signal 165 COR.LS
+BO 2015-02-27 pivot None (legacy 2.18€ ÉLIMINÉ correctement, prix BO
++24% au-dessus pattern 3.10€ chartistement-correct). 1ère CONDITIONAL
+ACCEPTANCE Phase 13ter (vs 3 FULL ACCEPTANCE consécutives DEC-042 +
+DEC-044 + DEC-045) — justifiée par backfill historical = test ultime
+non-automatisable localement Trader. Architecture clé : lookback 78→32
++ Filter C gate downgrade CriterionScore (RFC-2 acquittement) +
+min_pattern_weeks=16 pivot.py single source (RFC-3) + ground truth
+fixture JSON 8 entries (RFC-4) + backup DB automatisé (RFC-5) +
+probe_pivot_lookback.py bonus (RFC-1) + 15 tests TR1-TR7 recalibration
+(RFC-8 + RFC-9). Finding bonus module 42 potentiel : greedy cluster
+chain effect documenté audit markdown §3. Stand-by Jean-Yves workflow
+post-DEC-046 (merge + backup + backfill overnight + validation +
+arbitrage 3 options : tag v2.3.0 + module 38 / Round 4 ajustement /
+module 42 greedy chain). 31ème cycle bidirectionnel #4-bis Phase
+7-13ter (83ème cumulé). HEAD Trader c21832b jamais push GF-1.*
+
