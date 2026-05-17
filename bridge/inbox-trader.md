@@ -13188,6 +13188,173 @@ R7 revert différé. 32ème cycle bidirectionnel #4-bis Phase 7-13ter
 
 ---
 
+## 2026-05-17 — 🚨 GO module 41-bis URGENT — bug structurel `_score_b4_pivot` slice manquant révélé par backfill propriétaire (Option A)
+
+**Brief** : [`docs/briefs/brief_module_41bis_score_b4_pivot_slice_v1_0.md`](../docs/briefs/brief_module_41bis_score_b4_pivot_slice_v1_0.md)
+**Statut** : Bug critique scoring engine **antérieur module 41** rendu observable par recalibration v2.1 (lookback 78→32). Propriétaire arbitrage 3 options DEC-046 décision = **Option A : STOP escalation + rollback DB + brief Trader bug fix urgent**.
+
+### Symptôme empirique
+
+Backfill propriétaire post-DEC-046 (`python scripts/backfill_signals_historical.py --tickers <univers européen> --start 2010-01-01 --end 2025-12-31 --db data/state.db`) :
+- **8956 signaux nouveaux insérés** (total 11225 incluant 2269 legacy pre-recalibration)
+- **100% nouveaux signaux avec `pivot_eur=None`** alors que `detect_pivot_horizontal` empirique direct retourne pivot valide
+- **Cluster Corticeira B nov 2013** (DEC-046 OBLIGATOIRE #4) : new signal id=2472 → `pivot_eur=None`, `score=65`, `level=partielle` (downgrade Filter C gate). Pre-recalibration legacy id=98 → `pivot_eur=2.178€`, `score=75`, `level=bonne_opportunite`. **Régression apparente** vs empirical Trader validation pivot 2.075€ correcte.
+
+### Root cause Strategist
+
+**`src/trader_bot/strategy/scoring.py` ligne 228-229** :
+```python
+b4_score, b4_value, b4_reason = _score_b4_pivot(
+    weekly, pivot_detector, weights.b4_pivot,
+)
+```
+
+→ Pas de `ref_date` / `breakout_date` passé. `_score_b4_pivot` (lignes 362-379) appelle `pivot_detector(weekly)` avec le **weekly complet 2010-2025**. `detect_pivot_horizontal` scanne les `lookback_weeks` les **plus récents** = ~mai 2025 → oct 2025, **pas** la fenêtre pré-BO.
+
+**Évidence empirique** :
+- `detect_pivot_horizontal(weekly.loc[:'2013-11-15'], lookback=32, ...)` → pivot **2.075€**, 4 touches, 28 sem ✅
+- `compute_signal_score(weekly_full, breakout_date='2013-11-15', pivot_detector)` → b4 `pivot_value=None`, `touches=0` ❌
+
+### Antériorité du bug
+
+Le bug **existait pré-module 41** mais était masqué par `lookback_weeks=78` (~18 mois). La fenêtre récente du weekly capturait "par hasard" des touches anciennes → tous les signaux COR.LS legacy ont le même pivot 2.178€ (peu importe la BO date, le pivot detection trouvait 2.178€ comme niveau sur la fenêtre 2024-2025 où une touche basse existe). Module 41 `lookback_weeks=32` a réduit la fenêtre → bug observable.
+
+**Module 41 n'a pas créé le bug — il l'a rendu visible.** Le fix relève du module 41-bis.
+
+### Mission module 41-bis
+
+Slicer `weekly` à `<= breakout_date` (ou `ref_date`) **AVANT** d'appeler `pivot_detector` dans `_score_b4_pivot`, ET vérifier la même problématique dans tous les autres `_score_*`.
+
+### Scope 5 items S ~2-4h Trader
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Audit complet propagation `ref_date`/`breakout_date` (grep tous `_score_*`, table markdown findings) | S ~30 min |
+| 2 | Fix `_score_b4_pivot` signature : ajouter kwarg `breakout_date` + `weekly.loc[:breakout_date]` avant pivot_detector | S ~30 min |
+| 3 | Fix similaires autres `_score_*` si Item 1 révèle (Trader libre proposer slice systématique en entrée `compute_signal_score` via RFC) | S ~1h |
+| 4 | Tests régression (test_b4_uses_breakout_date_slice + test_b4_pre_fix_regression + TR5 adapté) | S ~30 min |
+| 5 | Re-run backfill propriétaire (propriétaire authority, hors scope Trader) | M ~2-3h propriétaire |
+
+### 6 conditions DEC-046bis acceptance
+
+1. Audit Item 1 livré (table markdown)
+2. `_score_b4_pivot` slice à `<= breakout_date` (Item 2)
+3. Fix similaires Items 3 ou justification "aucun autre affecté"
+4. ≥ 2 nouveaux tests régression + TR5 adapté
+5. 0 régression Phase 2-3
+6. Ruff + mypy clean
+
+### Decision tree post-Round 3
+
+- Si 1-6 MET → DEC-046bis « Bug fix _score_b4_pivot slice » → propriétaire re-run backfill → re-évaluation DEC-046 critères 4+5+6 avec données fiables → FULL ACCEPTANCE possible si Cluster B préservé + 11 ex ≥ 8/11
+- Si bug persiste post-fix → escalation Strategist (probablement Filter C ou _score_b1/b5 affectés)
+
+### Rappels critiques
+
+- **GF-1** : no push sans propriétaire — worktree only
+- **GF-8 #4-bis** : grep authoritative AVANT implémentation (Item 1 audit complet)
+- **Module 41 v2.1 PRÉSERVÉ** : lookback=32 + min_pattern_weeks=16 + Filter C gate downgrade restent ACTIFS, **ne PAS rollback ces changements**
+- **Module 41-bis = COMPLÉMENT** module 41, pas alternative
+- **Backward compat** : `charter_version="v1.1"` boolean default + `evaluate_filter_*_v2` boolean inchangés
+
+### État propriétaire actuel
+
+- DB `data/state.db` contient les 11225 signaux (2269 legacy + 8956 buggy post-recalibration)
+- Backup `data/state.db.backup_v2.0_20260517_102010` (2269 legacy uniquement, pre-recalibration)
+- Propriétaire procède au rollback manuel (sandbox bloque l'opération DB destructive côté Strategist) :
+  ```cmd
+  copy data\state.db data\state.db.recalibration_failed_20260517_102240
+  copy data\state.db.backup_v2.0_20260517_102010 data\state.db
+  ```
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief 41-bis — focus RFC :
+   - Sémantique `ref_date` vs `breakout_date` pour le slice
+   - Architecture : slice ponctuel dans `_score_b4_pivot` vs slice systématique en entrée `compute_signal_score`
+   - Item 1 audit révèle-t-il d'autres `_score_*` affectés ?
+2. Strategist acquittement RFCs (DEC-046bis conditions ajustées si besoin)
+3. Trader Round 3 implémentation 4 items (Item 5 hors scope Trader)
+4. Strategist Round 3 acceptance → DEC-046bis
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚨 GO module 41-bis URGENT — bug structurel _score_b4_pivot slice manquant
+
+Brief : docs/briefs/brief_module_41bis_score_b4_pivot_slice_v1_0.md
+
+Contexte : backfill propriétaire DEC-046 CONDITIONAL post-module 41 v2.1
+révèle bug critique. 8956 nouveaux signaux inserted, 100% avec
+pivot_eur=None alors que detect_pivot_horizontal direct retourne pivot
+valide. Cluster Corticeira B nov 2013 (DEC-046 OBLIGATOIRE #4) :
+nouveau signal pivot=None score=65 partielle vs legacy pivot=2.178
+score=75.
+
+Root cause : src/trader_bot/strategy/scoring.py ligne 228 passe
+weekly COMPLET (2010-2025) à _score_b4_pivot sans slice à breakout_date.
+pivot_detector cherche dans les lookback_weeks les plus récents
+(~mai 2025-oct 2025) au lieu du pré-BO.
+
+Bug ANTÉRIEUR module 41 mais masqué par lookback=78 (large fenêtre
+trouvait touches "par chance"). Module 41 lookback=32 rendu observable.
+
+Mission : slicer weekly à <= breakout_date AVANT pivot_detector dans
+_score_b4_pivot + audit propagation similaire dans tous _score_*.
+
+Scope 5 items S ~2-4h :
+1. Audit grep propagation ref_date/breakout_date (table markdown)
+2. Fix _score_b4_pivot signature + weekly.loc[:breakout_date]
+3. Fix similaires autres _score_* si Item 1 findings
+4. Tests régression (≥ 2 NEW + TR5 adapté)
+5. Re-run backfill (propriétaire authority, hors scope Trader)
+
+6 conditions DEC-046bis acceptance (brief §4).
+
+PRESERVE module 41 v2.1 (lookback=32 + min_pattern_weeks=16 + Filter C
+gate) — module 41-bis = COMPLÉMENT, pas rollback.
+
+Empirical reproduction :
+  detect_pivot_horizontal(weekly.loc[:'2013-11-15'], lookback=32, ...)
+  → Pivot 2.075€, 4 touches, 28w  (OK)
+  compute_signal_score(weekly_full, breakout_date='2013-11-15', ...)
+  → b4 pivot_value=None  (BUG)
+
+Workflow Round 2 → 3 :
+1. Round 2 pre-code review (RFC focus ref_date vs breakout_date +
+   architecture slice ponctuel vs systématique en entrée scoring)
+2. Strategist acquittement
+3. Round 3 implémentation Items 1-4 (Item 5 propriétaire)
+4. Strategist Round 3 acceptance DEC-046bis
+
+GF-1 (no push), GF-8 #4-bis (grep authoritative AVANT implémentation),
+backward compat charter_version='v1.1' préservé.
+
+État propriétaire : rollback DB en cours vers backup_v2.0_20260517_102010
+(sandbox bloquait Strategist côté worktree). DB cassée préservée
+data/state.db.recalibration_failed_20260517_102240 pour audit.
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 41-bis URGENT émis par Claude Strategist le 2026-05-17 post-
+backfill propriétaire DEC-046 CONDITIONAL révélant bug structurel
+scoring engine antérieur module 41 (rendu observable par lookback 78→32).
+Root cause : `_score_b4_pivot` reçoit weekly complet 2010-2025 sans
+slice à breakout_date → pivot_detector cherche dans la fenêtre récente
+au lieu du pré-BO. Fix : slicer weekly à `<= breakout_date` avant
+pivot_detector + audit propagation autres `_score_*`. Propriétaire
+arbitrage Option A retenue (STOP escalation + rollback DB + brief
+Trader bug fix urgent). Effort cible S ~2-4h Trader. Module 41 v2.1
+PRÉSERVÉ (lookback + min_pattern_weeks + Filter C gate) — module 41-bis
+= complément, pas alternative. Workflow Round 2 → 3 standard.
+33ème cycle bidirectionnel #4-bis Phase 7-13ter (85ème cumulé). HEAD
+strategist : à venir post-commit brief.*
+
+---
+
 *DEC-046 CONDITIONAL ACCEPTANCE émise par Claude Strategist le 2026-05-16
 post-Trader Agent #2 Round 3 module 41 v2.1 commits 155695f + c21832b
 (worktree claude/pensive-nobel-319391, GF-1 respecté). 8/10 critères
