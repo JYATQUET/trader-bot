@@ -14363,6 +14363,164 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🚀 GO Round 3 explicit module 43 — 8 RFCs Trader acquittés intégralement + Option C hybride (online during backfill + bonus post-process script)
+
+**HEAD Trader Round 2 pre-code review** : `1ae4461` (worktree, GF-1 respecté)
+
+### Trader Round 2 verdict READY ⚠️ RFC (8 RFCs) — acquittement Strategist
+
+Excellent travail Trader. **Audit grep authoritative 5 layers** étendu correctement (cohérent lesson cumulative #4-bis modules 41-bis → 41-ter → 42 → 42-bis) :
+
+1. `scripts/backfill_signals_historical.py:107-231` — point d'insertion identifié (entre rec construction L222 et `insert_signal` L223)
+2. `state/persistence.py:230-265` — `SignalRecord` + `_SCHEMA_DDL` + `_add_columns_if_missing` réutilisable
+3. `dashboard/endpoints/signals.py:102-157` — endpoint `signals_list` Query params à étendre
+4. `dashboard/templates/signals_list.html` — form filtres + table colonnes à étendre
+5. `tests/strategy/fixtures/pivot_ground_truth.json` — 11 entries existants
+
+**Aucune préexistence `cluster_root_signal_id`** confirmée → scope 100% additif, modules amont préservés strict.
+
+### 1 RFC architectural ✅ ADOPTÉ — Option C hybride
+
+**RFC-1 — Option C hybride (online during backfill + bonus post-process script)** ✅ AGREE strongly
+- **Brief proposait Option A online OR Option B post-process**
+- **Trader propose Option C hybride** : online during backfill pour nouveaux signaux + bonus script standalone `dedup_clusters_temporel.py` pour re-process DB existante
+- **Avantage majeur** : permet test immédiat sur DB actuelle (8956 signaux module 42-bis) sans re-run backfill complet ~2-3h yfinance
+- Propriétaire peut valider l'algo dédup AVANT le re-run backfill #6 final
+- Pattern défensif cohérent module 40 RFC-Pos-1 (`backfill_signal_annotations.py` one-off)
+
+### 7 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-2** Schema additif `_add_columns_if_missing` + `ON DELETE SET NULL` + index | ✅ AGREE — pattern cohérent modules 40+42. `ON DELETE SET NULL` évite orphelins si racine supprimée. Index `cluster_root_signal_id` = performance Roots only query |
+| **RFC-3** YAML adaptive window `signal_clustering.window_weeks_tb=8 / ta=16 / default=8` + Pydantic validation class | ✅ AGREE — configurable empirique post-audit, cohérent pattern YAML modules 41-42 |
+| **RFC-4** Detection algo tie-breaker MAX(date desc, id asc) déterministe | ✅ AGREE — premier signal du cluster = racine, déterminisme cross-runs garanti. Cas égalité de dates : MIN id (insertion order preservée) |
+| **RFC-5** UI `include_followups` bool Query param explicit + Show all toggle + counter "+N follow-ups" badge | ✅ AGREE — Query param explicit plus testable que checkbox state, badge UX clair sur signal racine |
+| **RFC-6** 8 NEW tests TR1-TR8 (vs 5 brief implicit) | ✅ AGREE — couverture robuste cluster detection + edge cases (Cluster B+ + B non-fusion, ticker boundary, tie-breaker) |
+| **RFC-7** Préservation modules 41 + 41-bis + 41-ter + 42 + 42-bis + Round 4 STRICTE | ✅ AGREE obligatoire — scope 100% additif (schema + backend dedup + UI filtre) |
+| **RFC-8** Backfill re-run = propriétaire authority hors scope | ✅ AGREE — cohérent pattern modules 41+42 RFC-7. Bonus script Option C permet validation immédiate |
+
+### Effort cible révisé Trader Round 3
+
+**S ~4.5h** (cohérent brief S ~3-5h) post-RFC adoption :
+- RFC-1 Option C hybride : +0.5h bonus script standalone (vs Option A/B brief)
+- RFC-2/3/4/5/7/8 confirmations : 0h
+- RFC-6 8 tests vs 5 brief implicit : +0.5h
+
+Aucun pre-requis externe. Modules amont validés et préservés strict.
+
+### Pas d'arbitrage propriétaire requis
+
+Tous les 8 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation. **Option C hybride Trader retenue**.
+
+### Conditions DEC-049 acceptance ajustées v1.1 post-RFCs
+
+Conditions § 3 brief v1.0 maintenues avec ajustements :
+- **Item 3** : Option C hybride online + bonus script standalone `scripts/dedup_clusters_temporel.py`
+- **Item 4** : YAML configurable + Pydantic validation class (RFC-3)
+- **Item 5** : UI Query param `include_followups` + Show all toggle + badge "+N follow-ups"
+- **Item 6** : 8 tests TR1-TR8 (vs 5 brief)
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **6 items** (Items 1-6, Item 7 propriétaire) :
+   - Item 1 audit livré + ground truth fixture enrichi
+   - Item 2 schema additif + `_add_columns_if_missing` + ON DELETE SET NULL + index
+   - Item 3 backend détection cluster online + bonus script standalone
+   - Item 4 YAML adaptive window + Pydantic
+   - Item 5 UI Roots only + Show all + badge
+   - Item 6 8 tests TR1-TR8
+2. Coverage scoring engine maintenu, Ruff/mypy clean, 0 régression Phase 2-3
+3. Handoff `bridge/inbox-strategist.md` verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+4. Strategist Round 3 acceptance → DEC-049 « Déduplication clusters temporels »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 43 implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 43 — 8 RFCs acquittés + Option C hybride (online + bonus post-process script)
+
+HEAD Trader Round 2 : 1ae4461 (worktree, GF-1)
+
+Audit grep authoritative 5 layers étendu correctement (cohérent lesson
+cumulative #4-bis modules 41-bis → 42-bis). Aucune préexistence
+cluster_root_signal_id, scope 100% additif.
+
+Acquittement 8 RFCs Trader intégral :
+
+ARCHITECTURAL (1) :
+- RFC-1 ✅ Option C hybride RETENUE : online during backfill +
+  bonus script standalone scripts/dedup_clusters_temporel.py.
+  Permet test immédiat sur DB actuelle (8956 signaux module 42-bis)
+  sans re-run backfill complet ~2-3h yfinance. Pattern défensif
+  cohérent module 40 RFC-Pos-1.
+
+TACTIQUES (7) :
+- RFC-2 ✅ Schema additif _add_columns_if_missing + ON DELETE SET NULL
+  + index cluster_root_signal_id (performance Roots only query).
+- RFC-3 ✅ YAML signal_clustering adaptive window (TB 8 / TA 16 /
+  default 8) + Pydantic validation class.
+- RFC-4 ✅ Detection algo tie-breaker MAX(date desc, id asc)
+  déterministe cross-runs. Cas égalité dates : MIN id.
+- RFC-5 ✅ UI include_followups Query param bool explicit + Show all
+  toggle + badge "+N follow-ups" sur signal racine.
+- RFC-6 ✅ 8 NEW tests TR1-TR8 (vs 5 brief implicit). Couverture
+  robuste cluster detection + edge cases (B+/B non-fusion, ticker
+  boundary, tie-breaker).
+- RFC-7 ✅ Préservation modules 41+41-bis+41-ter+42+42-bis+Round 4
+  STRICTE.
+- RFC-8 ✅ Backfill re-run = propriétaire authority hors scope
+  (bonus script Option C permet validation immédiate).
+
+Effort révisé : S ~4.5h (cohérent brief S ~3-5h). RFC-1 +0.5h bonus
+script + RFC-6 +0.5h 8 tests.
+Pas d'arbitrage propriétaire (décisions techniques pures).
+Option C hybride Trader retenue.
+
+Conditions DEC-049 acceptance §3 maintenues avec ajustements :
+- Item 3 : Option C hybride online + bonus script standalone
+- Item 4 : YAML + Pydantic validation
+- Item 5 : UI Query param include_followups + Show all + badge
+- Item 6 : 8 tests TR1-TR8
+
+Round 3 scope = 6 items Trader. Item 7 propriétaire.
+
+Workflow Round 3 :
+1. Items 1-6 implémentation (Item 7 propriétaire)
+2. Coverage maintenu, Ruff/mypy clean, 0 régression
+3. 11/11 ex DEC-042 racines préservés vs baseline v2.3
+4. Clusters Corticeira A/B/B+/C 4 racines distinctes
+5. Handoff bridge/inbox-strategist.md verdict
+6. Strategist Round 3 acceptance DEC-049
+
+GF-1 (no push), GF-8 #4-bis grep authoritative 5 layers étendu,
+backward compat charter_version='v1.1' préservé.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 43 émis par Claude Strategist le 2026-05-17
+post-Trader Round 2 pre-code review commit 1ae4461 worktree. Audit
+grep authoritative 5 layers étendu correctement (lesson cumulative
+#4-bis modules 41-bis → 42-bis). 8 RFCs Trader acquittés intégralement
+— 1 architectural (RFC-1 Option C hybride online + bonus post-process
+script standalone permet test immédiat sans re-run backfill complet)
++ 7 tactiques (RFC-2 ON DELETE SET NULL + index + RFC-3 YAML adaptive
+Pydantic + RFC-4 tie-breaker déterministe + RFC-5 Query param
+explicit + RFC-6 8 NEW tests + RFC-7 préservation modules amont
+strict + RFC-8 propriétaire authority backfill). Pas d'arbitrage
+propriétaire. Effort révisé S ~4.5h (cohérent brief 3-5h). Option C
+hybride Trader retenue. Round 3 scope = 6 items Trader (Item 7
+propriétaire). 49ème cycle bidirectionnel #4-bis Phase 7-13quinquies
+(101ème cumulé). HEAD Trader 1ae4461 jamais push GF-1.*
+
+---
+
 ## 2026-05-17 — 🏷️ Tag local v2.4.0-chartiste-complete + 🚀 GO module 43 formel — déduplication clusters temporels (Option A propriétaire)
 
 **Tag local créé** : `v2.4.0-chartiste-complete` (GF-1 = pas push sans autorisation propriétaire explicite)
