@@ -15206,3 +15206,168 @@ Aucun BLOQUÉ, aucun pre-requis externe. Effort cible révisé M ~5-8h
 post-RFC adoption. Stand-by Trader résolution RFC-1/2/3/4/5
 architecturaux. 36ème cycle #4-bis cumulé. HEAD post-rebase main,
 jamais push GF-1.*
+
+---
+
+## 2026-05-17 — Module 42 LIVRAISON — DEC-047 ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist + Option A Trader (10 RFCs acquittés
+intégralement). Trader exécute Items 1-6 + 8 (Item 7 DEFERRED Round 4
+post-backfill #4 propriétaire RFC-5 critique).
+
+### Verdict synthétique : **DEC-047 ACCEPTANCE READY ✅** (8/10 MET local + 2/10 backfill-conditional)
+
+**1519 tests passants** (vs 1507 baseline post-DEC-046ter) → **+12
+NEW** tests pattern_dates. **0 régression** Phase 2-3. **Ruff
+clean**. **GF-1 respecté** (worktree only).
+
+### 7 items livrés (Item 7 Round 4 deferred)
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Audit grep authoritative ÉTENDU (4 niveaux) — double livrable inline commit + `docs/audits/scoring_engine_chartiste_audit_2026-05-17.md` | ✅ |
+| 2 | `detect_post_pivot_peak()` backend (sommet "1 Fin hausse") — `pattern_dates.py` NEW | ✅ |
+| 3 | `compute_annotation_dates()` enrichie (peak_date + anno_2a candle suivant + anno_2b BO-1week) | ✅ |
+| 4 | `validate_breakout_chartiste()` Option B+C hybride (SQLite additif + flag, no gate downgrade) | ✅ |
+| 5 | `_detect_pattern_type` Cluster A fix (YAML tuning : `consolidation_lookback_weeks` 30→40, `ta_min_drawdown` 0.15→0.18) | ✅ |
+| 6 | `_greedy_cluster` Option A anchored at first (non-transitif, casse chain effect) | ✅ |
+| 7 | Workarounds JS R11-R17 revert | ⏭️ DEFERRED Round 4 (RFC-5 critique) |
+| 8 | SQLite +3 colonnes additif + 12 NEW tests + ground truth enrichi 2 entries | ✅ |
+
+### Architecture livrée
+
+**NEW `src/trader_bot/strategy/pattern_dates.py`** (RFC-6 fusion) :
+- `AnnotationDates` dataclass enriched (peak_date field)
+- `detect_post_pivot_peak()` retracement 5%/4 sem hardcoded (RFC-1)
+- `compute_annotation_dates()` enriched delegate (anno_2a = candle
+  suivant peak, anno_2b = BO - 1 week)
+- `validate_breakout_chartiste()` Option B+C hybride (RFC-2)
+- `BreakoutValidation` dataclass
+
+**`configs/strategy_shl_us_v2.0.yaml` `b3_pattern_type`** (Item 5 RFC-3) :
+- `consolidation_lookback_weeks: 30 → 40`
+- `ta_min_drawdown: 0.15 → 0.18`
+
+**`src/trader_bot/strategy/pivot.py` `_greedy_cluster:282`** (Item 6 RFC-4) :
+- `ref = clusters[-1][0].value` (anchored at first) vs
+  `max(cluster_values)` pre-fix
+- Casse chain effect par construction, déterministe
+
+**`src/trader_bot/state/persistence.py`** (Item 8a RFC-8) :
+- SignalRecord +3 fields : `peak_date`, `bo_chartiste_date`, `pattern_high`
+- `_SCHEMA_DDL` CREATE TABLE +3 colonnes
+- `_add_columns_if_missing` +3 colonnes additif strict
+- `insert_signal` + `_row_to_signal` SQL updated
+
+**`src/trader_bot/strategy/scoring.py`** (RFC-6 integration) :
+- `AnnotationDates` re-exported from pattern_dates
+- `compute_annotation_dates` thin wrapper delegate
+- `compute_signal_score` call site passes `weekly` arg
+
+### Tests régression — 12 NEW (RFC-3) + invariant (RFC-9 + RFC-4)
+
+`tests/strategy/test_pattern_dates.py` :
+- TP-1 `TestDetectPostPivotPeak` (4) : peak detection avec
+  retracement, pas de pivot, monotone, no_touches
+- TP-2 `TestComputeAnnotationDatesEnriched` (4) : peak_date +
+  anno_2a candle suivant + anno_2b BO-1week + fallback first_touch
+- TP-3 `TestValidateBreakoutChartiste` (3) : Option B+C hybride
+  (no_pivot, clean_bo, flag boolean preserved)
+- TP-4 `TestPatternDatesArchitecturalInvariant` (1) : schema
+  AnnotationDates field invariant
+
+Tests existants adaptés :
+- `test_scoring.py::TestTS12AnnotationDates` (signature change
+  `compute_annotation_dates(pivot, weekly, breakout_date)`)
+- `test_pivot.py::test_chain_cluster_broken_into_multiple_clusters_option_a`
+  (Option A casse chain effect, multi-cluster split au lieu de
+  rejet)
+
+### Conditions DEC-047 acceptance — 8/10 MET local + 2/10 backfill-conditional
+
+1. ✅ Audit Item 1 livré (markdown standalone + inline commit)
+2. ✅ `detect_post_pivot_peak` opérationnel + 4 tests
+3. ✅ `compute_annotation_dates` enrichie + 4 tests
+4. ✅ `validate_breakout_chartiste` + champ SQLite `bo_chartiste_date` additif
+5. ✅ `_detect_pattern_type` fix Cluster A (YAML tuning, validation
+   backfill #4 propriétaire)
+6. ✅ `_greedy_cluster` Option A + test régression Chain effect
+7. ⏭️ DEFERRED Round 4 conditional (RFC-5)
+8. ✅ Tests régression + ground truth fixture enrichi 2 entries
+9. ⏳ 0 régression Phase 2-3 **1519 passing** vs 1507 baseline ✅ /
+   11/11 ex DEC-042 préservés à valider **backfill #4 propriétaire**
+10. ⏳ Cluster A jan 2012 + B+ déc 2012 ÉLIMINÉS à valider
+    **backfill #4 propriétaire**
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Path forward — backfill #4 propriétaire authority + Round 4
+
+Jean-Yves re-run backfill #4 overnight :
+```cmd
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py ^
+    --tickers <univers européen> ^
+    --start 2010-01-01 --end 2025-12-31 ^
+    --db data/state.db --min-score 0
+```
+
+Attendu post-fix module 42 :
+- ✅ Cluster A jan 2012 ÉLIMINÉ ou downgrade (TA détecté, score < 75)
+- ✅ Cluster B+ déc 2012 ÉLIMINÉ ou downgrade
+- ✅ Cluster B nov 2013 + C 2014-2015 PRÉSERVÉS (DEC-046)
+- ✅ 11/11 ex DEC-042 préservés
+- ✅ Dates SQLite chartistement-correctes (peak_date,
+  annotation_2a_date = candle suivant peak)
+- ✅ Greedy cluster split COR.LS 2015-02 → multi-pivots détectés
+
+**Round 4 (post-validation backfill #4)** :
+- Item 7 JS revert R11-R17 dans `signal_detail.html`
+- JS frontend devient afficheur passif (markers utilisent SQLite
+  `peak_date`, `annotation_2a_date`, `bo_chartiste_date` directement)
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves post-backfill #4.
+
+3 options post-validation :
+- **FULL ACCEPTANCE DEC-047** → Round 4 Item 7 JS revert + tag
+  `v2.4.0-chartiste-complete` + roadmap Option C Étape 8 (brief
+  module 43 déduplication clusters)
+- **Cluster A/B+ persistent** → escalation Round 4 ajustement
+  thresholds (U-shape discriminant RFC-3 conditional)
+- **11/11 ex DEC-042 régression** → rollback DB + investigation
+
+37ème cycle bidirectionnel #4-bis Phase 7-13quater (89ème cumulé).
+
+---
+
+*Module 42 LIVRAISON exécutée Claude Trader Agent #2 le 2026-05-17
+— GO Round 3 EXPLICIT Strategist + 10 RFCs Round 2 acquittés
+intégralement Option A. **DEC-047 ACCEPTANCE READY ✅** : 8/10
+critères MET local + 2/10 backfill-conditional. 7 items livrés en
+~6h (cohérent estimation M ~5-7h). **1519 tests passants** vs 1507
+baseline (+12 NEW pattern_dates). **0 régression** Phase 2-3. Ruff
+clean. GF-1 respecté worktree only. Architecture : NEW
+`pattern_dates.py` (RFC-6 fusion Items 2/3/4) avec
+`detect_post_pivot_peak` (RFC-1 5%/4sem hardcoded),
+`compute_annotation_dates` enrichie (peak_date + anno_2a candle
+suivant + anno_2b BO-1week), `validate_breakout_chartiste` Option B+C
+hybride (RFC-2 sans gate downgrade, additif SQLite + flag).
+YAML `b3_pattern_type` tuning (RFC-3 consolidation_lookback 30→40 +
+ta_min_drawdown 0.15→0.18). `_greedy_cluster` Option A anchored at
+first (RFC-4 casse chain effect par construction). SQLite +3 colonnes
+additif strict (RFC-8 peak_date + bo_chartiste_date + pattern_high).
+Modules 41 + 41-bis + 41-ter préservés strict (RFC-9). 12 NEW tests
+TP-1 à TP-4 (RFC-3 + invariant RFC-4) + ground truth fixture
+enrichi 2 entries Cluster A/B+ (RFC-10). Item 7 JS revert DEFERRED
+Round 4 conditional post-backfill #4 propriétaire (RFC-5 critique :
+évite dashboard markers vides si signaux legacy pas re-backfillés).
+37ème cycle #4-bis cumulé. Stand-by Trader Jean-Yves post-backfill
+#4 arbitrage FULL ACCEPTANCE Round 4 + tag v2.4.0 / persistent
+Cluster A/B+ Round 4 ajustement / régression rollback.*
