@@ -225,8 +225,12 @@ def evaluate_filter_b_v2_scored(
     ))
 
     # B4 — pivot horizontal
+    # DEC-046bis / RFC-1 — propagate ref_date so the detector scans
+    # the pre-BO lookback window (was a silent bug in DEC-044 masked
+    # by lookback=78 ; rendered observable by DEC-046 lookback=32).
     b4_score, b4_value, b4_reason = _score_b4_pivot(
         weekly, pivot_detector, weights.b4_pivot,
+        ref_date=ref_date,
     )
     criteria.append(CriterionScore(
         name="b4", score=b4_score, max_score=weights.b4_pivot,
@@ -360,17 +364,32 @@ def _score_b3_pattern_type(
 
 
 def _score_b4_pivot(
-    weekly: pd.DataFrame, pivot_detector: Any, max_score: int,
+    weekly: pd.DataFrame,
+    pivot_detector: Any,
+    max_score: int,
+    *,
+    ref_date: pd.Timestamp,
 ) -> tuple[int, dict[str, Any], str]:
     """Score b4 0/5/10 based on pivot touches.
 
     Brief §3.2 : <2 touches → 0 / 2 touches → max/2 / ≥3 → max.
     The ``Pivot.touches`` field carries the touch count.
+
+    DEC-046bis module 41-bis / RFC-1 — ``weekly`` is sliced to
+    ``[:ref_date]`` BEFORE invoking ``pivot_detector`` so the
+    detector scans the lookback window ending at the evaluation
+    Friday (cohérent _score_b1/b2/b5/b6 family ; pattern exact match
+    line 274 _score_b1_trend). Required kwarg-only ``ref_date``
+    (RFC-4) — no default, to prevent silent re-introduction of the
+    pre-fix bug where ``pivot_detector(weekly_full)`` scanned the
+    most recent ``lookback_weeks`` of a backfill dataframe instead
+    of the per-signal pre-BO window.
     """
     if pivot_detector is None:
         return 0, {"pivot_value": None, "touches": 0}, "no pivot detector"
+    weekly_sliced = weekly.loc[weekly.index <= ref_date]
     try:
-        pivot = pivot_detector(weekly)
+        pivot = pivot_detector(weekly_sliced)
     except Exception as err:
         return 0, {"pivot_value": None, "touches": 0, "error": str(err)}, (
             "pivot detector raised"
