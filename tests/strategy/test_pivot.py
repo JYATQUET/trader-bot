@@ -513,16 +513,24 @@ class TestStructuralFiltersAuditN3:
         # All-tentative cluster filtered ⇒ no pivot.
         assert result is None
 
-    def test_chain_cluster_rejected_when_post_collapse_spread_exceeds(self) -> None:
-        """l. 315-316: a chain cluster (consecutive gaps each below the
-        threshold but cumulative spread above) is rejected post-collapse.
-        Greedy joins all 4 swings; ``spread = (max-min)/median`` ≈ 12 %
-        exceeds ``max_spread_pct=0.05``.
+    def test_chain_cluster_broken_into_multiple_clusters_option_a(self) -> None:
+        """DEC-047 module 42 / RFC-4 Option A — chain effect broken.
+
+        Pre-fix : greedy ``ref = max(cluster_values)`` joined all 4
+        swings [100, 104, 108, 113] into 1 cluster (each consecutive
+        gap < 5 %, cumulative spread 12 %) which then got rejected
+        downstream by ``_build_candidates`` (spread > max_spread_pct).
+        Test asserted ``result is None``.
+
+        Post-fix Option A : greedy anchors at ``clusters[-1][0]``
+        (first swing). Same swings split into multiple clusters
+        (e.g. [100, 104] + [108, 113]) where each cluster has spread
+        within ``max_spread_pct``. ``_build_candidates`` keeps the
+        valid candidate(s) → **pivot returned** (most recent cluster
+        wins via tie-break sort).
         """
         n = 30
         highs = [99.0] * n
-        # 4 distinct swings, separated by 4 weeks (> min_separation_weeks=3),
-        # values 100, 104, 108, 113 — each consecutive gap ≤ 4.6 %.
         highs[10] = 100.0
         highs[14] = 104.0
         highs[18] = 108.0
@@ -533,11 +541,20 @@ class TestStructuralFiltersAuditN3:
             lookback_weeks=30,
             min_touches=2,
             max_spread_pct=0.05,
-            min_separation_weeks=3,  # 21 days < 28 days inter-touch ⇒ no collapse
+            min_separation_weeks=3,
             side="bullish",
             swing_order_k=2,
         )
-        assert result is None
+        # Post-fix Option A : multi-cluster split → valid pivot
+        # detected (vs None pre-fix chain effect rejection).
+        assert result is not None
+        # The winning cluster contains at most 2 touches with spread
+        # ≤ 5 % around the anchor.
+        touch_values = [t[1] for t in result.touches]
+        spread = (max(touch_values) - min(touch_values)) / min(
+            touch_values,
+        )
+        assert spread <= 0.05
 
 
 class TestStaleAndStatusAuditN3:

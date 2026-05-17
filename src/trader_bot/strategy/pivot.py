@@ -285,18 +285,41 @@ def _greedy_cluster(
     *,
     ascending: bool,
 ) -> list[list[_Swing]]:
-    """Greedy single-pass clustering by price."""
+    """Greedy single-pass clustering by price.
+
+    DEC-047 module 42 / RFC-4 Option A — **anchored at first**
+    (non-transitif). The reference for inclusion is the FIRST swing
+    of the current cluster (``clusters[-1][0]``), not the running
+    max/min of all cluster members. This breaks the **chain effect**
+    that absorbed spread-violating swings into a single cluster
+    rejected downstream by ``_build_candidates`` (cf. DEC-046 finding
+    bonus + COR.LS swings 2015-02 case
+    ``[2.90, 3.04, 3.14, 3.20, 3.25, 3.40, 3.75, 3.84]`` which
+    formed 1 cluster spread 30 % > 20 % → no pivot pre-fix).
+
+    Post-fix Option A : ``clusters[-1][0].value`` anchored reference
+    → cluster spread bounded by ``max_spread_pct x base_value``.
+    Same example post-fix : 2 clusters
+    ``[2.90, 3.04..3.40]`` (17.2 % spread) +
+    ``[3.75, 3.84]`` (2.4 % spread) — both valid pivot candidates.
+
+    Other options considered Round 2 RFC-4 and rejected :
+    Option B (DBSCAN absolute) — complex calibration ;
+    Option C (multi-pivot detect list[Pivot]) — API change effort ;
+    Option D (median anchored dynamic) — partial chain effect persists.
+    """
     if not swings:
         return []
     sorted_swings = sorted(swings, key=lambda s: s.value, reverse=not ascending)
     clusters: list[list[_Swing]] = [[sorted_swings[0]]]
     for s in sorted_swings[1:]:
-        cluster_values = [m.value for m in clusters[-1]]
-        ref = max(cluster_values) if ascending else min(cluster_values)
-        if ref == 0:
+        # DEC-047 RFC-4 Option A — anchored at first swing of cluster
+        # (vs ``max(cluster_values)`` pre-fix chain effect).
+        base = clusters[-1][0].value
+        if base == 0:
             clusters[-1].append(s)
             continue
-        gap = abs(s.value - ref) / abs(ref)
+        gap = abs(s.value - base) / abs(base)
         if gap > max_spread_pct:
             clusters.append([s])
         else:

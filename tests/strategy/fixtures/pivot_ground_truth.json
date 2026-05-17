@@ -11,7 +11,9 @@
       "pattern_span_weeks_min": "Minimum pattern span (touches[-1] - touches[0]) for valid LSL pattern",
       "must_detect": "true = pivot detection mandatory post-recalibration / false = false positive acceptable to drop",
       "must_preserve_cluster": "true = signal must remain in SQLite signals table post-backfill (DEC-046 acceptance)",
-      "expected_outcome": "Optional: 'near_value' / 'no_pivot_or_near_value' / 'near_310_if_detected' — describes acceptable outcomes for ambiguous chartiste cases (e.g. BO date past pattern extension)",
+      "expected_outcome": "Optional: 'near_value' / 'no_pivot_or_near_value' / 'near_310_if_detected' / 'no_signal_or_score_below_75' — describes acceptable outcomes for ambiguous chartiste cases (e.g. BO date past pattern extension)",
+      "expected_pattern_type": "Optional: 'TA' / 'TB' / 'AMBIGUOUS' — expected pattern type classification post-module 42 fix",
+      "must_eliminate_post_module_42": "DEC-047 module 42 only: true = false positive that must be downgraded or eliminated post-fix (Cluster A misclassif TB→TA, Cluster B+ TB pas propre)",
       "source": "Trace explaining the chartiste call"
     }
   },
@@ -26,6 +28,32 @@
       "must_detect": false,
       "must_preserve_cluster": false,
       "source": "Module 37septies BLIND test — cluster A faux positif chartiste (drawdown 14.6% > seuil TB 10%, sortie bear market). Disparition post-recalibration acceptable."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2012-01-13",
+      "label": "cluster_A_jan2012",
+      "expected_pivot_eur": null,
+      "expected_pivot_tolerance_pct": 0.15,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "TA",
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "must_eliminate_post_module_42": true,
+      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. Tasse avril-déc 2011 (~36 sem) + anse jan 2012. Misclassif TB pre-fix module 42 → score 98 faux positif. Post-fix : ta_min_drawdown 0.18 + consolidation_lookback 40 → reclassif TA + élimination ou downgrade."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2012-12-14",
+      "label": "cluster_B_plus_dec2012",
+      "expected_pivot_eur": null,
+      "expected_pivot_tolerance_pct": 0.15,
+      "pattern_span_weeks_min": 16,
+      "expected_outcome": "no_signal_or_score_below_75",
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "must_eliminate_post_module_42": true,
+      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. TB pas propre (Filter B critères trop permissifs). Score 103 pre-fix module 42 (faux positif). Post-fix attendu : downgrade ou élimination."
     },
     {
       "ticker": "COR.LS",
