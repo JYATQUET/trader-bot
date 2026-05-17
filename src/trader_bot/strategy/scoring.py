@@ -31,6 +31,7 @@ from trader_bot.strategy.filters_v2_lsl import (
     _v2_cfg,
 )
 from trader_bot.strategy.types import Pivot
+from trader_bot.utils.logging import logger
 
 LEVEL_QUASI_PARFAITE = "miss_monde_quasi_parfaite"
 LEVEL_BONNE = "bonne_opportunite"
@@ -903,16 +904,41 @@ def compute_signal_score(
     """
     scoring = _resolve_scoring_cfg(config)
 
+    # DEC-046ter module 41-ter / RFC-1 Option A — Filter C pivot
+    # sharing fix. Detect the pivot upstream UNE SEULE FOIS (slice
+    # to ref_date, cohérent module 41-bis _score_b4_pivot pattern)
+    # so the same pivot is used by ``b4`` AND propagated to Filter C
+    # via ``effective_pivot``. Pre-fix : ``effective_pivot = pivot``
+    # left ``effective_pivot=None`` for backfill callers that pass
+    # ``pivot=None``, triggering Filter C bypass "no pivot" → gate
+    # downgrade clamp 75 → 74 (catastrophic regression post-DEC-046bis
+    # revealed by propriétaire backfill 2026-05-17 : 0/11 ex DEC-042
+    # preserved, 0 signal ≥ 75 sur 8956). External ``pivot`` arg
+    # keeps priority (RFC-2 fallback semantic).
+    detected_pivot: Pivot | None = pivot
+    if detected_pivot is None and pivot_detector is not None:
+        weekly_sliced = weekly.loc[weekly.index <= ref_date]
+        try:
+            detected_pivot = pivot_detector(weekly_sliced)
+        except Exception as err:
+            # RFC-3 silent fail cohérent _score_b4_pivot pattern :
+            # logger.debug pour audit sans polluer logs production
+            # (tickers problématiques nombreux backfill univers européen).
+            logger.debug(
+                "compute_signal_score pivot_detector raised on "
+                "ref_date={}: {}", ref_date, err,
+            )
+            detected_pivot = None
+
     b = evaluate_filter_b_v2_scored(
         weekly, daily, config=config, ref_date=ref_date,
         pivot_detector=pivot_detector,
     )
 
-    # Pivot resolution for c-scoring: prefer external Pivot arg ; b4
-    # criterion only carries pivot_value (no full Pivot reconstruction).
-    # Callers that need accurate c-scoring should pass the Pivot
-    # explicitly via the ``pivot`` argument.
-    effective_pivot = pivot
+    # DEC-046ter / RFC-1 — use upstream-detected pivot when caller did
+    # not pre-supply one. External arg keeps priority (test compat +
+    # explicit pre-detection use cases).
+    effective_pivot = detected_pivot
 
     if effective_pivot is None:
         c_score = 0
