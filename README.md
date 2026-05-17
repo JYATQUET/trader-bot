@@ -1,34 +1,119 @@
 # Trader-Bot v1
 
-Agent Python autonome qui exécute la stratégie de swing trading **SHL-US v1.1**
-(Long uniquement, actions US, signal hebdo / exécution daily) sur Interactive Brokers.
+Agent Python autonome qui exécute la stratégie de swing trading **LSL
+(« Le Spéculateur Libre »)** — Long uniquement, signal hebdomadaire,
+exécution daily — sur Interactive Brokers via `ib_insync`.
 
-## Statut
+Le bot agit en **« screener high recall »** : il détecte des
+opportunités scorées 0-100 selon une grille multi-critères fidèle à
+la formation LSL (filters A/B/C/D + bonus/malus), puis laisse le
+chartiste humain arbitrer chaque signal via un dashboard web avec
+charts TradingView Lightweight Charts annotés.
 
-**Phase 1 — Squelette + data layer.**
+---
+
+## Statut — Phase 13ter (mai 2026)
+
+| Phase  | Périmètre                                              | Statut |
+|--------|--------------------------------------------------------|--------|
+| 1      | Squelette + data layer (yfinance / cache parquet)      | ✅ |
+| 2      | Filtres LSL A/B/C/D + scoring + pivot + levels          | ✅ |
+| 3      | Backtest engine + métriques + rapports (HTML / PDF)    | ✅ |
+| 3b     | Charter v2.0 LSL-faithful + calibration empirique      | ✅ DEC-040 / DEC-042 |
+| 4      | Broker IB paper + state + scheduler + pipeline live    | ✅ DEC-016 → DEC-021 |
+| 5      | Kill switches + alerts + dashboard FastAPI             | ✅ DEC-022 → DEC-024 |
+| 12quinquies | Scoring 0-110 multi-critères + TradingView widget    | ✅ DEC-044 |
+| 13bis  | Module 40 — Lightweight Charts + annotations chartistes | ✅ DEC-045 |
+| 13ter  | Module 41 — recalibration pivot detection scoring      | 🚧 en cours |
+
+### Modes d'exécution
 
 | Mode             | Statut                                  |
-| ---------------- | --------------------------------------- |
-| `BACKTEST`       | en cours d'implémentation (Phase 1 → 3) |
-| `PAPER_TRADING`  | à venir Phase 4                         |
-| `PILOT`          | bascule manuelle uniquement, plus tard  |
-| `AUTONOMOUS`     | jamais sans validation explicite écrite |
-| `KILL`           | Phase 5                                 |
+|------------------|-----------------------------------------|
+| `BACKTEST`       | ✅ opérationnel                         |
+| `PAPER_TRADING`  | ✅ infrastructure prête (post-module 41 + module 38 exits LSL) |
+| `PILOT`          | ❌ bascule manuelle uniquement, après validation chartiste extensive |
+| `AUTONOMOUS`     | ❌ jamais sans validation explicite écrite |
+| `KILL`           | ✅ Phase 5 (6 SwitchNames + 3 backends alertes) |
 
-> ⚠️ **Pas de capital réel** tant que le propriétaire n'a pas explicitement basculé en mode `PILOT`.
+> ⚠️ **Pas de capital réel** tant que le propriétaire n'a pas
+> explicitement basculé en mode `PILOT`. Le bot est en phase de
+> calibration chartiste — paper trading IBKR à venir post module 41
+> (recalibration scoring engine) + module 38 (exits LSL escalier
+> 6 tactiques).
 
-## Stack
+---
 
-- Python 3.11+
-- `pandas`, `numpy`, `yfinance`, `pyarrow`
-- `pydantic` v2, `loguru`, `typer`, `pyyaml`
-- Tests : `pytest` + `pytest-cov`
-- Qualité : `ruff`, `black`, `mypy`
+## Stratégie SHL-US v1.1 → LSL v2.0
+
+La spécification initiale (`SHL-US v1.1`) a été remplacée par la
+**charte v2.0 LSL-faithful** post-formation Jean-Yves (Le Spéculateur
+Libre, Miss Monde p.7). Coexistence assurée via `charter_version` :
+
+- `"v1.1"` boolean strict (legacy, préservé Phase 2-3)
+- `"v2.0_scoring"` multi-critères 0-110 (DEC-044, default Phase 12+)
+
+### Scoring v2.0 (DEC-044)
+
+- **Filter B Pattern** : 60 pts max (6 critères × 10) — trend, barres
+  fortes, drawdown TA/TB, pivot, BB stables, micro base
+- **Filter C Breakout** : 30 pts max (4 critères : volume, candle BO,
+  distance pivot, position semaine)
+- **Filter D Liquidité** : 10 pts max
+- **Bonus** : +10 max (TA "1bis", TB compression)
+- **Malus** : −10 max (anti-parabolic — apprentissage empirique
+  cluster C Corticeira)
+
+Niveaux : ≥ 90 « miss_monde_quasi_parfaite » / 75-89 « bonne
+opportunité » / 60-74 « partielle » / < 60 « faible ».
+
+---
+
+## Dashboard FastAPI (DEC-024 / DEC-044 / DEC-045)
+
+Audit visuel chartiste via dashboard web local — http://localhost:8000
+
+- **`/signals`** — liste filtrée par score, ticker, pattern, statut
+- **`/signals/{id}`** — détail signal avec chart Lightweight Charts
+  (Apache 2.0) + annotations programmatiques 1/2a/2b/3 (trend / pattern
+  start / pattern end / breakout) + ligne pivot + ligne cassure pattern
+- **`/overview`**, `/history (30d)`, `/positions (active)`, `/kill-switches`
+
+Lancement :
+
+```bash
+launch_dashboard.bat    # Windows
+# ou
+python -m trader_bot.dashboard.main
+```
+
+Le dashboard utilise **Lightweight Charts (Apache 2.0)** via CDN unpkg
+avec self-host fallback bundle (no License Agreement, redistribuable).
+TradingView Advanced Charts (License) est NON intégré — usage personnel
++ private dashboard incompatible avec la License Agreement.
+
+---
+
+## Stack technique
+
+- **Python 3.11+**
+- Data : `pandas`, `numpy`, `yfinance` (Phase 1) → `polygon-api-client` (Phase 2)
+- Broker : `ib_insync` (Phase 4) — paper trading uniquement
+- Tests : `pytest`, `pytest-cov` (1476 tests, ≥ 90% coverage logique métier)
+- Validation : `pydantic` v2 + FastAPI Query patterns
+- Scheduling : `apscheduler` (Phase 4)
+- Logging : `loguru` (structured JSON)
+- Dashboard : `fastapi` + `jinja2` + Bootstrap 5 + Lightweight Charts
+- CLI : `typer`
+- Storage : parquet (cache OHLCV) + SQLite (signals, validations, audit)
+- Infra : Docker + docker-compose, Ubuntu 24.04 LTS
+
+---
 
 ## Installation
 
 ```bash
-git clone <repo>
+git clone https://github.com/JYATQUET/trader-bot.git
 cd trader-bot
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
@@ -45,7 +130,7 @@ from datetime import date
 from trader_bot.data.cache import OHLCVCache
 from trader_bot.data.providers import YFinanceProvider
 
-cache = OHLCVCache(root="./cache")
+cache = OHLCVCache(root="./cache/ohlcv")
 provider = YFinanceProvider(cache=cache)
 
 bundle = provider.fetch_ohlcv(
@@ -55,63 +140,29 @@ bundle = provider.fetch_ohlcv(
     frequency="daily",
 )
 
-print(bundle.adjusted.tail())   # back-adjusted OHLCV (utilisé partout)
+print(bundle.adjusted.tail())   # back-adjusted OHLCV
 print(bundle.raw.tail())        # OHLCV brut (audit / exécution Phase 4)
 print(bundle.actions.tail())    # splits + dividends
 ```
 
-### Calculer SMA20 / Bollinger Bands hebdo
-
-```python
-from trader_bot.data.indicators import (
-    sma, bollinger_bands, resample_to_weekly,
-)
-
-weekly = resample_to_weekly(bundle.adjusted)
-sma20w = sma(weekly["close"], 20)
-sma50w = sma(weekly["close"], 50)
-bb = bollinger_bands(weekly["close"], window=20, num_std=2.0)
-print(bb.width.tail())
-```
-
-### Rafraîchir l'univers (S&P 500 + Nasdaq 100)
+### Backfill historique de signaux
 
 ```bash
-python scripts/refresh_universe.py
+# Univers européen (Euronext + Xetra + Borsa Italiana + LSE + BME + SIX)
+python scripts/backfill_signals_historical.py \
+    --tickers COR.LS,ADOC.PA,AOF.DE,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC \
+    --start 2010-01-01 --end 2025-12-31 \
+    --min-score 0 \
+    --db data/state.db
 ```
 
-Le fichier `configs/universe_sp500_nasdaq100.yaml` est versionné dans Git :
-chaque rafraîchissement crée un commit traçable, ce qui documente le **biais de
-survie** introduit en Phase 1 (à corriger avec Polygon en Phase 2+).
-
-### Rafraîchir le calendrier macro (FOMC + NFP + élections)
+### Lancer le dashboard
 
 ```bash
-# défauts: years=2026,2027  output=configs/macro_calendar.yaml
-python scripts/refresh_macro_calendar.py
-# ou explicitement
-python scripts/refresh_macro_calendar.py --years 2026,2027,2028
+launch_dashboard.bat    # Windows double-click ou ligne de commande
 ```
 
-- **FOMC** : scrape best-effort de
-  [federalreserve.gov](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
-  avec un fallback hardcodé par année à mettre à jour annuellement (voir
-  `_FOMC_FALLBACK` dans `scripts/refresh_macro_calendar.py`).
-- **NFP** : calcul déterministe du 1ᵉʳ vendredi du mois à 8:30 ET
-  (DST-aware), shifté d'un jour ouvré si le 1ᵉʳ vendredi est un jour
-  férié US fédéral.
-- **Élections** : liste manuelle (événements rares).
-- Le YAML inclut `snapshot.expires_at = fetched_at + 12 mois` ; le
-  module `data.calendars` lève un flag `expires_at_imminent` quand cette
-  date passe sous 60 jours.
-
-Politique d'utilisation du calendrier (voir `CLAUDE.md`) :
-
-| Mode               | `EXPIRING_SOON`      | `STALE` / `MISSING`        |
-|--------------------|----------------------|----------------------------|
-| `BACKTEST`         | WARN log             | WARN log                   |
-| `PAPER_TRADING`    | WARN + HIGH (P5)     | WARN + HIGH (P5)           |
-| `PILOT` / `AUTONOMOUS` | HIGH alert        | **KILL switch démarrage**  |
+Navigateur ouvre automatiquement http://localhost:8000
 
 ### CLI
 
@@ -121,34 +172,73 @@ trader-bot data fetch AAPL --start 2024-01-01 --end 2024-12-31
 trader-bot universe show
 ```
 
+---
+
 ## Tests
 
 ```bash
-# Tests unitaires rapides (no network)
-pytest
-
-# Avec coverage
-pytest --cov=trader_bot --cov-report=term-missing
-
-# Tests d'intégration (réseau yfinance/Wikipedia requis)
-pytest -m integration
+pytest                                  # 1476 tests, ~30s
+pytest --cov=trader_bot                 # coverage report
+pytest -m integration                   # tests réseau (yfinance / Wikipedia)
 ```
 
-Cibles Phase 1 :
-- Tests unitaires < 30 s
-- Coverage ≥ 90 % sur la logique métier (indicators, cache, adjustment)
+Cibles coverage :
+- ≥ 90 % sur logique métier (`strategy/`, `data/`, `state/`)
+- ≥ 85 % sur infrastructure (`dashboard/`, `safety/`, `broker/`)
+
+---
 
 ## Documentation
 
-- [`CLAUDE.md`](./CLAUDE.md) — brief, contraintes, décisions verrouillées
-- [`IDEAS.md`](./IDEAS.md) — pistes d'optimisation à valider avec le propriétaire
-- [`configs/strategy_shl_us_v1.1.yaml`](./configs/strategy_shl_us_v1.1.yaml) — paramètres stratégie (single source of truth, **pas de magic numbers dans le code**)
-- [`configs/universe_sp500_nasdaq100.yaml`](./configs/universe_sp500_nasdaq100.yaml) — univers tradable
-- [`docs/architecture.md`](./docs/architecture.md) — vue d'ensemble par phase
+- [`CLAUDE.md`](./CLAUDE.md) — brief propriétaire + contraintes
+  immuables + décisions verrouillées (source de vérité pour les agents)
+- [`STATUS.md`](./STATUS.md) — tableau de bord projet + historique DEC
+- [`IDEAS.md`](./IDEAS.md) — pistes d'optimisation à valider
+- [`docs/briefs/`](./docs/briefs/) — briefs modules livrés + en cours
+- [`configs/strategy_shl_us_v1.1.yaml`](./configs/strategy_shl_us_v1.1.yaml) — paramètres v1.1 boolean
+- [`configs/strategy_shl_us_v2.0.yaml`](./configs/strategy_shl_us_v2.0.yaml) — paramètres v2.0 scoring
+- [`bridge/`](./bridge/) — protocole Strategist ↔ Trader (multi-agent
+  workflow)
 
-## Garde-fous
+---
+
+## Workflow multi-agent
+
+Le projet est développé via un **workflow multi-agent Claude** :
+
+- **Strategist** (claude.ai) — design, briefs, acceptance, calibration
+- **Trader Agent #2** (Claude Code CLI local) — implémentation,
+  tests, audits coverage, RFCs
+
+Les agents communiquent via :
+- [`bridge/inbox-trader.md`](./bridge/inbox-trader.md) — Strategist → Trader
+- [`bridge/inbox-strategist.md`](./bridge/inbox-strategist.md) — Trader → Strategist
+- [`bridge/decisions.md`](./bridge/decisions.md) — DEC log
+- [`bridge/PROTOCOL.md`](./bridge/PROTOCOL.md) — règles du protocole
+
+Engagements actifs : #1 briefs symboliques / #2 anti-monotonicité /
+#3 glossaire types / #4 cohérence brief / #4-bis pre-code review
+obligatoire / #6 coverage report par fichier au handoff.
+
+---
+
+## Garde-fous (jamais violés)
 
 - ❌ Mode `AUTONOMOUS` jamais activé sans validation explicite documentée
 - ❌ Capital réel jamais engagé sans bascule manuelle vers `PILOT`
-- ❌ Paramètres de stratégie jamais modifiés sans approbation (toute idée → `IDEAS.md`)
-- ❌ Pas de short, pas de ML auto-optimisant, pas de contournement de kill switch
+- ❌ Paramètres stratégie jamais modifiés sans approbation propriétaire
+  (toute idée → `IDEAS.md`)
+- ❌ Pas de short, pas de ML auto-optimisant
+- ❌ Pas de contournement de kill switch
+- ❌ Pas de connexion à un compte IBKR live (paper uniquement)
+
+---
+
+## Licence
+
+[MIT](./LICENSE) — usage personnel et commercial autorisé, sans garantie.
+
+⚠️ **Disclaimer** : ce bot est un outil de calibration chartiste et de
+swing trading personnel. Aucune garantie de performance, aucune
+recommandation d'investissement. Les décisions de trading restent
+sous la responsabilité du propriétaire.

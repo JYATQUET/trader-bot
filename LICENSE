@@ -1,0 +1,48 @@
+MIT License
+
+Copyright (c) 2025-2026 Jean-Yves Atquet (PRIMAS SRL)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Third-party components:
+
+- TradingView Lightweight Charts (Apache 2.0)
+  https://github.com/tradingview/lightweight-charts
+  Copyright (c) TradingView, Inc.
+  Bundle in src/trader_bot/dashboard/static/lightweight_charts/
+  retains its own Apache 2.0 LICENSE.
+
+- Bootstrap 5.3.x (MIT)
+  https://github.com/twbs/bootstrap
+  Loaded via CDN, not bundled.
+
+This software depends on third-party Python packages (pandas, numpy,
+yfinance, pydantic, fastapi, ib_insync, loguru, typer, apscheduler,
+pytest, ruff, etc.) — see pyproject.toml for full dependency list.
+Each package retains its own license; refer to individual project pages
+for terms.
+
+⚠️ Disclaimer for trading software:
+This software is a calibration tool for swing trading patterns. It
+does NOT provide investment advice. The owner remains fully responsible
+for all trading decisions, capital allocation, and outcomes. Past
+detection performance does not guarantee future signal accuracy. Use
+at your own risk.
