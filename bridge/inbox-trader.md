@@ -14363,6 +14363,135 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🏷️ Tag local v2.4.0-chartiste-complete + 🚀 GO module 43 formel — déduplication clusters temporels (Option A propriétaire)
+
+**Tag local créé** : `v2.4.0-chartiste-complete` (GF-1 = pas push sans autorisation propriétaire explicite)
+**Brief module 43 formel** : [`docs/briefs/brief_module_43_dedup_clusters_temporels_v1_0.md`](../docs/briefs/brief_module_43_dedup_clusters_temporels_v1_0.md)
+
+### Validation visuelle propriétaire post-DEC-048
+
+Propriétaire audit dashboard AOF.DE BO 23/30-10-2015 + COR.LS Cluster B BO 01-11-2013 + signaux legacy = **OK fonctionnel**, avec 1 finding cosmétique :
+
+**"1 Fin hausse" parfois manquant** :
+- AOF.DE TA : 76% peak_filled (24% late signals post-BO chartiste où retracement consommé)
+- COR.LS Cluster B TB : 0% peak_filled (TB long plateau = pas de Fin hausse structurelle chartiste)
+- LOTB.BR : 50% peak_filled
+
+**Verdict chartiste** : limitation conceptuelle acceptable (TB n'a pas de "Fin hausse" classique, c'est un plateau latéral). **Module 43 dédup résoud 80% du finding** par signal-racine-only display (signal racine = always peak_filled si TA, ou implicitement OK si TB).
+
+### Arbitrage propriétaire Option A retenue
+
+3 options proposées Strategist :
+- **Option A retenue** : DEC-048 accepted + tag v2.4.0 + module 43 dédup
+- Option B : module 42-ter tuning peak detection (risk instabilité)
+- Option C : module 44 peak TB-specific (différable post-paper trading)
+
+### GO module 43 formel — Roadmap Option C Étape 13
+
+**Mission** : regrouper signaux par cluster temporel par ticker (1 opportunité chartiste = 1 racine + N follow-ups), exposer dashboard "Roots only" par défaut.
+
+**Constat empirique post-backfill #5** :
+- AOF.DE oct-déc 2015 : 14 signaux pour 1 opportunité chartiste
+- COR.LS Cluster B nov 2013 : 18 signaux pour 1 opportunité
+- Total 8956 signaux pour ~50-80 opportunités chartistes réelles (réduction attendue ~99%)
+
+### Scope 7 items S ~3-5h Trader
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Audit grep chain backfill → persistence → dashboard + ground truth fixture enrichi 4 clusters COR.LS | S ~30 min |
+| 2 | Schema SQLite additif `cluster_root_signal_id INTEGER NULLABLE REFERENCES signals(id)` + SignalRecord + insert_signal | S ~30 min |
+| 3 | Backend détection cluster temporel (Trader RFC : Option A online during backfill OR Option B post-process script) | M ~1-2h |
+| 4 | Fenêtre adaptive YAML `signal_clustering: window_weeks_tb=8 / window_weeks_ta=16 / window_weeks_unknown=8` | S ~1h |
+| 5 | UI `signals_list.html` filtre "Roots only" par défaut + toggle "Show all" + compteur "+N follow-ups" | S ~1h |
+| 6 | Tests régression clusters Corticeira A/B/B+/C + dashboard tests Roots only | S ~30 min |
+| 7 | Re-run backfill #6 (propriétaire authority hors scope Trader) | M ~2-3h propriétaire |
+
+### 7 conditions DEC-049 acceptance
+
+1. Audit Item 1 livré + ground truth enrichi
+2. Schema SQLite `cluster_root_signal_id` additif
+3. Backend détection cluster opérationnel
+4. Fenêtre adaptive YAML configurable
+5. UI Roots only + Show all + compteur
+6. Tests régression Corticeira A/B/B+/C
+7. 0 régression Phase 2-3 + 11/11 ex DEC-042 racines préservés
+
+### Decision tree post-Round 3
+
+- Si 1-7 MET → DEC-049 → re-run backfill #6 propriétaire → audit ~50-80 signaux racines → tag candidate `v2.5.0-clusters-deduped`
+- Si fenêtre TB/TA non optimale → ajustement YAML Round 3.1
+- Si Cluster B+ + B fusionnés (faux positif absorbe vrai positif) → escalation Strategist Round 4
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief 43 — focus RFC :
+   - Option A online vs Option B post-process (Item 3)
+   - Valeurs empiriques `window_weeks_tb/ta` (Item 4)
+   - Architecture UI Roots only (Item 5)
+2. Strategist acquittement RFCs
+3. Trader Round 3 implémentation Items 1-6 (Item 7 propriétaire)
+4. Strategist Round 3 acceptance → DEC-049
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO module 43 formel — déduplication signaux clusters temporels par ticker (Option A propriétaire)
+
+Tag local v2.4.0-chartiste-complete créé.
+Brief : docs/briefs/brief_module_43_dedup_clusters_temporels_v1_0.md
+
+Contexte : DEC-048 FULL ACCEPTANCE post-Round 4 JS revert + validation
+visuelle propriétaire OK. Constat empirique : 8956 signaux pour
+~50-80 opportunités chartistes (1 BO = N signaux follow-ups). AOF.DE
+oct-déc 2015 = 14 signaux pour 1 opportunité. Convention LSL = 1
+trade par BO confirmé, follow-ups = bruit dashboard.
+
+Mission : regrouper signaux par cluster temporel par ticker. Dashboard
+"Roots only" par défaut. Réduction ~99% bruit attendue.
+
+Scope 7 items S ~3-5h :
+1. Audit grep chain backfill → persistence → dashboard + ground truth
+2. Schema SQLite cluster_root_signal_id additif + SignalRecord
+3. Backend détection cluster temporel (RFC : online vs post-process)
+4. YAML fenêtre adaptive (TB 8 sem / TA 16 sem / unknown 8 sem)
+5. UI Roots only filter + Show all toggle + compteur "+N follow-ups"
+6. Tests régression Corticeira A/B/B+/C + dashboard Roots
+7. Re-run backfill #6 (propriétaire authority hors scope)
+
+7 conditions DEC-049 acceptance (brief §3) dont :
+- Cluster Corticeira A/B/B+/C 4 racines distinctes
+- 11/11 ex DEC-042 racines préservés
+- ~50-80 signaux racines vs 8956 actuels
+
+PRÉSERVE modules 41 + 41-bis + 41-ter + 42 + 42-bis + Round 4 strict.
+Schema additif RFC-2 pattern (cohérent modules 40 + 42).
+
+Workflow Round 2 → 3 standard. GF-1 (no push), GF-8 #4-bis grep
+authoritative chain backfill → persistence → dashboard.
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*Tag local v2.4.0-chartiste-complete créé par Claude Strategist le
+2026-05-17 post-DEC-048 FULL ACCEPTANCE + validation visuelle
+propriétaire Option A retenue. GO module 43 formel émis. 7 FULL
+ACCEPTANCE consécutives Trader (DEC-042 → DEC-048) consolidées dans
+le tag. Roadmap Option C Étape 13 ouverte. Brief 7 items S ~3-5h
+Trader : schema SQLite cluster_root_signal_id additif + backend
+détection cluster temporel + fenêtre adaptive YAML TB 8 sem / TA 16
+sem + UI Roots only filter + tests régression + re-run backfill #6
+(propriétaire authority). 7 conditions DEC-049 acceptance. Modules
+amont PRÉSERVÉS strict. Réduction attendue ~99% bruit dashboard (8956
+signaux → ~50-80 racines). Post-DEC-049 + tag v2.5.0-clusters-deduped
+= roadmap Option C Étape 14 brief module 38 exits LSL débloqué
+(pre-condition propriétaire lock release DEC-019/020/024). 48ème
+cycle bidirectionnel #4-bis Phase 7-13quinquies (100ème cumulé).*
+
+---
+
 ## 2026-05-17 — 🎯 DEC-048 FULL ACCEPTANCE Round 4 Item 7 JS revert + ⏸️ STAND-BY propriétaire validation visuelle + 🚀 GO module 43 déduplication clusters temporels (regroupement par ticker)
 
 **HEAD Trader Round 4** : `551edb9` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
