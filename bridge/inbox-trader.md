@@ -12865,3 +12865,124 @@ enrichir ground truth fixture RFC-4 si findings additionnels. 29ème cycle
 bidirectionnel #4-bis Phase 7-13ter (81ème cumulé). HEAD Trader 4ba6ac2
 jamais push GF-1.*
 
+---
+
+## 2026-05-16 — 📋 AMENDEMENT module 41 — findings audit visuel Jean-Yves R10 (3 signaux qualifiés + convention chartiste clarifiée)
+
+**Statut** : Amendement informatif au brief module 41 v1.0 — **n'affecte pas le scope Round 3 en cours**. À intégrer dans Item 4 (ground truth fixture RFC-4) + post-Round 3 considérations module 42 (détection structure pattern TA/TB).
+
+### Findings 3 signaux qualifiés (alimente fixture RFC-4)
+
+#### Signal #606 AOF.DE — BO 09-10-2015, pattern TA, score 75/100
+- **Verdict chartiste** : VRAI POSITIF TA
+- **Pivot détecté** : 9.84€ — placé "au-dessus de la zone haussière, pas bon" (Jean-Yves)
+- **Pivot chartiste réel** : ~8€ (début zone ascendante août 2014)
+- **Sommet "1 — Fin hausse" chartiste** : 01-05-2015 (~12.50€)
+- **2a chartiste** : candle qui suit le sommet (= début retracement = formation tasse)
+- **2b chartiste** : fin de l'anse (juste avant BO 09-10-2015)
+- **Zone haussière** : bien détectée par notre flèche bleue (mais sommet "1" mal positionné)
+
+#### Signal (id à identifier) LOTB.BR — BO 23-10-2015, pattern TB, score 75/100
+- **Verdict chartiste** : FAUX POSITIF (pas une TB chartiste)
+- **Pivot détecté** : 1228.95€ — placé "au-dessus de la zone haussière, c'est n'imp" (Jean-Yves)
+- **Pivot chartiste réel** : ~900€ (début zone ascendante oct 2014)
+- **2a/2b** : "ne montrent pas une TB" — visuellement la zone détectée est un trend continu (~1300€ → ~1800€), pas une base latérale serrée
+
+#### Signal (id à identifier) JEN.BR — BO 25-12-2015, pattern TB, score 75/100
+- **Verdict chartiste** : AMBIGU (BO date suspect + structure pattern décalée)
+- **Pivot détecté** : 12.52€ — début zone haussière correct chartiste
+- **2a chartiste** : mars 2015 (Jean-Yves) vs détecté ~juillet 2015
+- **2b chartiste** : octobre 2015 vs détecté ~novembre 2015
+- **BO chartiste** : novembre 2015 vs détecté 25-12-2015 (re-BO ou BO retardé)
+
+### Convention chartiste LSL clarifiée (Jean-Yves R10)
+
+| Marker | Définition chartiste |
+|---|---|
+| **o (pivot gris)** | Début zone ascendante (sortie accumulation latérale) |
+| **1 (au sommet)** | Fin hausse = sommet zone ascendante = max(high) avant retracement |
+| **2a (bleu)** | TB : début base serrée / TA : candle qui suit "1" = début retracement (formation tasse) |
+| **2b (bleu)** | TB : fin base serrée pré-BO / TA : fin de l'anse pré-BO |
+| **3 (mauve BO)** | Breakout = cassure ligne bleue Cassure pattern |
+
+**Critère retracement implicite** : ≥ 4 sem de baisse depuis sommet pour distinguer fin trend / début pattern (sinon trend continu = pas de pattern formé encore).
+
+### Implications module 41 Round 3 actuel
+
+**Aucun changement de scope nécessaire** — le module 41 actuel (lookback reduction + Filter C gate + pattern duration min) **devrait résoudre les bugs pivot LOTB.BR + AOF.DE** :
+- Lookback 78→32 : pivot scan limité aux 8 derniers mois → ne devrait plus détecter zones ascendantes intermédiaires
+- Pattern duration min 16 sem : reject signaux où pivot.touches couvrent < 16 sem
+- Filter C gate : protège contre détection précoce
+
+**Pour AOF.DE après recalibration** :
+- Expected : pivot ≈ 11.00-11.50€ (cassure pattern TA pré-BO 2015) au lieu de 9.84€
+- Sommet "1" sera correctement placé au-dessus du sommet 01-05-2015 (via marker chart calcul max(high))
+
+### Findings POST-module 41 — éventuel scope module 42
+
+**Ce qui RESTE à faire après module 41 pour avoir une détection chartiste pleinement fidèle** :
+
+1. **Détection sommet "1 — Fin hausse"** :
+   - Algorithme : max(high) entre pivot_first_touch et début retracement
+   - Détection retracement : ≥ 4 sem consécutives de baisse depuis sommet
+   - Implémenté côté **JS chart** R10 (work-around UI) mais devrait migrer vers **scoring engine** module 42
+
+2. **Différenciation TB vs TA dans détection** :
+   - TB : base latérale serrée (close range < X%) durant N sem post-sommet
+   - TA : retracement profond (drawdown 12-30%) puis formation anse (close range serré)
+   - Actuellement `_detect_pattern_type` distingue partiellement (cf scoring.py)
+
+3. **Validation BO date** :
+   - Cas JEN.BR : BO date 25-12-2015 vs chartiste novembre 2015 (re-BO 1 mois plus tard)
+   - Logique "premier BO" vs "BO confirmé après pullback" à clarifier
+
+**Décision** : ces 3 améliorations = **scope module 42** post-DEC-046, **pas urgent**. Module 41 actuel suffit pour la calibration pivot + Filter C gate.
+
+### Ground truth fixture RFC-4 — entrées additionnelles Jean-Yves
+
+À ajouter à `tests/strategy/fixtures/pivot_ground_truth.json` post-Round 3 (Trader peut intégrer si déjà créée, ou Round 3.1 patch) :
+
+```json
+[
+  {
+    "ticker": "AOF.DE", "bo_date": "2015-10-09", "label": "vrai_positif_TA",
+    "expected_pivot_eur": 11.00, "tolerance_pct": 15,
+    "pattern_span_weeks_min": 20, "must_detect": true,
+    "source": "audit Jean-Yves R10 2026-05-16",
+    "notes": "Sommet 01-05-2015 ~12.50 EUR, tasse mai-août 2015, anse août-oct 2015"
+  },
+  {
+    "ticker": "LOTB.BR", "bo_date": "2015-10-23", "label": "faux_positif",
+    "expected_pivot_eur": null, "tolerance_pct": null,
+    "pattern_span_weeks_min": null, "must_detect": false,
+    "source": "audit Jean-Yves R10 2026-05-16",
+    "notes": "Pas de TB chartiste — trend continu sept 2014 à oct 2015 sans base latérale serrée"
+  },
+  {
+    "ticker": "JEN.BR", "bo_date": "2015-12-25", "label": "ambigu",
+    "expected_pivot_eur": null, "tolerance_pct": null,
+    "pattern_span_weeks_min": null, "must_detect": false,
+    "source": "audit Jean-Yves R10 2026-05-16",
+    "notes": "BO date suspect (vs chartiste nov 2015). 2a mars 2015, 2b oct 2015. Re-BO?"
+  }
+]
+```
+
+### Pas d'action Trader immédiate
+
+- Round 3 module 41 en cours = **inchangé**
+- Cette section = informative pour intégration future fixture RFC-4 + scope module 42 éventuel
+- Jean-Yves continue audit visuel Option 1 sur autres signaux (Corticeira cluster B/C, autres US/EU) si pertinent
+
+---
+
+*Amendement module 41 audit visuel R10 émis par Claude Strategist le
+2026-05-16. 3 signaux qualifiés chartiste (AOF.DE vrai positif TA mais
+pivot mal placé / LOTB.BR faux positif / JEN.BR ambigu BO date) +
+convention chartiste LSL clarifiée (o, 1=Fin hausse, 2a, 2b, 3) +
+findings pour scope module 42 futur (détection sommet algorithmique +
+TB/TA differentiation + BO date validation). N'affecte pas le scope
+Round 3 module 41 en cours. UI dashboard R10 livré commits 1082b2f
+(table colonnes + palette pastel + marker 1 Fin hausse + plein écran
+100vw). HEAD strategist : à venir post-commit amendement.*
+
