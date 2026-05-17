@@ -87,31 +87,46 @@
   </p>
 
   {% if signals %}
+  <style>
+    /* Jean-Yves audit R10 — palette pastel rouge -> vert par score
+       (heatmap visuel rapide audit chartiste). */
+    .score-bucket-90 { background: #a7f3d0 !important; }  /* vert foncé miss_monde */
+    .score-bucket-75 { background: #bbf7d0 !important; }  /* vert bonne opportunité */
+    .score-bucket-60 { background: #fef08a !important; }  /* jaune partielle */
+    .score-bucket-0  { background: #fecaca !important; }  /* rouge faible */
+  </style>
   <div class="table-responsive">
     <table class="audit">
       <thead>
         <tr>
-          <th>Score</th>
-          <th>Level</th>
+          <th>ID</th>
           <th>Ticker</th>
           <th>Market</th>
           <th>Pattern</th>
           <th>BO week</th>
           <th>Pivot</th>
+          <th>Score</th>
           <th>Status</th>
           <th>Action</th>
         </tr>
       </thead>
       <tbody>
         {% for row in signals %}
-        <tr>
-          <td><strong>{{ row.signal.score_total }}</strong>/100</td>
+        {% set s = row.signal.score_total %}
+        {% if s >= 90 %}
+          {% set bucket = 'score-bucket-90' %}
+        {% elif s >= 75 %}
+          {% set bucket = 'score-bucket-75' %}
+        {% elif s >= 60 %}
+          {% set bucket = 'score-bucket-60' %}
+        {% else %}
+          {% set bucket = 'score-bucket-0' %}
+        {% endif %}
+        <tr class="{{ bucket }}">
           <td>
-            <span class="badge {{ row.level_badge_class }}">
-              {{ row.level_label }}
-            </span>
+            <code>#{{ row.signal.signal_id }}</code>
           </td>
-          <td>{{ row.signal.ticker }}</td>
+          <td><strong>{{ row.signal.ticker }}</strong></td>
           <td>{{ row.signal.market or '-' }}</td>
           <td>{{ row.signal.pattern_type or '-' }}</td>
           <td>{{ row.signal.date_bo_weekly|dmy }}</td>
@@ -120,6 +135,7 @@
               {{ '%.3f'|format(row.signal.pivot_eur) }}
             {% else %}-{% endif %}
           </td>
+          <td><strong>{{ row.signal.score_total }}</strong>/100</td>
           <td>
             <span class="badge bg-light text-dark">{{ row.status }}</span>
           </td>

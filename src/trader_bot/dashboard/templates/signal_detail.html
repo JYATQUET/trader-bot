@@ -313,12 +313,16 @@
       }
     }
 
-    // Diagonal trend line from anno_1_start to anno_1_end — Jean-Yves
-    // audit R8 2026-05-16 : flèche ascendante qui SUIT le mouvement
-    // haussier (au lieu d'un marker point unique). LWC v4 ne supporte
-    // pas les arrows diagonales programmatiques (Round 4 ISeriesPrimitive),
-    // donc work-around : addLineSeries avec 2 points = ligne droite.
+    // Marker "1 — Fin hausse" au sommet de la zone ascendante.
+    // Jean-Yves audit R10 2026-05-16 : remplace la trend line diagonale
+    // (abandonnée car LWC v4 ne supporte pas vraies arrows diagonales
+    // sans custom ISeriesPrimitive). Convention chartiste LSL :
+    // "1" = sommet de la zone ascendante = max(high) entre anno_1_start
+    // (= pivot début zone ascendante) et anno_2a (= début pattern).
+    // Le marker est placé au-dessus de la candle qui forme le sommet.
     function _drawTrendLine(chart, candles) {
+      // Note: kept the function name for backward-compat with callers
+      // but now draws a single "Fin hausse" marker, not a diagonal line.
       var bo = "{{ signal.date_bo_weekly }}";
       if (!bo || !candles || !candles.length) return;
       var boDate = new Date(bo + "T00:00:00Z");
@@ -326,35 +330,33 @@
         .toISOString().slice(0, 10);
       var endIso = new Date(boDate.getTime() - 24 * 7 * 86400000)
         .toISOString().slice(0, 10);
-      // Find closest candles to start/end by time string comparison.
-      var startCandle = null, endCandle = null;
+      // Find peak (max high) between anno_1_start and anno_2a.
+      var peakCandle = null;
+      var peakHigh = -Infinity;
       for (var i = 0; i < candles.length; i++) {
-        if (!startCandle && candles[i].time >= startIso) {
-          startCandle = candles[i];
-        }
-        if (!endCandle && candles[i].time >= endIso) {
-          endCandle = candles[i];
-          break;
+        var t = candles[i].time;
+        if (t >= startIso && t <= endIso) {
+          if (candles[i].high > peakHigh) {
+            peakHigh = candles[i].high;
+            peakCandle = candles[i];
+          }
         }
       }
-      if (!startCandle || !endCandle) return;
-      var trendSeries = chart.addLineSeries({
-        color: "#1d4ed8",
-        lineWidth: 3,
-        lineStyle: 0,
+      if (!peakCandle) return;
+      // Use a single-point invisible LineSeries to host the marker so
+      // it does not pollute the main candleSeries.setMarkers() list.
+      var peakSeries = chart.addLineSeries({
+        color: "rgba(0,0,0,0)",
+        lineWidth: 1,
         crosshairMarkerVisible: false,
         priceLineVisible: false,
         lastValueVisible: false,
       });
-      trendSeries.setData([
-        { time: startCandle.time, value: startCandle.low },
-        { time: endCandle.time, value: endCandle.high },
-      ]);
-      // Arrow head at trend end (label "1 — Trend").
-      trendSeries.setMarkers([{
-        time: endCandle.time, position: "inBar",
-        color: "#1d4ed8", shape: "arrowUp",
-        text: "1 — Trend haussier",
+      peakSeries.setData([{ time: peakCandle.time, value: peakCandle.high }]);
+      peakSeries.setMarkers([{
+        time: peakCandle.time, position: "aboveBar",
+        color: "#1d4ed8", shape: "arrowDown",
+        text: "1 — Fin hausse",
         size: 2,
       }]);
     }
@@ -417,12 +419,18 @@
     var c = _currentChartContainer();
     var btn = document.getElementById("chart_fullscreen_btn");
     if (!c) return;
-    c.style.height = "92vh";
+    // Jean-Yves audit R10 2026-05-16 : full viewport au lieu de
+    // 92vh/96vw qui laissait des bandes. Le chart prend toute la
+    // fenêtre + le LWC s'adapte via resize event.
+    c.style.height = "100vh";
     c.style.position = "fixed";
-    c.style.top = "3vh";
-    c.style.left = "2vw";
-    c.style.width = "96vw";
+    c.style.top = "0";
+    c.style.left = "0";
+    c.style.width = "100vw";
     c.style.zIndex = "9999";
+    c.style.background = "#ffffff";
+    // Trigger LWC resize event to fill the new viewport.
+    window.dispatchEvent(new Event("resize"));
     btn.innerHTML = "✕ Quitter plein écran";
     _fullscreenOverlayBtn = document.createElement("button");
     _fullscreenOverlayBtn.type = "button";
@@ -446,6 +454,9 @@
     c.style.left = "";
     c.style.width = "";
     c.style.zIndex = "";
+    c.style.background = "";
+    // Resize back to inline width.
+    window.dispatchEvent(new Event("resize"));
     btn.innerHTML = "⛶ Plein écran";
     if (_fullscreenOverlayBtn) {
       _fullscreenOverlayBtn.remove();
