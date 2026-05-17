@@ -388,6 +388,31 @@ class ScoringConfig(_BaseModel):
     levels: ScoringLevelsConfig = ScoringLevelsConfig()
 
 
+class BreakoutValidationConfig(_BaseModel):
+    """v2.0 LSL — Breakout validation (rim recovery pré-BO).
+
+    DEC-050 module 44 / RFC-2 — Bug #2 brief : convention LSL exige
+    que la lèvre droite revienne près du pivot (= début zone
+    ascendante) et forme une mini-base ``rim_recovery_pre_bo_weeks``
+    AVANT le breakout. Sans cette validation, n'importe quel rebound
+    post-cup_bottom est faussement BO TA.
+
+    Cas brief : PPC 2014-03-14 pivot 17.52€, lèvre droite ~17.0€
+    (50¢ en-dessous, > tolerance 3%), puis BO direct à 19.14€ sans
+    mini-base anse. Post-DEC-050 : ``_validate_rim_recovery`` retourne
+    False → ``compute_signal_score`` downgrade ``pattern_type``
+    AMBIGUOUS (cohérent RFC-1 chartiste-fidèle).
+
+    Kill-switch defensive ``rim_recovery_required: true`` par défaut
+    (chartiste-fidèle). Toggle False disponible YAML escape hatch
+    Round 3.1 propriétaire si over-rejection légitimes constatée.
+    """
+
+    rim_recovery_required: bool = True
+    rim_recovery_pre_bo_weeks: int = 3
+    rim_recovery_tolerance_pct: float = 0.03
+
+
 class ClusterDedupConfig(_BaseModel):
     """v2.0 LSL-faithful charter — déduplication clusters temporels.
 
@@ -429,6 +454,8 @@ class CharterV2LslConfig(_BaseModel):
     scoring: ScoringConfig | None = None
     # DEC-049 module 43 / RFC-3 — déduplication clusters temporels.
     cluster_dedup: ClusterDedupConfig = ClusterDedupConfig()
+    # DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+    breakout_validation: BreakoutValidationConfig = BreakoutValidationConfig()
 
 
 # --- FILTER C -------------------------------------------------------------

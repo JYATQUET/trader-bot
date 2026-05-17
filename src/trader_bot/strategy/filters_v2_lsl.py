@@ -658,6 +658,55 @@ def _is_ta_handle_present(
     return tail_high >= right_rim * (1.0 - cfg.ta_handle_rim_proximity_pct)
 
 
+def _validate_rim_recovery(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot: Pivot | None,
+    cfg: Any,
+) -> bool:
+    """DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+
+    Convention LSL Miss_Monde p.7 : la lèvre droite doit revenir près
+    du pivot (= début zone ascendante) et former une mini-base de
+    ``rim_recovery_pre_bo_weeks`` AVANT le breakout. Sans cette
+    validation, n'importe quel rebound post-cup_bottom devient un
+    BO TA faussement.
+
+    Algorithme :
+    1. Slice ``[ref_date - pre_bo_weeks, ref_date)`` — EXCLUS la barre
+       BO elle-même (ref_date) car on évalue le rim AVANT cassure.
+    2. ``max_close_pre_bo = max(close)`` sur le slice.
+    3. PASS si ``max_close_pre_bo >= pivot.value *
+       (1 - rim_recovery_tolerance_pct)`` (tolérance défaut 3%).
+
+    FAIL-CLOSED si ``pivot is None`` (pas de pivot = pas de rim
+    recovery possible — cohérent FAIL-CLOSED earnings CLAUDE.md).
+
+    Cas brief : PPC 2014-03-14 pivot 17.52€, lèvre droite ~17.0€
+    (~3% en-dessous, dépend de la tolérance YAML) puis BO direct
+    à 19.14€ → False expected (downgrade AMBIGUOUS).
+
+    Returns ``True`` si rim recovery satisfaite ; ``False`` sinon
+    (downstream : ``compute_signal_score`` downgrade pattern_type
+    AMBIGUOUS).
+    """
+    if pivot is None or pivot.value <= 0:
+        return False
+    sub = weekly.loc[weekly.index <= ref_date]
+    pre_bo_weeks = cfg.rim_recovery_pre_bo_weeks
+    tolerance = cfg.rim_recovery_tolerance_pct
+    if pre_bo_weeks <= 0:
+        return True  # disabled — equivalent to "always pass"
+    if len(sub) < pre_bo_weeks + 1:
+        return False
+    # Slice [ref_date - pre_bo_weeks, ref_date) — EXCLUS ref_date.
+    slice_pre_bo = sub["close"].iloc[-(pre_bo_weeks + 1):-1]
+    if len(slice_pre_bo) == 0:
+        return False
+    max_close_pre_bo = float(slice_pre_bo.max())
+    return max_close_pre_bo >= pivot.value * (1.0 - tolerance)
+
+
 def _detect_pattern_type(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
 ) -> _PatternTypeDetection:

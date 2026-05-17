@@ -33,6 +33,7 @@ from trader_bot.strategy.config import ScoringConfig, StrategyConfig
 from trader_bot.strategy.filters_v2_lsl import (
     _detect_pattern_type,
     _v2_cfg,
+    _validate_rim_recovery,
 )
 from trader_bot.strategy.pattern_dates import (
     AnnotationDates as _AnnotationDatesFromPatternDates,
@@ -975,6 +976,31 @@ def compute_signal_score(
     pattern = _detect_pattern_type(
         weekly, ref_date, v2.filter_b_pattern.b3_pattern_type,
     )
+
+    # DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+    # Bug #2 brief : convention LSL exige lèvre droite proche du pivot
+    # AVANT cassure (cas PPC 2014-03-14 pivot 17.52€, lèvre droite
+    # ~17.0€, puis BO direct 19.14€). Si rim recovery échoue,
+    # downgrade pattern_type → AMBIGUOUS (cohérent RFC-1 chartiste-
+    # fidèle, pas nouveau gate score=0). Bonus TA/TB ne s'appliquent
+    # plus (pattern_type AMBIGUOUS) + b3 scoring sera 0.
+    rim_cfg = getattr(v2, "breakout_validation", None)
+    rim_required = bool(getattr(rim_cfg, "rim_recovery_required", False))
+    if (
+        rim_required
+        and rim_cfg is not None
+        and detected_pivot is not None
+        and pattern.pattern_type in ("TA", "TB")
+        and not _validate_rim_recovery(
+            weekly, ref_date, detected_pivot, rim_cfg,
+        )
+    ):
+        pattern = pattern.__class__(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=pattern.max_drawdown,
+            pre_consolidation_high=pattern.pre_consolidation_high,
+            consolidation_low=pattern.consolidation_low,
+        )
     bb_cv = _compute_bb_width_cv(
         weekly, ref_date, v2.filter_b_pattern.b5_bb_stables,
     )
