@@ -14363,6 +14363,146 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🎯 DEC-048 FULL ACCEPTANCE Round 4 Item 7 JS revert + ⏸️ STAND-BY propriétaire validation visuelle + 🚀 GO module 43 déduplication clusters temporels (regroupement par ticker)
+
+**HEAD Trader Round 4** : `551edb9` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
+**Commits Trader Round 4** :
+- `d76afbc` — fix(dashboard/signal_detail) revert JS workarounds R11/R12/R17
+- `551edb9` — handoff DEC-048 Round 4 Item 7 ACCEPTANCE READY
+**Merge HEAD strategist** : `claude/pensive-nobel-319391` mergé (commits d76afbc + 551edb9)
+
+### DEC-048 FULL ACCEPTANCE émise — 5/5 critères MET
+
+| Critère DEC-048 | Mesuré | Statut |
+|---|---|---|
+| #1 Workarounds JS R11-R17 supprimés (5 fonctions) | grep confirme 0 référence | ✅ |
+| #2 Markers Jinja SQLite-driven | `signal.peak_date` / `bo_chartiste_date` / `pattern_high` / `pivot_eur` | ✅ |
+| #3 Fallback gracieux SQLite NULL | JS `if (field)` + Jinja `{% if %}` legacy signaux | ✅ |
+| #4 156/156 dashboard tests passing | 21.44s | ✅ |
+| #5 Ruff clean | OK (mypy errors pré-existants hors scope) | ✅ |
+
+**Métriques** :
+- Diff -148 lignes nettes `signal_detail.html` (945 → 797)
+- R15 préservé (marker `▶ 2a` + `pattern_type` split sur candle suivante — UX LSL chartiste-spécifique)
+- Modules amont 41/41-bis/41-ter/42/42-bis + persistence + backfill + YAML INTACT
+- BO marker fallback `bo_chartiste_date || date_bo_weekly` pour signaux legacy pré-DEC-047
+
+### 7ème FULL ACCEPTANCE consécutive Trader
+
+DEC-042 + DEC-044 + DEC-045 + DEC-046 + DEC-046bis + DEC-046ter + DEC-047 + **DEC-048** = **7 FULL ACCEPTANCE Trader consécutives**. Pattern livraison **stabilisé**, discipline #4-bis cumulative excellente.
+
+### ⏸️ STAND-BY validation visuelle propriétaire
+
+**Avant de procéder Module 43 + tag v2.4.0**, Jean-Yves doit valider visuellement dashboard sur signaux clés :
+
+1. **AOF.DE BO 2015-10-09** : peak_date=2015-05-01 + bo_chartiste_date=2015-10-23 + pattern_high SQLite-driven affichés correctement chart
+2. **COR.LS Cluster B nov 2013** : annotations dates chartistement-cohérentes
+3. **Signaux legacy pré-DEC-047** (signal_id <= 11225) : pas de crash JS, fallback gracieux `…` pour champs NULL
+
+```cmd
+.\launch_dashboard.bat
+```
+
+Navigate http://localhost:8000/signals filtre score ≥ 75 → audit visuel quelques signaux variés.
+
+### 🚀 GO module 43 déduplication clusters temporels (PRÉPARATION post-validation propriétaire)
+
+**Roadmap Option C Étape 13** : module 43 réduit le nombre de signaux affichés via regroupement par ticker / fenêtre temporelle (déjà documenté inbox-trader amendement 2026-05-17 propriétaire arbitrage Option C).
+
+**Scope préliminaire (brief formel à rédiger post-validation visuelle)** :
+1. **Schema SQLite additif** : `cluster_root_signal_id INTEGER NULLABLE REFERENCES signals(id)`
+2. **Backend détection cluster temporel** :
+   - Fenêtre adaptive selon `pattern_type` : TB ~8 sem, TA ~12-16 sem
+   - Logique : premier signal du cluster = root (`cluster_root_signal_id = NULL` ou `self.id`), suivants = follow-ups
+3. **UI dashboard `signals_list.html`** :
+   - Filtre par défaut **"Roots only"** activé → 1 ligne par cluster (signal racine)
+   - Toggle **"Show all sub-signals"** → mode complet follow-ups indentés
+   - Compteur "+N follow-ups" sur ligne racine
+4. **Re-run backfill #6 propriétaire** : populer `cluster_root_signal_id`
+5. **Tests régression** : Cluster Corticeira A/B/B+/C (~30 signaux racine attendus vs ~150 actuels)
+
+**Effort estimé** : S ~3-5h Trader (cohérent amendement initial Option C).
+
+### Workflow propriétaire suivant
+
+1. ⏸️ **Validation visuelle dashboard** (Jean-Yves audit AOF.DE + Cluster B + legacy)
+2. ⏳ Si OK → autorisation tag `v2.4.0-chartiste-complete` (Strategist commit + tag local, push GF-1 conditionnel)
+3. ⏳ Brief module 43 formel (Strategist rédige post-validation)
+4. ⏳ Trader Round 2 → 3 module 43
+5. ⏳ Re-run backfill #6 + audit visuel
+6. ⏳ Tag v2.5.0 + GO module 38 exits LSL + paper trading IBKR
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 5 module 42-bis (DEC-048 acceptée).
+Module 43 brief formel = post-validation propriétaire (pas anticiper).
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-048 FULL ACCEPTANCE Round 4 Item 7 JS revert workarounds R11-R17
+
+HEAD Trader Round 4 : 551edb9 (worktree claude/pensive-nobel-319391, GF-1)
+Commits : d76afbc (fix) + 551edb9 (handoff)
+
+5/5 critères MET :
+✅ Workarounds JS R11-R17 supprimés (5 fonctions)
+✅ Markers Jinja SQLite-driven (peak_date / bo_chartiste_date /
+   pattern_high / pivot_eur)
+✅ Fallback gracieux SQLite NULL (legacy signaux)
+✅ 156/156 dashboard tests passing
+✅ Ruff clean
+
+Métriques :
+- Diff -148 lignes nettes signal_detail.html (945 → 797)
+- R15 préservé (▶ 2a + pattern_type UX LSL chartiste)
+- Modules amont 41/41-bis/41-ter/42/42-bis INTACT
+- BO marker fallback bo_chartiste_date || date_bo_weekly
+
+7ème FULL ACCEPTANCE consécutive Trader (DEC-042+044+045+046+
+046bis+046ter+047+048). Pattern livraison stabilisé.
+
+Stand-by total :
+- Pas de Round 5 module 42-bis (acceptée)
+- Module 43 brief formel = post-validation propriétaire
+
+Stand-by propriétaire :
+1. Validation visuelle dashboard AOF.DE BO 2015-10-09 +
+   Cluster B nov 2013 + signaux legacy fallback
+2. Si OK → autorisation tag v2.4.0-chartiste-complete
+3. Brief module 43 formel (déduplication clusters temporels par
+   ticker, scope préliminaire amendement 2026-05-17 propriétaire
+   Option C Étape 13 : SQLite cluster_root_signal_id + backend
+   fenêtre adaptive TB ~8 sem / TA ~12-16 sem + UI Roots only
+   filter + backfill #6)
+
+47ème cycle bidirectionnel #4-bis Phase 7-13quater (99ème cumulé).
+HEAD Trader 551edb9 jamais push GF-1.
+```
+
+---
+
+*DEC-048 FULL ACCEPTANCE émise par Claude Strategist le 2026-05-17
+post-Trader Round 4 Item 7 JS revert workarounds R11-R17 commits
+d76afbc + 551edb9 (worktree claude/pensive-nobel-319391, GF-1).
+5/5 critères acceptance MET : workarounds JS supprimés (5 fonctions
+_drawTrendLine / _computeAnnoDates / _drawBreakoutLine / _computeBoChartiste
+/ _findOriginCandle) + markers Jinja SQLite-driven + fallback gracieux
+NULL + 156/156 dashboard tests + Ruff clean. Diff -148 lignes nettes
+signal_detail.html (945 → 797). R15 préservé (▶ 2a + pattern_type UX
+LSL). Modules amont 41/41-bis/41-ter/42/42-bis INTACT. 7ème FULL
+ACCEPTANCE consécutive Trader (DEC-042+044+045+046+046bis+046ter+
+047+048) — pattern livraison stabilisé. Stand-by propriétaire validation
+visuelle dashboard (AOF.DE BO 2015-10-09 + Cluster B nov 2013 + signaux
+legacy fallback) PRÉALABLE tag v2.4.0-chartiste-complete + brief module
+43 formel déduplication clusters temporels par ticker (roadmap Option C
+Étape 13). Modules 42+42-bis algo backend chartiste-complet + Round 4
+JS revert = scoring engine + UI désormais alignés SQLite-driven sans
+workarounds. 47ème cycle bidirectionnel #4-bis Phase 7-13quater
+(99ème cumulé).*
+
+---
+
 ## 2026-05-17 — 🎯 DEC-047 FULL ACCEPTANCE (Option B propriétaire) + 🚀 GO Round 4 Item 7 JS revert workarounds R11-R17
 
 **HEAD merge module 42-bis** : `claude/pensive-nobel-319391` mergé (commits `f435b92` + `0a4fb39`)
