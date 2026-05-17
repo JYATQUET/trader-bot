@@ -180,11 +180,21 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
 
     source: Miss_Monde p.2 + p.23 — distinction Tasse & Anse vs Tight Base.
     Seuils drawdown empiriques (LSL qualitatif).
+
+    DEC-047bis module 42-bis / RFC-2 — U-shape discriminant Cluster A.
+    Tuning simple module 42 (lookback 30→40 + ta_min_drawdown 0.15→0.18)
+    insuffisant pour discriminer TA "tasse longue" (avril-déc 2011 =
+    ~36 sem, drawdown ~22 %) vs TB latérale serrée. U-shape adds
+    3 chartiste criteria : rim equality + cup_bottom middle position.
     """
 
     ta_min_drawdown: float = 0.15
     tb_max_drawdown: float = 0.10
     consolidation_lookback_weeks: int = 30
+    # DEC-047bis module 42-bis / RFC-2 — U-shape discriminant (TA priority).
+    ushape_rim_equality_pct: float = 0.05
+    ushape_cup_bottom_min_position: float = 0.30
+    ushape_cup_bottom_max_position: float = 0.70
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):

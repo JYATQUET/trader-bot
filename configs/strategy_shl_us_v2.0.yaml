@@ -86,6 +86,16 @@ charter_v2_lsl:
       ta_min_drawdown: 0.18              # source: DEC-047 module 42 (0.15→0.18)
       tb_max_drawdown: 0.10
       consolidation_lookback_weeks: 40   # source: DEC-047 module 42 (30→40, capture tasse TA longue)
+      # source: DEC-047bis module 42-bis / RFC-2 — U-shape discriminant
+      # Cluster A jan 2012 still classified TB post-module 42 tuning
+      # (drawdown ~22% > 0.18 mais TB threshold passe d'abord). U-shape
+      # add 3 chartiste criteria : (1) bord gauche ≈ bord droit ± 5%,
+      # (2) cup_bottom middle 30-70% temporal position, (3) drawdown
+      # >= ta_min_drawdown (existant) + duration >= consolidation_
+      # lookback_weeks (existant).
+      ushape_rim_equality_pct: 0.05            # source: DEC-047bis (left_rim ≈ right_rim ± 5%)
+      ushape_cup_bottom_min_position: 0.30     # source: DEC-047bis (cup_bottom middle 30%-70%)
+      ushape_cup_bottom_max_position: 0.70     # source: DEC-047bis
 
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:

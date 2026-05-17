@@ -212,6 +212,13 @@ def backfill_ticker(
             annotation_2b_date=anno.annotation_2b_date,
             pivot_first_touch_date=anno.pivot_first_touch_date,
             pivot_last_touch_date=anno.pivot_last_touch_date,
+            # DEC-047bis module 42-bis — wire 3 fields population
+            # (fix issue #1 DEC-047 CONDITIONAL post-backfill #4 :
+            # 0 % peuplement schema OK Item 8a module 42 mais wire
+            # upstream incomplet).
+            peak_date=anno.peak_date,
+            bo_chartiste_date=anno.bo_chartiste_date,
+            pattern_high=anno.pattern_high,
         )
         store.insert_signal(rec)
         inserted += 1

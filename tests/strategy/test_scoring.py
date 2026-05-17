@@ -518,6 +518,7 @@ class TestTS12AnnotationDates:
         result = compute_annotation_dates(
             None,
             _make_weekly(np.linspace(80.0, 110.0, 80)),
+            None,  # DEC-047bis daily kwarg (skip BO validation)
             pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
@@ -531,6 +532,7 @@ class TestTS12AnnotationDates:
         result = compute_annotation_dates(
             pivot,
             _make_weekly(np.linspace(80.0, 110.0, 80)),
+            None,  # DEC-047bis daily kwarg (skip BO validation)
             pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
@@ -553,6 +555,7 @@ class TestTS12AnnotationDates:
         result = compute_annotation_dates(
             pivot,
             _make_weekly(np.linspace(80.0, 110.0, 80)),
+            None,  # DEC-047bis daily kwarg (skip BO validation)
             pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
@@ -568,6 +571,7 @@ class TestTS12AnnotationDates:
         result = compute_annotation_dates(
             pivot,
             _make_weekly(np.linspace(80.0, 110.0, 80)),
+            None,  # DEC-047bis daily kwarg (skip BO validation)
             bo_date,
             b1_trend_duration_weeks=13,
         )
@@ -593,6 +597,7 @@ class TestTS12AnnotationDates:
         result = compute_annotation_dates(
             pivot,
             _make_weekly(np.linspace(80.0, 110.0, 80)),
+            None,  # DEC-047bis daily kwarg (skip BO validation)
             pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )

@@ -14,6 +14,7 @@
       "expected_outcome": "Optional: 'near_value' / 'no_pivot_or_near_value' / 'near_310_if_detected' / 'no_signal_or_score_below_75' — describes acceptable outcomes for ambiguous chartiste cases (e.g. BO date past pattern extension)",
       "expected_pattern_type": "Optional: 'TA' / 'TB' / 'AMBIGUOUS' — expected pattern type classification post-module 42 fix",
       "must_eliminate_post_module_42": "DEC-047 module 42 only: true = false positive that must be downgraded or eliminated post-fix (Cluster A misclassif TB→TA, Cluster B+ TB pas propre)",
+      "expected_ushape": "DEC-047bis module 42-bis only: true = chartiste U-shape (tasse) expected post-U-shape discriminant. Used by test_ushape_discriminant.py empirical regression.",
       "source": "Trace explaining the chartiste call"
     }
   },
@@ -37,10 +38,11 @@
       "expected_pivot_tolerance_pct": 0.15,
       "pattern_span_weeks_min": 16,
       "expected_pattern_type": "TA",
+      "expected_ushape": true,
       "must_detect": false,
       "must_preserve_cluster": false,
       "must_eliminate_post_module_42": true,
-      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. Tasse avril-déc 2011 (~36 sem) + anse jan 2012. Misclassif TB pre-fix module 42 → score 98 faux positif. Post-fix : ta_min_drawdown 0.18 + consolidation_lookback 40 → reclassif TA + élimination ou downgrade."
+      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. Tasse avril-déc 2011 (~36 sem) + anse jan 2012. Misclassif TB pre-fix module 42 → score 98 faux positif. Post-fix DEC-047bis : ta_min_drawdown 0.18 + consolidation_lookback 40 + U-shape discriminant (rim equality + cup_bottom middle) → reclassif TA via U-shape priority."
     },
     {
       "ticker": "COR.LS",
@@ -50,6 +52,7 @@
       "expected_pivot_tolerance_pct": 0.15,
       "pattern_span_weeks_min": 16,
       "expected_outcome": "no_signal_or_score_below_75",
+      "expected_ushape": false,
       "must_detect": false,
       "must_preserve_cluster": false,
       "must_eliminate_post_module_42": true,
@@ -64,7 +67,8 @@
       "pattern_span_weeks_min": 24,
       "must_detect": true,
       "must_preserve_cluster": true,
-      "source": "Module 37septies BLIND test — cluster B vrai positif chartiste (TB 28 sem autour 2.00 EUR, BO vol x3.85). DEC-046 acceptance OBLIGATOIRE préservé."
+      "expected_ushape": false,
+      "source": "Module 37septies BLIND test — cluster B vrai positif chartiste (TB 28 sem autour 2.00 EUR, BO vol x3.85). DEC-046 acceptance OBLIGATOIRE préservé. DEC-047bis : TB latérale serrée sans U-shape, preserved classification (protection RFC-3 threshold fallback)."
     },
     {
       "ticker": "COR.LS",

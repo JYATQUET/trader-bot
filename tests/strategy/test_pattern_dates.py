@@ -161,7 +161,7 @@ class TestComputeAnnotationDatesEnriched:
     def test_no_pivot_returns_all_none(self) -> None:
         weekly = _make_weekly_pattern_with_peak()
         result = compute_annotation_dates(
-            None, weekly, pd.Timestamp("2013-11-01"),
+            None, weekly, None, pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
         assert isinstance(result, AnnotationDates)
@@ -186,7 +186,7 @@ class TestComputeAnnotationDatesEnriched:
         )
         bo_date = weekly.index[-1]
         result = compute_annotation_dates(
-            pivot, weekly, bo_date,
+            pivot, weekly, None, bo_date,
             b1_trend_duration_weeks=13,
         )
         assert result.peak_date is not None
@@ -204,7 +204,7 @@ class TestComputeAnnotationDatesEnriched:
         )
         bo_date = pd.Timestamp("2013-11-01")
         result = compute_annotation_dates(
-            pivot, weekly, bo_date,
+            pivot, weekly, None, bo_date,
             b1_trend_duration_weeks=13,
         )
         expected_2b = (bo_date - pd.Timedelta(weeks=1)).date().isoformat()
@@ -228,7 +228,7 @@ class TestComputeAnnotationDatesEnriched:
             100.0, first_touch_date=idx[10].date(),
         )
         result = compute_annotation_dates(
-            pivot, weekly, idx[-1],
+            pivot, weekly, None, idx[-1],
             b1_trend_duration_weeks=13,
         )
         assert result.peak_date is None
