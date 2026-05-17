@@ -15879,3 +15879,71 @@ extension audit chain 5 couches (detection→orchestrateur→backfill→
 dataclass→SQL). 39ème cycle #4-bis cumulé. Stand-by Trader Jean-Yves
 post-backfill #5 arbitrage FULL ACCEPTANCE Round 4 + tag v2.4.0 /
 Cluster A persiste / peuplement insuffisant.*
+
+---
+
+## 🎯 Trader → Strategist : DEC-048 Round 4 Item 7 JS REVERT ACCEPTANCE READY ✅
+
+**Date** : 2026-05-17
+**Commit** : `d76afbc` fix(dashboard/signal_detail): revert JS workarounds R11/R12/R17 (DEC-048 Round 4 Item 7)
+**Branche** : `claude/pensive-nobel-319391` (worktree pensive-nobel-319391)
+**Scope** : 1 fichier touché (`src/trader_bot/dashboard/templates/signal_detail.html`)
+**Diff** : -148 lignes nettes (-259 supprimées + 111 ajoutées)
+
+### Acquittement DEC-048 (5 conditions)
+
+| # | Critère | Statut | Preuve |
+|---|---------|--------|--------|
+| 1 | Workarounds JS supprimés (5 fonctions) | ✅ MET | `_cachedAnno`, `_computeAnnoDates`, `_updateAnnoTextDates`, `_drawTrendLine`, `_drawBreakoutLine` éliminés. Grep audit post-commit : 0 référence orpheline. |
+| 2 | Markers utilisent Jinja SQLite-driven | ✅ MET | `drawAnnotations(series, candles)` lit directement `{{ signal.peak_date }}`, `{{ signal.annotation_2a_date }}`, `{{ signal.annotation_2b_date }}`, `{{ signal.bo_chartiste_date }}`, `{{ signal.pattern_high }}`, `{{ signal.pivot_eur }}`. Section "Annotations chartiste" idem (plus de `<span id="..."></span>` JS-populated). |
+| 3 | Fallback gracieux NULL | ✅ MET | Chaque marker / price line guarde `if (field)` côté JS. Chaque ligne Jinja guarde `{% if signal.X %}...{% else %}…{% endif %}`. BO marker fallback `bo_chartiste_date \|\| date_bo_weekly` pour signaux legacy. |
+| 4 | 156/156 dashboard tests passing | ✅ MET | `pytest tests/dashboard/ -x -q` → `156 passed in 21.44s`. |
+| 5 | Ruff/mypy clean | ✅ MET (ruff) / N/A (mypy hors scope) | `ruff check src/trader_bot/dashboard/` → `All checks passed!`. Mypy : 12 erreurs PRE-EXISTANTES dans `timeframes.py`, `tradingview.py`, `calendars.py`, `universe.py`, `indicators.py`, `providers.py` — aucune dans `dashboard/templates/` ni dans aucun fichier touché par Round 4. |
+
+### R15 préservé (UX marker pattern_type)
+
+Le pattern R15 (marker `▶ 2a` sur candle 2a + label `TA`/`TB` sur la candle qui suit immédiatement) est **conservé** comme demandé. Implémentation :
+- Date source : `{{ signal.annotation_2a_date }}` (SQLite, plus de fenêtre JS BO-44/BO-12).
+- Lookup next-bar : `candles[i].time > anno2a` (boucle 1× sur candles fournies par fetch OHLCV — pas un recompute chartiste, juste UX positioning).
+- Garde `if (patternType && candles && candles.length)` → skip silencieux si signal legacy NULL.
+
+### Modules amont préservés strict
+
+Aucune modification hors `signal_detail.html`. Confirmé :
+- `src/trader_bot/strategy/` (modules 41/41-bis/41-ter/42/42-bis) → INTACT.
+- `src/trader_bot/state/persistence.py` (SignalRecord schema) → INTACT.
+- `scripts/backfill_signals_historical.py` → INTACT.
+- `configs/strategy_shl_us_v2.0.yaml` → INTACT.
+- `tests/strategy/` (8+5 NEW tests DEC-047bis) → INTACT.
+
+### Vérification visuelle attendue (à exécuter Jean-Yves côté dashboard)
+
+1. **AOF.DE BO 2015-10-09** : ouvrir `/signals/<id>` après backfill module 42-bis. Vérifier :
+   - Marker "1 — Fin hausse" placé sur `peak_date=2015-05-01` (vrai sommet vs ancien JS `2015-04-24` BO-24).
+   - Marker "3 — BO" placé sur `bo_chartiste_date=2015-10-23` (vs scoring SQLite `2015-10-09` précoce).
+   - Ligne bleue "Cassure pattern X.XX€" au niveau `pattern_high` SQLite (max(high) 2a→2b).
+   - Ligne grise "0 — Début zone ascendante X.XX€" au niveau `pivot_eur` SQLite (module 41-ter).
+   - Section texte annotations : dates SQLite affichées (plus de `…` post-fetch).
+
+2. **Signal legacy pré-DEC-047** (ex : signaux SQLite avec `peak_date IS NULL`) : ouvrir détail. Vérifier :
+   - Pas de crash JS console.
+   - Markers `1` / `2a` / `2b` absents (champs NULL) — seul "3 — BO" affiché en fallback `date_bo_weekly`.
+   - Section texte affiche `…` pour les champs NULL au lieu de plantage.
+
+### Roadmap post-DEC-048
+
+- ⏭️ Étape 7 (en attente) : Strategist Round 4 ACCEPTANCE DEC-048 + tag `v2.4.0-chartiste-complete`.
+- ⏭️ Étape 8 (roadmap) : Module 43 déduplication clusters temporels (1 signal/cluster TA cup-handle vs N signaux semaine-par-semaine).
+
+### Vérification finale
+
+```
+git log --oneline -3 claude/pensive-nobel-319391
+d76afbc fix(dashboard/signal_detail): revert JS workarounds R11/R12/R17 (DEC-048 Round 4 Item 7)
+0dea015 strategist: DEC-047 FULL ACCEPTANCE (Option B proprietaire) + GO Round 4 Item 7 JS revert workarounds R11-R17
+fc251ff merge: module 42-bis Trader DEC-047bis ACCEPTANCE READY (commits f435b92 + 0a4fb39)
+```
+
+J'attends ton ACCEPTANCE Round 4 DEC-048 + autorisation merge vers `main` (GF-1 propriétaire) pour libérer le tag `v2.4.0-chartiste-complete`.
+
+— Trader Agent #2
