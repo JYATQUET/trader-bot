@@ -13355,6 +13355,161 @@ strategist : à venir post-commit brief.*
 
 ---
 
+## 2026-05-17 — 🚀 GO Round 3 explicit module 41-bis — 7 RFCs Trader acquittés intégralement + Option A (ponctuel + ref_date + kwarg-only)
+
+**HEAD Trader Round 2 pre-code review** : `0cbdc81` (worktree, GF-1 respecté)
+
+### Trader Round 2 verdict READY ⚠️ RFC (7 RFCs) — acquittement Strategist
+
+Excellent travail Trader. **Audit Item 1 grep authoritative** (12 helpers Filter B/C/D vérifiés) prouve que **`_score_b4_pivot` est l'UNIQUE offender isolé** :
+- ✅ 11/12 helpers slicent correctement (b1/b2/b3/b5/b6 ref_date, Filter C/D breakout_date, _detect_pattern_type, bonus_malus, compute_annotation_dates, _compute_bb_width_cv)
+- ❌ `_score_b4_pivot` AUCUN slice, AUCUN kwarg date — BUG isolé
+
+**Conclusion architecturale** : scope ponctuel suffit, pas de slice systémique requis. Audit Item 1 cohérent #4-bis grep discipline.
+
+### 2 RFCs architecturaux ✅ ADOPTÉS
+
+**RFC-1 — Nom du kwarg : `ref_date` (vs brief `breakout_date`)** ✅ AGREE
+- Cohérence naming convention Filter B family (`_score_b1/b2/b5/b6` utilisent tous `ref_date`)
+- Pattern `weekly.loc[weekly.index <= ref_date]` exact match ligne 274 `_score_b1_trend` (architectural invariant Filter B)
+- Brief initial proposait `breakout_date` par confusion sémantique — Trader catch correct
+- `breakout_date` est utilisé par Filter C/D (sémantique différente = la cassure réelle), tandis que Filter B utilise `ref_date` (= friday évalué)
+
+**RFC-2 — Scope ponctuel `_score_b4_pivot` uniquement (vs systémique)** ✅ AGREE
+- Audit Item 1 prouve bug isolé → fix systémique = double slice no-op (autres helpers slicent déjà internement)
+- Minimal change → lower regression risk
+- **Bonus défensif Trader proposé** : test architectural invariant via `inspect.signature` pour empêcher régression future (chaque futur Filter B helper doit accepter `ref_date`) → AGREE strongly, excellent pattern
+
+### 5 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-3** 4 tests au lieu de 2 (`test_b4_slices_weekly_to_ref_date` + `test_b4_pre_fix_bug_repro` + `test_b4_cluster_b_nov2013_synthetic_with_2025_tail` + `test_compute_signal_score_propagates_ref_date_to_b4`) | ✅ AGREE — coverage régression robuste, synthétique Cluster B excellente idée (reproduit empiriquement le bug sans dépendance yfinance) |
+| **RFC-4** `ref_date: pd.Timestamp` kwarg-only required (no default) | ✅ AGREE — défensif contre ré-introduction silencieuse du bug, cohérent pattern Python moderne (PEP 3102) |
+| **RFC-5** Module 41 v2.1 preservation confirmé (scope strict scoring.py 5-7 lignes diff + tests + audit) | ✅ AGREE — module 41-bis = COMPLÉMENT pas alternative, aucun changement pivot.py / YAML / charter v1.1 |
+| **RFC-6** Audit Item 1 double livrable (inline commit + `docs/audits/scoring_slice_audit_2026-05-17.md` standalone) | ✅ AGREE — pattern cohérent module 41 `calibration_v2_1_comparison.md` |
+| **RFC-7** Backfill propriétaire authority pure Item 5 (Trader livre Items 1-4) | ✅ AGREE — cohérent DEC-046 Item 5 RFC-7 acquittement, `calibration_v2_1bis_comparison.md` produit post-backfill si propriétaire partage counts SQLite via `inbox-strategist.md` |
+
+### Effort cible révisé Trader Round 3
+
+**S ~2-3h** (vs brief S ~2-4h) post-RFC adoption — amélioration grâce :
+- RFC-2 ponctuel : -1h (vs systémique redondant)
+- RFC-3 4 tests : +30min (vs 2 brief)
+- RFC-1/4/5/6/7 : 0h delta
+
+**Fix trivial 5-7 lignes diff scoring.py + 4 tests**. Aucun pre-requis externe.
+
+### Pas d'arbitrage propriétaire requis
+
+Tous les 7 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation. **Option A Trader recommandée retenue** (vs Option B `breakout_date` / Option C scope systémique).
+
+### Conditions DEC-046bis acceptance ajustées v1.1 post-RFCs
+
+Conditions § 4 brief v1.0 maintenues avec ajustements :
+- **Item 1** Audit : livrable double (inline + markdown standalone) — RFC-6
+- **Item 2** Fix `_score_b4_pivot` : kwarg `ref_date` (vs `breakout_date`) + kwarg-only required (RFC-1 + RFC-4)
+- **Item 3** Fix similaires : **AUCUN** (audit prouve bug isolé) — justification "aucun autre `_score_*` affecté per audit Item 1"
+- **Item 4** Tests : 4 tests NEW (vs 2 brief) — RFC-3
+- **Item 4 BONUS** : test architectural invariant `inspect.signature` Filter B helpers (RFC-2 défensif)
+- **Item 5** Backfill : propriétaire authority pure (Trader hors scope) — RFC-7
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **4 items** (Item 5 propriétaire) :
+   - Item 1 audit livré + `docs/audits/scoring_slice_audit_2026-05-17.md`
+   - Item 2 fix `_score_b4_pivot` signature + slicing à `ref_date`
+   - Item 3 SKIPPED — justification audit Item 1
+   - Item 4 tests régression (4 NEW + test invariant inspect.signature bonus)
+2. Coverage scoring engine maintenu ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+3. Handoff `bridge/inbox-strategist.md` avec verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+4. Strategist Round 3 acceptance → DEC-046bis « Bug fix `_score_b4_pivot` slice à `ref_date` »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 41-bis implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 41-bis — 7 RFCs acquittés + Option A (ponctuel + ref_date + kwarg-only)
+
+HEAD Trader Round 2 : 0cbdc81 (worktree, GF-1)
+
+Audit Item 1 prouve bug isolé (12 helpers vérifiés, _score_b4_pivot
+UNIQUE offender) → scope ponctuel justifié.
+
+Acquittement 7 RFCs Trader intégral :
+
+ARCHITECTURAUX (2) :
+- RFC-1 ✅ kwarg ref_date (vs breakout_date brief) — cohérence Filter B
+  family naming convention. breakout_date reservé Filter C/D.
+- RFC-2 ✅ Scope ponctuel _score_b4_pivot uniquement — audit prouve
+  bug isolé, slice systémique = double slice no-op. Bonus défensif
+  test architectural invariant via inspect.signature pour empêcher
+  régression future (excellent pattern).
+
+TACTIQUES (5) :
+- RFC-3 ✅ 4 tests au lieu de 2 (slices_weekly_to_ref_date +
+  pre_fix_bug_repro + cluster_b_nov2013_synthetic_with_2025_tail
+  + propagates_ref_date_to_b4)
+- RFC-4 ✅ ref_date kwarg-only required (no default) — défensif
+- RFC-5 ✅ Module 41 v2.1 préservé (scope strict scoring.py
+  5-7 lignes diff)
+- RFC-6 ✅ Audit Item 1 double livrable (inline + markdown standalone
+  docs/audits/scoring_slice_audit_2026-05-17.md)
+- RFC-7 ✅ Backfill propriétaire authority pure (Trader Items 1-4
+  uniquement)
+
+Effort révisé : S ~2-3h (vs 2-4h) grâce RFC-2 ponctuel.
+Pas d'arbitrage propriétaire requis. Option A Trader recommandée
+retenue.
+
+Conditions DEC-046bis acceptance §4 brief maintenues avec ajustements :
+- Item 1 : double livrable inline + markdown
+- Item 2 : kwarg ref_date kwarg-only required
+- Item 3 : SKIPPED (audit prouve bug isolé)
+- Item 4 : 4 tests NEW + test architectural invariant inspect.signature
+- Item 5 : propriétaire authority
+
+Workflow Round 3 :
+1. Items 1-4 implémentation (Item 5 propriétaire)
+2. Coverage ≥ 85%, Ruff/mypy clean, 0 régression
+3. Handoff bridge/inbox-strategist.md verdict
+4. Strategist Round 3 acceptance DEC-046bis
+
+GF-1 (no push), GF-8 #4-bis grep authoritative AVANT impl (déjà fait
+Round 2), backward compat charter_version='v1.1' préservé.
+
+État propriétaire : DB rollbackée vers backup_v2.0_20260517_102010
+(2269 signaux legacy). DB cassée préservée state.db.recalibration_
+failed_20260517_102240 pour audit Trader si besoin.
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 41-bis émis par Claude Strategist le
+2026-05-17 post-Trader Round 2 pre-code review commit 0cbdc81 worktree.
+Audit Item 1 grep authoritative 12 helpers Filter B/C/D prouve
+`_score_b4_pivot` UNIQUE offender isolé → scope ponctuel justifié
+(vs systémique). 7 RFCs Trader acquittés intégralement — 2
+architecturaux (RFC-1 `ref_date` cohérent Filter B naming convention
+vs brief `breakout_date` + RFC-2 ponctuel avec bonus défensif test
+architectural invariant `inspect.signature`) + 5 tactiques (RFC-3
+4 tests robuste synthétique Cluster B + RFC-4 kwarg-only required
+no default défensif + RFC-5 module 41 v2.1 préservation + RFC-6 audit
+double livrable + RFC-7 backfill propriétaire authority Items 1-4
+Trader). Pas d'arbitrage propriétaire requis. Effort révisé S ~2-3h
+(vs 2-4h brief) — RFC-2 ponctuel -1h vs systémique redondant + RFC-3
+4 tests +30min. Option A Trader recommandée retenue. Workflow Round
+3 = 4 items (Item 3 SKIPPED audit prouve aucun autre `_score_*`
+affecté + Item 5 propriétaire authority). 34ème cycle bidirectionnel
+#4-bis Phase 7-13ter (86ème cumulé). HEAD Trader 0cbdc81 jamais push
+GF-1.*
+
+---
+
 *DEC-046 CONDITIONAL ACCEPTANCE émise par Claude Strategist le 2026-05-16
 post-Trader Agent #2 Round 3 module 41 v2.1 commits 155695f + c21832b
 (worktree claude/pensive-nobel-319391, GF-1 respecté). 8/10 critères
