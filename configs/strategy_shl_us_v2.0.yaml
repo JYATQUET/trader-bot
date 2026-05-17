@@ -59,6 +59,17 @@ charter_v2_lsl:
       trend_duration_min_weeks: 13   # ~3 mois Boik
       trend_gain_min_pct: 0.05       # source: empirical 11 exemples Jean-Yves (assoupli 0.30→0.15→0.05 capt ATOSS/Hypoport/Lotus slow burn)
       max_overlap_ratio: 0.9         # source: Jean-Yves screening permissif (assoupli 0.6→0.8→0.9)
+      # source: DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3
+      # brief module 44). Convention LSL : zone ascendante établie sur
+      # N sem AVANT le début pattern (vs "récupération post-bear-trap").
+      # Cas brief : JEN.BR 2021-06-18 crash 36€ → 19€ mars 2020 puis
+      # remontée à 30€ valide pré-DEC-050 b1 gain ≥ 15% + sma_ok à tort.
+      # Post-DEC-050 : numpy.polyfit deg=1 (fallback scipy non requis) +
+      # max_pre_pattern_drawdown excluant post-crash (drawdown ~47% > 30%
+      # → rejet). pre_pattern_uptrend_weeks: 0 désactive (compat legacy).
+      pre_pattern_uptrend_weeks: 12
+      min_slope_pct_per_week: 0.005       # +0.5%/sem mini
+      max_pre_pattern_drawdown_pct: 0.30  # exclus post-crash recovery
 
     # B2 — Personnalite (critere 1 LSL) — NOUVEAU vs v1.1
     b2_personnalite:

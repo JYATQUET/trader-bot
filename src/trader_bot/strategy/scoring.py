@@ -27,6 +27,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from trader_bot.strategy.config import ScoringConfig, StrategyConfig
@@ -271,6 +272,23 @@ def _score_b1_trend(
     """Score b1 0/5/10 based on gain over trend_duration_min_weeks.
 
     Brief §3.2 : <5% → 0 / 5-15% → max/2 / >15% → max.
+
+    DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3 brief).
+    Le brief module 44 §2 Item 5 référence cette fonction comme
+    ``_score_b1_zone_ascendante`` ; le nom réel ``_score_b1_trend``
+    est conservé (alignement Strategist GO Round 3 — cohérence
+    anglaise + concision + 0 impact externe car appelée uniquement
+    depuis ``compute_signal_score``).
+
+    NEW (DEC-050) : avant le scoring final gain-based, on valide la
+    zone ascendante pré-pattern sur ``pre_pattern_uptrend_weeks``
+    (default 12). REJET si slope (numpy.polyfit deg=1) < seuil
+    ``min_slope_pct_per_week`` OU drawdown pré-pattern >
+    ``max_pre_pattern_drawdown_pct`` (exclus post-crash recovery
+    type JEN.BR 2021 = 36→19→30€ avec drawdown 47%).
+
+    ``pre_pattern_uptrend_weeks: 0`` désactive le renforcement
+    (compat legacy callers / tests fixture v1.1 pre-DEC-050).
     """
     sub = weekly.loc[weekly.index <= ref_date]
     duration = cfg.trend_duration_min_weeks
@@ -291,6 +309,56 @@ def _score_b1_trend(
         return 0, {"gain_pct": gain, "sma_ok": False}, (
             f"SMA20 not above SMA50 (gain {gain * 100:.1f}%)"
         )
+
+    # DEC-050 module 44 / RFC-3 — pre-pattern uptrend gate.
+    pre_weeks = int(getattr(cfg, "pre_pattern_uptrend_weeks", 0))
+    if pre_weeks > 0 and len(sub) >= duration + pre_weeks + 1:
+        pattern_start_idx = -(duration + 1)
+        slice_pre = sub["close"].iloc[
+            pattern_start_idx - pre_weeks: pattern_start_idx + 1
+        ]
+        if len(slice_pre) >= 2:
+            x = np.arange(len(slice_pre), dtype=float)
+            y = slice_pre.to_numpy(dtype=float)
+            slope, _intercept = np.polyfit(x, y, 1)
+            mean_price = float(slice_pre.mean())
+            slope_pct = (
+                float(slope) / mean_price if mean_price > 0 else 0.0
+            )
+            min_slope = float(
+                getattr(cfg, "min_slope_pct_per_week", 0.0),
+            )
+            if slope_pct < min_slope:
+                return 0, {
+                    "gain_pct": gain,
+                    "sma_ok": True,
+                    "slope_pct_per_week": slope_pct,
+                    "pre_pattern_uptrend_weeks": pre_weeks,
+                }, (
+                    f"no pre-pattern uptrend (slope "
+                    f"{slope_pct * 100:.2f}%/w < "
+                    f"{min_slope * 100:.2f}%/w)"
+                )
+            max_close = float(slice_pre.max())
+            min_close = float(slice_pre.min())
+            if max_close > 0:
+                drawdown_pre = (max_close - min_close) / max_close
+                max_dd = float(
+                    getattr(
+                        cfg, "max_pre_pattern_drawdown_pct", 1.0,
+                    ),
+                )
+                if drawdown_pre > max_dd:
+                    return 0, {
+                        "gain_pct": gain,
+                        "sma_ok": True,
+                        "slope_pct_per_week": slope_pct,
+                        "drawdown_pre_pct": drawdown_pre,
+                    }, (
+                        f"post-crash recovery rejected "
+                        f"(drawdown {drawdown_pre * 100:.1f}% > "
+                        f"{max_dd * 100:.0f}%)"
+                    )
 
     if gain < 0.05:
         score = 0

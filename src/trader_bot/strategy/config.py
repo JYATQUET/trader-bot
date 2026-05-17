@@ -158,6 +158,17 @@ class FilterBV2LslB1TrendConfig(_BaseModel):
     trend_duration_min_weeks: int = 13
     trend_gain_min_pct: float = 0.30
     max_overlap_ratio: float = 0.6
+    # DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3 brief).
+    # Convention LSL : zone ascendante établie sur N sem AVANT le début
+    # pattern (vs "récupération post-bear-trap"). Cas brief JEN.BR 2021 :
+    # crash 36€ → 19€ mars 2020 puis remontée à 30€ valide pré-DEC-050
+    # b1 gain ≥ 15% + sma_ok à tort. Post-DEC-050 : linregress slope
+    # (numpy.polyfit deg=1 fallback scipy) + max_pre_pattern_drawdown
+    # excluant post-crash recovery (drawdown ~47% > 30% → rejet).
+    # ``pre_pattern_uptrend_weeks: 0`` désactive (compat legacy callers).
+    pre_pattern_uptrend_weeks: int = 12
+    min_slope_pct_per_week: float = 0.005          # +0.5%/sem mini
+    max_pre_pattern_drawdown_pct: float = 0.30     # exclus crash ≥ 30%
 
 
 class FilterBV2LslB2PersonnaliteConfig(_BaseModel):
