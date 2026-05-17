@@ -622,6 +622,16 @@
     </small>
     <ul class="mb-0 mt-2">
       <li>
+        <strong>0 — Début zone ascendante</strong> :
+        {% if signal.pivot_eur is not none %}
+          {{ '%.2f'|format(signal.pivot_eur) }}€
+        {% else %}—{% endif %}
+        <small class="text-muted">
+          (pivot horizontal historique, sortie d'accumulation latérale —
+          PRÉCÈDE toujours la zone "1" Tendance haussière préalable)
+        </small>
+      </li>
+      <li>
         <strong>1 — Tendance haussière préalable</strong> :
         <span id="anno_1_start_date">…</span> →
         <span id="anno_1_end_date">…</span>

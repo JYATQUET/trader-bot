@@ -88,12 +88,13 @@
 
   {% if signals %}
   <style>
-    /* Jean-Yves audit R10 — palette pastel rouge -> vert par score
-       (heatmap visuel rapide audit chartiste). */
-    .score-bucket-90 { background: #a7f3d0 !important; }  /* vert foncé miss_monde */
-    .score-bucket-75 { background: #bbf7d0 !important; }  /* vert bonne opportunité */
-    .score-bucket-60 { background: #fef08a !important; }  /* jaune partielle */
-    .score-bucket-0  { background: #fecaca !important; }  /* rouge faible */
+    /* Jean-Yves audit R16 2026-05-17 — palette PASTEL CLAIR appliquée
+       uniquement sur cellule Score (pas la row entière = sapin de Noël).
+       Couleurs Tailwind-like 100/200 niveaux (très doux). */
+    td.score-bucket-90 { background: #d1fae5; }  /* vert très clair miss_monde */
+    td.score-bucket-75 { background: #dcfce7; }  /* vert pastel bonne opportunité */
+    td.score-bucket-60 { background: #fef3c7; }  /* jaune pastel partielle */
+    td.score-bucket-0  { background: #fee2e2; }  /* rouge pastel faible */
   </style>
   <div class="table-responsive">
     <table class="audit">
@@ -122,7 +123,7 @@
         {% else %}
           {% set bucket = 'score-bucket-0' %}
         {% endif %}
-        <tr class="{{ bucket }}">
+        <tr>
           <td>
             <code>#{{ row.signal.signal_id }}</code>
           </td>
@@ -135,7 +136,7 @@
               {{ '%.3f'|format(row.signal.pivot_eur) }}
             {% else %}-{% endif %}
           </td>
-          <td><strong>{{ row.signal.score_total }}</strong>/100</td>
+          <td class="{{ bucket }}"><strong>{{ row.signal.score_total }}</strong>/100</td>
           <td>
             <span class="badge bg-light text-dark">{{ row.status }}</span>
           </td>
