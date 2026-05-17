@@ -16343,3 +16343,522 @@ J'attends ton ACCEPTANCE Round 3 DEC-049 (6/7 MET local + 1/7 backfill-condition
 43ème cycle bidirectionnel #4-bis Phase 7-13ter (95ème cumulé). HEAD Trader (post-commit) jamais push GF-1.
 
 — Trader Agent #2
+
+---
+
+## 2026-05-17 — Module 44 Round 2 pre-code review #4-bis (Trader Agent #3)
+
+```
+🔍 ROUND 2 — Pre-code review #4-bis module 44 (chartiste fidelity remediation)
+
+Brief référence : docs/briefs/brief_module_44_chartiste_fidelity_remediation_v1_0.md
+                  (commit 19f83a6)
+GO formel       : bridge/inbox-trader.md 2026-05-17 (commit 14505cc)
+Discipline      : GF-8 #4-bis — pre-code review AVANT toute écriture
+Trader          : Agent #3 (post-perte session Agent #2, bootstrap from
+                  CLAUDE.md + brief + bridge inbox uniquement)
+Worktree        : .claude/worktrees/thirsty-goldwasser-4cebf1
+Branche         : claude/thirsty-goldwasser-4cebf1 (HEAD 14505cc, clean)
+```
+
+### A. Grep authoritative chain (5 layers preuve audit)
+
+**Layer 1 — `scoring.py` (orchestration + cap + bonus/malus)**
+
+| Symbole | Localisation | Rôle | Bug |
+|---------|--------------|------|-----|
+| docstring `score_total clampé [0, 110]` | `src/trader_bot/strategy/scoring.py:15` | Doc trompeuse | #4 |
+| `compute_signal_score` | `scoring.py:870-1052+` | Orchestrateur | #4 |
+| `raw_total_pre_gate = max(0, min(110, raw_total))` | `scoring.py:991` | **CAP RÉEL 110** | #4 |
+| `_evaluate_bonus_malus` | `scoring.py:752-864` | bonus_ta_1bis +5 + bonus_tb_compression +5 + malus_parabolic -10 | #4 source |
+| `_score_b1_trend` | `scoring.py:263-300` | Filter B1 scoring (10pts) — **brief le nomme `_score_b1_zone_ascendante` mais actual name = `_score_b1_trend`** | #3 |
+| `_score_b3_pattern_type` | `scoring.py:334+` | TA/TB scoring 0/5/10 | #1 (downstream) |
+| docstring `score_total clamped to [0, 110]` | `scoring.py:894` | Doc trompeuse | #4 |
+| `gate_threshold = scoring.levels.bonne_opportunite` | `scoring.py:1000` | Gate Filter C (DEC-046) | n/a (préserver) |
+
+**Layer 2 — `filters_v2_lsl.py` (détection structurelle TA/TB)**
+
+| Symbole | Localisation | Rôle | Bug |
+|---------|--------------|------|-----|
+| `_is_ta_ushape` | `src/trader_bot/strategy/filters_v2_lsl.py:522-591` | Valide 3 critères : (1) rim equality ±5%, (2) cup_bottom middle 30-70%, (3) drawdown ≥ ta_min_drawdown — **AUCUN check anse/handle** | **#1** |
+| `_detect_pattern_type` | `filters_v2_lsl.py:594-649` | U-shape priority TA, fallback threshold → si drawdown∈[tb_max, ta_min) → **"accept as TA (more lenient)"** ligne 643 | **#1** |
+| `_evaluate_b1_v2` (boolean) | `filters_v2_lsl.py:~485-519` | Boolean SMA + gain + overlap (jumeau de `_score_b1_trend`) | #3 (jumeau) |
+| `_evaluate_b5_bb_stables` | `filters_v2_lsl.py:667+` | scan window CV BB | n/a |
+
+**Layer 3 — `pattern_dates.py` (validation BO existante)**
+
+| Symbole | Localisation | Rôle | Bug |
+|---------|--------------|------|-----|
+| `validate_breakout_chartiste` | `src/trader_bot/strategy/pattern_dates.py:300-440` | Déjà existant (DEC-047bis RFC-2 Option B+C) — produit `BreakoutValidation` (validated_bo_date, pattern_high, validated flag) **MAIS additif SQLite only, AUCUN gate scoring** | **#2** (point d'attache naturel) |
+| `compute_annotation_dates` | `pattern_dates.py:160+` | Orchestre `validate_breakout_chartiste` | #2 (downstream) |
+
+**Layer 4 — `state/persistence.py` (SQLite schema + SignalRecord)**
+
+| Symbole | Localisation | Rôle | Bug |
+|---------|--------------|------|-----|
+| `SignalRecord.score_total: int` | `src/trader_bot/state/persistence.py:244` | Field dataclass | #4 |
+| Schema `score_total INTEGER NOT NULL` | `persistence.py:434` | **AUCUN CHECK constraint** | #4 |
+| `idx_signals_score ON signals(score_total DESC)` | `persistence.py:457` | Index tri | #4 (préserver) |
+| `insert_signal` `int(signal.score_total)` | `persistence.py:1240-1295` | Write path (sans clamp) | #4 |
+| `list_signals` WHERE `score_total >= ?` | `persistence.py:1350` | Read path | #4 |
+| `_row_to_signal` `score_total=int(row[14])` | `persistence.py:1544` | DB→dataclass (sans clamp) | #4 |
+| 9 racines DB courante score 103-105 | data/state.db | Backward compat à préserver | #4 |
+
+**Layer 5 — `dashboard/endpoints/signals.py` + templates Jinja (affichage)**
+
+| Symbole | Localisation | Rôle | Bug |
+|---------|--------------|------|-----|
+| `min_score: int = Query(..., ge=0, le=110)` | `src/trader_bot/dashboard/endpoints/signals.py:106` | **Slider accepte 0-110** (cohérent cap 110) | #4 |
+| `{{ signal.score_total }}/100` | `src/trader_bot/dashboard/templates/signals_list.html:179` | Affichage cellule | **#4** (display "/100" trompeur) |
+| `{{ signal.score_total }}/100` | `src/trader_bot/dashboard/templates/signal_detail.html:14, 28, 654, 682, 722` | 5 occurrences detail | **#4** |
+| `Score min : <span>{{ min_score }}</span>/100` | `signals_list.html:23` | Label slider | #4 |
+
+**Layer 6 — `configs/strategy_shl_us_v2.0.yaml` (charter_v2_lsl)**
+
+| Section | Lignes | Rôle | Bug |
+|---------|--------|------|-----|
+| `filter_b_pattern.b3_pattern_type` | 75-98 | ta_min_drawdown 0.18 / tb_max_drawdown 0.10 / consolidation_lookback_weeks 40 / ushape_rim_equality_pct 0.05 / ushape_cup_bottom_min/max_position 0.30/0.70 — **AUCUN champ anse/handle** | **#1** |
+| `filter_b_pattern.b1_trend` | 51-61 | trend_duration_min_weeks 13 / trend_gain_min_pct 0.05 / max_overlap_ratio 0.9 — **AUCUN champ slope/drawdown pré-pattern** | **#3** |
+| `scoring.bonus_malus` | 248-259 | bonus_ta_1bis 5 + bonus_tb_compression 5 (somme +10 → overflow cap 110) | #4 |
+| `scoring.levels` | 263-266 | quasi_parfaite 90 / bonne_opportunite 75 / partielle 60 — préserver | n/a |
+| `scoring.total_max: 100` | 223 | **Présent YAML mais ignoré code** (clamp dur 110 ligne 991) | **#4** divergence claire |
+
+**Findings transverses :**
+
+- **F1 — Naming brief vs code** : brief §2 Item 5 nomme `_score_b1_zone_ascendante` mais le symbole réel est `_score_b1_trend` (scoring.py:263). Idem `_evaluate_b1_v2` côté boolean. Trader RFC-3 alignera sur **`_score_b1_trend`** (existant) sans renommer pour éviter régression imports.
+- **F2 — Cap divergence flagrante** : YAML `scoring.total_max: 100` (ligne 223) déclare 100, code `min(110)` (ligne 991) clamp 110. **YAML ignoré.** À fixer Item 2.
+- **F3 — `_detect_pattern_type` lenient default** : ligne 643 `pattern = "TA"  # ambiguous zone → accept as TA (more lenient)` — accepte TA quand drawdown∈(0.10, 0.18) sans U-shape. Contributeur Bug #1 (AOF.DE 2025 verdict "ni TA ni TB" potentiellement classifié TA lenient).
+- **F4 — `validate_breakout_chartiste` existe déjà** mais isolé (additif SQLite only). Point d'attache naturel RFC-2 pour rim recovery.
+- **F5 — 9 racines DB courante score 103-105** : PPC×1, HYQ.DE×4, AOF.DE×2, DBV.PA×1, DIB.MI×1 (cohérent brief §1 Bug #4). Aucun CHECK SQL → migration destructive non requise pour cap (lecture-side clamp suffit).
+
+### B. 6 RFCs Trader — approche concrète par item brief
+
+---
+
+#### RFC-1 — Anse (handle) detector approach (Item 3 brief)
+
+**Options évaluées :**
+- **Option A** : Function indépendante `_is_ta_handle_present(weekly, ref_date, cfg)` séparée, appelée APRÈS `_is_ta_ushape` dans `_detect_pattern_type` (AND gate cup + handle).
+- **Option B** : Étendre `_is_ta_ushape` avec 4ème critère interne (handle scan post cup_bottom).
+- **Option C** : Architecture 2-étages `cup_detector` + `handle_detector` indépendants exposés ; `_detect_pattern_type` orchestre.
+
+**Recommandation Trader → Option A.**
+
+Justification :
+- **Séparation de responsabilité** : `_is_ta_ushape` = "tasse propre" (3 critères chartiste actuels OK, ne pas régresser DEC-047bis). `_is_ta_handle_present` = "poignée finale" (nouveau critère LSL Miss_Monde p.7).
+- **Testabilité atomique** : 4-6 tests régression par fonction isolée (Trader Round 3). Anse présente/absente sans toucher logique cup.
+- **Lisibilité** : `_detect_pattern_type` line 629 devient `if _is_ta_ushape(...) and _is_ta_handle_present(...):` — discriminant chartiste explicite.
+- **Backward compat tests** : 1545 tests baseline cluster A jan 2012 COR.LS (`expected_ushape: true` fixture) restent valides — le ushape continue OK, le handle est add-on.
+- **Coût rejet faux positif maîtrisé** : si handle trop strict → fallback threshold lines 638-643 préserve la cascade TA threshold ≥ 0.18 (mais via path `else` `_detect_pattern_type`, donc Trader Item 3 fix aussi le **default lenient line 643** pour rejeter ambiguous → AMBIGUOUS sans handle).
+
+Algorithme proposé `_is_ta_handle_present` :
+
+```python
+def _is_ta_handle_present(weekly, ref_date, cfg) -> bool:
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    window = sub.tail(lookback)
+    third = max(1, len(window) // 3)
+    right_third = window.iloc[-third:]
+    right_rim = float(right_third["high"].max())
+    cup_bottom_idx = int(window["low"].argmin())
+    # Slice post cup_bottom (anse zone)
+    post_cup = window.iloc[cup_bottom_idx + 1:]
+    if len(post_cup) < cfg.ta_handle_min_weeks:
+        return False
+    # Tail = derniers handle_max_weeks barres pre-ref_date
+    tail = post_cup.tail(cfg.ta_handle_max_weeks)
+    if len(tail) < cfg.ta_handle_min_weeks:
+        return False
+    # Mini-base : range/max < ta_handle_max_range_pct
+    tail_high = float(tail["high"].max())
+    tail_low = float(tail["low"].min())
+    if tail_high <= 0:
+        return False
+    handle_range = (tail_high - tail_low) / tail_high
+    if handle_range > cfg.ta_handle_max_range_pct:
+        return False
+    # Proximité rim droite : tail_high >= right_rim * (1 - rim_proximity)
+    return tail_high >= right_rim * (1.0 - cfg.ta_handle_rim_proximity_pct)
+```
+
+YAML add (brief §2 Item 3 valeurs proposées retenues + 1 add) :
+
+```yaml
+charter_v2_lsl:
+  filter_b_pattern:
+    b3_pattern_type:
+      # ... champs existants ...
+      ta_handle_required: true              # NEW kill-switch defensive
+      ta_handle_min_weeks: 2                # NEW (brief §2 Item 3)
+      ta_handle_max_weeks: 6                # NEW
+      ta_handle_rim_proximity_pct: 0.05     # NEW (5% sous rim droite OK)
+      ta_handle_max_range_pct: 0.12         # NEW (plage anse max 12%)
+```
+
+**Kill-switch defensive `ta_handle_required: true`** (default) — propose `false` toggle escape hatch si Round 3.1 propriétaire constate over-rejection.
+
+**Side-fix Item 3 inclus** : line 643 `pattern = "TA"  # lenient` → `pattern = "AMBIGUOUS"` (Finding F3). Justification : sans U-shape ET sans handle ET dans zone grise drawdown, classifier AMBIGUOUS = chartiste-fidèle (cas AOF.DE 2025 type "ni TA ni TB"). Test régression `expected_pattern_type: "AMBIGUOUS"`.
+
+---
+
+#### RFC-2 — Rim recovery validator position (Item 4 brief)
+
+**Options évaluées :**
+- **Option A** : Gate dans `compute_signal_score` (scoring.py) avant scoring final (équivalent gate Filter C DEC-046).
+- **Option B** : Étendre `validate_breakout_chartiste` (pattern_dates.py) qui est déjà appelée par `compute_annotation_dates`.
+- **Option C** : Nouveau filtre dédié `_validate_rim_recovery` dans filters_v2_lsl.py, appelé par `compute_signal_score`.
+
+**Recommandation Trader → Option C (hybride pragmatique).**
+
+Justification :
+- **Option A rejetée** : DEC-046 gate Filter C est déjà actif (lines 1004-1027). Ajouter 2ème gate raw_total dans compute_signal_score augmente complexité orchestrateur (déjà 180+ lignes). Risque test régression élevé.
+- **Option B partielle** : `validate_breakout_chartiste` est **additif only** (RFC-2 DEC-047bis explicit "Aucun gate downgrade scoring"). Y ajouter gate violerait engagement architectural DEC-047bis. Son output (`pattern_high`, `validated`) peut être consommé par RFC-2 nouvelle fonction.
+- **Option C retenue** : Nouvelle fonction pure `_validate_rim_recovery(weekly, ref_date, pivot, cfg)` dans `filters_v2_lsl.py`. Appelée depuis `compute_signal_score` après pivot detection (line 909-922). Si False → downgrade pattern_type → AMBIGUOUS (réutilise mécanique scoring déjà en place, pas de nouveau gate).
+
+Algorithme proposé :
+
+```python
+def _validate_rim_recovery(weekly, ref_date, pivot, cfg) -> bool:
+    """Lèvre droite ≈ pivot AVANT BO (mini-base pré-cassure)."""
+    if pivot is None:
+        return False  # FAIL-CLOSED — pas de pivot = pas de rim recovery
+    sub = weekly.loc[weekly.index <= ref_date]
+    pre_bo_weeks = cfg.rim_recovery_pre_bo_weeks  # default 3
+    tolerance = cfg.rim_recovery_tolerance_pct    # default 0.03
+    if len(sub) < pre_bo_weeks + 1:
+        return False
+    # Slice [ref_date - pre_bo_weeks, ref_date) — EXCLUS ref_date (BO week)
+    slice_pre_bo = sub.iloc[-(pre_bo_weeks + 1):-1]
+    if len(slice_pre_bo) == 0:
+        return False
+    # Max close in slice doit atteindre pivot * (1 - tolerance)
+    max_close_pre_bo = float(slice_pre_bo["close"].max())
+    return max_close_pre_bo >= pivot.value * (1.0 - tolerance)
+```
+
+Câblage dans `compute_signal_score` (après detected_pivot resolution, AVANT _detect_pattern_type call line 969) :
+
+```python
+if cfg_v2.breakout_validation.rim_recovery_required and detected_pivot is not None:
+    if not _validate_rim_recovery(weekly, ref_date, detected_pivot,
+                                   cfg_v2.breakout_validation):
+        # Downgrade: force pattern_type AMBIGUOUS (bonus TA/TB ne s'appliquent plus)
+        pattern = _PatternTypeDetection(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=0.0,
+            pre_consolidation_high=0.0,
+            consolidation_low=0.0,
+        )
+```
+
+YAML add :
+
+```yaml
+charter_v2_lsl:
+  filter_b_pattern:
+    breakout_validation:                       # NEW section
+      rim_recovery_required: true              # kill-switch defensive
+      rim_recovery_pre_bo_weeks: 3             # brief §2 Item 4
+      rim_recovery_tolerance_pct: 0.03         # 3% sous pivot OK
+```
+
+**Conservation `validate_breakout_chartiste` existante** (DEC-047bis RFC-2) — non-touché, reste additif persistence-side. Pas de régression DEC-047/048/049.
+
+---
+
+#### RFC-3 — b1 reinforcement (Item 5 brief)
+
+**Options évaluées :**
+- **Option A** : `linregress` slope sur N sem pré-pattern (statistiquement rigoureux, dépend scipy).
+- **Option B** : Comparaison simple `close[0] vs close[N]` avec floor `+0.5%/sem` (numpy-only).
+- **Option C** : Validation drawdown max pré-pattern (exclus post-crash uniquement, sans slope).
+
+**Recommandation Trader → Option A + Option C combinées (= brief §2 Item 5 verbatim).**
+
+Justification :
+- **Option B rejetée seule** : trop fragile à 2 points extrêmes. JEN.BR 2021 close[-(13+12)] vs close[-13] passerait Option B selon point de mesure.
+- **Option C seule rejetée** : nécessaire mais insuffisant — JEN.BR 36→19→30 avec drawdown 47% est exclu par Option C, mais une remontée régulière post-récupération sans drawdown profond serait acceptée à tort sans Option A.
+- **Option A combiné C** = brief verbatim §2 Item 5 : linregress slope (pente bear/bull) + max drawdown filter (rejet post-crash). Combinaison robuste.
+- **scipy déjà disponible** : `scipy.stats.linregress` (vérifier `pyproject.toml` — sinon fallback `numpy.polyfit(deg=1)` équivalent).
+
+Algorithme proposé (extension de `_score_b1_trend` line 263) :
+
+```python
+def _score_b1_trend(weekly, ref_date, cfg, max_score):
+    # === Existant : SMA20>SMA50 + gain over duration ===
+    # ... (préservé tel quel) ...
+
+    # === NEW : pre-pattern uptrend validation ===
+    sub = weekly.loc[weekly.index <= ref_date]
+    pre_weeks = cfg.b1_pre_pattern_uptrend_weeks  # default 12
+    if pre_weeks > 0 and len(sub) >= duration + pre_weeks + 1:
+        # Slice [début_pattern - pre_weeks, début_pattern]
+        pattern_start_idx = -(duration + 1)
+        slice_pre = sub["close"].iloc[
+            pattern_start_idx - pre_weeks: pattern_start_idx + 1
+        ]
+        # linregress slope (% par sem)
+        x = np.arange(len(slice_pre))
+        slope, intercept, *_ = scipy.stats.linregress(x, slice_pre.values)
+        mean_price = float(slice_pre.mean())
+        slope_pct = slope / mean_price if mean_price > 0 else 0.0
+        if slope_pct < cfg.b1_min_slope_pct_per_week:
+            return 0, {"gain_pct": gain, "slope_pct_per_week": slope_pct,
+                       "rejected_reason": "no pre-pattern uptrend"}, \
+                       f"slope {slope_pct*100:.2f}%/w < min"
+        # Max drawdown pré-pattern (exclus post-crash)
+        max_close = float(slice_pre.max())
+        min_close = float(slice_pre.min())
+        if max_close > 0:
+            drawdown_pre = (max_close - min_close) / max_close
+            if drawdown_pre > cfg.b1_max_pre_pattern_drawdown_pct:
+                return 0, {..., "drawdown_pre_pct": drawdown_pre}, \
+                       f"post-crash recovery drawdown {drawdown_pre*100:.1f}%"
+
+    # === Scoring final inchangé ===
+    if gain < 0.05: ...
+```
+
+YAML add :
+
+```yaml
+charter_v2_lsl:
+  filter_b_pattern:
+    b1_trend:
+      # ... existants ...
+      b1_pre_pattern_uptrend_weeks: 12        # NEW
+      b1_min_slope_pct_per_week: 0.005        # NEW (+0.5%/sem mini)
+      b1_max_pre_pattern_drawdown_pct: 0.30   # NEW (exclus crash >=30%)
+```
+
+**Conservatisme initial proposé** : valeurs brief §2 Item 5. Si Round 3.1 propriétaire constate over-rejection ATOSS slow burn → tuning vers `slope 0.003 + drawdown 0.40`.
+
+**Préservation boolean `_evaluate_b1_v2` (filters_v2_lsl.py:~485)** — RFC-3 modifie uniquement `_score_b1_trend` (scoring path scored). Boolean path inchangé pour ne pas régresser Phase 2 baseline tests (1349 tests boolean Filter B v2).
+
+**Sub-question Strategist** : faut-il aussi propager le renforcement au boolean `_evaluate_b1_v2` ? Trader recommandation = NON pour Round 3 (scope contained), oui en Round 3.1 ou follow-up si propriétaire confirme post-audit. Décision Strategist demandée.
+
+---
+
+#### RFC-4 — Cap score 100 migration (Item 2 brief)
+
+**Options évaluées :**
+- **Option A** : Display-only clamp (read-side jinja filter → DB conserve 103-105 brut).
+- **Option B** : DB column ajouté `score_total_capped` + index + double-write insert + read-prefer (additif schema).
+- **Option C** : Migration ALTER UPDATE rewrite DB rows `UPDATE signals SET score_total = MIN(score_total, 100)`.
+
+**Recommandation Trader → Option A + clamp côté write futur (hybride conservateur).**
+
+Justification :
+- **Option C rejetée** : Migration destructive viole le principe "Schema additif seulement" CLAUDE.md + IDEAS.md. Backward audit historique perdu (impossible savoir si signal était 103 vs 100 brut).
+- **Option B rejetée** : Column duplication coûteuse (8956 rows × +1 INT) pour bénéfice marginal vs Option A. Index supplémentaire = maintenance.
+- **Option A retenue + extension write-side** :
+  - **Read-side** : 5 occurrences template Jinja → ajout filter `{{ signal.score_total | clamp_score }}` (filter custom dans signals.py:_dmy_filter-style)
+  - **Write-side future** : `compute_signal_score` line 991 change `min(110, raw_total)` → `min(scoring.total_max, raw_total)` POUR NOUVEAUX inserts (clamp à la source pour DB future propre)
+  - **DB existante** : 9 racines 103-105 RESTENT en DB brutes (auditable) mais affichées 100. **Pas de re-write.**
+  - **YAML cohérence** : `scoring.total_max: 100` (déjà présent line 223) devient l'unique source de vérité, lue par `_resolve_scoring_cfg` et utilisée comme clamp. Élimine F2.
+  - **Slider dashboard** : `min_score: Query(..., ge=0, le=100)` (signals.py:106) change `le=110 → le=100` (cohérence UX).
+
+Détails implémentation :
+
+```python
+# scoring.py:991
+raw_total_pre_gate = max(0, min(scoring.total_max, raw_total))  # YAML-driven
+
+# scoring.py:15 docstring
+"bonus/malus +-10 pts -> score_total clampe [0, total_max] (default 100)."
+
+# signals.py: nouveau filter
+def _clamp_score_filter(value: int | None, max_score: int = 100) -> int:
+    if value is None: return 0
+    return max(0, min(max_score, int(value)))
+
+_templates.env.filters["clamp_score"] = _clamp_score_filter
+```
+
+Templates : remplacer `{{ signal.score_total }}/100` par `{{ signal.score_total | clamp_score }}/100` aux 6 occurrences.
+
+**Backward compat 9 signaux DB 103-105** :
+- DB ligne brute : 103, 104, 105 (préservée)
+- Display : 100 (clamp filter)
+- Tri `ORDER BY score_total DESC` : 105 reste en haut (ok cohérence ordering)
+- Pas de re-backfill nécessaire pour ce point spécifique (clamp display gère)
+
+**Sub-question Strategist** : Faut-il en plus exposer un champ `score_total_display` dans `SignalRecord` dataclass (sans toucher DB) pour cohérence backend ? Trader recommandation = NON, filter Jinja suffit (séparation présentation/persistence).
+
+---
+
+#### RFC-5 — Tests régression structure (Item 6 brief)
+
+**Mapping 7 cas Jean-Yves → tests :**
+
+| # | Ticker | BO | Verdict | Test attendu |
+|---|--------|----|---------| ------------|
+| 1 | PPC | 2014-03-14 | ❌ Fin tasse + score overflow | `test_ppc_2014_03_14` → `expected_pattern_type ∈ {AMBIGUOUS,TB}` OR `expected_score_band="<75"` + `assert score_total <= 100` |
+| 2 | AOF.DE | 2025-06-06 | ❌ Ni TA ni TB | `test_aof_de_2025_06_06` → `expected_pattern_type="AMBIGUOUS"` + `expected_score_band="<75"` |
+| 3 | JEN.BR | 2021-06-18 | ❌ Pas zone ascendante | `test_jen_br_2021_06_18` → `expected_score_band="<75"` (b1 rejet pre-pattern uptrend) |
+| 4 | HYQ.DE | 2016-05-27 | ❌ Tasse sans anse | `test_hyq_de_2016_05_27` → `expected_pattern_type="AMBIGUOUS"` (handle rejet) |
+| 5 | COR.LS | 2015-01-30 | ⚠️ Partiel OK | `test_cor_ls_2015_01_30` → `expected_pattern_type="TB"` + `expected_score_band ∈ {60-89}` (preserve) |
+| 6 | PPC | 2015-01-16 | ❌ Pas TA | `test_ppc_2015_01_16` → `expected_pattern_type ∈ {AMBIGUOUS,TB}` |
+| 7 | COR.LS | 2014-01-31 | ❌ Pas TB | `test_cor_ls_2014_01_31` → `expected_score_band="<75"` |
+
+**Format fixtures :**
+- **Option A** : in-place enrichissement `tests/strategy/fixtures/pivot_ground_truth.json` (1 fixture, 10 → 17 entries).
+- **Option B** : nouveau fichier `chartiste_fidelity_audit_jeanyves_2026-05-17.json` (séparation explicite).
+
+**Recommandation Trader → Option A (in-place).**
+
+Justification :
+- `pivot_ground_truth.json` schema déjà inclut `expected_pattern_type`, `expected_outcome`, `expected_ushape` etc. — extensible.
+- 1 source de vérité pour ground truth chartiste audit (vs N fichiers à maintenir).
+- DEC-047bis + DEC-049 ont déjà enrichi ce fichier de la même manière (4 entries Corticeira).
+- Schema additif : ajouter clés optionnelles `expected_handle_present`, `expected_rim_recovery`, `expected_b1_pre_pattern_uptrend` si utiles aux assertions Round 3.
+
+Tests proposés (14 NEW estimés) :
+
+```
+tests/strategy/test_chartiste_fidelity_remediation.py
+  - test_handle_detector_present_atoss_canonical (positive)
+  - test_handle_detector_absent_hyq_de_2016_05_27 (#4)
+  - test_handle_detector_absent_aof_de_2025_06_06 (#2)
+  - test_rim_recovery_validator_passes_canonical
+  - test_rim_recovery_validator_rejects_ppc_2014_03_14 (#1)
+  - test_b1_pre_pattern_uptrend_rejects_jen_br_2021_06_18 (#3)
+  - test_b1_pre_pattern_uptrend_accepts_atoss_canonical
+  - test_cap_score_clamps_103_to_100_filter
+  - test_cap_score_compute_signal_score_max_100
+  - test_jean_yves_7_cases_regression (parametrize 7 entries)
+  - test_pattern_type_ambiguous_default_no_ushape_no_handle (F3 fix)
+  - test_preserve_dec049_cluster_dedup_invariants (smoke)
+  - test_preserve_dec047bis_cluster_a_jan2012_TA (no-regression)
+  - test_preserve_dec046_corticeira_cluster_B_nov2013 (no-regression)
+```
+
+Engagement #6 coverage report par fichier Round 3 :
+- `filters_v2_lsl.py` (touched : `_is_ta_handle_present` + `_validate_rim_recovery` NEW)
+- `scoring.py` (touched : `_score_b1_trend` extension + cap line 991 + docstrings)
+- `signals.py` (touched : `_clamp_score_filter` NEW + slider le=100)
+- 2 templates (touched : filter `| clamp_score` 6 occurrences)
+
+**Sub-question Strategist** : Le brief mentionne "5 tests" §2 Item 6 mais le bootstrap mentionne "7 cas" + "12-15 NEW tests régression min". Trader propose 14 NEW tests (couvre 7 cas + 4 unit + 3 régression DEC précédentes). Effort cohérent M ~2h.
+
+---
+
+#### RFC-6 — Backfill #7 strategy (Item 7 brief — propriétaire authority)
+
+**Options évaluées :**
+- **Option A** : Re-run full `python scripts/backfill_signals_historical.py --no-fetch ...` (uses cache parquet OHLCV, ~5-10 min sur DB 8956 signaux 11 tickers).
+- **Option B** : Recompute scoring in-place sans re-fetch OHLCV (nouveau script `scripts/recompute_scoring_in_place.py` walk DB rows + recompute `compute_signal_score` + UPDATE).
+- **Option C** : Audit script seul (no DB write) — `scripts/audit_chartiste_fidelity.py` itère 7 cas + 10 Miss Monde sample + sortie markdown sans toucher DB.
+
+**Recommandation Trader → Option A + Option C combinées (séquence).**
+
+Justification :
+- **Option B rejetée** : nouveau script orphelin pour usage 1-shot. Backfill avec `--no-fetch` fait déjà recompute via cache parquet (testé module 42-bis, ~5 min). Pas de gain de scripter B.
+- **Option C en pré-merge** : avant tout backfill, Trader Round 3 fournit Option C audit empirical localement (output markdown `docs/audits/chartiste_fidelity_post_module_44_remediation.md`) — propriétaire arbitre sur ce rapport avant lancer backfill.
+- **Option A en post-merge propriétaire** : DB re-générée propre, cap 100 actif, anse/rim recovery/b1 reinforcement appliqués → audit visuel Miss Monde nouveau volume attendu ~8-12 + score≥75 ~30-50.
+- **Backup obligatoire AVANT Option A** : `python scripts/backup_signals_db.py --source data/state.db` (brief §5 verbatim + standing order ÉTAPE 4).
+- **Option A `--no-fetch`** : utilise cache parquet déjà présent (Trader Round 3 ne touche pas yfinance fetch, pas de network). Si cache stale → propriétaire arbitre Option A "fetch refresh" hors-scope DEC-050.
+
+**Sub-question Strategist** : Item 1 brief §2 demande "Audit ground truth fixture vs DB current... 10 racines score>=90 + 10 racines 75-89". Trader propose :
+- Audit Item 1 livré comme **Option C script** + markdown (Round 3, post-implementation, avant backfill #7).
+- 7 cas Jean-Yves expected_* sont les premiers candidats fixture ground truth (RFC-5 entries 11-17).
+- Audit numérique additional 10+10 sample = parcours DB existante + chart annotations à la main propriétaire (cohérent brief Item 1) — Trader livre l'output JSON `audit_sample_2026-05-17.json` pour input propriétaire.
+
+---
+
+### C. Effort révisé Trader vs brief
+
+| Item brief | Brief | Trader révisé | Justification écart |
+|---|---|---|---|
+| 1. Audit ground truth fixture quantitatif | S ~1h | **S ~1h** | OK — Option C script + markdown |
+| 2. Cap score_total 100 backward compat | S ~30min | **S ~1h** | +30min : 6 occurrences template Jinja + filter + slider + docstrings + tests cap |
+| 3. Anse detector TA + YAML | M ~2h | **M ~2h** | OK — Option A séparée |
+| 4. Rim recovery validator + YAML | M ~1-2h | **M ~2h** | mid-range — Option C nouvelle fonction + câblage compute_signal_score |
+| 5. b1 zone ascendante renforcé | S ~1h | **M ~1.5h** | +30min : Option A+C combinées (linregress + drawdown) + naming clarif `_score_b1_trend` |
+| 6. Tests régression 7 cas + ground truth | M ~1-2h | **M ~2h** | mid-range — 14 NEW tests (incl. 3 régression DEC précédentes) |
+| **Total Trader** | **M ~5-8h** | **M ~9.5h** | +18% vs haut brief 8h — gardé bucket M |
+
+**Écart < 30%** vs haut brief. Reste dans bucket M, pas de découpe en sous-modules requise.
+
+### D. Risques identifiés
+
+**R1 — Régression DEC-047bis Cluster A jan 2012 COR.LS (`expected_ushape: true`)**
+- *Risque* : `_is_ta_handle_present` exigeant peut rejeter Cluster A si l'anse n'est pas chartiste-fidèle (tasse fév-déc 2011 mais anse jan 2012 ≈ 4 sem près rim).
+- *Mitigation* : test régression no-regress `test_preserve_dec047bis_cluster_a_jan2012_TA` (mandatoire RFC-5). Si fail Round 3 → tuning `ta_handle_min_weeks=2` ou kill-switch `ta_handle_required=false` Round 3.1.
+
+**R2 — Régression DEC-046 Cluster B nov 2013 COR.LS (`expected_ushape: false`, must_detect: true)**
+- *Risque* : RFC-2 rim recovery validator strict (>= pivot * 0.97) peut rejeter Cluster B si lèvre droite trop éloignée du pivot pré-BO.
+- *Mitigation* : test `test_preserve_dec046_corticeira_cluster_B_nov2013` (RFC-5). Tolerance YAML `rim_recovery_tolerance_pct: 0.03` → ajustable Round 3.1 vers 0.05 si fail.
+
+**R3 — RFC-3 b1 reinforcement over-rejection ATOSS canonique**
+- *Risque* : `b1_min_slope_pct_per_week: 0.005` trop strict pour ATOSS slow burn (trend_gain assoupli 0.05 historique).
+- *Mitigation* : test `test_b1_pre_pattern_uptrend_accepts_atoss_canonical` (RFC-5). Si fail → tuning vers 0.003 ou drawdown_pct 0.40 Round 3.1.
+
+**R4 — RFC-1 line 643 fix lenient → AMBIGUOUS impact volume signaux baseline**
+- *Risque* : Changement `pattern = "TA"  # lenient` → `pattern = "AMBIGUOUS"` peut réduire significativement le volume baseline (signaux drawdown∈(0.10, 0.18) sans U-shape).
+- *Mitigation* : audit empirique Item 1 / Option C script avant backfill #7. Si réduction > 50% baseline → discussion Strategist Round 3.1.
+
+**R5 — Backward compat 9 signaux DB 103-105 — tri ORDER BY score_total DESC**
+- *Risque* : Sorting cohérence (signal 105 reste avant signal 100 brut) post-clamp display peut paraître confusing user.
+- *Mitigation* : Optional secondary ORDER BY `date_bo_weekly DESC` (déjà présent persistence.py:1398).
+- *Décision* : Ne pas re-sort (clamp display only). User voit "100" plusieurs fois consécutivement triés par date_bo DESC = OK chartiste.
+
+**R6 — Fixture `pivot_ground_truth.json` schema growth — overload**
+- *Risque* : Fichier devient gros (10 → 17 entries + 3-4 new keys) pollution diff Git.
+- *Mitigation* : Acceptable — fichier déjà ~150 lignes JSON, 17 entries reste lisible. Pas de découpe.
+
+**R7 — Tests Phase 2 baseline 1545 préservés (engagement #6 + #4-bis)**
+- *Risque* : Modifications scoring.py + filters_v2_lsl.py peuvent casser tests Phase 2-3.
+- *Mitigation* : `pytest tests/ -x` AVANT chaque commit Round 3. Engagement #6 coverage report fichier par fichier. Standing order ÉTAPE 4 verbatim.
+
+**R8 — Worktree GF-1 — no push**
+- *Risque* : push accidentel claude/thirsty-goldwasser-4cebf1 vers origin (déjà observé Trader Agent #1 historique session).
+- *Mitigation* : Trader Agent #3 confirme GF-1 absolu. Tag local `v2.6.0-fidelity-restored` seulement après propriétaire ACCEPTANCE DEC-050. JAMAIS `git push` durant Round 3.
+
+### E. Questions bloquantes — décisions Strategist demandées
+
+**Q-RFC1** : Kill-switch `ta_handle_required: true` default OK ? Toggle `false` autorisé propriétaire si Round 3.1 over-rejection ?
+→ **Recommandation Trader** : OUI default true (chartiste-fidèle), false toggle disponible YAML.
+
+**Q-RFC2** : Sub-question RFC-3 b1 — propager renforcement au boolean `_evaluate_b1_v2` aussi (filters_v2_lsl.py:~485) ?
+→ **Recommandation Trader** : NON Round 3 (scope contained, scored path uniquement). YES Round 3.1 follow-up si propriétaire confirme.
+
+**Q-RFC4** : Sub-question RFC-4 cap — exposer `score_total_display` dans `SignalRecord` dataclass (séparation display) ou filter Jinja suffit ?
+→ **Recommandation Trader** : Filter Jinja suffit (separation concerns presentation/persistence).
+
+**Q-RFC5** : 14 NEW tests (vs brief §2 Item 6 "5 tests régression") — acceptable budget Round 3 ?
+→ **Recommandation Trader** : OUI — couvre 7 cas Jean-Yves + 4 unit + 3 régression no-regress. Effort cohérent M ~2h.
+
+**Q-RFC6** : Backfill #7 séquence Option A (full --no-fetch) après merge propriétaire — Trader livre Option C audit pré-merge OK ?
+→ **Recommandation Trader** : OUI séquence (1) Round 3 implementation (2) Option C audit empirique local (3) handoff Strategist (4) merge propriétaire (5) backup DB (6) Option A backfill --no-fetch (7) audit visuel propriétaire ≤ 20% FP.
+
+### F. Format réponse Strategist demandée
+
+Acquittement Round 2 = **GO Round 3 explicit avec :**
+1. ✅ / ❌ par RFC-1 à RFC-6 (recommandation Trader retenue ou variante)
+2. Réponses Q-RFC1 à Q-RFC6 (sub-questions bloquantes)
+3. Adjustments YAML defaults proposés (handle/rim/b1) si écart vs brief
+4. Effort estimé révisé acceptable (M ~9.5h) ou découpe en sous-modules requise
+5. Risques R1-R8 acceptés ou mitigation supplémentaire demandée
+6. Round 3 GO format (préserver modules 41-43, GF-1, engagement #6 coverage report)
+
+### G. Recap discipline et standing orders Trader Agent #3
+
+- ✅ GF-1 absolu — no push sans propriétaire (toujours)
+- ✅ GF-8 #4-bis Round 2 pre-code review livré (ce document)
+- ✅ Modules 41-43 PRÉSERVÉS strict (zéro touch dedup module 43 `cluster_dedup.py` + `dedup_clusters_temporel.py`)
+- ✅ Schema additif seulement (RFC-4 Option A = read-side filter, pas ALTER UPDATE)
+- ✅ YAML config-driven (tout seuil = entrée charter_v2_lsl + default conservateur)
+- ✅ Engagement #6 coverage report par fichier à fournir Round 3 handoff
+- ✅ Backup DB obligatoire AVANT toute Option A backfill #7
+
+### H. Aucun code écrit à ce stade
+
+Discipline #4-bis respectée — Trader Agent #3 attend acquittement Round 2 Strategist avant tout `Edit/Write` source.
+
+⏸ Attente GO Round 3 explicit Strategist (= Jean-Yves canal /claude.ai).
+
+36ème cycle bidirectionnel #4-bis Phase 7-13sexies (88ème cumulé). HEAD Trader (worktree thirsty-goldwasser-4cebf1) inchangé depuis 14505cc (GF-1 strict).
+
+— Trader Agent #3

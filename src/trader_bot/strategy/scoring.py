@@ -12,7 +12,11 @@ consommateurs scoring (signals persistence, dashboard endpoints,
 backfill script). PAS de dispatcher interne dans ``filters.py``.
 
 Pondération : Filter B 60 pts + Filter C 30 pts + Filter D 10 pts +
-bonus/malus ±10 pts → score_total clampé [0, 110].
+bonus/malus ±10 pts → score_total clampé [0, ``scoring.total_max``]
+(default 100, lu depuis YAML — DEC-050 module 44 / RFC-4 fix Bug #4 :
+pré-DEC-050 le clamp hardcodé était 110 alors que YAML
+``scoring.total_max: 100`` était ignoré, d'où 9 racines DB legacy
+103-105 affichées "103/100" trompeur).
 
 Niveaux : ≥ 90 quasi-parfaite, 75-89 bonne, 60-74 partielle, < 60 faible.
 """
@@ -891,7 +895,9 @@ def compute_signal_score(
         pivot_detector: callable for b4 scoring (used for touches count).
 
     Returns:
-        :class:`SignalScore` with score_total clamped to [0, 110].
+        :class:`SignalScore` with score_total clamped to
+        ``[0, scoring.total_max]`` (default 100, YAML-driven —
+        DEC-050 module 44 / RFC-4).
     """
     scoring = _resolve_scoring_cfg(config)
 
@@ -988,7 +994,10 @@ def compute_signal_score(
     )
 
     raw_total = b.score + c_score + d.score + bonus_total - malus_total
-    raw_total_pre_gate = max(0, min(110, raw_total))
+    # DEC-050 module 44 / RFC-4 — cap YAML-driven (default 100, brief
+    # Bug #4). Pré-DEC-050 le clamp hardcodé était 110 (bonus ta_1bis 5
+    # + bonus tb_compression 5 = +10 ignorait scoring.total_max=100 YAML).
+    raw_total_pre_gate = max(0, min(scoring.total_max, raw_total))
 
     # DEC-046 module 41 / RFC-2 — Filter C obligatoire gate.
     # Quand Filter B passe (pattern OK : score_filter_b >= 30) mais

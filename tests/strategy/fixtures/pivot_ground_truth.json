@@ -1,7 +1,7 @@
 {
   "_schema": {
-    "version": "1.0",
-    "source": "DEC-046 module 41 / RFC-4 — ground truth fixture for pivot lookback empirical probe + regression tests post-recalibration v2.1",
+    "version": "1.1",
+    "source": "DEC-046 module 41 / RFC-4 — ground truth fixture for pivot lookback empirical probe + regression tests post-recalibration v2.1. DEC-050 module 44 / RFC-5 — enrichi 7 cas Jean-Yves audit 2026-05-17 + 7 cas boundary (cap score / b1 slope edge / rim recovery tolerance edge / handle detector / pattern type ambiguous / overflow).",
     "fields": {
       "ticker": "yfinance symbol (e.g. COR.LS, ADOC.PA)",
       "bo_date": "ISO YYYY-MM-DD — breakout weekly Friday",
@@ -16,6 +16,12 @@
       "must_eliminate_post_module_42": "DEC-047 module 42 only: true = false positive that must be downgraded or eliminated post-fix (Cluster A misclassif TB→TA, Cluster B+ TB pas propre)",
       "expected_ushape": "DEC-047bis module 42-bis only: true = chartiste U-shape (tasse) expected post-U-shape discriminant. Used by test_ushape_discriminant.py empirical regression.",
       "expected_cluster_root": "DEC-049 module 43 only: true = doit etre signal racine (cluster_root_signal_id IS NULL post-dedup), false = doit etre follow-up d'un cluster precedent. Utilise par test_cluster_dedup.py TR6 empirical regression Corticeira A/B/B+/C.",
+      "expected_score_band": "DEC-050 module 44 / RFC-5 only: 'miss_monde' (>=90) / 'bonne_opp' (75-89) / 'partielle' (60-74) / 'faible' (<60). Compared against scoring.levels enum thresholds.",
+      "expected_handle_present": "DEC-050 module 44 / RFC-1 only: true/false expected output of _is_ta_handle_present(weekly, ref_date, cfg). Used by test_chartiste_fidelity_remediation.py.",
+      "expected_rim_recovery": "DEC-050 module 44 / RFC-2 only: true/false expected output of _validate_rim_recovery(weekly, ref_date, pivot, cfg).",
+      "expected_b1_pre_pattern_uptrend": "DEC-050 module 44 / RFC-3 only: true/false expected output of b1 pre-pattern slope+drawdown gating.",
+      "assertion_reason": "DEC-050 module 44 / RFC-5 only: docstring courte expliquant pourquoi expected (auditable propriétaire post-Round 3).",
+      "audit_origin": "Optional provenance tag — 'jean_yves_audit_2026-05-17' / 'boundary_synthetic' / 'dec042_corpus' etc.",
       "source": "Trace explaining the chartiste call"
     }
   },
@@ -142,6 +148,172 @@
       "must_detect": true,
       "must_preserve_cluster": true,
       "source": "11 exemples DEC-042 corpus — 1ère détection canonique LSL post Filter C daily-aware (module 37quater)."
+    },
+
+    {
+      "ticker": "PPC",
+      "bo_date": "2014-03-14",
+      "label": "ppc_2014_03_14_jean_yves_case1",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "AMBIGUOUS",
+      "expected_score_band": "faible",
+      "expected_rim_recovery": false,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #1 : fin de tasse ne rejoint pas le pivot 17.52€ (lèvre droite ~17.0€, ~50¢ en-dessous), puis BO direct à 19.14€ sans mini-base anse. Pré-DEC-050 score 103 (overflow cap 110, affiché 103/100). Post-DEC-050 : (a) score cap 100 strict, (b) rim recovery validator REJET (close pré-BO < pivot * 0.97), donc pattern_type → AMBIGUOUS et score downgrade attendu < 60.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17 (bridge/inbox-trader.md commit 14505cc)."
+    },
+    {
+      "ticker": "AOF.DE",
+      "bo_date": "2025-06-06",
+      "label": "aof_de_2025_06_06_jean_yves_case2",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "AMBIGUOUS",
+      "expected_score_band": "faible",
+      "expected_handle_present": false,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #2 : verdict propriétaire 'ni TA ni TB' — drawdown vraisemblablement dans zone grise (entre tb_max 0.10 et ta_min 0.18), pré-DEC-050 fallback lenient ligne 643 'pattern = TA' acceptait à tort. Post-DEC-050 : (a) handle detector REJETÉ (pas de mini-base 2-6 sem près rim droite), (b) side-fix F3 zone grise → AMBIGUOUS au lieu de TA lenient. Score attendu < 60 (Filter B b3=0 pour AMBIGUOUS).",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+    {
+      "ticker": "JEN.BR",
+      "bo_date": "2021-06-18",
+      "label": "jen_br_2021_06_18_jean_yves_case3",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_score_band": "faible",
+      "expected_b1_pre_pattern_uptrend": false,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #3 : 'pas de zone ascendante préalable' — crash 36€ → 19€ mars 2020 puis remontée à 30€ valide gain ≥ 15% + sma_ok pré-DEC-050 (b1 trop permissif). Post-DEC-050 : b1 reinforcement linregress slope + max_pre_pattern_drawdown_pct 0.30 REJET (drawdown ~47% > 30%, exclus post-crash recovery). b1 score 0 → score total < 75.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+    {
+      "ticker": "HYQ.DE",
+      "bo_date": "2016-05-27",
+      "label": "hyq_de_2016_05_27_jean_yves_case4",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "AMBIGUOUS",
+      "expected_score_band": "faible",
+      "expected_handle_present": false,
+      "expected_ushape": true,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #4 : 'tasse sans anse' (U-shape jan-juin 2016 + BO vertical 27-05). U-shape VALIDE chartiste (rim equality OK, cup_bottom middle, drawdown ≥ 0.18) MAIS handle (anse) ABSENT — _is_ta_ushape() pré-DEC-050 retournait TRUE → classifié TA à tort. Post-DEC-050 : handle detector REJET (pas de mini-base 2-6 sem près rim droite), AND-gate cup+handle force AMBIGUOUS. Score b3=0.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2015-01-30",
+      "label": "cor_ls_2015_01_30_jean_yves_case5",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "TB",
+      "expected_score_band": "partielle",
+      "must_detect": false,
+      "must_preserve_cluster": true,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #5 : 'partiellement OK' (seul rescapé sur 7 cas). TB latérale serrée pré-BO, pattern reconnu correctement mais possiblement défauts mineurs sur autres critères (b2 personnalité, b5 BB stables, c4 distance pivot). Post-DEC-050 : doit RESTER détecté pattern_type=TB, score expected partielle (60-74) ou bonne_opp (75-89). Préservation vrai positif = test guard contre over-rejection.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+    {
+      "ticker": "PPC",
+      "bo_date": "2015-01-16",
+      "label": "ppc_2015_01_16_jean_yves_case6",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_pattern_type": "AMBIGUOUS",
+      "expected_score_band": "faible",
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #6 : 'pas TA'. Similaire case #1 PPC : pattern peut-être tasse partielle mais pas TA Miss_Monde p.7 conforme. Post-DEC-050 : handle detector + side-fix F3 → AMBIGUOUS expected. Score < 60.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2014-01-31",
+      "label": "cor_ls_2014_01_31_jean_yves_case7",
+      "expected_pivot_eur": null,
+      "pattern_span_weeks_min": 16,
+      "expected_score_band": "faible",
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "audit_origin": "jean_yves_audit_2026-05-17",
+      "assertion_reason": "Jean-Yves audit visuel #7 : 'pas TB'. Pré-DEC-050 classifié TB à tort. Post-DEC-050 : ce cas est follow-up du cluster B nov 2013 dans fenêtre 8w TB (dedup module 43 le marque cluster_root_signal_id != NULL) MAIS si on le scoring re-évalue isolément, expected pattern_type AMBIGUOUS ou TB mais score < 60 via rim recovery ou autres critères chartiste. Note : test sur cas dédupliqué, ne PAS dépendre du dedup root pour score.",
+      "source": "Bootstrap Trader Agent #3 — 7 cas audit propriétaire 2026-05-17."
+    },
+
+    {
+      "ticker": "SYNTHETIC_CAP_BOUNDARY_99",
+      "bo_date": "2099-01-01",
+      "label": "boundary_cap_score_99",
+      "expected_score_band": "miss_monde",
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test cap score : compute_signal_score return value 99 (sous cap 100) doit rester intact, level miss_monde_quasi_parfaite (>=90). Synthétique : génère weekly OHLCV qui yield raw_total=99.",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — cap score lower boundary."
+    },
+    {
+      "ticker": "SYNTHETIC_CAP_BOUNDARY_100",
+      "bo_date": "2099-01-02",
+      "label": "boundary_cap_score_100",
+      "expected_score_band": "miss_monde",
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test cap score : compute_signal_score return value exactement 100 (cap exact) doit rester 100, level miss_monde_quasi_parfaite. Synthétique : génère weekly OHLCV qui yield raw_total=100 (60+30+10 sans bonus).",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — cap score exact."
+    },
+    {
+      "ticker": "SYNTHETIC_CAP_BOUNDARY_103",
+      "bo_date": "2099-01-03",
+      "label": "boundary_cap_score_103_overflow",
+      "expected_score_band": "miss_monde",
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test cap score overflow : compute_signal_score raw_total=103 (60+30+10+3 bonus) doit être clamped à 100 par scoring.py write-side (min(scoring.total_max, raw_total)). DB stocke 100 (pas 103). Le filter Jinja clamp_score sur lecture pour les 9 signaux DB legacy 103-105 affiche 100.",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — cap score overflow Bug #4."
+    },
+    {
+      "ticker": "SYNTHETIC_B1_SLOPE_BOUNDARY_OK",
+      "bo_date": "2099-01-04",
+      "label": "boundary_b1_slope_0_006_per_week",
+      "expected_b1_pre_pattern_uptrend": true,
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test b1 reinforcement : slope 0.6%/sem (>0.5% min) sur 12 sem pré-pattern avec drawdown < 30% → b1 pass. Synthétique : linéaire close 100→107 sur 12 sem (slope ~0.55%/sem).",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — b1 slope just-above threshold."
+    },
+    {
+      "ticker": "SYNTHETIC_B1_SLOPE_BOUNDARY_FAIL",
+      "bo_date": "2099-01-05",
+      "label": "boundary_b1_slope_0_004_per_week",
+      "expected_b1_pre_pattern_uptrend": false,
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test b1 reinforcement : slope 0.4%/sem (<0.5% min) sur 12 sem pré-pattern → b1 fail (score 0 pour b1_trend). Synthétique : linéaire close 100→104.8 sur 12 sem.",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — b1 slope just-under threshold."
+    },
+    {
+      "ticker": "SYNTHETIC_RIM_RECOVERY_TOL_OK",
+      "bo_date": "2099-01-06",
+      "label": "boundary_rim_recovery_2pct_under_pivot",
+      "expected_rim_recovery": true,
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test rim recovery : max close pré-BO (3 sem) à pivot * 0.98 (2% en-dessous, dans tolérance 3%) → rim recovery PASS. Synthétique : pivot 100, max close pré-BO 98.",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — rim recovery tolerance just-OK."
+    },
+    {
+      "ticker": "SYNTHETIC_RIM_RECOVERY_TOL_FAIL",
+      "bo_date": "2099-01-07",
+      "label": "boundary_rim_recovery_5pct_under_pivot",
+      "expected_rim_recovery": false,
+      "audit_origin": "boundary_synthetic",
+      "assertion_reason": "Boundary test rim recovery : max close pré-BO (3 sem) à pivot * 0.95 (5% en-dessous, > tolérance 3%) → rim recovery FAIL → pattern_type downgrade AMBIGUOUS. Synthétique : pivot 100, max close pré-BO 95.",
+      "source": "DEC-050 module 44 / RFC-5 boundary synthetic — rim recovery tolerance fail."
     }
   ]
 }

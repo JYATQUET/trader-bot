@@ -11,7 +11,7 @@
      - breakdown : dict per criterion (RFC-7 schema)
 #}
 {% extends "base.html" %}
-{% block title %}{{ signal.ticker }} — {{ signal.score_total }}/100{% endblock %}
+{% block title %}{{ signal.ticker }} — {{ signal.score_total | clamp_score }}/100{% endblock %}
 
 {% block content %}
 <section class="page-section">
@@ -25,7 +25,7 @@
         {{ level_label }}
       </span>
       <span class="ms-2 fs-5 fw-bold">
-        {{ signal.score_total }}/100
+        {{ signal.score_total | clamp_score }}/100
       </span>
     </div>
   </div>
@@ -651,7 +651,7 @@
 
   <h3 class="h6 mt-3">9. Justification globale + cohérence chartiste</h3>
   <p class="small text-muted">
-    Score global <strong>{{ signal.score_total }}/100</strong>
+    Score global <strong>{{ signal.score_total | clamp_score }}/100</strong>
     ({{ level_label }}). Le détail par critère ci-dessus permet à
     Jean-Yves d'arbitrer chartistement : un score élevé avec malus
     parabolic
@@ -679,7 +679,7 @@
 <section class="page-section">
   <h2 data-bs-toggle="collapse" data-bs-target="#detail_score_body"
       style="cursor:pointer;" aria-expanded="false">
-    <span class="me-2 collapse-arrow">▼</span>Détail score {{ signal.score_total }}/100
+    <span class="me-2 collapse-arrow">▼</span>Détail score {{ signal.score_total | clamp_score }}/100
   </h2>
   <div id="detail_score_body" class="collapse">
   <div class="row g-3">
@@ -719,7 +719,7 @@
     <div class="col-6 col-md-2">
       <div class="kpi-card">
         <div class="label">Total</div>
-        <div class="value">{{ signal.score_total }}/100</div>
+        <div class="value">{{ signal.score_total | clamp_score }}/100</div>
       </div>
     </div>
   </div>

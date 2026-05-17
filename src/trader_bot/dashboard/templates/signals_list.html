@@ -23,7 +23,7 @@
         Score min : <span id="score_value">{{ min_score }}</span>/100
       </label>
       <input type="range" class="form-range" id="score_slider"
-             name="min_score" min="0" max="110" step="1"
+             name="min_score" min="0" max="100" step="1"
              value="{{ min_score }}">
     </div>
 
@@ -176,7 +176,7 @@
               {{ '%.3f'|format(row.signal.pivot_eur) }}
             {% else %}-{% endif %}
           </td>
-          <td class="{{ bucket }}"><strong>{{ row.signal.score_total }}</strong>/100</td>
+          <td class="{{ bucket }}"><strong>{{ row.signal.score_total | clamp_score }}</strong>/100</td>
           <td>
             <span class="badge bg-light text-dark">{{ row.status }}</span>
           </td>

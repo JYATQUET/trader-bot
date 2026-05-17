@@ -50,6 +50,25 @@ def _dmy_filter(value: str | None) -> str:
 
 _templates.env.filters["dmy"] = _dmy_filter
 
+
+# DEC-050 module 44 / RFC-4 — cap score display clamp [0, 100].
+# Backward compat 9 racines DB legacy 103-105 affichées 100 (raw conservé
+# en DB pour audit). Filter Jinja appliqué aux 6 occurrences templates
+# `signals_list.html` + `signal_detail.html` (`{{ x | clamp_score }}`).
+_SCORE_DISPLAY_MAX: int = 100
+
+
+def _clamp_score_filter(
+    value: int | None, max_score: int = _SCORE_DISPLAY_MAX,
+) -> int:
+    """Clamp legacy DB score values to display max (DEC-050 / RFC-4)."""
+    if value is None:
+        return 0
+    return max(0, min(int(max_score), int(value)))
+
+
+_templates.env.filters["clamp_score"] = _clamp_score_filter
+
 _DEFAULT_MIN_SCORE: int = 75
 _DEFAULT_LIMIT: int = 100
 
@@ -103,7 +122,7 @@ def _base_context(
 def signals_list(
     request: Request,
     persistence: PersistenceStore = Depends(get_persistence),  # noqa: B008
-    min_score: int = Query(_DEFAULT_MIN_SCORE, ge=0, le=110),
+    min_score: int = Query(_DEFAULT_MIN_SCORE, ge=0, le=_SCORE_DISPLAY_MAX),
     ticker: str | None = Query(None, max_length=20),
     pattern_type: str | None = Query(None),
     status: str | None = Query(None),
