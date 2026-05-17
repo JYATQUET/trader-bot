@@ -263,6 +263,11 @@ class SignalRecord:
     peak_date: str | None = None  # ISO YYYY-MM-DD — sommet "1 Fin hausse"
     bo_chartiste_date: str | None = None  # ISO YYYY-MM-DD — BO validé chartiste
     pattern_high: float | None = None  # max(high) du pattern (cassure target)
+    # DEC-049 module 43 / RFC-2 — déduplication clusters temporels.
+    # NULL = racine (premier signal de cluster), int = signal_id du root.
+    # Permet "Roots only" filter dashboard (Convention LSL : 1 trade par BO
+    # confirmé, N-1 signaux follow-throughs = bruit algorithmique).
+    cluster_root_signal_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -445,12 +450,15 @@ _SCHEMA_DDL: tuple[str, ...] = (
         pivot_last_touch_date    TEXT,
         peak_date                TEXT,
         bo_chartiste_date        TEXT,
-        pattern_high             REAL
+        pattern_high             REAL,
+        cluster_root_signal_id   INTEGER REFERENCES signals(id) ON DELETE SET NULL
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_signals_score ON signals(score_total DESC)",
     "CREATE INDEX IF NOT EXISTS idx_signals_ticker ON signals(ticker)",
     "CREATE INDEX IF NOT EXISTS idx_signals_date ON signals(date_bo_weekly)",
+    # DEC-049 module 43 / RFC-2 — Roots only filter performance.
+    "CREATE INDEX IF NOT EXISTS idx_signals_cluster_root ON signals(cluster_root_signal_id)",
     """
     CREATE TABLE IF NOT EXISTS signal_validations (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -657,7 +665,19 @@ class PersistenceStore:
                     "peak_date": "TEXT",
                     "bo_chartiste_date": "TEXT",
                     "pattern_high": "REAL",
+                    # DEC-049 module 43 / RFC-2 — cluster root pointer.
+                    "cluster_root_signal_id": (
+                        "INTEGER REFERENCES signals(id) ON DELETE SET NULL"
+                    ),
                 },
+            )
+            # DEC-049 module 43 / RFC-2 — index Roots only filter performance
+            # (idempotent CREATE INDEX IF NOT EXISTS, exécuté hors _SCHEMA_DDL
+            # pour DB pré-DEC-049 où la colonne n'existe pas encore avant
+            # _add_columns_if_missing).
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_signals_cluster_root "
+                "ON signals(cluster_root_signal_id)",
             )
             existing = conn.execute(
                 "SELECT schema_version, operating_mode FROM meta LIMIT 1",
@@ -1238,9 +1258,10 @@ class PersistenceStore:
                 "annotation_1_start_date, annotation_1_end_date, "
                 "annotation_2a_date, annotation_2b_date, "
                 "pivot_first_touch_date, pivot_last_touch_date, "
-                "peak_date, bo_chartiste_date, pattern_high"
+                "peak_date, bo_chartiste_date, pattern_high, "
+                "cluster_root_signal_id"
                 ") VALUES "
-                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     signal.ticker, signal.market, signal.date_bo_weekly,
                     signal.date_bo_daily, signal.pattern_type,
@@ -1264,6 +1285,7 @@ class PersistenceStore:
                     signal.peak_date,
                     signal.bo_chartiste_date,
                     signal.pattern_high,
+                    signal.cluster_root_signal_id,
                 ),
             )
             signal_id = int(cur.lastrowid or 0)
@@ -1288,7 +1310,8 @@ class PersistenceStore:
             "created_at, annotation_1_start_date, annotation_1_end_date, "
             "annotation_2a_date, annotation_2b_date, "
             "pivot_first_touch_date, pivot_last_touch_date, "
-            "peak_date, bo_chartiste_date, pattern_high FROM signals WHERE id = ?",
+            "peak_date, bo_chartiste_date, pattern_high, "
+            "cluster_root_signal_id FROM signals WHERE id = ?",
             (signal_id,),
         ).fetchone()
         return _row_to_signal(row) if row is not None else None
@@ -1304,6 +1327,7 @@ class PersistenceStore:
         status: str | None = None,
         limit: int = 100,
         offset: int = 0,
+        include_followups: bool = True,
     ) -> tuple[list[SignalRecord], int]:
         """Return ``(rows, total)`` matching the filter criteria.
 
@@ -1311,6 +1335,13 @@ class PersistenceStore:
         slider and the other args for the filter chips. ``status``
         joins ``signal_validations`` and selects the most recent
         validation row per signal (latest insert wins).
+
+        DEC-049 module 43 / RFC-5 — ``include_followups`` controls
+        cluster filtering : ``False`` adds ``cluster_root_signal_id
+        IS NULL`` (Roots only mode) ; ``True`` (default to preserve
+        backward compat of all 1500+ existing tests) returns every
+        signal including follow-ups. The dashboard endpoint defaults
+        to ``False`` (Roots only) — see ``endpoints/signals.py``.
         """
         conn = self._ensure_open()
         where: list[str] = ["score_total >= ?"]
@@ -1327,6 +1358,10 @@ class PersistenceStore:
         if until:
             where.append("date_bo_weekly <= ?")
             params.append(until)
+        # DEC-049 module 43 / RFC-5 — Roots only filter (uses
+        # idx_signals_cluster_root for performance on large DB).
+        if not include_followups:
+            where.append("cluster_root_signal_id IS NULL")
 
         joined = ""
         if status:
@@ -1355,12 +1390,27 @@ class PersistenceStore:
             "created_at, annotation_1_start_date, annotation_1_end_date, "
             "annotation_2a_date, annotation_2b_date, "
             "pivot_first_touch_date, pivot_last_touch_date, "
-            "peak_date, bo_chartiste_date, pattern_high FROM signals" + where_clause
+            "peak_date, bo_chartiste_date, pattern_high, "
+            "cluster_root_signal_id FROM signals" + where_clause
             + " ORDER BY score_total DESC, date_bo_weekly DESC LIMIT ? "
             "OFFSET ?",
             [*params, int(limit), int(offset)],
         ).fetchall()
         return [_row_to_signal(r) for r in rows], total
+
+    def count_followups(self, root_signal_id: int) -> int:
+        """Return the count of follow-ups for a given root signal_id.
+
+        DEC-049 module 43 / RFC-5 — used by the dashboard to render the
+        "+N follow-ups" badge on each root row when Roots only mode is
+        active. Returns 0 if ``root_signal_id`` has no follow-ups.
+        """
+        conn = self._ensure_open()
+        row = conn.execute(
+            "SELECT COUNT(*) FROM signals WHERE cluster_root_signal_id = ?",
+            (int(root_signal_id),),
+        ).fetchone()
+        return int(row[0]) if row else 0
 
     def count_signals(self) -> int:
         """Total count without filters — used by /history summary."""
@@ -1510,6 +1560,10 @@ def _row_to_signal(row: tuple[Any, ...]) -> SignalRecord:
         bo_chartiste_date=row[32] if len(row) > 32 else None,
         pattern_high=(
             None if len(row) <= 33 or row[33] is None else float(row[33])
+        ),
+        # DEC-049 module 43 / RFC-2 additif — cluster root pointer.
+        cluster_root_signal_id=(
+            None if len(row) <= 34 or row[34] is None else int(row[34])
         ),
     )
 

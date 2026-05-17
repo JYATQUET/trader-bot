@@ -15,6 +15,7 @@
       "expected_pattern_type": "Optional: 'TA' / 'TB' / 'AMBIGUOUS' — expected pattern type classification post-module 42 fix",
       "must_eliminate_post_module_42": "DEC-047 module 42 only: true = false positive that must be downgraded or eliminated post-fix (Cluster A misclassif TB→TA, Cluster B+ TB pas propre)",
       "expected_ushape": "DEC-047bis module 42-bis only: true = chartiste U-shape (tasse) expected post-U-shape discriminant. Used by test_ushape_discriminant.py empirical regression.",
+      "expected_cluster_root": "DEC-049 module 43 only: true = doit etre signal racine (cluster_root_signal_id IS NULL post-dedup), false = doit etre follow-up d'un cluster precedent. Utilise par test_cluster_dedup.py TR6 empirical regression Corticeira A/B/B+/C.",
       "source": "Trace explaining the chartiste call"
     }
   },
@@ -39,10 +40,11 @@
       "pattern_span_weeks_min": 16,
       "expected_pattern_type": "TA",
       "expected_ushape": true,
+      "expected_cluster_root": true,
       "must_detect": false,
       "must_preserve_cluster": false,
       "must_eliminate_post_module_42": true,
-      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. Tasse avril-déc 2011 (~36 sem) + anse jan 2012. Misclassif TB pre-fix module 42 → score 98 faux positif. Post-fix DEC-047bis : ta_min_drawdown 0.18 + consolidation_lookback 40 + U-shape discriminant (rim equality + cup_bottom middle) → reclassif TA via U-shape priority."
+      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. Tasse avril-déc 2011 (~36 sem) + anse jan 2012. Misclassif TB pre-fix module 42 → score 98 faux positif. Post-fix DEC-047bis : ta_min_drawdown 0.18 + consolidation_lookback 40 + U-shape discriminant (rim equality + cup_bottom middle) → reclassif TA via U-shape priority. DEC-049 : doit rester racine (cluster A, séparé > 16w des autres clusters Corticeira)."
     },
     {
       "ticker": "COR.LS",
@@ -53,10 +55,11 @@
       "pattern_span_weeks_min": 16,
       "expected_outcome": "no_signal_or_score_below_75",
       "expected_ushape": false,
+      "expected_cluster_root": true,
       "must_detect": false,
       "must_preserve_cluster": false,
       "must_eliminate_post_module_42": true,
-      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. TB pas propre (Filter B critères trop permissifs). Score 103 pre-fix module 42 (faux positif). Post-fix attendu : downgrade ou élimination."
+      "source": "DEC-047 module 42 — audit visuel R18 propriétaire 2026-05-17. TB pas propre (Filter B critères trop permissifs). Score 103 pre-fix module 42 (faux positif). Post-fix attendu : downgrade ou élimination. DEC-049 : doit rester racine (cluster B+ déc 2012 séparé > 8w TB du cluster A jan 2012 et du cluster B nov 2013)."
     },
     {
       "ticker": "COR.LS",
@@ -68,7 +71,8 @@
       "must_detect": true,
       "must_preserve_cluster": true,
       "expected_ushape": false,
-      "source": "Module 37septies BLIND test — cluster B vrai positif chartiste (TB 28 sem autour 2.00 EUR, BO vol x3.85). DEC-046 acceptance OBLIGATOIRE préservé. DEC-047bis : TB latérale serrée sans U-shape, preserved classification (protection RFC-3 threshold fallback)."
+      "expected_cluster_root": true,
+      "source": "Module 37septies BLIND test — cluster B vrai positif chartiste (TB 28 sem autour 2.00 EUR, BO vol x3.85). DEC-046 acceptance OBLIGATOIRE préservé. DEC-047bis : TB latérale serrée sans U-shape, preserved classification (protection RFC-3 threshold fallback). DEC-049 : doit rester racine du cluster B (premier signal BO confirmé du TB nov 2013-jan 2014, les 6 signaux suivants seront follow-ups dans la fenêtre 8w TB)."
     },
     {
       "ticker": "COR.LS",
@@ -79,7 +83,8 @@
       "pattern_span_weeks_min": 16,
       "must_detect": false,
       "must_preserve_cluster": false,
-      "source": "Module 37septies BLIND test — cluster C faux positif chartiste (point haut, malus parabolic, post-signal -1R touche). Disparition ou malus accentué post-recalibration acceptable."
+      "expected_cluster_root": true,
+      "source": "Module 37septies BLIND test — cluster C faux positif chartiste (point haut, malus parabolic, post-signal -1R touche). Disparition ou malus accentué post-recalibration acceptable. DEC-049 : doit rester racine du cluster C avril 2014 (séparé > 8w TB du cluster B nov 2013-jan 2014)."
     },
     {
       "ticker": "COR.LS",

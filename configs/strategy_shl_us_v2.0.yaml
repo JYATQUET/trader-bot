@@ -265,6 +265,22 @@ charter_v2_lsl:
       bonne_opportunite: 75          # 75-89 a examiner serieusement
       partielle: 60                  # 60-74 a examiner si peu meilleurs
 
+  # ---------------------------------------------------------------------------
+  # CLUSTER DEDUP (DEC-049 module 43 / RFC-3) — deduplication clusters
+  # temporels par ticker. Convention LSL : 1 trade par BO confirme,
+  # follow-ups suivants = bruit algorithmique. Fenetre adaptive selon
+  # pattern_type (TB ~8 sem courte, TA ~16 sem tasse longue).
+  # source: finding empirique proprietaire 2026-05-17 (Cluster B nov 2013
+  # = 11 sem TB / Cluster C COR.LS 2014-2015 = 16 sem TA avec gaps).
+  # ---------------------------------------------------------------------------
+  cluster_dedup:
+    enabled: true  # source: DEC-049 acceptance criteria
+    window_weeks_by_pattern_type:
+      TB: 8         # Tight Base — clusters typiques 4-8 sem (Cluster B nov 2013 = 11w, 8w couvre majorite)
+      TA: 16        # Tasse & Anse — tasse longue + anse 4-8w (Cluster C COR.LS = 16w avec gaps)
+      AMBIGUOUS: 8  # Fallback conservateur
+      default: 8    # Signaux pre-DEC-047 sans pattern_type
+
 # =============================================================================
 # NOTE : raw payload preserved for backward-compat read by
 # load_strategy_config. Sections non-modelisees ci-dessus (sizing,
