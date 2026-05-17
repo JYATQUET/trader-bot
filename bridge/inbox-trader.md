@@ -14080,6 +14080,165 @@ bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
 
 ---
 
+## 2026-05-17 — 🎯 DEC-046 FULL ACCEPTANCE post-backfill v2.3 + 🚀 GO module 42 enrichi (algo chartiste backend complet + revert workarounds JS)
+
+**Brief module 42** : [`docs/briefs/brief_module_42_backend_chartiste_complete_v1_0.md`](../docs/briefs/brief_module_42_backend_chartiste_complete_v1_0.md)
+
+### DEC-046 FULL ACCEPTANCE post-backfill propriétaire 2026-05-17 (re-run #3)
+
+Backfill propriétaire post-merge module 41-ter (commits `e1c7c77` + merge `claude/pensive-nobel-319391`) :
+- **8956 nouveaux signaux insérés** (~4 min cache yfinance chaud)
+- Total DB : 11225 (2269 legacy + 8956 module 41-ter)
+
+**5/5 critères DEC-046 MET** :
+
+| Critère | Attendu | Mesuré | Statut |
+|---|---|---|---|
+| #4 Cluster Corticeira B nov 2013 | score ≥ 75 | **score 90-100 miss_monde** | ✅ AMÉLIORÉ vs 75 legacy |
+| #5 11 ex DEC-042 ≥ 8/11 préservés | 8/11 | **11/11 score ≥ 75** | ✅ TOUS PRÉSERVÉS |
+| 0 régression Phase 2-3 | 0 | 0 (1507 tests) | ✅ |
+| Total signaux ≥ 75 post-fix | équivalent legacy 58 | **2576** (+44× vs legacy) | ✅ |
+| Cluster C COR.LS 2014-2015 préservé (R18) | présent | score 75-100 | ✅ |
+
+**Bonus détection BO chartiste** : AOF.DE `BO_real=2015-10-23` (vs scoring legacy 09-10-2015) — empirical R12 finding **résolu** par scoring v2.3 + Filter C pivot sharing fix.
+
+### Findings out-of-scope module 41-ter (pour module 42)
+
+⚠️ **Faux positifs Cluster A + B+ COR.LS NON éliminés** (audit R18) :
+- Cluster A 13-01-2012 : score 98 miss_monde (mais TA chartiste, pas TB → bug `_detect_pattern_type`)
+- Cluster B+ 14-12-2012 : score 103 miss_monde (TB pas propre → critères Filter B trop permissifs)
+
+⚠️ **Greedy cluster chain effect** : déjà documenté `calibration_v2_1_comparison.md §3` (cascade 2.90 → 3.84).
+
+⚠️ **Workarounds JS R11-R17 actifs** : `signal_detail.html` calcule encore côté frontend ce qui devrait être backend (recadrage Jean-Yves R17 anti-cosmétique).
+
+### GO module 42 enrichi — algo chartiste backend complet
+
+**Mission** : implémenter algo backend complet pour éliminer workarounds JS + faux positifs structurels.
+
+**8 items M ~6-10h Trader** :
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Audit grep ÉTENDU scoring engine (orchestrateurs + helpers + détection + pivot) + markdown standalone | S ~1h |
+| 2 | **Détection sommet "1 Fin hausse" backend** : `detect_post_pivot_peak()` max high post-pivot avant retracement ≥ 4 sem | M ~2h |
+| 3 | `compute_annotation_dates` enrichie : `annotation_2a_date` = candle suivant sommet (pas approximation) | S ~30 min |
+| 4 | **Validation BO date chartiste** : `validate_breakout_chartiste()` close > pattern_high + bullish + volume MA20 + follow-through. Champ SQLite `bo_chartiste_date` additif | M ~2h |
+| 5 | **Bug fix `_detect_pattern_type`** Cluster A misclassif TB → TA (drawdown TA + durée tasse + U-shape) | M ~1-2h |
+| 6 | **Greedy cluster refactor** non-transitif (Trader propose Option A/B/C via RFC) | M ~2h |
+| 7 | **Revert workarounds JS R11-R17** : `signal_detail.html` utilise SQLite directement (peak_date, anno_2a_date, bo_chartiste_date) | XS ~30 min |
+| 8 | Tests régression + ground truth fixture enrichie + commit + handoff | S ~1-2h |
+
+### 10 conditions DEC-047 acceptance (brief §4)
+
+1. Audit Item 1 livré
+2. `detect_post_pivot_peak` opérationnel + tests
+3. `compute_annotation_dates` enrichie (peak_date + 2a corrigé)
+4. `validate_breakout_chartiste` + SQLite `bo_chartiste_date` additif
+5. `_detect_pattern_type` fix Cluster A TB → TA
+6. `_greedy_cluster` refactor non-transitif (cas COR.LS 2015-02)
+7. Workarounds JS R11-R17 revertés `signal_detail.html`
+8. Tests régression Items 2-7 + ground truth fixture enrichie
+9. 0 régression Phase 2-3 + 11/11 ex DEC-042 préservés
+10. Cluster A jan 2012 + B+ déc 2012 ÉLIMINÉS (faux positifs R18)
+
+### Decision tree post-Round 3
+
+- Si 1-10 MET → DEC-047 « Scoring engine chartiste-complet » → re-run backfill #4 → audit visuel propriétaire → tag `v2.4.0-chartiste-complete` → roadmap Option C Étape 8 = brief module 43 déduplication clusters
+- Si Cluster A + B+ persistent → escalation Strategist Round 4 ajustement seuils
+- Si workarounds JS revert casse UI → Round 4 conditional (algo SQLite incomplet)
+
+### Rappels critiques
+
+- **GF-1** : no push sans propriétaire
+- **GF-8 #4-bis ÉTENDU** : grep authoritative orchestrateurs + helpers + détection + pivot (lesson learned modules 41-bis → 41-ter)
+- **Modules 41 + 41-bis + 41-ter PRÉSERVÉS strict** : aucun changement `lookback_weeks=32`, `min_pattern_weeks=16`, `_score_b4_pivot` slice, `compute_signal_score` upstream pivot detection, Filter C gate downgrade
+- **Backward compat** `charter_version="v1.1"` + `evaluate_filter_*_v2` boolean inchangés
+- **Schema SQLite additif strict** (RFC-2 pattern) : `bo_chartiste_date` + éventuellement `peak_date`, `pattern_high`
+- **Backup DB obligatoire** AVANT re-run backfill #4
+- **Ground truth fixture enrichie** : entries clusters COR.LS A/B+/B/C + 11 ex DEC-042 post-backfill v2.3 validés
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief 42 — focus RFC :
+   - Threshold `retracement_threshold_pct` (Item 2)
+   - Variation `retracement_min_weeks` selon pattern_type (Item 2)
+   - Volume MA20 threshold + follow-through min weeks (Item 4)
+   - Seuils drawdown TA vs TB (Item 5)
+   - Greedy cluster Option A/B/C (Item 6)
+   - Scope reduction si Items combinables
+2. Strategist acquittement RFCs
+3. Trader Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance → DEC-047
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO module 42 enrichi — algo chartiste backend complet (sommet 1 + 2a + BO validation + greedy + pattern_type + revert workarounds JS)
+
+Brief : docs/briefs/brief_module_42_backend_chartiste_complete_v1_0.md
+
+Contexte : DEC-046 FULL ACCEPTANCE post-backfill v2.3 (11/11 ex DEC-042
+préservés score ≥75, Cluster B 90-100 miss_monde). Findings out-of-scope :
+- Workarounds JS R11-R17 actifs (recadrage Jean-Yves anti-cosmétique)
+- Faux positifs Cluster A jan 2012 (TB chartiste TA) + B+ déc 2012
+  (TB pas propre) non éliminés
+- Greedy cluster chain effect (déjà documenté DEC-046 finding bonus)
+
+Mission : algo backend complet pour éliminer workarounds JS + faux
+positifs structurels.
+
+Scope 8 items M ~6-10h :
+1. Audit grep ÉTENDU scoring engine + markdown standalone
+2. detect_post_pivot_peak() backend (max high post-pivot pré-retracement)
+3. compute_annotation_dates enrichie (anno_2a candle suivant sommet)
+4. validate_breakout_chartiste() + SQLite bo_chartiste_date additif
+5. _detect_pattern_type fix Cluster A TB → TA
+6. _greedy_cluster refactor non-transitif (RFC Option A/B/C)
+7. Revert workarounds JS R11-R17 signal_detail.html
+8. Tests régression + ground truth fixture enrichie + handoff
+
+10 conditions DEC-047 acceptance (brief §4) dont :
+- 11/11 ex DEC-042 préservés (vs v2.3 baseline post-backfill)
+- Cluster A jan 2012 + B+ déc 2012 ÉLIMINÉS
+- Workarounds JS R11-R17 revertés
+
+Modules 41 + 41-bis + 41-ter PRÉSERVÉS strict (lookback + min_pattern
++ slice + Filter C gate + upstream pivot detection).
+
+Workflow Round 2 → 3 :
+1. Round 2 pre-code review (RFC focus thresholds Items 2/4/5 +
+   greedy cluster Option A/B/C Item 6)
+2. Strategist acquittement
+3. Round 3 implémentation 8 items
+4. Strategist Round 3 acceptance DEC-047
+
+GF-1 (no push), GF-8 #4-bis grep ÉTENDU orchestrateurs + helpers +
+détection + pivot.
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 42 enrichi émis par Claude Strategist le 2026-05-17
+post-DEC-046 FULL ACCEPTANCE (5 FULL consécutives Trader DEC-042+
+044+045+046bis+046ter). Backfill v2.3 valide tous critères DEC-046
+(11/11 ex DEC-042 préservés score ≥75, Cluster B 90-100 miss_monde,
+Cluster C préservé, AOF.DE BO chartiste-aligné). Findings out-of-scope
+module 41-ter : faux positifs Cluster A + B+ non éliminés (bug
+`_detect_pattern_type` + Filter B critères permissifs), greedy chain
+effect, workarounds JS R11-R17 actifs. Module 42 enrichi 8 items
+M ~6-10h Trader : audit grep étendu + detect_post_pivot_peak backend +
+compute_annotation_dates enrichie + validate_breakout_chartiste +
+_detect_pattern_type fix + greedy cluster refactor + revert workarounds
+JS + tests régression. 10 conditions DEC-047 acceptance. Modules
+41 + 41-bis + 41-ter PRÉSERVÉS strict. Workflow Round 2 → 3 standard
+discipline #4-bis ÉTENDUE. Roadmap Option C Étape 7 ouverte. 42ème
+cycle bidirectionnel #4-bis Phase 7-13quater (94ème cumulé).*
+
+---
+
 ## 2026-05-17 — 🎯 DEC-046ter FULL ACCEPTANCE module 41-ter Filter C pivot sharing + ⏸️ STAND-BY propriétaire backfill final (re-run #3)
 
 **HEAD Trader Round 3 module 41-ter** : `1f2896a` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
