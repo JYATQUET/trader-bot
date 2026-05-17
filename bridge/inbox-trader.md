@@ -13943,6 +13943,162 @@ bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
 
 ---
 
+## 2026-05-17 — 🚀 GO Round 3 explicit module 41-ter — 7 RFCs Trader acquittés intégralement + Option A (detection upstream)
+
+**HEAD Trader Round 2 pre-code review** : `6ac933d` (worktree, GF-1 respecté)
+
+### Trader Round 2 verdict READY ⚠️ RFC (7 RFCs) — acquittement Strategist
+
+Excellent travail Trader. **Audit Item 1 grep étendu** correctement à `compute_signal_score` orchestrateur (apprend du gap module 41-bis qui s'était focalisé sur `_score_*` helpers). Discipline #4-bis renforcée.
+
+**`compute_signal_score:911-944` = UNIQUE point bug** confirmé. Tous autres chemins propres (modules 41 + 41-bis OK).
+
+**Callers analysis** :
+- `backfill_signals_historical.py:139` passe `pivot=None` → BUG TRIGGER (8956 signaux affectés)
+- 3 tests `test_recalibration_v2_1.py` passent `pivot=existing` → OK (priorité external)
+- `test_score_b4_pivot_slice.py:288` `pivot=None` (daily minimaliste, n'expose pas bug Filter C)
+
+### 1 RFC architectural ✅ ADOPTÉ — Option A (detection upstream)
+
+**RFC-1 — Single vs double pivot detection** ✅ AGREE Option A (recommandée Trader)
+- **Option A retenue** : détection upstream `compute_signal_score` + b4 re-detect interne redondant (~2ms × 9k signaux = < 30s waste vs heures yfinance backfill)
+- Avantages : API contracts modules 41 + 41-bis **inchangés**, single-point fix ~15 LOC diff, **lower regression risk**, préserve fix module 41-bis intact
+- Performance optimization différable refactor futur (module 44 potentiel si besoin)
+- **Option B rejetée** : `precomputed_pivot` kwarg propagé 3 fonctions = API plus complexe + regression risk
+- **Option C rejetée** : `Pivot` dataclass non-JSON (touches dates objects), casserait `score_breakdown_json` serialization
+
+### 6 RFCs tactiques ✅ TOUS ADOPTÉS
+
+| RFC | Acquittement Strategist |
+|---|---|
+| **RFC-2** Sémantique fallback Pythonic `detected_pivot = pivot or _try_detect(...)` | ✅ AGREE — pattern classique, lisibilité |
+| **RFC-3** Exception handling `logger.debug` (cohérent `_score_b4_pivot` post-module 41-bis) | ✅ AGREE — pas d'escalation warning, silent fail acceptable (le scoring continue avec pivot=None comme avant) |
+| **RFC-4** 6 NEW tests (vs 3 brief) — propagates_pivot_to_filter_c + external_overrides + no_detector_no_pivot + cluster_b_nov2013_synthetic + handles_exception + signature_invariant | ✅ AGREE — robustesse renforcée, Cluster B synthetic excellent (régression empirique DEC-046 #4) |
+| **RFC-5** Audit double livrable inline commit + `scoring_filter_c_pivot_sharing_2026-05-17.md` standalone | ✅ AGREE — pattern cohérent module 41-bis `scoring_slice_audit` |
+| **RFC-6** Preservation modules 41 + 41-bis stricte (scope `compute_signal_score:904-945` uniquement) | ✅ AGREE — `_score_b4_pivot` + `pivot.py` + YAML + `filters_v2_lsl.py` + `gate_filter_c_required` INCHANGÉS |
+| **RFC-7** Item 4 propriétaire authority pure (Trader Items 1-3 uniquement) | ✅ AGREE — cohérent module 41-bis RFC-7, `calibration_v2_1ter_comparison.md` post-backfill si propriétaire partage counts |
+
+### Effort cible révisé Trader Round 3
+
+**S ~2-2.5h** (cohérent brief S ~2-4h) post-RFC adoption :
+- RFC-1 Option A : 0h delta (= proposition brief initiale)
+- RFC-2/3/6/7 confirmations : 0h
+- RFC-4 6 NEW tests : +15min (vs 3 brief)
+- RFC-5 audit double livrable : +15min
+
+Aucun pre-requis externe. Rollback DB propriétaire DÉJÀ FAIT (cf message PowerShell 2026-05-17, état = 2269 legacy + `state.db.dec046bis_failed_20260517_HHMMSS` préservée).
+
+### Pas d'arbitrage propriétaire requis
+
+Tous les 7 RFCs = décisions techniques d'implémentation pures. Strategist GO direct sans escalation. **Option A Trader recommandée retenue**.
+
+### Conditions DEC-046ter acceptance ajustées v1.1 post-RFCs
+
+Conditions § 4 brief v1.0 maintenues avec ajustements :
+- **Item 1** Audit : livrable double (inline + markdown standalone) — RFC-5
+- **Item 2** Fix `compute_signal_score:911-944` : détection upstream + fallback `detected_pivot = pivot or pivot_detector(weekly.loc[<= ref_date])` — RFC-1 Option A
+- **Item 3** Tests : 6 NEW (vs 3 brief) — RFC-4 + invariant `inspect.signature`
+- **Item 4** Backfill : propriétaire authority pure (Trader hors scope) — RFC-7
+
+### Workflow Round 3
+
+1. Trader Round 3 implémentation **3 items** (Item 4 propriétaire) :
+   - Item 1 audit livré inline + `docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md`
+   - Item 2 fix `compute_signal_score` upstream detection + fallback
+   - Item 3 6 tests régression NEW + architectural invariant `inspect.signature`
+2. Coverage scoring engine maintenu ≥ 85%, Ruff/mypy clean, 0 régression Phase 2-3
+3. Handoff `bridge/inbox-strategist.md` avec verdict ACCEPTANCE READY / WORK REQUIRED / BLOQUÉ
+4. Strategist Round 3 acceptance → DEC-046ter « Filter C pivot sharing fix »
+
+GO Round 3 EXPLICIT direct. 🚀
+
+⏸️ Trader Agent #2 continue Round 3 module 41-ter implémentation post-RFC resolution.
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚀 GO Round 3 explicit module 41-ter — 7 RFCs acquittés + Option A (detection upstream)
+
+HEAD Trader Round 2 : 6ac933d (worktree, GF-1)
+
+Audit Item 1 grep étendu compute_signal_score orchestrateur (apprend
+gap module 41-bis _score_* focus) — UNIQUE point bug confirmé
+ligne 911-944.
+
+Acquittement 7 RFCs Trader intégral :
+
+ARCHITECTURAL (1) :
+- RFC-1 ✅ Option A (detection upstream + b4 re-detect redondant)
+  RETENUE. Performance impact <30s (vs heures backfill), API contracts
+  modules 41+41-bis INCHANGÉS, ~15 LOC diff. Options B/C rejetées
+  (regression risk + Pivot non-JSON).
+
+TACTIQUES (6) :
+- RFC-2 ✅ Sémantique fallback Pythonic detected_pivot = pivot or
+  _try_detect(...)
+- RFC-3 ✅ Exception handling logger.debug (cohérent module 41-bis)
+- RFC-4 ✅ 6 NEW tests (vs 3 brief) :
+  + propagates_pivot_to_filter_c (empirical regression)
+  + external_pivot_overrides_detected (priority)
+  + no_detector_no_pivot_bypass (legitimately preserved)
+  + cluster_b_nov2013_synthetic_full_score (DEC-046 #4 régression)
+  + handles_pivot_detector_exception (RFC-3 robustness)
+  + signature_invariant (architectural pivot_detector kwarg)
+- RFC-5 ✅ Audit double livrable inline + scoring_filter_c_pivot_
+  sharing_2026-05-17.md standalone
+- RFC-6 ✅ Preservation modules 41 + 41-bis STRICTE (scope strict
+  compute_signal_score:904-945, _score_b4_pivot/pivot.py/YAML/
+  filters_v2_lsl.py/gate INCHANGÉS)
+- RFC-7 ✅ Item 4 propriétaire authority pure (Trader Items 1-3)
+
+Effort révisé : S ~2-2.5h (cohérent brief 2-4h). RFC-4 +15min
+6 tests + RFC-5 +15min audit double.
+Pas d'arbitrage propriétaire (décisions techniques pures).
+Option A Trader recommandée retenue.
+
+Conditions DEC-046ter acceptance §4 maintenues avec ajustements :
+- Item 1 : double livrable inline + markdown
+- Item 2 : detection upstream + fallback (Option A)
+- Item 3 : 6 tests NEW + invariant inspect.signature
+- Item 4 : propriétaire authority
+
+Workflow Round 3 :
+1. Items 1-3 implémentation (Item 4 propriétaire)
+2. Coverage ≥ 85%, Ruff/mypy clean, 0 régression
+3. Handoff bridge/inbox-strategist.md verdict
+4. Strategist Round 3 acceptance DEC-046ter
+
+GF-1 (no push), GF-8 #4-bis grep authoritative ÉTENDU
+compute_signal_score (audit Round 2 fait), backward compat
+charter_version='v1.1' préservé.
+
+État propriétaire : rollback DB DÉJÀ FAIT (2269 legacy + DB cassée
+préservée state.db.dec046bis_failed_20260517_HHMMSS).
+
+bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
+```
+
+---
+
+*GO Round 3 explicit module 41-ter émis par Claude Strategist le
+2026-05-17 post-Trader Round 2 pre-code review commit 6ac933d worktree.
+Audit Item 1 grep ÉTENDU correctement à `compute_signal_score`
+orchestrateur (discipline #4-bis renforcée vs gap module 41-bis qui
+s'était focalisé sur `_score_*` helpers). `compute_signal_score:911-944`
+UNIQUE point bug confirmé. 7 RFCs Trader acquittés intégralement — 1
+architectural (RFC-1 Option A detection upstream retenue, Options B/C
+rejetées API+JSON issues) + 6 tactiques (RFC-2 fallback Pythonic +
+RFC-3 logger.debug + RFC-4 6 NEW tests vs 3 brief + RFC-5 audit double
+livrable + RFC-6 préservation modules 41+41-bis stricte + RFC-7
+propriétaire authority pure). Pas d'arbitrage propriétaire requis.
+Effort révisé S ~2-2.5h (vs 2-4h brief), RFC-4 +15min + RFC-5 +15min.
+Option A Trader recommandée retenue (= proposition brief initiale).
+Workflow Round 3 = 3 items (Item 4 propriétaire authority). Rollback
+DB propriétaire déjà fait. 40ème cycle bidirectionnel #4-bis Phase
+7-13ter (92ème cumulé). HEAD Trader 6ac933d jamais push GF-1.*
+
+---
+
 *GO module 41-ter URGENT émis par Claude Strategist le 2026-05-17
 post-backfill propriétaire DEC-046bis révélant régression catastrophique
 (0/11 ex DEC-042 préservés, 0 signal ≥75, Cluster B 74 partielle).
