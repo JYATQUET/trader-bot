@@ -59,6 +59,17 @@ charter_v2_lsl:
       trend_duration_min_weeks: 13   # ~3 mois Boik
       trend_gain_min_pct: 0.05       # source: empirical 11 exemples Jean-Yves (assoupli 0.30→0.15→0.05 capt ATOSS/Hypoport/Lotus slow burn)
       max_overlap_ratio: 0.9         # source: Jean-Yves screening permissif (assoupli 0.6→0.8→0.9)
+      # source: DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3
+      # brief module 44). Convention LSL : zone ascendante établie sur
+      # N sem AVANT le début pattern (vs "récupération post-bear-trap").
+      # Cas brief : JEN.BR 2021-06-18 crash 36€ → 19€ mars 2020 puis
+      # remontée à 30€ valide pré-DEC-050 b1 gain ≥ 15% + sma_ok à tort.
+      # Post-DEC-050 : numpy.polyfit deg=1 (fallback scipy non requis) +
+      # max_pre_pattern_drawdown excluant post-crash (drawdown ~47% > 30%
+      # → rejet). pre_pattern_uptrend_weeks: 0 désactive (compat legacy).
+      pre_pattern_uptrend_weeks: 12
+      min_slope_pct_per_week: 0.005       # +0.5%/sem mini
+      max_pre_pattern_drawdown_pct: 0.30  # exclus post-crash recovery
 
     # B2 — Personnalite (critere 1 LSL) — NOUVEAU vs v1.1
     b2_personnalite:
@@ -96,6 +107,22 @@ charter_v2_lsl:
       ushape_rim_equality_pct: 0.05            # source: DEC-047bis (left_rim ≈ right_rim ± 5%)
       ushape_cup_bottom_min_position: 0.30     # source: DEC-047bis (cup_bottom middle 30%-70%)
       ushape_cup_bottom_max_position: 0.70     # source: DEC-047bis
+      # source: DEC-050 module 44 / RFC-1 — anse (handle) detector +
+      # side-fix F3. Bug #1 brief : TA = Tasse-ET-Anse Miss_Monde p.7,
+      # le _is_ta_ushape pré-DEC-050 ne validait que la tasse sans la
+      # poignée finale. _is_ta_handle_present scan une mini-base 2-6
+      # sem près de la lèvre droite pré-BO. Kill-switch defensive
+      # ta_handle_required: true (chartiste-fidèle) ; toggle false
+      # disponible escape hatch Round 3.1 propriétaire over-rejection.
+      # Cas brief : HYQ.DE 2016-05-27 (tasse-sans-anse) → AMBIGUOUS.
+      # Side-fix F3 : zone grise drawdown∈(0.10, 0.18) sans U-shape →
+      # AMBIGUOUS au lieu de "TA lenient" (cas AOF.DE 2025-06-06
+      # verdict propriétaire "ni TA ni TB").
+      ta_handle_required: true
+      ta_handle_min_weeks: 2
+      ta_handle_max_weeks: 6
+      ta_handle_rim_proximity_pct: 0.05        # 5% sous rim droite OK
+      ta_handle_max_range_pct: 0.12            # plage anse max 12%
 
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:
@@ -280,6 +307,23 @@ charter_v2_lsl:
       TA: 16        # Tasse & Anse — tasse longue + anse 4-8w (Cluster C COR.LS = 16w avec gaps)
       AMBIGUOUS: 8  # Fallback conservateur
       default: 8    # Signaux pre-DEC-047 sans pattern_type
+
+  # ---------------------------------------------------------------------------
+  # BREAKOUT VALIDATION (DEC-050 module 44 / RFC-2) — rim recovery pré-BO.
+  # Bug #2 brief module 44 : convention LSL Miss_Monde p.7 exige que la
+  # lèvre droite revienne près du pivot (= début zone ascendante) et
+  # forme une mini-base 2-6 sem AVANT le breakout. Sans cette validation,
+  # n'importe quel rebound post-cup_bottom devient un BO TA faussement.
+  # Cas brief : PPC 2014-03-14 pivot 17.52€, lèvre droite ~17.0€
+  # (50¢ en-dessous), puis BO direct à 19.14€ sans mini-base anse.
+  # Si _validate_rim_recovery() retourne False → compute_signal_score
+  # downgrade pattern_type → AMBIGUOUS (cohérent RFC-1 chartiste-fidèle).
+  # Kill-switch defensive rim_recovery_required: true par défaut.
+  # ---------------------------------------------------------------------------
+  breakout_validation:
+    rim_recovery_required: true
+    rim_recovery_pre_bo_weeks: 3       # 3 sem mini-base pré-BO
+    rim_recovery_tolerance_pct: 0.03   # 3% sous pivot OK
 
 # =============================================================================
 # NOTE : raw payload preserved for backward-compat read by

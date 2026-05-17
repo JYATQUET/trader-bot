@@ -591,17 +591,136 @@ def _is_ta_ushape(
     return drawdown >= cfg.ta_min_drawdown
 
 
+def _is_ta_handle_present(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    cfg: Any,
+) -> bool:
+    """DEC-050 module 44 / RFC-1 — TA handle (anse) discriminant.
+
+    Convention chartiste LSL Miss_Monde p.7 : TA = Tasse-ET-Anse. Pré-
+    DEC-050 le détecteur ne validait que la tasse (cf. ``_is_ta_ushape``)
+    sans exiger la poignée finale. Bug #1 brief module 44 : HYQ.DE
+    2016 (U-shape jan-juin + BO vertical 27-05 sans anse) faussement
+    classifié TA. Le handle scan une mini-base 2-6 sem près de la lèvre
+    droite pré-BO :
+
+    1. Slice ``post_cup`` = barres après ``cup_bottom_idx`` (descente
+       U-shape OK, on cherche l'anse dans la phase remontée).
+    2. ``tail`` = derniers ``ta_handle_max_weeks`` barres pré-ref_date.
+       Doit contenir ≥ ``ta_handle_min_weeks`` barres (sinon pas assez
+       d'historique pour une anse propre).
+    3. Mini-base : ``(tail_high - tail_low) / tail_high
+       < ta_handle_max_range_pct`` (plage anse contenue).
+    4. Proximité rim droite : ``tail_high ≥ right_rim *
+       (1 - ta_handle_rim_proximity_pct)`` (l'anse doit toucher la
+       lèvre droite, pas être 20% sous).
+
+    Kill-switch defensive ``ta_handle_required: true`` par défaut
+    (chartiste-fidèle). Toggle ``false`` disponible YAML pour escape
+    hatch Round 3.1 propriétaire si over-rejection constatée empirique.
+
+    Returns ``True`` si tous critères satisfaits ; ``False`` sinon
+    (cas brief : HYQ.DE 2016-05-27 → False, AOF.DE 2025-06-06 → False).
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    if len(sub) < lookback + 5:
+        return False
+    window = sub.tail(lookback)
+    if len(window) < cfg.ta_handle_min_weeks + 1:
+        return False
+
+    third = max(1, len(window) // 3)
+    right_third = window.iloc[-third:]
+    right_rim = float(right_third["high"].max())
+    if right_rim <= 0:
+        return False
+
+    cup_bottom_idx = int(window["low"].argmin())
+    post_cup = window.iloc[cup_bottom_idx + 1:]
+    if len(post_cup) < cfg.ta_handle_min_weeks:
+        return False
+
+    tail = post_cup.tail(cfg.ta_handle_max_weeks)
+    if len(tail) < cfg.ta_handle_min_weeks:
+        return False
+
+    tail_high = float(tail["high"].max())
+    tail_low = float(tail["low"].min())
+    if tail_high <= 0:
+        return False
+
+    handle_range = (tail_high - tail_low) / tail_high
+    if handle_range > cfg.ta_handle_max_range_pct:
+        return False
+
+    return tail_high >= right_rim * (1.0 - cfg.ta_handle_rim_proximity_pct)
+
+
+def _validate_rim_recovery(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot: Pivot | None,
+    cfg: Any,
+) -> bool:
+    """DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+
+    Convention LSL Miss_Monde p.7 : la lèvre droite doit revenir près
+    du pivot (= début zone ascendante) et former une mini-base de
+    ``rim_recovery_pre_bo_weeks`` AVANT le breakout. Sans cette
+    validation, n'importe quel rebound post-cup_bottom devient un
+    BO TA faussement.
+
+    Algorithme :
+    1. Slice ``[ref_date - pre_bo_weeks, ref_date)`` — EXCLUS la barre
+       BO elle-même (ref_date) car on évalue le rim AVANT cassure.
+    2. ``max_close_pre_bo = max(close)`` sur le slice.
+    3. PASS si ``max_close_pre_bo >= pivot.value *
+       (1 - rim_recovery_tolerance_pct)`` (tolérance défaut 3%).
+
+    FAIL-CLOSED si ``pivot is None`` (pas de pivot = pas de rim
+    recovery possible — cohérent FAIL-CLOSED earnings CLAUDE.md).
+
+    Cas brief : PPC 2014-03-14 pivot 17.52€, lèvre droite ~17.0€
+    (~3% en-dessous, dépend de la tolérance YAML) puis BO direct
+    à 19.14€ → False expected (downgrade AMBIGUOUS).
+
+    Returns ``True`` si rim recovery satisfaite ; ``False`` sinon
+    (downstream : ``compute_signal_score`` downgrade pattern_type
+    AMBIGUOUS).
+    """
+    if pivot is None or pivot.value <= 0:
+        return False
+    sub = weekly.loc[weekly.index <= ref_date]
+    pre_bo_weeks = cfg.rim_recovery_pre_bo_weeks
+    tolerance = cfg.rim_recovery_tolerance_pct
+    if pre_bo_weeks <= 0:
+        return True  # disabled — equivalent to "always pass"
+    if len(sub) < pre_bo_weeks + 1:
+        return False
+    # Slice [ref_date - pre_bo_weeks, ref_date) — EXCLUS ref_date.
+    slice_pre_bo = sub["close"].iloc[-(pre_bo_weeks + 1):-1]
+    if len(slice_pre_bo) == 0:
+        return False
+    max_close_pre_bo = float(slice_pre_bo.max())
+    return max_close_pre_bo >= pivot.value * (1.0 - tolerance)
+
+
 def _detect_pattern_type(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any,
 ) -> _PatternTypeDetection:
     """Detect TA (Tasse & Anse) vs TB (Tight Base) on consolidation window.
 
     DEC-047bis module 42-bis / RFC-3 — U-shape discriminant first (TA
-    priority), threshold-based fallback. U-shape discriminant is
-    a chartiste-fidèle structural check (rim equality + cup_bottom
-    middle position) that overrides the simple drawdown threshold
-    decision (insufficient for Cluster A jan 2012 misclassif TB → TA
-    post-module 42 simple tuning).
+    priority), threshold-based fallback.
+
+    DEC-050 module 44 / RFC-1 — TA = U-shape AND handle present (Bug #1
+    brief). Kill-switch ``ta_handle_required`` (default True) — quand
+    True, l'absence d'anse force AMBIGUOUS (pas TA lenient). Side-fix
+    F3 : la zone grise drawdown∈(tb_max, ta_min) sans U-shape retourne
+    désormais AMBIGUOUS au lieu de "TA lenient" (cas AOF.DE 2025 "ni
+    TA ni TB" type — pré-DEC-050 le code line 643 acceptait TA à tort).
     """
     sub = weekly.loc[weekly.index <= ref_date]
     lookback = cfg.consolidation_lookback_weeks
@@ -623,24 +742,42 @@ def _detect_pattern_type(
         )
     drawdown = (pre_high - cons_low) / pre_high
 
-    # DEC-047bis RFC-3 — U-shape discriminant first (TA priority).
-    # Cluster B (drawdown ~10 % TB threshold) + U-shape false →
-    # preserved TB (protection DEC-046 #4 obligatoire).
+    # DEC-047bis RFC-3 + DEC-050 RFC-1 — U-shape priority + handle gate.
+    # TA = U-shape AND handle present (Miss_Monde p.7). Kill-switch
+    # ta_handle_required (default True) — quand False, le handle check
+    # est skip (escape hatch Round 3.1 over-rejection propriétaire).
     if _is_ta_ushape(weekly, ref_date, cfg):
+        handle_required = getattr(cfg, "ta_handle_required", True)
+        if (not handle_required) or _is_ta_handle_present(
+            weekly, ref_date, cfg,
+        ):
+            return _PatternTypeDetection(
+                pattern_type="TA",
+                max_drawdown=drawdown,
+                pre_consolidation_high=pre_high,
+                consolidation_low=cons_low,
+            )
+        # U-shape OK mais anse absente — downgrade AMBIGUOUS (cas Bug #1
+        # HYQ.DE 2016-05-27 type tasse-sans-anse).
         return _PatternTypeDetection(
-            pattern_type="TA",
+            pattern_type="AMBIGUOUS",
             max_drawdown=drawdown,
             pre_consolidation_high=pre_high,
             consolidation_low=cons_low,
         )
 
-    # Existing threshold-based fallback.
+    # Threshold-based fallback (DEC-050 RFC-1 side-fix F3 : zone grise
+    # → AMBIGUOUS au lieu de TA lenient).
     if drawdown >= cfg.ta_min_drawdown:
         pattern = "TA"
     elif drawdown <= cfg.tb_max_drawdown:
         pattern = "TB"
     else:
-        pattern = "TA"  # ambiguous zone → accept as TA (more lenient)
+        # DEC-050 RFC-1 side-fix F3 — zone grise (entre tb_max et
+        # ta_min) sans U-shape → AMBIGUOUS chartiste-fidèle (cas
+        # AOF.DE 2025-06-06 verdict propriétaire "ni TA ni TB").
+        # Pré-DEC-050 : pattern = "TA"  # lenient (Bug #1 contributeur).
+        pattern = "AMBIGUOUS"
     return _PatternTypeDetection(
         pattern_type=pattern,
         max_drawdown=drawdown,

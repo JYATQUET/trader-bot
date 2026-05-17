@@ -158,6 +158,17 @@ class FilterBV2LslB1TrendConfig(_BaseModel):
     trend_duration_min_weeks: int = 13
     trend_gain_min_pct: float = 0.30
     max_overlap_ratio: float = 0.6
+    # DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3 brief).
+    # Convention LSL : zone ascendante établie sur N sem AVANT le début
+    # pattern (vs "récupération post-bear-trap"). Cas brief JEN.BR 2021 :
+    # crash 36€ → 19€ mars 2020 puis remontée à 30€ valide pré-DEC-050
+    # b1 gain ≥ 15% + sma_ok à tort. Post-DEC-050 : linregress slope
+    # (numpy.polyfit deg=1 fallback scipy) + max_pre_pattern_drawdown
+    # excluant post-crash recovery (drawdown ~47% > 30% → rejet).
+    # ``pre_pattern_uptrend_weeks: 0`` désactive (compat legacy callers).
+    pre_pattern_uptrend_weeks: int = 12
+    min_slope_pct_per_week: float = 0.005          # +0.5%/sem mini
+    max_pre_pattern_drawdown_pct: float = 0.30     # exclus crash ≥ 30%
 
 
 class FilterBV2LslB2PersonnaliteConfig(_BaseModel):
@@ -195,6 +206,20 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
     ushape_rim_equality_pct: float = 0.05
     ushape_cup_bottom_min_position: float = 0.30
     ushape_cup_bottom_max_position: float = 0.70
+    # DEC-050 module 44 / RFC-1 — anse (handle) detector + side-fix F3.
+    # source: brief module 44 §1 Bug #1 + LSL Miss_Monde p.7 convention
+    # TA = Tasse-ET-Anse. Pre-DEC-050 le _is_ta_ushape ne validait que
+    # la tasse (rim + cup_bottom + drawdown) sans exiger la poignée
+    # finale. Le _is_ta_handle_present add-on scan une mini-base 2-6
+    # sem près de la lèvre droite pré-BO (range/max < 12% + tail_high
+    # ≥ right_rim * (1 - rim_proximity)). Kill-switch defensive
+    # ta_handle_required: true par défaut, false toggle YAML pour
+    # escape hatch over-rejection Round 3.1 propriétaire.
+    ta_handle_required: bool = True
+    ta_handle_min_weeks: int = 2
+    ta_handle_max_weeks: int = 6
+    ta_handle_rim_proximity_pct: float = 0.05
+    ta_handle_max_range_pct: float = 0.12
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):
@@ -374,6 +399,31 @@ class ScoringConfig(_BaseModel):
     levels: ScoringLevelsConfig = ScoringLevelsConfig()
 
 
+class BreakoutValidationConfig(_BaseModel):
+    """v2.0 LSL — Breakout validation (rim recovery pré-BO).
+
+    DEC-050 module 44 / RFC-2 — Bug #2 brief : convention LSL exige
+    que la lèvre droite revienne près du pivot (= début zone
+    ascendante) et forme une mini-base ``rim_recovery_pre_bo_weeks``
+    AVANT le breakout. Sans cette validation, n'importe quel rebound
+    post-cup_bottom est faussement BO TA.
+
+    Cas brief : PPC 2014-03-14 pivot 17.52€, lèvre droite ~17.0€
+    (50¢ en-dessous, > tolerance 3%), puis BO direct à 19.14€ sans
+    mini-base anse. Post-DEC-050 : ``_validate_rim_recovery`` retourne
+    False → ``compute_signal_score`` downgrade ``pattern_type``
+    AMBIGUOUS (cohérent RFC-1 chartiste-fidèle).
+
+    Kill-switch defensive ``rim_recovery_required: true`` par défaut
+    (chartiste-fidèle). Toggle False disponible YAML escape hatch
+    Round 3.1 propriétaire si over-rejection légitimes constatée.
+    """
+
+    rim_recovery_required: bool = True
+    rim_recovery_pre_bo_weeks: int = 3
+    rim_recovery_tolerance_pct: float = 0.03
+
+
 class ClusterDedupConfig(_BaseModel):
     """v2.0 LSL-faithful charter — déduplication clusters temporels.
 
@@ -415,6 +465,8 @@ class CharterV2LslConfig(_BaseModel):
     scoring: ScoringConfig | None = None
     # DEC-049 module 43 / RFC-3 — déduplication clusters temporels.
     cluster_dedup: ClusterDedupConfig = ClusterDedupConfig()
+    # DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+    breakout_validation: BreakoutValidationConfig = BreakoutValidationConfig()
 
 
 # --- FILTER C -------------------------------------------------------------

@@ -147,11 +147,17 @@ class TestTS2B1TrendGrading:
         assert b1.score == 0
 
     def test_ts2_b1_gain_medium(self, config_v2: StrategyConfig) -> None:
-        """+10% over 13 weeks but with SMA20>SMA50 → 5/10."""
+        """+10% over 13 weeks but with SMA20>SMA50 → 5/10.
+
+        DEC-050 module 44 / RFC-3 — warmup ramp 60→100 ajouté
+        (slope ~0.77%/w > 0.5%/w threshold) pour satisfaire le
+        pre-pattern uptrend gate ajouté au b1. Sans cette rampe le
+        gate rejette correctement (post-crash recovery type, cf.
+        cas brief JEN.BR 2021).
+        """
         n = 80
-        # Long flat warmup then small ramp last 13 weeks to land in 5-15%
         closes = np.concatenate([
-            np.full(n - 14, 100.0),
+            np.linspace(60.0, 100.0, n - 14),
             np.linspace(100.0, 110.0, 14),
         ])
         weekly = _make_weekly(closes)
@@ -165,10 +171,14 @@ class TestTS2B1TrendGrading:
         assert b1.score == 5
 
     def test_ts2_b1_gain_high(self, config_v2: StrategyConfig) -> None:
-        """+30% over 13 weeks → 10/10."""
+        """+30% over 13 weeks → 10/10.
+
+        DEC-050 module 44 / RFC-3 — warmup ramp 60→100 ajouté pour
+        satisfaire le pre-pattern uptrend gate (cohérent _medium test).
+        """
         n = 80
         closes = np.concatenate([
-            np.full(n - 14, 100.0),
+            np.linspace(60.0, 100.0, n - 14),
             np.linspace(100.0, 130.0, 14),
         ])
         weekly = _make_weekly(closes)

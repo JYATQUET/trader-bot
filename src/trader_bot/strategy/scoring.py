@@ -12,7 +12,11 @@ consommateurs scoring (signals persistence, dashboard endpoints,
 backfill script). PAS de dispatcher interne dans ``filters.py``.
 
 Pondération : Filter B 60 pts + Filter C 30 pts + Filter D 10 pts +
-bonus/malus ±10 pts → score_total clampé [0, 110].
+bonus/malus ±10 pts → score_total clampé [0, ``scoring.total_max``]
+(default 100, lu depuis YAML — DEC-050 module 44 / RFC-4 fix Bug #4 :
+pré-DEC-050 le clamp hardcodé était 110 alors que YAML
+``scoring.total_max: 100`` était ignoré, d'où 9 racines DB legacy
+103-105 affichées "103/100" trompeur).
 
 Niveaux : ≥ 90 quasi-parfaite, 75-89 bonne, 60-74 partielle, < 60 faible.
 """
@@ -23,12 +27,14 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from trader_bot.strategy.config import ScoringConfig, StrategyConfig
 from trader_bot.strategy.filters_v2_lsl import (
     _detect_pattern_type,
     _v2_cfg,
+    _validate_rim_recovery,
 )
 from trader_bot.strategy.pattern_dates import (
     AnnotationDates as _AnnotationDatesFromPatternDates,
@@ -266,6 +272,23 @@ def _score_b1_trend(
     """Score b1 0/5/10 based on gain over trend_duration_min_weeks.
 
     Brief §3.2 : <5% → 0 / 5-15% → max/2 / >15% → max.
+
+    DEC-050 module 44 / RFC-3 — b1 reinforcement (Bug #3 brief).
+    Le brief module 44 §2 Item 5 référence cette fonction comme
+    ``_score_b1_zone_ascendante`` ; le nom réel ``_score_b1_trend``
+    est conservé (alignement Strategist GO Round 3 — cohérence
+    anglaise + concision + 0 impact externe car appelée uniquement
+    depuis ``compute_signal_score``).
+
+    NEW (DEC-050) : avant le scoring final gain-based, on valide la
+    zone ascendante pré-pattern sur ``pre_pattern_uptrend_weeks``
+    (default 12). REJET si slope (numpy.polyfit deg=1) < seuil
+    ``min_slope_pct_per_week`` OU drawdown pré-pattern >
+    ``max_pre_pattern_drawdown_pct`` (exclus post-crash recovery
+    type JEN.BR 2021 = 36→19→30€ avec drawdown 47%).
+
+    ``pre_pattern_uptrend_weeks: 0`` désactive le renforcement
+    (compat legacy callers / tests fixture v1.1 pre-DEC-050).
     """
     sub = weekly.loc[weekly.index <= ref_date]
     duration = cfg.trend_duration_min_weeks
@@ -286,6 +309,56 @@ def _score_b1_trend(
         return 0, {"gain_pct": gain, "sma_ok": False}, (
             f"SMA20 not above SMA50 (gain {gain * 100:.1f}%)"
         )
+
+    # DEC-050 module 44 / RFC-3 — pre-pattern uptrend gate.
+    pre_weeks = int(getattr(cfg, "pre_pattern_uptrend_weeks", 0))
+    if pre_weeks > 0 and len(sub) >= duration + pre_weeks + 1:
+        pattern_start_idx = -(duration + 1)
+        slice_pre = sub["close"].iloc[
+            pattern_start_idx - pre_weeks: pattern_start_idx + 1
+        ]
+        if len(slice_pre) >= 2:
+            x = np.arange(len(slice_pre), dtype=float)
+            y = slice_pre.to_numpy(dtype=float)
+            slope, _intercept = np.polyfit(x, y, 1)
+            mean_price = float(slice_pre.mean())
+            slope_pct = (
+                float(slope) / mean_price if mean_price > 0 else 0.0
+            )
+            min_slope = float(
+                getattr(cfg, "min_slope_pct_per_week", 0.0),
+            )
+            if slope_pct < min_slope:
+                return 0, {
+                    "gain_pct": gain,
+                    "sma_ok": True,
+                    "slope_pct_per_week": slope_pct,
+                    "pre_pattern_uptrend_weeks": pre_weeks,
+                }, (
+                    f"no pre-pattern uptrend (slope "
+                    f"{slope_pct * 100:.2f}%/w < "
+                    f"{min_slope * 100:.2f}%/w)"
+                )
+            max_close = float(slice_pre.max())
+            min_close = float(slice_pre.min())
+            if max_close > 0:
+                drawdown_pre = (max_close - min_close) / max_close
+                max_dd = float(
+                    getattr(
+                        cfg, "max_pre_pattern_drawdown_pct", 1.0,
+                    ),
+                )
+                if drawdown_pre > max_dd:
+                    return 0, {
+                        "gain_pct": gain,
+                        "sma_ok": True,
+                        "slope_pct_per_week": slope_pct,
+                        "drawdown_pre_pct": drawdown_pre,
+                    }, (
+                        f"post-crash recovery rejected "
+                        f"(drawdown {drawdown_pre * 100:.1f}% > "
+                        f"{max_dd * 100:.0f}%)"
+                    )
 
     if gain < 0.05:
         score = 0
@@ -891,7 +964,9 @@ def compute_signal_score(
         pivot_detector: callable for b4 scoring (used for touches count).
 
     Returns:
-        :class:`SignalScore` with score_total clamped to [0, 110].
+        :class:`SignalScore` with score_total clamped to
+        ``[0, scoring.total_max]`` (default 100, YAML-driven —
+        DEC-050 module 44 / RFC-4).
     """
     scoring = _resolve_scoring_cfg(config)
 
@@ -969,6 +1044,31 @@ def compute_signal_score(
     pattern = _detect_pattern_type(
         weekly, ref_date, v2.filter_b_pattern.b3_pattern_type,
     )
+
+    # DEC-050 module 44 / RFC-2 — rim recovery validator pré-BO.
+    # Bug #2 brief : convention LSL exige lèvre droite proche du pivot
+    # AVANT cassure (cas PPC 2014-03-14 pivot 17.52€, lèvre droite
+    # ~17.0€, puis BO direct 19.14€). Si rim recovery échoue,
+    # downgrade pattern_type → AMBIGUOUS (cohérent RFC-1 chartiste-
+    # fidèle, pas nouveau gate score=0). Bonus TA/TB ne s'appliquent
+    # plus (pattern_type AMBIGUOUS) + b3 scoring sera 0.
+    rim_cfg = getattr(v2, "breakout_validation", None)
+    rim_required = bool(getattr(rim_cfg, "rim_recovery_required", False))
+    if (
+        rim_required
+        and rim_cfg is not None
+        and detected_pivot is not None
+        and pattern.pattern_type in ("TA", "TB")
+        and not _validate_rim_recovery(
+            weekly, ref_date, detected_pivot, rim_cfg,
+        )
+    ):
+        pattern = pattern.__class__(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=pattern.max_drawdown,
+            pre_consolidation_high=pattern.pre_consolidation_high,
+            consolidation_low=pattern.consolidation_low,
+        )
     bb_cv = _compute_bb_width_cv(
         weekly, ref_date, v2.filter_b_pattern.b5_bb_stables,
     )
@@ -988,7 +1088,10 @@ def compute_signal_score(
     )
 
     raw_total = b.score + c_score + d.score + bonus_total - malus_total
-    raw_total_pre_gate = max(0, min(110, raw_total))
+    # DEC-050 module 44 / RFC-4 — cap YAML-driven (default 100, brief
+    # Bug #4). Pré-DEC-050 le clamp hardcodé était 110 (bonus ta_1bis 5
+    # + bonus tb_compression 5 = +10 ignorait scoring.total_max=100 YAML).
+    raw_total_pre_gate = max(0, min(scoring.total_max, raw_total))
 
     # DEC-046 module 41 / RFC-2 — Filter C obligatoire gate.
     # Quand Filter B passe (pattern OK : score_filter_b >= 30) mais
