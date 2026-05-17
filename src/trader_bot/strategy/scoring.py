@@ -952,11 +952,52 @@ def compute_signal_score(
     )
 
     raw_total = b.score + c_score + d.score + bonus_total - malus_total
-    score_total = max(0, min(110, raw_total))
+    raw_total_pre_gate = max(0, min(110, raw_total))
+
+    # DEC-046 module 41 / RFC-2 — Filter C obligatoire gate.
+    # Quand Filter B passe (pattern OK : score_filter_b >= 30) mais
+    # Filter C est nul (aucun BO realise : score_filter_c == 0) ET le
+    # score brut dépasserait le seuil ``bonne_opportunite`` (75),
+    # on injecte un CriterionScore négatif (visible breakdown JSON)
+    # qui clamp le score final au seuil ``partielle - 1`` du level
+    # enum, soit ``levels.bonne_opportunite - 1``.
+    gate_threshold = scoring.levels.bonne_opportunite  # 75 default
+    b_pass_threshold = 30  # half of Filter B max 60 — pattern formé
+    gate_criterion: CriterionScore | None = None
+    score_total = raw_total_pre_gate
+    if (
+        c_score == 0
+        and b.score >= b_pass_threshold
+        and raw_total_pre_gate >= gate_threshold
+    ):
+        gate_delta = -(raw_total_pre_gate - (gate_threshold - 1))
+        score_total = max(0, raw_total_pre_gate + gate_delta)
+        gate_criterion = CriterionScore(
+            name="gate_filter_c_required",
+            score=gate_delta,
+            max_score=0,
+            value={
+                "raw_total_pre_gate": raw_total_pre_gate,
+                "filter_c_score": c_score,
+                "filter_b_score": b.score,
+                "gate_threshold": gate_threshold,
+            },
+            reason=(
+                f"Filter C obligatoire pour score >= {gate_threshold} — "
+                f"aucun BO realise (filter_c=0/30), pattern formé "
+                f"(filter_b={b.score}/60). Downgrade {raw_total_pre_gate} "
+                f"-> {score_total} (partielle)."
+            ),
+        )
 
     level = _determine_level(score_total, scoring.levels)
 
-    breakdown = (*b.criteria, *c.criteria, *d.criteria, *bm_criteria)
+    breakdown_items: list[CriterionScore] = [
+        *b.criteria, *c.criteria, *d.criteria, *bm_criteria,
+    ]
+    if gate_criterion is not None:
+        breakdown_items.append(gate_criterion)
+    breakdown = tuple(breakdown_items)
 
     # DEC-045 module 40 v2.0 / RFC-1 — compute annotation dates from the
     # detected pivot's first/last touches (chartiste-fidèle vs naive

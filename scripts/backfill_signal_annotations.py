@@ -99,7 +99,7 @@ def _to_weekly(daily: pd.DataFrame) -> pd.DataFrame:
     return daily.resample("W-FRI").agg(rules).dropna()
 
 
-def main() -> int:  # noqa: PLR0915
+def main() -> int:  # noqa: PLR0912, PLR0915
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--db", default="state/signals_backfill.db",
@@ -179,6 +179,7 @@ def main() -> int:  # noqa: PLR0915
                 max_spread_pct=cfg_b4.max_spread_pct,
                 min_separation_weeks=cfg_b4.min_separation_weeks,
                 side="bullish",
+                min_pattern_weeks=cfg_b4.min_pattern_weeks,
             )
         except Exception as err:
             logger.debug("[{}] pivot detect raised: {}", ticker, err)

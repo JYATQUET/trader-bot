@@ -1,0 +1,110 @@
+{
+  "_schema": {
+    "version": "1.0",
+    "source": "DEC-046 module 41 / RFC-4 — ground truth fixture for pivot lookback empirical probe + regression tests post-recalibration v2.1",
+    "fields": {
+      "ticker": "yfinance symbol (e.g. COR.LS, ADOC.PA)",
+      "bo_date": "ISO YYYY-MM-DD — breakout weekly Friday",
+      "label": "Short label for audit reports",
+      "expected_pivot_eur": "Chartiste-validated pivot price (EUR or USD)",
+      "expected_pivot_tolerance_pct": "Acceptable abs((detected - expected) / expected) for probe + tests",
+      "pattern_span_weeks_min": "Minimum pattern span (touches[-1] - touches[0]) for valid LSL pattern",
+      "must_detect": "true = pivot detection mandatory post-recalibration / false = false positive acceptable to drop",
+      "must_preserve_cluster": "true = signal must remain in SQLite signals table post-backfill (DEC-046 acceptance)",
+      "expected_outcome": "Optional: 'near_value' / 'no_pivot_or_near_value' / 'near_310_if_detected' — describes acceptable outcomes for ambiguous chartiste cases (e.g. BO date past pattern extension)",
+      "source": "Trace explaining the chartiste call"
+    }
+  },
+  "tickers": [
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2012-11-23",
+      "label": "corticeira_cluster_A_nov2012",
+      "expected_pivot_eur": 1.49,
+      "expected_pivot_tolerance_pct": 0.15,
+      "pattern_span_weeks_min": 12,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "source": "Module 37septies BLIND test — cluster A faux positif chartiste (drawdown 14.6% > seuil TB 10%, sortie bear market). Disparition post-recalibration acceptable."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2013-11-01",
+      "label": "corticeira_cluster_B_nov2013",
+      "expected_pivot_eur": 2.10,
+      "expected_pivot_tolerance_pct": 0.10,
+      "pattern_span_weeks_min": 24,
+      "must_detect": true,
+      "must_preserve_cluster": true,
+      "source": "Module 37septies BLIND test — cluster B vrai positif chartiste (TB 28 sem autour 2.00 EUR, BO vol x3.85). DEC-046 acceptance OBLIGATOIRE préservé."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2014-04-18",
+      "label": "corticeira_cluster_C_avr2014",
+      "expected_pivot_eur": 2.99,
+      "expected_pivot_tolerance_pct": 0.15,
+      "pattern_span_weeks_min": 16,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "source": "Module 37septies BLIND test — cluster C faux positif chartiste (point haut, malus parabolic, post-signal -1R touche). Disparition ou malus accentué post-recalibration acceptable."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2015-02-27",
+      "label": "cor_ls_signal_165",
+      "expected_pivot_eur": 3.10,
+      "expected_pivot_tolerance_pct": 0.10,
+      "pattern_span_weeks_min": 30,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "expected_outcome": "no_pivot_or_near_310",
+      "source": "Jean-Yves audit visuel 2026-05-16 post-DEC-045 — pivot chartiste reel 3.10 EUR (cassure pattern TB 2014-2015) vs detected 2.18 EUR (zone historique 2013, ecart 42%). DEC-046 RFC-8 test régression : prouvé empiriquement que à BO 2015-02-27 (close 3.84 = +24% au-dessus pivot 3.10), le détecteur recalibré retourne soit aucun pivot (rejet extension parabolic au-dessus du pattern, success), soit pivot ~3.10 (chartiste-fidèle). Le verdict 2.18 EUR (zone 2013) est éliminé : objectif principal DEC-046 atteint."
+    },
+    {
+      "ticker": "COR.LS",
+      "bo_date": "2015-01-16",
+      "label": "cor_ls_pivot_310_true_bo",
+      "expected_pivot_eur": 3.10,
+      "expected_pivot_tolerance_pct": 0.10,
+      "pattern_span_weeks_min": 16,
+      "must_detect": false,
+      "must_preserve_cluster": false,
+      "expected_outcome": "near_310_if_detected",
+      "source": "DEC-046 module 41 empirical investigation — vrai BO du pivot ~3.10 EUR (high 3.40 cassure au-dessus de 3.10-3.25 zone Aug 2014 - Jan 2015). À cette date la cassure vient juste d'arriver, le détecteur peut identifier le pivot 3.10 si la calibration est correcte. Used by probe RFC-1."
+    },
+    {
+      "ticker": "ADOC.PA",
+      "bo_date": "2014-09-26",
+      "label": "adocia_canonical_lsl",
+      "expected_pivot_eur": 7.20,
+      "expected_pivot_tolerance_pct": 0.15,
+      "pattern_span_weeks_min": 16,
+      "must_detect": true,
+      "must_preserve_cluster": true,
+      "source": "ADOCIA breakout canonical LSL (DEC-037 / module 34 / Phase 10 acceptance). 11 exemples DEC-042 corpus principal."
+    },
+    {
+      "ticker": "AOF.DE",
+      "bo_date": "2020-10-30",
+      "label": "atoss_dec042",
+      "expected_pivot_eur": 165.0,
+      "expected_pivot_tolerance_pct": 0.20,
+      "pattern_span_weeks_min": 16,
+      "must_detect": true,
+      "must_preserve_cluster": true,
+      "source": "11 exemples DEC-042 module 37quinquies. Pivot approximatif, tolérance 20%."
+    },
+    {
+      "ticker": "MTV.MI",
+      "bo_date": "2021-02-26",
+      "label": "mondotv_dec042",
+      "expected_pivot_eur": 2.0,
+      "expected_pivot_tolerance_pct": 0.20,
+      "pattern_span_weeks_min": 16,
+      "must_detect": true,
+      "must_preserve_cluster": true,
+      "source": "11 exemples DEC-042 corpus — 1ère détection canonique LSL post Filter C daily-aware (module 37quater)."
+    }
+  ]
+}

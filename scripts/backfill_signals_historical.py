@@ -82,6 +82,7 @@ def _make_bullish_pivot_detector(
                 max_spread_pct=cfg_b4.max_spread_pct,
                 min_separation_weeks=cfg_b4.min_separation_weeks,
                 side="bullish",
+                min_pattern_weeks=cfg_b4.min_pattern_weeks,
             )
         except Exception as err:
             logger.debug("pivot detector raised: {}", err)
