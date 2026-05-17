@@ -14080,6 +14080,184 @@ bridge/inbox-trader.md mise à jour. GO Round 3 EXPLICIT direct. 🚀
 
 ---
 
+## 2026-05-17 — 🎯 DEC-046ter FULL ACCEPTANCE module 41-ter Filter C pivot sharing + ⏸️ STAND-BY propriétaire backfill final (re-run #3)
+
+**HEAD Trader Round 3 module 41-ter** : `1f2896a` (worktree `claude/pensive-nobel-319391`, GF-1 respecté)
+**Commits Trader Round 3** :
+- `616121c` — fix(scoring) module 41-ter `compute_signal_score` upstream pivot detection — régression Filter C bypass corrigée
+- `1f2896a` — trader handoff DEC-046ter ACCEPTANCE READY (6/6 MET, 6 NEW tests, 0 régression)
+
+### DEC-046ter FULL ACCEPTANCE émise
+
+**6/6 critères acceptance MET** :
+1. ✅ Audit Item 1 grep ÉTENDU orchestrateur livré (`docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md`) — `compute_signal_score:911-944` UNIQUE point bug confirmé
+2. ✅ `compute_signal_score` fix — upstream pivot detection (slice `weekly.loc[<= ref_date]`, RFC-1 Option A) + priorité external pivot > detected fallback (RFC-2) + exception silent fail `logger.debug` (RFC-3) + `effective_pivot = detected_pivot` (remplace `effective_pivot = pivot`)
+3. ✅ Item 3 — 6 NEW tests régression + architectural invariant `inspect.signature` (RFC-4)
+4. ✅ 0 régression Phase 2-3 — **1507 tests passants** (vs 1501 baseline, +6 NEW)
+5. ✅ Ruff + mypy clean
+6. ✅ Backward compat préservé — caller passe `pivot=pre_detected` → priorité external pivot (Pythonic `detected_pivot = pivot or _try_detect`)
+
+### Architecture livrée — minimal change discipline
+
+**Fix scope strict ~22 lignes diff `scoring.py:904-945`** :
+- Détection pivot UPSTREAM unique en amont (RFC-1 Option A retenue)
+- Priorité fallback : external `pivot` > `pivot_detector(weekly.loc[<= ref_date])` > `None`
+- Exception silent fail `logger.debug` (cohérent module 41-bis pattern)
+- Import `logger` depuis `trader_bot.utils.logging`
+
+**Modules 41 v2.1 + 41-bis PRÉSERVÉS strict (RFC-6)** :
+- `strategy/pivot.py` : INCHANGÉ
+- `configs/strategy_shl_us_v2.0.yaml` : INCHANGÉ
+- `_score_b4_pivot` : INCHANGÉ (slice ref_date module 41-bis préservé)
+- `filters_v2_lsl.py` boolean path : INCHANGÉ
+- `gate_filter_c_required` Filter C gate downgrade : INCHANGÉ
+- `charter_version="v1.1"` boolean default : INCHANGÉ
+
+→ Aucun autre fichier source modifié → 0 risque régression Phase 2-3 confirmé empiriquement.
+
+### 5ème FULL ACCEPTANCE consécutive Trader (post-DEC-042+044+045+046bis)
+
+DEC-042 calibration + DEC-044 scoring + DEC-045 LWC + DEC-046bis bug fix slice + DEC-046ter Filter C pivot sharing = **5 FULL ACCEPTANCE Trader d'affilée**. Pattern livraison **stabilisé**.
+
+Effort réel ~2h cohérent estimation S ~2-2.5h post-RFC adoption. Trader discipline 7 RFCs intégrale.
+
+### Lesson learned généralisable (Trader self-correcting #4-bis discipline)
+
+Audit Item 1 module 41-bis focalisé `_score_*` helpers Filter B/C/D n'a pas inspecté `compute_signal_score` orchestrateur → bug pivot sharing au-dessus du périmètre audit.
+
+**Trader généralisation** : pour chaque #4-bis pre-code review touchant scoring engine, **étendre grep authoritative aux orchestrateurs** (`compute_signal_score`, `evaluate_filter_*_v2_scored`) en plus des `_score_*` helpers.
+
+Brief 41-bis §4 decision tree avait anticipé exactement ce scénario (*"Si bug persiste post-fix → escalation Strategist"*) — **confirmé empiriquement** par backfill propriétaire DEC-046bis. Pattern decision tree → Trader self-correct workflow validé.
+
+### Workflow propriétaire post-DEC-046ter — étape 2 roadmap Option C (re-run #3)
+
+**Étape 1 ✅ DONE** : Module 41-bis DEC-046bis FULL ACCEPTANCE + Module 41-ter DEC-046ter FULL ACCEPTANCE
+
+**Étape 2 ⏳ EN ATTENTE** : merge + re-run backfill avec **3 fixes combinés** (slicing + Filter C pivot sharing)
+
+```cmd
+git merge --no-ff claude/pensive-nobel-319391 -m "merge: module 41-ter Trader DEC-046ter FULL ACCEPTANCE (commits 616121c + 1f2896a)"
+# DB état actuel : 2269 legacy + state.db.dec046bis_failed_20260517_HHMMSS préservé
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py --tickers COR.LS,ADOC.PA,AOF.DE,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC --start 2010-01-01 --end 2025-12-31 --min-score 0 --db data/state.db
+```
+
+Durée : ~2-4h yfinance rate-limited. Run overnight conseillé.
+
+**Étape 3 — Audit visuel post-backfill + arbitrage DEC-046 (3 options)** :
+
+Validation propriétaire :
+- ✅ Cluster Corticeira B nov 2013 : score ≥ 75 bonne_opportunite (vs 74 partielle pré-fix) ← **OBLIGATOIRE DEC-046 #4**
+- ✅ 11 exemples DEC-042 ≥ 8/11 préservés avec score >= 60 dans ±4 sem ← **OBLIGATOIRE DEC-046 #5**
+- ✅ Cluster C COR.LS 2014-2015 : signaux préservés (vrai positif chartiste audit R18)
+- ✅ Clusters A jan 2012 + B+ déc 2012 : éliminés ou downgrade (faux positifs chartiste R18)
+- ✅ DIB.MI / AOF.DE / HYQ.DE / JEN.BR / LOTB.BR : Filter C >0 + signaux réapparaissent
+- ✅ Total signaux >= 75 post-fix : **équivalent ou supérieur à 58 legacy**
+
+**Decision tree DEC-046 final** :
+- Si validations OK → **DEC-046 FULL ACCEPTANCE** → roadmap Option C Étape 4 = **brief module 42 enrichi** (algo 0/1/2a/2b/3 backend + greedy + revert workarounds JS)
+- Si régression résiduelle → escalation Strategist (potentiel module 41-quater ?)
+- Si findings additionnels (BO date précoce, greedy chain) → module 42 enrichi scope
+
+### Stand-by Trader Agent #2 total
+
+Pas de Round 4 module 41-ter (DEC-046ter acceptée). Pas de brief module 42 prématuré.
+Stand-by jusqu'à propriétaire backfill final + audit visuel + arbitrage DEC-046.
+
+### Roadmap Option C — état d'avancement
+
+```
+1. ✅ Module 41-bis Round 3 DEC-046bis FULL ACCEPTANCE
+2. ⚠️ Re-run backfill #1 (module 41-bis only) → régression catastrophique
+3. ✅ STOP escalation + brief module 41-ter URGENT
+4. ✅ Module 41-ter Round 3 DEC-046ter FULL ACCEPTANCE
+5. ⏳ Re-run backfill #2 (modules 41-bis + 41-ter combinés) — EN ATTENTE PROPRIÉTAIRE
+6. ⏳ Arbitrage DEC-046 (3 options post-validation)
+7. ⏳ Module 42 enrichi (algo backend 0/1/2a/2b/3 + greedy + revert JS)
+8. ⏳ Module 43 déduplication clusters
+9. ⏳ Re-run backfill final + audit
+10. ⏳ Tag v2.4.0 + module 38 + paper trading
+```
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🎯 DEC-046ter FULL ACCEPTANCE module 41-ter Filter C pivot sharing +
+⏸️ STAND-BY propriétaire backfill final re-run #3 (modules 41-bis + 41-ter combinés)
+
+HEAD Trader Round 3 : 1f2896a (worktree claude/pensive-nobel-319391, GF-1)
+Commits : 616121c (fix) + 1f2896a (handoff)
+
+6/6 critères MET :
+✅ Audit Item 1 grep ÉTENDU orchestrateur livré
+   (docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md)
+✅ compute_signal_score:904-945 fix upstream pivot detection +
+   priorité external pivot > detected fallback (RFC-1 Option A)
+✅ Item 3 — 6 NEW tests régression + architectural invariant
+   inspect.signature (RFC-4)
+✅ 0 régression Phase 2-3 — 1507 tests (vs 1501 baseline, +6 NEW)
+✅ Ruff + mypy clean
+✅ Backward compat préservé (priorité external pivot Pythonic)
+
+Fix scope strict ~22 lignes diff scoring.py:904-945. Modules 41 v2.1 +
+41-bis PRÉSERVÉS strict (pivot.py / YAML / _score_b4_pivot /
+filters_v2_lsl.py / gate / charter v1.1 INCHANGÉS).
+
+5ème FULL ACCEPTANCE consécutive Trader (DEC-042+044+045+046bis+046ter).
+Pattern livraison stabilisé.
+
+Effort réel ~2h cohérent estimation S ~2-2.5h.
+
+Lesson learned généralisable Trader : étendre grep authoritative aux
+orchestrateurs (compute_signal_score, evaluate_filter_*_v2_scored) en
+plus des _score_* helpers pour future #4-bis pre-code reviews.
+
+Stand-by total :
+- Pas de Round 4 module 41-ter (acceptée)
+- Pas de brief module 42 prématuré
+
+Stand-by propriétaire roadmap Option C Étape 5 :
+1. merge claude/pensive-nobel-319391 → main
+2. backup_signals_db.py --source data/state.db
+3. backfill_signals_historical.py univers européen overnight ~2-4h
+   (3 fixes combinés : module 41 lookback + 41-bis slice + 41-ter
+    Filter C pivot sharing)
+4. Audit visuel : Cluster B nov 2013 score ≥75 + 11 ex DEC-042 ≥8/11
+   + Cluster C 2014-2015 préservé + faux positifs Cluster A+B+ éliminés
+   + Filter C > 0 + total signaux >= 75 équivalent legacy
+5. Arbitrage DEC-046 (FULL ACCEPTANCE → module 42 / Rollback /
+    Module 41-quater si régression résiduelle)
+
+41ème cycle bidirectionnel #4-bis Phase 7-13ter (93ème cumulé).
+HEAD Trader 1f2896a jamais push GF-1.
+```
+
+---
+
+*DEC-046ter FULL ACCEPTANCE émise par Claude Strategist le 2026-05-17
+post-Trader Agent #2 Round 3 module 41-ter commits 616121c (fix) +
+1f2896a (handoff) worktree claude/pensive-nobel-319391 (GF-1 respecté).
+6/6 critères acceptance MET : audit Item 1 grep étendu orchestrateur
++ fix compute_signal_score upstream pivot detection RFC-1 Option A
+(~22 lignes diff scoring.py:904-945) + 6 NEW tests régression
+(propagates_pivot_to_filter_c + external_overrides + no_detector_no_pivot
++ cluster_b_nov2013_synthetic + handles_exception + signature_invariant)
++ 0 régression Phase 2-3 (1507 tests vs 1501 baseline) + Ruff/mypy clean
++ backward compat préservé. Modules 41 v2.1 + 41-bis PRÉSERVÉS strict
+(_score_b4_pivot / pivot.py / YAML / filters_v2_lsl.py / gate /
+charter v1.1 INCHANGÉS). 5ème FULL ACCEPTANCE consécutive Trader
+(DEC-042 + DEC-044 + DEC-045 + DEC-046bis + DEC-046ter) — pattern
+livraison stabilisé. Effort réel ~2h cohérent estimation S ~2-2.5h.
+Lesson learned généralisable Trader (étendre grep authoritative aux
+orchestrateurs pour future #4-bis). Stand-by propriétaire roadmap
+Option C Étape 5 (merge + backup + backfill overnight #3 avec
+3 fixes combinés + audit visuel + arbitrage DEC-046 3 options).
+Modules 42 + 43 brief reste PAS rédigé formellement (post-arbitrage
+DEC-046). 41ème cycle bidirectionnel #4-bis Phase 7-13ter (93ème
+cumulé). HEAD Trader 1f2896a jamais push GF-1.*
+
+---
+
 *GO Round 3 explicit module 41-ter émis par Claude Strategist le
 2026-05-17 post-Trader Round 2 pre-code review commit 6ac933d worktree.
 Audit Item 1 grep ÉTENDU correctement à `compute_signal_score`
