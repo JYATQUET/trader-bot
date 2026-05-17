@@ -13799,6 +13799,167 @@ HEAD Trader cd2c317 jamais push GF-1.
 
 ---
 
+## 2026-05-17 — 🚨 GO module 41-ter URGENT — Filter C pivot sharing bug (régression catastrophique post-backfill DEC-046bis)
+
+**Brief** : [`docs/briefs/brief_module_41ter_filter_c_pivot_sharing_v1_0.md`](../docs/briefs/brief_module_41ter_filter_c_pivot_sharing_v1_0.md)
+
+### Symptômes empiriques post-backfill DEC-046bis (propriétaire 2026-05-17)
+
+| Critère DEC-046 | Attendu | Mesuré | Verdict |
+|---|---|---|---|
+| #4 Cluster Corticeira B nov 2013 préservé | score ≥75 | score **74 partielle** | ⚠️ MITIGÉ |
+| #5 11 ex DEC-042 ≥ 8/11 | 8/11 | **0/11** | ❌ ÉCHEC |
+| Signaux ≥75 post-fix | équivalent 58 legacy | **0/8956** | ❌ MASSIVE RÉGRESSION |
+
+### Diagnostic — signal id=11428 Cluster B 2013-11-15
+
+```
+Filter B = 60/60 ✅ (b4=10/10, 5 touches pivot 1.313€)
+Filter C = 0/30 ❌ (c1/c2/c3/c4 reason="no pivot")
+Filter D = 10/10 ✅
+gate_filter_c_required = -1 (clamp 75 → 74)
+Score = 74 partielle
+```
+
+**Contradiction** : b4 détecte pivot, Filter C dit "no pivot".
+
+### Root cause `scoring.py:911-915`
+
+```python
+# Pivot resolution for c-scoring: prefer external Pivot arg ; b4
+# criterion only carries pivot_value (no full Pivot reconstruction).
+# Callers that need accurate c-scoring should pass the Pivot
+# explicitly via the ``pivot`` argument.
+effective_pivot = pivot  # = None du backfill
+```
+
+→ Backfill caller passe `pivot=None`, b4 détecte mais ne propage pas, Filter C bypass `effective_pivot is None` → 0/30 forcé → tous signaux clampés à 74 partielle.
+
+### Antériorité du bug + audit gap
+
+Bug existait **pré-module 41 et pré-module 41-bis**, masqué par hasard structurel (Filter C pre-module 41-bis avait peut-être son propre re-detect avec lookback=78 qui trouvait pivot "par hasard"). Module 41-bis a fixé `_score_b4_pivot` slicing → b4 correct, mais Filter C bypass révélé.
+
+**Audit gap module 41-bis Item 1** : grep focalisé sur `_score_*` helpers Filter B/C/D, n'a pas vu cette couche higher-level `compute_signal_score`. Le brief module 41-bis prévoyait l'escalation : *"Si bug persiste post-fix → escalation Strategist (probablement Filter C ou _score_b1/b5 affectés)"*. C'est arrivé.
+
+### Mission module 41-ter
+
+Modifier `compute_signal_score` pour **détecter le pivot une seule fois en amont** (via `pivot_detector` + slice à `ref_date`) et le propager à **b4 ET Filter C** simultanément.
+
+### Scope 4 items S ~2-4h Trader
+
+| Item | Détail | Effort |
+|---|---|---|
+| 1 | Audit grep `compute_signal_score` pivot propagation + `docs/audits/scoring_filter_c_pivot_sharing_2026-05-17.md` | S ~30 min |
+| 2 | Refactor `compute_signal_score` ligne 904-915 — détection pivot unique en amont + fallback `effective_pivot = pivot or detected_pivot` | S ~1h |
+| 3 | Tests régression (3 NEW + invariant `inspect.signature`) | S ~30 min |
+| 4 | Re-run backfill (propriétaire authority, hors scope Trader) | M ~2-3h propriétaire |
+
+### 6 conditions DEC-046ter acceptance
+
+1. Audit Item 1 livré
+2. `compute_signal_score` propage pivot detected à `effective_pivot` si `pivot=None`
+3. ≥ 3 tests régression NEW + invariant architectural
+4. 0 régression Phase 2-3
+5. Ruff + mypy clean
+6. Backward compat : caller passe `pivot=pre_detected` → comportement inchangé (priorité external)
+
+### Rappels critiques
+
+- **GF-1** : no push sans propriétaire
+- **GF-8 #4-bis** : grep authoritative étendu cette fois à `compute_signal_score` (orchestrateur), pas juste `_score_*` helpers
+- **Modules 41 v2.1 + 41-bis PRÉSERVÉS** strict — module 41-ter = COMPLÉMENT
+- **Backward compat** `charter_version="v1.1"` + `evaluate_filter_*_v2` boolean inchangés
+
+### État DB propriétaire
+
+- `data/state.db` : 20181 signaux (triple duplication : 2269 legacy + 8956 v2.1 buggy + 8956 v2.2 module 41-bis incomplet)
+- À nettoyer avant re-backfill module 41-ter (rollback vers `state.db.backup_v2.0_20260517_102010` ou `DELETE FROM signals WHERE id > 2269`)
+
+### Workflow Round 2 → 3
+
+1. Trader Round 2 pre-code review brief 41-ter — focus RFC :
+   - Architecture refactor : détection pivot unique vs param passing à b4
+   - Gestion exception pivot_detector (silent fail vs log warning)
+   - Sémantique fallback `pivot or detected_pivot`
+2. Strategist acquittement RFCs
+3. Trader Round 3 implémentation Items 1-3 (Item 4 propriétaire)
+4. Strategist Round 3 acceptance → DEC-046ter
+
+### Bouton Copy Claude Code — message à Trader Agent #2
+
+```
+🚨 GO module 41-ter URGENT — Filter C pivot sharing bug (régression catastrophique post-backfill)
+
+Brief : docs/briefs/brief_module_41ter_filter_c_pivot_sharing_v1_0.md
+
+Contexte : backfill propriétaire post-module 41-bis révèle régression
+catastrophique : 0/11 ex DEC-042 préservés, 0 signal ≥75, Cluster B
+nov 2013 downgrade 74 partielle. Bug architectural antérieur masqué
+par hasard structurel pré-module 41-bis.
+
+Root cause : src/trader_bot/strategy/scoring.py:911-915
+`effective_pivot = pivot` sans fallback à pivot detected par b4.
+Backfill caller passe pivot=None, b4 détecte mais ne propage pas à
+Filter C, bypass effective_pivot is None → Filter C = 0/30 forcé →
+gate downgrade clamp 75 → 74 → 0 signaux >= 75.
+
+Audit gap module 41-bis Item 1 : grep focalisé _score_* helpers,
+n'a pas vu compute_signal_score orchestrateur. Brief 41-bis prévoyait
+escalation si bug persiste — c'est arrivé.
+
+Mission : compute_signal_score détecte pivot UNE SEULE FOIS en amont
+(slice ref_date) et propage à b4 + Filter C simultanément.
+
+Scope 4 items S ~2-4h :
+1. Audit grep compute_signal_score (+ markdown standalone)
+2. Refactor compute_signal_score ligne 904-915 fallback
+   effective_pivot = pivot or detected_pivot
+3. Tests régression 3 NEW + invariant inspect.signature
+4. Re-run backfill (propriétaire authority, hors scope Trader)
+
+6 conditions DEC-046ter acceptance (brief §4).
+
+PRÉSERVE modules 41 v2.1 + 41-bis (lookback + min_pattern + Filter C
+gate + _score_b4_pivot slice) — module 41-ter = COMPLÉMENT.
+
+Empirical reproduction :
+  compute_signal_score(weekly, daily, pivot=None, ref_date='2013-11-15',
+                       pivot_detector=_detect)
+  → b4 score=10 pivot 1.313€ ✅
+  → effective_pivot = None ❌
+  → Filter C = 0/30 "no pivot" forced
+  → gate downgrade clamp 75 → 74 partielle
+
+Fix : effective_pivot = pivot or pivot_detector(weekly.loc[<= ref_date])
+
+État propriétaire : DB triple duplication (20181 signaux) à nettoyer
+avant re-backfill (rollback ou DELETE id > 2269).
+
+Workflow Round 2 → 3 standard. GF-1 (no push), GF-8 #4-bis grep
+authoritative étendu compute_signal_score (orchestrateur).
+
+bridge/inbox-trader.md mise à jour. GO Round 2 pre-code review direct.
+```
+
+---
+
+*GO module 41-ter URGENT émis par Claude Strategist le 2026-05-17
+post-backfill propriétaire DEC-046bis révélant régression catastrophique
+(0/11 ex DEC-042 préservés, 0 signal ≥75, Cluster B 74 partielle).
+Root cause bug architectural antérieur Filter C pivot resolution
+(`compute_signal_score:911-915 effective_pivot = pivot` sans fallback
+`pivot_detector`). Bug masqué pré-module 41-bis. Audit gap module
+41-bis Item 1 grep focalisé `_score_*` helpers n'a pas vu
+`compute_signal_score` orchestrateur. Fix simple détection pivot unique
+en amont + propagation b4 + Filter C simultanée. Effort S ~2-4h Trader.
+Modules 41 v2.1 + 41-bis PRÉSERVÉS strict. Workflow Round 2 → 3 standard.
+État DB propriétaire : 20181 signaux triple duplication à nettoyer
+avant re-backfill module 41-ter. 39ème cycle bidirectionnel #4-bis
+Phase 7-13ter (91ème cumulé). HEAD strategist : à venir post-commit
+brief.*
+
+---
+
 ## 2026-05-17 — 📋 Findings audit visuel propriétaire COR.LS pré-backfill module 41-bis — 4 clusters qualifiés (ground truth modules 42 + 43)
 
 **Statut** : Findings propriétaire sur **DB legacy rollbackée** (2269 signaux pre-recalibration) pour préparer ground truth fixture modules 42 + 43. **PRÉCÈDE** le re-run backfill module 41-bis (étape 2 roadmap Option C).
