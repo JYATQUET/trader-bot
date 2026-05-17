@@ -259,6 +259,10 @@ class SignalRecord:
     annotation_2b_date: str | None = None
     pivot_first_touch_date: str | None = None  # RFC-1 pivot.touches[0]
     pivot_last_touch_date: str | None = None  # RFC-1 pivot.touches[-1]
+    # DEC-047 module 42 / RFC-8 — algo chartiste backend complet.
+    peak_date: str | None = None  # ISO YYYY-MM-DD — sommet "1 Fin hausse"
+    bo_chartiste_date: str | None = None  # ISO YYYY-MM-DD — BO validé chartiste
+    pattern_high: float | None = None  # max(high) du pattern (cassure target)
 
 
 @dataclass(frozen=True, slots=True)
@@ -438,7 +442,10 @@ _SCHEMA_DDL: tuple[str, ...] = (
         annotation_2a_date       TEXT,
         annotation_2b_date       TEXT,
         pivot_first_touch_date   TEXT,
-        pivot_last_touch_date    TEXT
+        pivot_last_touch_date    TEXT,
+        peak_date                TEXT,
+        bo_chartiste_date        TEXT,
+        pattern_high             REAL
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_signals_score ON signals(score_total DESC)",
@@ -646,6 +653,10 @@ class PersistenceStore:
                     "annotation_2b_date": "TEXT",
                     "pivot_first_touch_date": "TEXT",
                     "pivot_last_touch_date": "TEXT",
+                    # DEC-047 module 42 / RFC-8 additif strict.
+                    "peak_date": "TEXT",
+                    "bo_chartiste_date": "TEXT",
+                    "pattern_high": "REAL",
                 },
             )
             existing = conn.execute(
@@ -1226,9 +1237,10 @@ class PersistenceStore:
                 "detected_at, created_at, "
                 "annotation_1_start_date, annotation_1_end_date, "
                 "annotation_2a_date, annotation_2b_date, "
-                "pivot_first_touch_date, pivot_last_touch_date"
+                "pivot_first_touch_date, pivot_last_touch_date, "
+                "peak_date, bo_chartiste_date, pattern_high"
                 ") VALUES "
-                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     signal.ticker, signal.market, signal.date_bo_weekly,
                     signal.date_bo_daily, signal.pattern_type,
@@ -1249,6 +1261,9 @@ class PersistenceStore:
                     signal.annotation_2b_date,
                     signal.pivot_first_touch_date,
                     signal.pivot_last_touch_date,
+                    signal.peak_date,
+                    signal.bo_chartiste_date,
+                    signal.pattern_high,
                 ),
             )
             signal_id = int(cur.lastrowid or 0)
@@ -1272,7 +1287,8 @@ class PersistenceStore:
             "score_breakdown_json, level, charter_version, detected_at, "
             "created_at, annotation_1_start_date, annotation_1_end_date, "
             "annotation_2a_date, annotation_2b_date, "
-            "pivot_first_touch_date, pivot_last_touch_date FROM signals WHERE id = ?",
+            "pivot_first_touch_date, pivot_last_touch_date, "
+            "peak_date, bo_chartiste_date, pattern_high FROM signals WHERE id = ?",
             (signal_id,),
         ).fetchone()
         return _row_to_signal(row) if row is not None else None
@@ -1338,7 +1354,8 @@ class PersistenceStore:
             "score_breakdown_json, level, charter_version, detected_at, "
             "created_at, annotation_1_start_date, annotation_1_end_date, "
             "annotation_2a_date, annotation_2b_date, "
-            "pivot_first_touch_date, pivot_last_touch_date FROM signals" + where_clause
+            "pivot_first_touch_date, pivot_last_touch_date, "
+            "peak_date, bo_chartiste_date, pattern_high FROM signals" + where_clause
             + " ORDER BY score_total DESC, date_bo_weekly DESC LIMIT ? "
             "OFFSET ?",
             [*params, int(limit), int(offset)],
@@ -1488,6 +1505,12 @@ def _row_to_signal(row: tuple[Any, ...]) -> SignalRecord:
         annotation_2b_date=row[28] if len(row) > 28 else None,
         pivot_first_touch_date=row[29] if len(row) > 29 else None,
         pivot_last_touch_date=row[30] if len(row) > 30 else None,
+        # DEC-047 module 42 / RFC-8 additif.
+        peak_date=row[31] if len(row) > 31 else None,
+        bo_chartiste_date=row[32] if len(row) > 32 else None,
+        pattern_high=(
+            None if len(row) <= 33 or row[33] is None else float(row[33])
+        ),
     )
 
 

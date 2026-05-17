@@ -76,9 +76,16 @@ charter_v2_lsl:
       # source: Miss_Monde p.2 + p.23 "Tasse & Anse" vs "Tight Base"
       # Pas de seuil explicite LSL — empirical sur tickers PDF.
       # max_drawdown = (max_high_pre - min_low_consolidation) / max_high_pre
-      ta_min_drawdown: 0.15
+      # source: DEC-047 module 42 / RFC-3 — Cluster A COR.LS jan 2012
+      # tasse avril-déc 2011 (~36 sem) non captée par lookback 30 →
+      # mis-classifié TB au lieu de TA → faux positif score 98.
+      # Tuning simple : lookback 30 → 40 (capture tasse TA longue) +
+      # ta_min_drawdown 0.15 → 0.18 (tasse propre LSL ≥ 18%
+      # retracement). U-shape discriminant Round 4 conditional si
+      # Cluster A persiste post-backfill #4.
+      ta_min_drawdown: 0.18              # source: DEC-047 module 42 (0.15→0.18)
       tb_max_drawdown: 0.10
-      consolidation_lookback_weeks: 30  # source: Strategist convention
+      consolidation_lookback_weeks: 40   # source: DEC-047 module 42 (30→40, capture tasse TA longue)
 
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:

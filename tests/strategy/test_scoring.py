@@ -516,7 +516,9 @@ class TestTS11V2BooleanCoexistence:
 class TestTS12AnnotationDates:
     def test_ts12_no_pivot_yields_all_none(self) -> None:
         result = compute_annotation_dates(
-            None, pd.Timestamp("2013-11-01"),
+            None,
+            _make_weekly(np.linspace(80.0, 110.0, 80)),
+            pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
         assert isinstance(result, AnnotationDates)
@@ -527,7 +529,9 @@ class TestTS12AnnotationDates:
     def test_ts12_pivot_with_touches_produces_iso_dates(self) -> None:
         pivot = _make_pivot(value=2.10, n_touches=3)
         result = compute_annotation_dates(
-            pivot, pd.Timestamp("2013-11-01"),
+            pivot,
+            _make_weekly(np.linspace(80.0, 110.0, 80)),
+            pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
         # All four annotation fields populated as ISO YYYY-MM-DD.
@@ -541,23 +545,34 @@ class TestTS12AnnotationDates:
             assert len(d) == 10
             assert d[4] == "-" and d[7] == "-"
 
-    def test_ts12_anno_2a_equals_first_touch(self) -> None:
-        """RFC-1 chartiste — annotation_2a = première touche du pivot."""
+    def test_ts12_anno_2a_fallback_to_first_touch_no_peak(self) -> None:
+        """DEC-047 module 42 / RFC-1 — annotation_2a = candle suivant
+        peak, fallback first_touch quand peak non détecté (cas test
+        synthétique avec weekly désaligné des touches pivot)."""
         pivot = _make_pivot(value=2.10, n_touches=3)
         result = compute_annotation_dates(
-            pivot, pd.Timestamp("2013-11-01"),
+            pivot,
+            _make_weekly(np.linspace(80.0, 110.0, 80)),
+            pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
+        # Peak detection finds no retracement in linear ramp → fallback
+        # to first_touch (cohérent legacy module 40 behavior).
         assert result.annotation_2a_date == result.pivot_first_touch_date
 
-    def test_ts12_anno_2b_equals_last_touch(self) -> None:
-        """RFC-1 — annotation_2b = dernière touche."""
+    def test_ts12_anno_2b_equals_bo_minus_one_week(self) -> None:
+        """DEC-047 module 42 / RFC-1 — annotation_2b = breakout_date - 1
+        week (vs last_touch approximation pre-fix module 40)."""
         pivot = _make_pivot(value=2.10, n_touches=3)
+        bo_date = pd.Timestamp("2013-11-01")
         result = compute_annotation_dates(
-            pivot, pd.Timestamp("2013-11-01"),
+            pivot,
+            _make_weekly(np.linspace(80.0, 110.0, 80)),
+            bo_date,
             b1_trend_duration_weeks=13,
         )
-        assert result.annotation_2b_date == result.pivot_last_touch_date
+        expected_2b = (bo_date - pd.Timedelta(weeks=1)).date().isoformat()
+        assert result.annotation_2b_date == expected_2b
 
     def test_ts12_anno_1_start_b1_weeks_before_first_touch(self) -> None:
         """RFC-1 — annotation_1_start = first_touch - b1_trend_weeks."""
@@ -576,7 +591,9 @@ class TestTS12AnnotationDates:
             side="bullish",
         )
         result = compute_annotation_dates(
-            pivot, pd.Timestamp("2013-11-01"),
+            pivot,
+            _make_weekly(np.linspace(80.0, 110.0, 80)),
+            pd.Timestamp("2013-11-01"),
             b1_trend_duration_weeks=13,
         )
         # 2013-06-01 minus 13 weeks ≈ 2013-03-02 (calendar arithmetic).

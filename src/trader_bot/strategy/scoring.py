@@ -30,6 +30,12 @@ from trader_bot.strategy.filters_v2_lsl import (
     _detect_pattern_type,
     _v2_cfg,
 )
+from trader_bot.strategy.pattern_dates import (
+    AnnotationDates as _AnnotationDatesFromPatternDates,
+)
+from trader_bot.strategy.pattern_dates import (
+    compute_annotation_dates as _compute_annotation_dates_pattern,
+)
 from trader_bot.strategy.types import Pivot
 from trader_bot.utils.logging import logger
 
@@ -72,25 +78,10 @@ class FilterScoreBreakdown:
     criteria: tuple[CriterionScore, ...]
 
 
-@dataclass(frozen=True, slots=True)
-class AnnotationDates:
-    """ISO date strings for LWC chart annotations 1/2a/2b/3.
-
-    DEC-045 module 40 v2.0 / RFC-1 — annotation_2a/2b sourced from
-    ``Pivot.touches[0]`` / ``Pivot.touches[-1]`` (chartiste-fidèle
-    pattern start/end). annotation_1 spans the pre-pattern trend
-    window (``b1.trend_duration_min_weeks`` weeks before first touch).
-
-    All fields are ISO ``YYYY-MM-DD`` strings (RFC-5 strict format)
-    or ``None`` when the pivot/data is unavailable.
-    """
-
-    annotation_1_start_date: str | None
-    annotation_1_end_date: str | None
-    annotation_2a_date: str | None
-    annotation_2b_date: str | None
-    pivot_first_touch_date: str | None
-    pivot_last_touch_date: str | None
+# DEC-047 module 42 / RFC-6 — ``AnnotationDates`` moved to
+# ``strategy/pattern_dates.py`` (Items 2/3/4 fusion). Re-exported here
+# for backward compat with callers importing from scoring.py.
+AnnotationDates = _AnnotationDatesFromPatternDates
 
 
 @dataclass(frozen=True, slots=True)
@@ -1048,7 +1039,7 @@ def compute_signal_score(
     # detected pivot's first/last touches (chartiste-fidèle vs naive
     # ``bo - lookback_weeks`` arithmetic).
     annotation_dates = compute_annotation_dates(
-        effective_pivot, breakout_date,
+        effective_pivot, weekly, breakout_date,
         b1_trend_duration_weeks=v2.filter_b_pattern.b1_trend.trend_duration_min_weeks,
     )
 
@@ -1067,48 +1058,28 @@ def compute_signal_score(
 
 def compute_annotation_dates(
     pivot: Pivot | None,
-    breakout_date: pd.Timestamp,  # noqa: ARG001 — reserved for future windowing
+    weekly: pd.DataFrame,
+    breakout_date: pd.Timestamp,
     *,
     b1_trend_duration_weeks: int,
 ) -> AnnotationDates:
-    """Compute LWC chart annotation dates from pivot touches.
+    """Compute LWC chart annotation dates — DEC-047 enriched delegate.
 
-    DEC-045 module 40 v2.0 / RFC-1 — annotation_2a/2b sourced from
-    ``Pivot.touches[0]`` / ``Pivot.touches[-1]`` (vs naive ``breakout_date
-    - b4.lookback_weeks`` from brief v2.0 §4 Item 3 which yields -18
-    months for TB long bases, chartistement absurde).
-
-    Returns :class:`AnnotationDates` with ISO ``YYYY-MM-DD`` strings or
-    ``None`` for fields that cannot be computed (no pivot, no touches).
+    DEC-047 module 42 / RFC-6 — implementation moved to
+    :mod:`trader_bot.strategy.pattern_dates`. This thin wrapper keeps
+    the scoring.py public API while delegating to the chartiste-
+    fidèle implementation (peak_date detection + annotation_2a =
+    candle suivant peak vs first_touch approximation pre-fix).
 
     Args:
-        pivot: detected pivot (or ``None`` if pivot detection failed).
+        pivot: detected pivot (or ``None``).
+        weekly: weekly OHLCV (NEW required for peak detection RFC-1).
         breakout_date: BO weekly Friday timestamp.
-        b1_trend_duration_weeks: pre-pattern trend window length in
-            weeks (read from ``b1_trend.trend_duration_min_weeks``).
+        b1_trend_duration_weeks: pre-pattern trend window length.
     """
-    if pivot is None or not pivot.touches:
-        return AnnotationDates(None, None, None, None, None, None)
-
-    sorted_touches = sorted(pivot.touches, key=lambda t: t[0])
-    first_touch_date = sorted_touches[0][0]
-    last_touch_date = sorted_touches[-1][0]
-    first_touch_iso = first_touch_date.isoformat()
-    last_touch_iso = last_touch_date.isoformat()
-
-    # Annotation 1 = pre-pattern trend window: first_touch - b1 weeks.
-    anno_1_start_ts = pd.Timestamp(first_touch_date) - pd.Timedelta(
-        weeks=b1_trend_duration_weeks,
-    )
-    anno_1_start_iso = anno_1_start_ts.date().isoformat()
-
-    return AnnotationDates(
-        annotation_1_start_date=anno_1_start_iso,
-        annotation_1_end_date=first_touch_iso,
-        annotation_2a_date=first_touch_iso,
-        annotation_2b_date=last_touch_iso,
-        pivot_first_touch_date=first_touch_iso,
-        pivot_last_touch_date=last_touch_iso,
+    return _compute_annotation_dates_pattern(
+        pivot, weekly, breakout_date,
+        b1_trend_duration_weeks=b1_trend_duration_weeks,
     )
 
 
