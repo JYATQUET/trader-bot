@@ -12,10 +12,10 @@ exécution daily) sur Interactive Brokers via `ib_insync`.
 
 ## Propriétaire
 
-- Jean-Yves, consultant IT belge avec SRL existante.
-- Capital initial : 10 000 € (paper trading).
+- Consultant IT (société personnelle existante).
+- Capital initial paper trading : [confidentiel, défini hors-repo].
 - Compte futur : Interactive Brokers (perso pour paper, société à terme).
-- Disponibilité : ~1 h / jour, principalement le soir.
+- Disponibilité limitée (engagement ~1h/jour).
 - Préfère du code commenté, propre, type-hinté.
 
 ## Contraintes STRICTES (ne jamais transgresser)
@@ -129,7 +129,7 @@ et atterrir dans IDEA-004, pas dans le code.
 ## Macro calendar — responsabilité du propriétaire
 
 Le fichier `configs/macro_calendar.yaml` (FOMC, NFP, élections US) est
-**maintenu manuellement par Jean-Yves**. Le bot ne le rafraîchit pas seul.
+**maintenu manuellement par le propriétaire**. Le bot ne le rafraîchit pas seul.
 
 | Mode               | `EXPIRING_SOON`            | `STALE` ou `MISSING`        |
 |--------------------|----------------------------|-----------------------------|

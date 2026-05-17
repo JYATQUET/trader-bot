@@ -89,8 +89,30 @@ python -m trader_bot.dashboard.main
 
 Le dashboard utilise **Lightweight Charts (Apache 2.0)** via CDN unpkg
 avec self-host fallback bundle (no License Agreement, redistribuable).
-TradingView Advanced Charts (License) est NON intégré — usage personnel
-+ private dashboard incompatible avec la License Agreement.
+
+**TradingView Advanced Charts (License Agreement)** est NON intégré —
+le License Agreement Advanced Charts (v.0325.FAC) impose 3 contraintes
+incompatibles avec un usage MVP single-user :
+- Public access service obligatoire
+- Free offering only (pas de SaaS payant)
+- Pas d'usage privé / personnel / interne
+
+**Widget `tv.js` (legacy fallback DEC-044)** : utilisé comme fallback
+automatique uniquement si Lightweight Charts CDN est indisponible. Le
+widget gratuit `tv.js` est documenté publiquement par TradingView pour
+embed sur sites web. Il préserve l'attribution TradingView (logo + lien
+"View on TradingView" visibles) conformément à son usage permis sur
+[tradingview.com/widget/](https://www.tradingview.com/widget/).
+
+⚠️ Toute migration future vers Advanced Charts nécessiterait :
+1. Soumettre une demande d'accès via https://www.tradingview.com/advanced-charts/
+2. Signer le License Agreement
+3. Déployer le dashboard en mode **public + free access**
+4. Inclure attribution TradingView visible
+5. Accepter audits TradingView free unlimited access
+
+Tant que le dashboard reste **privé / mono-utilisateur**, Lightweight
+Charts (Apache 2.0) reste la seule solution legalement compatible.
 
 ---
 
