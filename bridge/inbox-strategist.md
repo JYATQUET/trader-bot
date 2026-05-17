@@ -14115,3 +14115,225 @@ R7 revert DEFERRED Round 4 (RFC-6) post-Jean-Yves re-audit.
 28ème cycle #4-bis cumulé. Stand-by Trader arbitrage Jean-Yves
 Option 1 backfill + audit + tag v2.3.0 / Option 2 probe empirique
 élargi / Option 3 investigation greedy module 42.*
+
+---
+
+## 2026-05-17 — Round 2 pre-code review brief_module_41bis_score_b4_pivot_slice_v1_0 — **READY ⚠️ RFC**
+
+### Contexte
+
+Brief urgent Strategist `d94848d` post-backfill propriétaire DEC-046
+CONDITIONAL : 8956 signaux insérés avec `pivot_eur=None` à 100%,
+cluster Corticeira B nov 2013 ÉCHOUE PRÉSERVATION (DEC-046 #4).
+
+Root cause identifié Strategist : `src/trader_bot/strategy/scoring.py`
+ligne 228-230 passe `weekly` complet à `_score_b4_pivot` SANS
+slicing à `breakout_date`. Closure `pivot_detector(weekly)` scanne
+les `lookback_weeks` les plus récents du dataframe = ~mai-oct 2025
+au lieu du pré-BO historique.
+
+Bug **antérieur module 41** (présent depuis DEC-044) mais masqué par
+`lookback_weeks=78`. Module 41 réduction 78→32 l'a rendu observable.
+
+### Audit Item 1 préliminaire (grep authoritative effectué)
+
+| Fonction | Reçoit `ref_date`/`breakout_date`? | Slice weekly/daily? | Statut |
+|---|---|---|---|
+| `_score_b1_trend` (l.267) | ✅ ref_date | ✅ l.274 `weekly.loc[<=ref_date]` | OK |
+| `_score_b2_personnalite` (l.307) | ✅ ref_date | ✅ l.314 | OK |
+| `_score_b3_pattern_type` (l.338) | (pattern déjà détecté) | — | OK |
+| `_detect_pattern_type` (filters_v2_lsl.py l.522) | ✅ ref_date | ✅ l.526 | OK |
+| **`_score_b4_pivot` (l.362)** | ❌ **AUCUN** | ❌ **NON** | **BUG** |
+| `_score_b5_bb_stables` (l.402) | ✅ ref_date | ✅ l.411 | OK |
+| `_score_b6_micro_base` (l.447) | ✅ ref_date | ✅ l.469 | OK |
+| `evaluate_filter_c_v2_scored` (l.515) | ✅ breakout_date | ✅ l.535 | OK |
+| `evaluate_filter_d_v2_scored` (l.694) | ✅ breakout_date | ✅ l.709 | OK |
+| `_evaluate_bonus_malus` (l.762) | ✅ ref_date | ✅ l.762/819 | OK |
+| `compute_annotation_dates` (l.1023) | (utilise Pivot existant) | — | OK |
+| `_compute_bb_width_cv` (l.~1074) | ✅ ref_date | ✅ slice | OK |
+
+**Conclusion audit** : `_score_b4_pivot` est **l'unique offender**.
+Fix ponctuel suffit, pas de propagation systémique nécessaire.
+
+### Verdict synthétique : **READY ⚠️ RFC** (7 RFCs, scope minimal)
+
+Architecture brief saine, root cause correctement identifié, fix
+trivial (3 lignes). 7 RFCs portent sur sémantique du kwarg + scope
+ponctuel vs systématique + tests régression.
+
+### RFC-1 (sémantique) — Nom du kwarg : `ref_date` vs `breakout_date`
+
+**Brief §3 Item 2** propose `breakout_date: pd.Timestamp` (required
+kwarg-only) avec caller `breakout_date=ref_date`.
+
+**Counter-proposition Trader** : utiliser `ref_date` (cohérent avec
+tous les autres helpers `_score_b1/b2/b5/b6`) :
+```python
+def _score_b4_pivot(
+    weekly: pd.DataFrame,
+    pivot_detector: Any,
+    max_score: int,
+    *,
+    ref_date: pd.Timestamp,
+) -> tuple[int, dict[str, Any], str]:
+    if pivot_detector is None:
+        return 0, ...
+    weekly_sliced = weekly.loc[weekly.index <= ref_date]
+    pivot = pivot_detector(weekly_sliced)
+    ...
+```
+
+**Bénéfices** :
+- Cohérence naming Filter B family (`ref_date` partout)
+- Évite confusion sémantique (`breakout_date` plus pertinent Filter C)
+- Pattern `weekly.loc[weekly.index <= ref_date]` exact match avec
+  `_score_b1_trend` ligne 274 (architectural invariant)
+
+Demande acquittement Strategist : `ref_date` (préférée Trader) ou
+`breakout_date` (brief proposal).
+
+### RFC-2 (architecture) — Scope ponctuel vs systémique
+
+**Brief §3 Item 3** autorise Trader proposer alternative architecturale
+(slice systémique en entrée `compute_signal_score`).
+
+**Counter-proposition Trader** : **scope ponctuel `_score_b4_pivot`
+uniquement** (Item 2 du brief). Justifications empiriques :
+- Audit Item 1 confirme bug isolé (12 helpers vérifiés, 1 seul affecté)
+- Slice systémique systématique introduirait redondance (autres
+  helpers slicent déjà internement → double slice no-op mais waste)
+- Minimal change = lower regression risk
+- **Bonus défensif** : ajouter test architectural invariant qui assert
+  chaque future Filter B helper accepte `ref_date` (pattern via
+  `inspect.signature`) — évite régression future si nouveau helper
+  oublie le slicing.
+
+Demande acquittement Strategist : scope ponctuel.
+
+### RFC-3 (tactique) — Tests régression Item 4
+
+**Brief §3 Item 4** propose 2 tests + adaptation TR5.
+
+**Counter-proposition Trader** : 4 tests pour couverture complète :
+
+1. `test_b4_slices_weekly_to_ref_date` (Item 4 #1 du brief) : mock
+   `pivot_detector` qui assert `weekly.index[-1] <= ref_date` ; passe
+   weekly 2010-2025 + ref_date=2013-11-15.
+2. `test_b4_pre_fix_bug_repro` (Item 4 #2 du brief) : sentinel test
+   qui prouve que SANS le slicing, `pivot_detector(weekly_full)`
+   retourne None pour COR.LS-like data (touches ancien anchor +
+   queue récente vide).
+3. **NEW** `test_b4_cluster_b_nov2013_synthetic_with_2025_tail` :
+   weekly synthétique avec touches pivot 2.10 aux indices 50-70 +
+   queue plate 2014-2025 → assert `_score_b4_pivot` détecte pivot
+   ≈ 2.10 avec `ref_date=2013-11-15` (vs None sans fix). C'est le
+   test régression empirique du cluster B obligatoire DEC-046 #4.
+4. **NEW** `test_compute_signal_score_propagates_ref_date_to_b4` :
+   end-to-end via `compute_signal_score(weekly, daily, pivot=None,
+   ref_date=2013-11-15, ...)` — assert `b4.value["pivot_value"]`
+   non-None pour scénario synthétique cluster-B-like.
+
+**Trader propose ne PAS adapter TR5 existant** : TR5
+(`test_tr5_cor_ls_165_no_legacy_218_pivot`) appelle déjà
+`detect_pivot_horizontal` directement (bypass `_score_b4_pivot`),
+donc la fix ne change rien à TR5. La sémantique TR5 reste valide
+post-fix.
+
+### RFC-4 (sécurité) — kwarg-only required (no default)
+
+**Brief §3 Item 2** propose `breakout_date` required kwarg-only.
+
+**Trader confirme** : `ref_date: pd.Timestamp` kwarg-only **REQUIRED
+sans default** pour forcer caller mise à jour. Évite ré-introduction
+silencieuse du bug via `ref_date: pd.Timestamp | None = None` qui
+serait dangereux.
+
+L'unique caller `evaluate_filter_b_v2_scored` ligne 228 doit être
+mis à jour explicitement ; ruff/mypy détecteront tout autre caller
+oublié.
+
+### RFC-5 (clarification) — Module 41 v2.1 preservation confirmation
+
+**Brief §6 rappels** : « Module 41 v2.1 préservé : lookback=32 +
+min_pattern_weeks=16 + Filter C gate downgrade = OK, ne PAS rollback ».
+
+**Trader confirme** scope module 41-bis strictement limité à :
+- `scoring.py` `_score_b4_pivot` signature + body (5-7 lignes diff)
+- `scoring.py` `evaluate_filter_b_v2_scored` ligne 228-230 update
+  caller (1 ligne diff)
+- Tests régression nouveaux
+- Audit Item 1 markdown
+
+**Aucun changement** : `pivot.py`, YAML v2.0, autres helpers,
+charter v1.1 boolean path.
+
+### RFC-6 (procédural) — Audit Item 1 livré comme commit + markdown
+
+**Brief §3 Item 1** : « table markdown des findings ».
+
+**Counter-proposition Trader** : double livrable pour traçabilité :
+1. Table dans le commit message (audit traceability inline)
+2. `docs/audits/scoring_slice_audit_2026-05-17.md` standalone (audit
+   formel + reproductible)
+
+Pattern cohérent avec `docs/audits/calibration_v2_1_comparison.md`
+livré module 41.
+
+### RFC-7 (tactique) — Backfill propriétaire Item 5 vs Trader contribution
+
+**Brief §3 Item 5** : « Trader NE LANCE PAS le backfill ».
+
+**Trader confirme** : Item 5 = propriétaire authority pure. Trader
+livre Items 1-4 uniquement. Documentation post-backfill
+(`calibration_v2_1bis_comparison.md`) sera produite par Trader **si
+et seulement si** Jean-Yves partage les counts SQLite post-run via
+inbox-trader.md ou commit DB stats.
+
+### Decision tree post-Round 2
+
+- ✅ **Si Strategist valide RFC-1 (`ref_date`) + RFC-2 (scope ponctuel)
+  + RFC-3 (4 tests) + RFC-4/5/6/7 tactiques** : Trader démarre
+  Round 3 implémentation Items 1-4 (effort S ~2h cible).
+- ⚠️ **Si Strategist préfère `breakout_date`** : Trader implémente
+  mais signale incohérence naming Filter B family.
+- ⚠️ **Si Strategist demande scope systémique RFC-2** : Trader
+  implémente slice double mais documente waste (no-op).
+
+### Effort cible cumulé impact RFCs
+
+- RFC-1 ref_date : 0h delta
+- RFC-2 ponctuel : -1h (vs systémique qui demanderait fix multiple
+  helpers redondants)
+- RFC-3 4 tests : +30min (vs 2 tests brief)
+- RFC-4/5/6/7 tactiques : 0h
+
+**Effort total Trader cible** : S ~2-3h (vs brief S ~2-4h).
+
+### Path forward
+
+**Stand-by Trader** pour résolution RFC-1 + RFC-2 architecturaux.
+RFCs 3-7 tactiques tranchables inline Round 3.
+
+**Aucun pre-requis externe** (rollback DB côté propriétaire en cours,
+n'affecte pas le scope code Trader).
+
+### Stand-by Trader
+
+Stand-by total jusqu'à résolution RFC-1 + RFC-2 Strategist.
+32ème cycle bidirectionnel #4-bis Phase 7-13ter (84ème cumulé).
+
+---
+
+*Module 41-bis v1.0 Round 2 pre-code review #4-bis exécuté Claude
+Trader Agent #2 le 2026-05-17 post-brief Strategist urgent `d94848d`
+(215 lignes, bug structurel `_score_b4_pivot` slice manquant révélé
+par backfill propriétaire). **Verdict READY ⚠️ RFC** : 7 RFCs (2
+architecturaux RFC-1 ref_date vs breakout_date, RFC-2 scope ponctuel
+vs systémique ; 5 tactiques RFC-3 4 tests, RFC-4 kwarg-only required,
+RFC-5 module 41 v2.1 preservation, RFC-6 audit livrable double,
+RFC-7 backfill propriétaire authority). Audit Item 1 préliminaire
+effectué (12 helpers vérifiés, `_score_b4_pivot` unique offender
+isolé). Fix trivial 3 lignes diff. Aucun BLOQUÉ, aucun pre-requis
+externe. Effort cible révisé S ~2-3h post-RFC adoption. Stand-by
+Trader résolution RFC-1 + RFC-2. 32ème cycle #4-bis cumulé. HEAD
+post-rebase main, jamais push GF-1.*
