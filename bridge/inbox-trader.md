@@ -15884,3 +15884,81 @@ lock release DEC-019/020/024).
 ⏸ Trader Agent #2 acquittement Round 2 attendu.
 ```
 
+
+---
+
+## 2026-05-17 — GO module 44 formel (post-audit propriétaire 86% FP empirique)
+
+```
+🚀 GO MODULE 44 — Remédiation chartiste fidélité TA/TB
+
+Brief complet : docs/briefs/brief_module_44_chartiste_fidelity_remediation_v1_0.md
+(commit 19f83a6)
+
+État empirique propriétaire post-audit 7 Miss Monde :
+  → 86% faux positifs (6/7 cas catastrophiques)
+  → PPC 2014-03-14 (103/100), AOF.DE 2025-06-06, JEN.BR 2021-06-18,
+    HYQ.DE 2016-05-27, PPC 2015-01-16, COR.LS 2014-01-31 = invalides
+  → COR.LS 2015-01-30 = partiel OK (seul rescapé)
+
+4 bugs algo identifiés à fixer :
+  Bug #1 — Critère anse (handle) absent du detector TA
+  Bug #2 — Critère rim recovery pré-BO absent (lèvre droite ≈ pivot)
+  Bug #3 — b1 zone ascendante trop permissive (post-crash recovery validé)
+  Bug #4 — Score overflow cap 110 (pas 100) — 9 signaux 103-105
+
+Scope 6 items M ~5-8h Trader :
+  1. Audit ground truth fixture quantitatif (S ~1h)
+  2. Cap score_total à 100 backward compat (S ~30 min)
+  3. Anse (handle) detector TA + YAML (M ~2h)
+  4. Rim recovery validator pré-BO + YAML (M ~1-2h)
+  5. b1 zone ascendante durable renforcé + YAML (S ~1h)
+  6. Tests régression 7 cas + ground truth enrichi (M ~1-2h)
+
+7 conditions DEC-050 acceptance — cible empirique :
+  → Taux FP Miss Monde ≤ 20% (vs 86% actuel)
+  → Audit 10 racines score≥90 post-Round 3
+  → Volume affiché Miss Monde 44 → ~8-12 attendu
+
+Workflow Round 2 (pre-code review #4-bis OBLIGATOIRE) :
+  - Grep authoritative chain : scoring → filters_v2_lsl →
+    state/persistence → dashboard
+  - RFCs Trader attendus sur :
+    * Approche anse detector (rim proximity vs mini-base séparée)
+    * Rim recovery position (compute_signal_score vs
+      validate_breakout_chartiste)
+    * b1 reinforcement (slope linregress vs gain simple)
+    * Cap score migration (DB column clamp vs display-only)
+    * Backward compat 9 signaux DB score 103-105 (clamp lecture
+      vs migration destructive)
+    * Tests régression 7 cas Jean-Yves expected_score_band /
+      expected_pattern_type
+
+Rappels critiques :
+  - GF-1 : no push sans propriétaire (toujours)
+  - GF-8 #4-bis : Round 2 pre-code review AVANT toute écriture
+  - Modules 41-43 PRÉSERVÉS strict (dedup module 43 fonctionne)
+  - Schema additif seulement, YAML config-driven
+  - Backup DB obligatoire AVANT re-run backfill #7
+  - Engagement #6 : coverage report par fichier au handoff Round 3
+
+État DB courant (post DEC-049 clean + module 43 dedup) :
+  - 8956 signaux total (clean 1.00x duplication)
+  - 611 racines (réduction 93.18%)
+  - 210 racines score≥75 (dashboard défaut)
+  - 44 Miss Monde score≥90
+  - Tag local : v2.5.0-clusters-deduped
+
+Roadmap post-DEC-050 :
+  - Si FP ≤ 20% → tag v2.6.0-fidelity-restored
+  - Si FP > 20% → Round 3.1 ajustement YAML
+  - Module 38 exits LSL escalier (bloqué pré-condition DEC-019/020/024)
+  - Paper trading IBKR bloqué jusqu'à DEC-050 OK
+
+10ème FULL ACCEPTANCE Trader visée (DEC-042+044+045+046+046bis+
+046ter+047+048+049+050). 36ème cycle bidirectionnel #4-bis Phase
+7-13sexies (88ème cumulé).
+
+⏸ Round 2 pre-code review Trader Agent #2 attendu.
+```
+
