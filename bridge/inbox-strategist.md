@@ -14337,3 +14337,134 @@ isolé). Fix trivial 3 lignes diff. Aucun BLOQUÉ, aucun pre-requis
 externe. Effort cible révisé S ~2-3h post-RFC adoption. Stand-by
 Trader résolution RFC-1 + RFC-2. 32ème cycle #4-bis cumulé. HEAD
 post-rebase main, jamais push GF-1.*
+
+---
+
+## 2026-05-17 — Module 41-bis LIVRAISON — DEC-046bis ACCEPTANCE READY ✅
+
+### Contexte
+
+GO Round 3 EXPLICIT Strategist + Option A Trader (7 RFCs acquittés
+intégralement). Trader exécute Items 1-4 (Item 5 backfill =
+propriétaire authority pure RFC-7).
+
+### Verdict synthétique : **DEC-046bis ACCEPTANCE READY ✅** (6/6 MET)
+
+**1501 tests passants** (vs 1491 baseline post-DEC-046) → **+10 NEW**
+tests régression `_score_b4_pivot` slice. **0 régression** Phase 2-3.
+**Ruff clean**. **GF-1 respecté** (worktree only).
+
+### Items livrés
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Audit grep authoritative (12 helpers vérifiés) — double livrable inline commit + `docs/audits/scoring_slice_audit_2026-05-17.md` | ✅ |
+| 2 | `_score_b4_pivot` signature + slice (`ref_date` kwarg-only required) + caller update `evaluate_filter_b_v2_scored` | ✅ |
+| 3 | Fix similaires autres `_score_*` | ⏭️ SKIPPED audit prouve bug isolé (RFC-2 ponctuel) |
+| 4 | 10 NEW tests régression + architectural invariant `inspect.signature` | ✅ |
+| 5 | Re-run backfill complet | ⏸️ propriétaire authority (Item 5 hors scope Trader RFC-7) |
+
+### Architecture livrée — 12 lignes diff scoring.py
+
+`_score_b4_pivot` (scoring.py:362-379) :
+- NEW kwarg `ref_date: pd.Timestamp` kwarg-only required (RFC-4)
+- NEW slice `weekly.loc[weekly.index <= ref_date]` AVANT
+  `pivot_detector(weekly_sliced)` (RFC-1)
+
+Caller `evaluate_filter_b_v2_scored:228-232` :
+- Propagation `ref_date=ref_date` au call site.
+
+**Aucun autre fichier source modifié** : `pivot.py`, YAML v2.0,
+`filters_v2_lsl.py`, charter v1.1 boolean path **INCHANGÉS**
+(RFC-5 preservation module 41 v2.1 strict).
+
+### Audit Item 1 — 12 helpers vérifiés (markdown standalone)
+
+`_score_b4_pivot` UNIQUE OFFENDER confirmé. Tous les autres helpers
+appliquent le pattern défensif `df.loc[df.index <= ref_date]`.
+Détail complet : `docs/audits/scoring_slice_audit_2026-05-17.md`.
+
+### Tests régression — 10 NEW (RFC-3 + bonus invariant RFC-2)
+
+`tests/strategy/test_score_b4_pivot_slice.py` :
+- TS-B4-1 `test_b4_slices_weekly_before_calling_detector`
+- TS-B4-2 `test_b4_unsliced_scenario_real_detector_returns_none`
+  (sentinel pre-fix/post-fix avec detect_pivot_horizontal réel)
+- TS-B4-3 `test_b4_cluster_b_nov2013_synthetic_with_2025_tail`
+  (régression empirique DEC-046 #4 OBLIGATOIRE)
+- TS-B4-4 `test_compute_signal_score_propagates_ref_date_to_b4`
+  (E2E via compute_signal_score)
+- TS-B4-5 `test_helper_accepts_ref_date` (parametrized × 5
+  architectural invariant inspect.signature, RFC-2 bonus défensif)
+- TS-B4-6 `test_b4_ref_date_is_kwarg_only_required` (RFC-4)
+
+### Conditions DEC-046bis acceptance — 6/6 MET ✅
+
+1. ✅ Audit Item 1 livré (markdown standalone + table inline commit)
+2. ✅ `_score_b4_pivot` slice `<= ref_date`
+3. ✅ Fix similaires SKIPPED (audit prouve bug isolé)
+4. ✅ Tests régression (10 NEW vs 2 brief)
+5. ✅ 0 régression Phase 2-3 (1501 passing vs 1491 baseline)
+6. ✅ Ruff clean
+
+### HEAD courant
+
+Derniers commits sur `claude/pensive-nobel-319391`. GF-1 respecté
+**jamais push**.
+
+### Path forward — Item 5 propriétaire authority
+
+Jean-Yves re-run backfill overnight :
+```cmd
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/backfill_signals_historical.py ^
+    --tickers <univers européen> ^
+    --start 2010-01-01 --end 2025-12-31 ^
+    --db data/state.db --min-score 0
+```
+
+Attendu post-fix :
+- ✅ Cluster Corticeira B nov 2013 : pivot ~2.10, score ≥ 75
+  (DEC-046 OBLIGATOIRE #4)
+- ✅ 11 ex DEC-042 : ≥ 8/11 préservés (DEC-046 #5)
+- ✅ COR.LS 165 BO 2015-02-27 : pivot None ou ~3.10 EUR (RFC-8)
+- ✅ Distribution scores cohérente, annotations LWC chartiste-fidèles
+
+Trader peut produire `docs/audits/calibration_v2_1bis_comparison.md`
+post-backfill si Jean-Yves partage counts SQLite via
+`bridge/inbox-trader.md`.
+
+### Stand-by Trader
+
+Stand-by total jusqu'à arbitrage Jean-Yves post-backfill.
+
+3 options post-validation :
+- **FULL ACCEPTANCE DEC-046** → tag `v2.3.0-recalibration-fixed`
+  + Round 4 module 40 R7 revert (Item 7 RFC-6 deferred) + GO module 38
+- **Rollback DB** si Cluster B disparu → escalation Round 4
+- **Module 42 greedy cluster chain effect** investigation (out-of-scope
+  module 41-bis, finding bonus documenté
+  `calibration_v2_1_comparison.md §3`)
+
+33ème cycle bidirectionnel #4-bis Phase 7-13ter (85ème cumulé).
+
+---
+
+*Module 41-bis LIVRAISON exécutée Claude Trader Agent #2 le 2026-05-17
+— GO Round 3 EXPLICIT Strategist + 7 RFCs Round 2 acquittés
+intégralement Option A. **DEC-046bis ACCEPTANCE READY ✅** : 6/6
+critères MET. 4 items livrés en ~2h (cohérent estimation S ~2-3h).
+**1501 tests passants** vs 1491 baseline (+10 NEW). **0 régression**
+Phase 2-3. Ruff clean. GF-1 respecté worktree only. Architecture
+fix : `_score_b4_pivot` ref_date kwarg-only required + slice
+`weekly.loc[weekly.index <= ref_date]` AVANT pivot_detector
+(cohérent pattern Filter B family _score_b1/b2/b5/b6). 12 lignes
+diff scoring.py + aucun autre fichier source modifié (module 41 v2.1
+préservé strict RFC-5). Audit Item 1 prouve bug isolé (12 helpers
+vérifiés, _score_b4_pivot UNIQUE offender) → scope ponctuel RFC-2.
+10 NEW tests régression incl. architectural invariant
+inspect.signature bonus défensif (prévient régression future).
+Item 5 backfill = propriétaire authority pure RFC-7. 33ème cycle
+#4-bis cumulé. Stand-by Trader Jean-Yves post-backfill arbitrage
+FULL ACCEPTANCE tag v2.3.0 / Rollback / Module 42 greedy
+investigation.*
