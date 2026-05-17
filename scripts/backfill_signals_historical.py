@@ -34,6 +34,9 @@ import pandas as pd  # noqa: E402
 
 from trader_bot.data.cache import OHLCVCache  # noqa: E402
 from trader_bot.data.providers import YFinanceProvider  # noqa: E402
+from trader_bot.state.cluster_dedup import (  # noqa: E402
+    compute_cluster_root_id,
+)
 from trader_bot.state.persistence import (  # noqa: E402
     PersistenceStore,
     SignalRecord,
@@ -129,6 +132,12 @@ def backfill_ticker(
 
     pivot_detector = _make_bullish_pivot_detector(config)
 
+    # DEC-049 module 43 — cluster dedup config (RFC-1 Option C hybride,
+    # online path). Resolve YAML window adaptive once per ticker.
+    cluster_cfg = config.charter_v2_lsl.cluster_dedup  # type: ignore[union-attr]
+    cluster_enabled = bool(cluster_cfg.enabled)
+    cluster_window = dict(cluster_cfg.window_weeks_by_pattern_type)
+
     inserted = 0
     fridays = weekly.loc[start:end].index
     market = _market_from_ticker(ticker)
@@ -178,6 +187,19 @@ def backfill_ticker(
 
         now = datetime.now(tz=UTC)
         anno = score.annotation_dates
+
+        # DEC-049 module 43 / RFC-1 Option C online path — resolve cluster
+        # root BEFORE insert_signal to write the pointer atomically.
+        # The helper uses ticker + bo_date + pattern_type and queries
+        # existing roots in the adaptive window ; returns None if this
+        # signal is itself a new root.
+        cluster_root_id = compute_cluster_root_id(
+            store, ticker=ticker, bo_date=friday,
+            pattern_type=pattern_type,
+            window_weeks_by_pattern=cluster_window,
+            enabled=cluster_enabled,
+        )
+
         rec = SignalRecord(
             signal_id=None,
             ticker=ticker,
@@ -219,6 +241,10 @@ def backfill_ticker(
             peak_date=anno.peak_date,
             bo_chartiste_date=anno.bo_chartiste_date,
             pattern_high=anno.pattern_high,
+            # DEC-049 module 43 / RFC-1 Option C — cluster pointer
+            # populated inline (None = this signal is a new root,
+            # int = signal_id of the parent root in adaptive window).
+            cluster_root_signal_id=cluster_root_id,
         )
         store.insert_signal(rec)
         inserted += 1

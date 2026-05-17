@@ -74,6 +74,21 @@
       </select>
     </div>
 
+    {# DEC-049 module 43 / RFC-5 — toggle Roots only / Show all.
+       Default = Roots only (include_followups=False) : 1 ligne par
+       cluster racine + badge "+N follow-ups". Toggle activé = Show all
+       (include_followups=True) : tous signaux y compris follow-ups. #}
+    <div class="col-12 col-sm-6 col-lg-2 form-check d-flex align-items-end pb-1">
+      <input class="form-check-input me-2" type="checkbox"
+             id="include_followups_input"
+             name="include_followups" value="1"
+             {% if include_followups %}checked{% endif %}>
+      <label class="form-check-label small" for="include_followups_input"
+             title="Si décoché (défaut) : 1 ligne par cluster racine avec badge '+N follow-ups'. Si coché : tous signaux affichés (mode audit / legacy).">
+        Show all (incl. follow-ups)
+      </label>
+    </div>
+
     <div class="col-12 col-sm-6 col-lg-2">
       <button type="submit" class="btn btn-primary btn-sm w-100">
         Apply
@@ -83,7 +98,16 @@
 
   <p class="text-muted small mb-2">
     {{ total }} signal{{ '' if total == 1 else 's' }} matching filters
-    {% if min_score > 0 %}(score &ge; {{ min_score }}){% endif %}.
+    {% if min_score > 0 %}(score &ge; {{ min_score }}){% endif %}
+    {% if not include_followups %}
+      <span class="badge bg-success-subtle text-success-emphasis ms-1">
+        🌱 Roots only (DEC-049)
+      </span>
+    {% else %}
+      <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">
+        Show all (incl. follow-ups)
+      </span>
+    {% endif %}.
   </p>
 
   {% if signals %}
@@ -126,6 +150,22 @@
         <tr>
           <td>
             <code>#{{ row.signal.signal_id }}</code>
+            {# DEC-049 module 43 / RFC-5 — cluster badges :
+               root avec follow-ups : "+N follow-ups" vert
+               follow-up isolé (Show all mode) : "↳ root #X" gris #}
+            {% if row.signal.cluster_root_signal_id is none %}
+              {% if row.follow_ups_count > 0 %}
+                <span class="badge bg-success-subtle text-success-emphasis"
+                      title="Cluster racine LSL — {{ row.follow_ups_count }} signaux follow-throughs algorithmiques regroupés sous ce trade (DEC-049).">
+                  +{{ row.follow_ups_count }} follow-ups
+                </span>
+              {% endif %}
+            {% else %}
+              <span class="badge bg-secondary-subtle text-secondary-emphasis"
+                    title="Follow-up algorithmique du cluster racine signal #{{ row.signal.cluster_root_signal_id }} (DEC-049 dedup).">
+                ↳ root #{{ row.signal.cluster_root_signal_id }}
+              </span>
+            {% endif %}
           </td>
           <td><strong>{{ row.signal.ticker }}</strong></td>
           <td>{{ row.signal.market or '-' }}</td>

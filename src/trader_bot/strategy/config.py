@@ -374,6 +374,33 @@ class ScoringConfig(_BaseModel):
     levels: ScoringLevelsConfig = ScoringLevelsConfig()
 
 
+class ClusterDedupConfig(_BaseModel):
+    """v2.0 LSL-faithful charter — déduplication clusters temporels.
+
+    DEC-049 module 43 / RFC-3 — fenêtre adaptive par pattern_type.
+
+    Convention LSL : 1 trade par BO confirmé, N-1 signaux consécutifs =
+    follow-throughs algorithmiques (pas re-entrées). Le helper
+    :func:`trader_bot.state.cluster_dedup.compute_cluster_root_id`
+    lit ``window_weeks_by_pattern_type`` pour décider si un signal
+    nouveau est racine ou follow-up d'une racine existante.
+
+    source: finding empirique propriétaire 2026-05-17 (inbox-trader
+    line 13601) : Cluster B nov 2013 = 11 sem TB (fenêtre 8w couvre
+    majorité), Cluster C COR.LS 2014-2015 = 16 sem TA avec gaps.
+    """
+
+    enabled: bool = True
+    window_weeks_by_pattern_type: dict[str, int] = Field(
+        default_factory=lambda: {
+            "TB": 8,
+            "TA": 16,
+            "AMBIGUOUS": 8,
+            "default": 8,
+        },
+    )
+
+
 class CharterV2LslConfig(_BaseModel):
     """v2.0 LSL-faithful charter root config.
 
@@ -386,6 +413,8 @@ class CharterV2LslConfig(_BaseModel):
     filter_c_breakout: FilterCV2LslConfig = FilterCV2LslConfig()
     filter_d_exclusions: FilterDV2LslConfig = FilterDV2LslConfig()
     scoring: ScoringConfig | None = None
+    # DEC-049 module 43 / RFC-3 — déduplication clusters temporels.
+    cluster_dedup: ClusterDedupConfig = ClusterDedupConfig()
 
 
 # --- FILTER C -------------------------------------------------------------
@@ -716,6 +745,7 @@ __all__ = [
     "DEFAULT_CONFIG_PATH",
     # v2.0 LSL-faithful (DEC-040 module 37bis)
     "CharterV2LslConfig",
+    "ClusterDedupConfig",
     "FilterAA3Config",
     "FilterAA3PivotDefinition",
     "FilterAConfig",

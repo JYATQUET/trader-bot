@@ -109,10 +109,16 @@ def signals_list(
     status: str | None = Query(None),
     limit: int = Query(_DEFAULT_LIMIT, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    include_followups: bool = Query(False),
 ) -> HTMLResponse:
     """List signals filtered by score / ticker / pattern / validation status.
 
     Brief §4 Item 5 + RFC-6 : vanilla JS slider (no htmx CDN).
+
+    DEC-049 module 43 / RFC-5 — ``include_followups`` defaults to
+    ``False`` (Roots only mode) : the table shows 1 row per cluster
+    racine with a "+N follow-ups" badge. Toggle to ``True`` to show
+    every signal including follow-ups (legacy behavior + audit).
 
     Note: HTML form sends empty strings when "—" placeholder is selected.
     We coerce empty strings to None and validate enum values manually
@@ -130,6 +136,7 @@ def signals_list(
     rows, total = persistence.list_signals(
         min_score=min_score, ticker=ticker, pattern_type=pattern_type,
         status=status, limit=limit, offset=offset,
+        include_followups=include_followups,
     )
     # Attach pre-computed display fields.
     enriched: list[dict[str, Any]] = []
@@ -137,11 +144,19 @@ def signals_list(
         latest = persistence.get_latest_signal_validation(
             row.signal_id or 0,
         )
+        # DEC-049 module 43 / RFC-5 — follow-ups counter on root rows
+        # (UI "+N follow-ups" badge). Roots only mode : count is N (n
+        # follow-ups attached to this root). Show all mode : count is
+        # 0 for follow-ups themselves, N for roots.
+        follow_ups_count = 0
+        if row.cluster_root_signal_id is None and row.signal_id is not None:
+            follow_ups_count = persistence.count_followups(row.signal_id)
         enriched.append({
             "signal": row,
             "level_badge_class": _level_badge_class(row.level),
             "level_label": _level_label(row.level),
             "status": latest.status if latest else "pending",
+            "follow_ups_count": follow_ups_count,
         })
     ctx = _base_context(request, persistence, active_page="signals_list")
     ctx.update({
@@ -153,6 +168,7 @@ def signals_list(
         "status_filter": status or "",
         "limit": limit,
         "offset": offset,
+        "include_followups": include_followups,
     })
     return _templates.TemplateResponse(request, "signals_list.html", ctx)
 
