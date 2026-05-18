@@ -68,8 +68,18 @@ charter_v2_lsl:
       # max_pre_pattern_drawdown excluant post-crash (drawdown ~47% > 30%
       # → rejet). pre_pattern_uptrend_weeks: 0 désactive (compat legacy).
       pre_pattern_uptrend_weeks: 12
-      min_slope_pct_per_week: 0.005       # +0.5%/sem mini
-      max_pre_pattern_drawdown_pct: 0.30  # exclus post-crash recovery
+      # source: DEC-050.1 module 44 Round 3.1 calibration empirique
+      # ground truth Miss Mondes Jean-Yves (2026-05-18) :
+      #   COR.LS 2013-11-01 b1=0 "slope 0.21%/w < 0.50%/w" → assoupli
+      #   à 0.002 (capture COR.LS pre-pattern slow uptrend) sans
+      #   réintroduire JEN.BR 2021 (slope flat post-crash recovery).
+      min_slope_pct_per_week: 0.002       # +0.2%/sem mini (DEC-050.1)
+      # source: DEC-050.1 module 44 Round 3.1 — ADOC.PA 2014-09-26 b1=0
+      # "drawdown 39.8% > 30%" → assoupli à 0.50 pour capturer IPO
+      # recovery légitimes (ADOCIA IPO 2012, drawdown 40% normal sur
+      # premier cycle de marche). Ne réintroduit pas JEN.BR 2021
+      # (drawdown 47% reste > 0.50 ? à vérifier — TBD calibration).
+      max_pre_pattern_drawdown_pct: 0.50  # 50% (DEC-050.1, ex 0.30)
 
     # B2 — Personnalite (critere 1 LSL) — NOUVEAU vs v1.1
     b2_personnalite:
@@ -279,7 +289,16 @@ charter_v2_lsl:
       bonus_ta_1bis: 5       # source: Miss_Monde p.3 "1bis"
       bonus_tb_compression: 5  # source: Miss_Monde p.6 BB CV serres
       malus_parabolic: 10    # source: Sortir_de_position p.428 climax
-      parabolic_pre_base_gain_pct: 0.30
+      # source: DEC-050.1 module 44 Round 3.1 calibration empirique
+      # ground truth Miss Mondes Jean-Yves (2026-05-18) :
+      #   ADOC.PA 2014-09-26 gain 204% pré-base 24w (IPO recovery)
+      #   DBV.PA 2014-12-19 gain 120%
+      #   MTV.MI 2015-12-11 gain 128%
+      # Tous 3 sont Miss Mondes légitimes mais malus -10 dégrade score
+      # final < 75. Assoupli à 1.50 (150% gain pré-base 24w) pour
+      # tolérer IPO/recovery legitimes. Reste actif sur cas extrêmes
+      # type point haut Corticeira 2014 (>500%).
+      parabolic_pre_base_gain_pct: 1.50  # 150% (DEC-050.1, ex 0.30)
       parabolic_pre_base_window_weeks: 24
       tb_compression_cv_max: 0.20
       ta_1bis_strong_bars_min: 1

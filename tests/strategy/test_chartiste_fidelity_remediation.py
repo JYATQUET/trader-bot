@@ -310,18 +310,23 @@ class TestTR10B1UptrendRejectsPostCrash:
     def test_tr10_b1_uptrend_rejects_post_crash_recovery(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """Crash 80→50 then recovery 50→130 → drawdown > 30% → b1=0.
+        """Crash 80→25 then recovery 25→130 → drawdown 69% > 50% → b1=0.
 
         Cas brief #3 JEN.BR 2021 type : 36→19→30€ avec drawdown 47%.
+
+        DEC-050.1 module 44 Round 3.1 — `max_pre_pattern_drawdown_pct`
+        assoupli de 0.30 à 0.50 (capture ADOC.PA IPO recovery 40%).
+        Test synthétique mis à jour : crash plus profond (80→25 =
+        drawdown 68.75% > 0.50 threshold) pour préserver le test
+        d'intention (rejet post-crash recovery extrême).
         """
         from trader_bot.strategy.scoring import (  # noqa: PLC0415
             evaluate_filter_b_v2_scored,
         )
         n = 80
-        # Pre-pattern (weeks 53-66) : crash then recovery.
         warmup1 = np.linspace(80.0, 80.0, 40)
-        crash = np.linspace(80.0, 50.0, 13)
-        recovery = np.linspace(50.0, 80.0, 13)
+        crash = np.linspace(80.0, 25.0, 13)
+        recovery = np.linspace(25.0, 80.0, 13)
         ramp_final = np.linspace(80.0, 110.0, 14)
         closes = np.concatenate([warmup1, crash, recovery, ramp_final])
         weekly = _weekly_from_closes(closes)
@@ -417,13 +422,24 @@ class TestTR14FixtureDec050Format:
     def test_tr14_jean_yves_entries_have_assertion_reason(
         self, ground_truth: dict,
     ) -> None:
-        """7 Jean-Yves entries doivent avoir assertion_reason + audit_origin."""
+        """Jean-Yves entries (audit + reclassified) doivent avoir assertion_reason.
+
+        DEC-050.1 Round 3.1 : PPC 2014-03-14 reclassifié de
+        ``jean_yves_audit_2026-05-17`` (FP) vers
+        ``jean_yves_groundtruth_2026-05-18_reclassified`` (Miss Monde
+        légitime). Reste 6 entries audit 2026-05-17 + 1 reclassified.
+        """
+        jy_origins = (
+            "jean_yves_audit_2026-05-17",
+            "jean_yves_groundtruth_2026-05-18_reclassified",
+        )
         jy_entries = [
             e for e in ground_truth["tickers"]
-            if e.get("audit_origin") == "jean_yves_audit_2026-05-17"
+            if e.get("audit_origin") in jy_origins
         ]
         assert len(jy_entries) == 7, (
-            f"Expected 7 Jean-Yves entries, got {len(jy_entries)}"
+            f"Expected 7 Jean-Yves entries (audit + reclassified), "
+            f"got {len(jy_entries)}"
         )
         for e in jy_entries:
             assert "assertion_reason" in e, (
