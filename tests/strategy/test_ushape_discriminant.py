@@ -59,7 +59,7 @@ def _make_weekly_ushape(
     right_rim: float = 100.5,  # within 5 % equality
     cup_bottom: float = 78.0,  # 22 % drawdown
     cup_bottom_position: float = 0.50,  # middle 50 %
-    lookback: int = 40,
+    lookback: int = 32,  # DEC-050.3 module 44 Round 3.3 Item 3 (vs 40 DEC-047)
 ) -> pd.DataFrame:
     """Synthetic U-shape with rim peaks INSIDE the lookback window.
 

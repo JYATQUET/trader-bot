@@ -68,6 +68,12 @@ charter_v2_lsl:
       # max_pre_pattern_drawdown excluant post-crash (drawdown ~47% > 30%
       # → rejet). pre_pattern_uptrend_weeks: 0 désactive (compat legacy).
       pre_pattern_uptrend_weeks: 12
+      # source: DEC-050.3 module 44 Round 3.3 Item 2 / F2 fix — gate
+      # RFC-3 appliqué UNIQUEMENT aux pattern_types listés. TB exempt
+      # (convention chartiste : TB peut être latérale post-bear, e.g.
+      # PKBK Jan 2014 slope -0.12%/w légitime, DBV.PA Sept 2014 slope
+      # négatif -0.72%/w pré-pattern accepté).
+      apply_to_pattern_types: ["TA"]
       # source: DEC-050.1 module 44 Round 3.1 calibration empirique
       # ground truth Miss Mondes Jean-Yves (2026-05-18) :
       #   COR.LS 2013-11-01 b1=0 "slope 0.21%/w < 0.50%/w" → assoupli
@@ -106,7 +112,14 @@ charter_v2_lsl:
       # Cluster A persiste post-backfill #4.
       ta_min_drawdown: 0.18              # source: DEC-047 module 42 (0.15→0.18)
       tb_max_drawdown: 0.10
-      consolidation_lookback_weeks: 40   # source: DEC-047 module 42 (30→40, capture tasse TA longue)
+      # source: DEC-050.3 module 44 Round 3.3 Item 3 / F3 fix — compromis
+      # 32 sem (vs 40 DEC-047, vs 26 proposition Trader Round 3.2).
+      # Empirique : COR.LS oct 2013 + PKBK jan 2014 ont b3=0 "ambiguous
+      # insufficient history" (besoin lookback+5 = 45 sem, COR.LS/PKBK
+      # ont seulement ~2 ans historique). 32 sem (+5 buffer = 37) couvre
+      # ces 2 cas + préserve protection Cluster A jan 2012 (tasse 36 sem)
+      # via U-shape discriminant (test regression strict).
+      consolidation_lookback_weeks: 32   # DEC-050.3 (vs 40 DEC-047)
       # source: DEC-047bis module 42-bis / RFC-2 — U-shape discriminant
       # Cluster A jan 2012 still classified TB post-module 42 tuning
       # (drawdown ~22% > 0.18 mais TB threshold passe d'abord). U-shape
@@ -147,11 +160,17 @@ charter_v2_lsl:
       # min_pattern_weeks=16 (RFC-3 rejet pivots span trop court).
       # Valeur 32 lock post-probe empirique RFC-1
       # (scripts/probe_pivot_lookback.py sur ground truth fixture).
-      lookback_weeks: 32           # source: DEC-046 module 41 (78->32, LSL 6-8 mois max)
+      # source: DEC-050.3 module 44 Round 3.3 Item 1.3 — F1 fix b4 pivot
+      # detector. Probe scripts/probe_b4_pivot_failures.py (2026-05-18)
+      # sur ADOC.PA + DBV.PA Sept 2014 : Variant E (lookback 40 +
+      # min_pat 12 + spread 0.25) trouve pivot pour les 2 cas
+      # (ADOC 18.79€ 2 touches, DBV 23.0€ 3 touches). Tuning pur YAML,
+      # pas de modification pivot.py (préservation module 41 strict).
+      lookback_weeks: 40           # DEC-050.3 (vs 32 DEC-046, capture patterns 8-10 mois)
       min_touches: 2               # DEC-037 PRESERVE (3 re-bloque ADOCIA)
-      max_spread_pct: 0.20         # source: empirical 11 exemples (0.15->0.20)
+      max_spread_pct: 0.25         # DEC-050.3 (vs 0.20, tolérance cluster spread élargie)
       min_separation_weeks: 4      # source: empirical (5->4 plus de touches valides)
-      min_pattern_weeks: 16        # source: DEC-046 module 41 / RFC-3 (LSL TA/TB min 4 mois)
+      min_pattern_weeks: 12        # DEC-050.3 (vs 16 DEC-046, patterns courts ADOC IPO 6 mois)
 
     # B5 — Bandes Bollinger stables (critere 3 LSL, refonte)
     b5_bb_stables:

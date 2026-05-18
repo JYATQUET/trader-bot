@@ -282,12 +282,18 @@ class TestTR8B1UptrendAccepts:
 
 
 class TestTR9B1UptrendRejectsFlat:
-    def test_tr9_b1_uptrend_rejects_flat_warmup(
+    def test_tr9_b1_uptrend_rejects_flat_warmup_for_ta(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """Flat warmup → slope 0 → b1=0 (reason 'no pre-pattern uptrend')."""
+        """Flat warmup → slope 0 → b1=0 quand pattern_type=TA.
+
+        DEC-050.3 Round 3.3 Item 2 / F2 fix — gate RFC-3 appliqué
+        UNIQUEMENT pour pattern_type=TA. Test unit isolé sur
+        ``_score_b1_trend`` avec pattern_type="TA" explicit
+        (preserve test d'intention isolément de _detect_pattern_type).
+        """
         from trader_bot.strategy.scoring import (  # noqa: PLC0415
-            evaluate_filter_b_v2_scored,
+            _score_b1_trend,
         )
         n = 80
         closes = np.concatenate([
@@ -295,50 +301,65 @@ class TestTR9B1UptrendRejectsFlat:
             np.linspace(100.0, 130.0, 14),
         ])
         weekly = _weekly_from_closes(closes)
-        from tests.strategy.test_scoring import _make_daily, _make_pivot
-        daily = _make_daily()
-        result = evaluate_filter_b_v2_scored(
-            weekly, daily, config=config_v2, ref_date=weekly.index[-1],
-            pivot_detector=lambda _df: _make_pivot(130.0),
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score, value, reason = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TA",
         )
-        b1 = next(c for c in result.criteria if c.name == "b1")
-        assert b1.score == 0
-        assert "no pre-pattern uptrend" in b1.reason
+        assert score == 0
+        assert "no pre-pattern uptrend" in reason
+
+    def test_tr9_b1_gate_skipped_for_tb(
+        self, config_v2: StrategyConfig,
+    ) -> None:
+        """DEC-050.3 F2 — TB exempt du gate RFC-3 (slope OK même si flat)."""
+        from trader_bot.strategy.scoring import (  # noqa: PLC0415
+            _score_b1_trend,
+        )
+        n = 80
+        closes = np.concatenate([
+            np.full(n - 14, 100.0),
+            np.linspace(100.0, 130.0, 14),
+        ])
+        weekly = _weekly_from_closes(closes)
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score_tb, _, reason_tb = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TB",
+        )
+        # TB exempt : gate skipped → score gain-based (30% gain → 10/10).
+        assert score_tb == 10
+        assert "gain" in reason_tb
 
 
 class TestTR10B1UptrendRejectsPostCrash:
-    def test_tr10_b1_uptrend_rejects_post_crash_recovery(
+    def test_tr10_b1_uptrend_rejects_post_crash_recovery_for_ta(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """Crash 80→25 then recovery 25→130 → drawdown 69% > 50% → b1=0.
+        """Crash 80→25 then recovery → drawdown 69% > 50% → b1=0 quand TA.
 
         Cas brief #3 JEN.BR 2021 type : 36→19→30€ avec drawdown 47%.
 
-        DEC-050.1 module 44 Round 3.1 — `max_pre_pattern_drawdown_pct`
-        assoupli de 0.30 à 0.50 (capture ADOC.PA IPO recovery 40%).
-        Test synthétique mis à jour : crash plus profond (80→25 =
-        drawdown 68.75% > 0.50 threshold) pour préserver le test
-        d'intention (rejet post-crash recovery extrême).
+        DEC-050.3 Round 3.3 Item 2 / F2 fix — test unit isolé sur
+        ``_score_b1_trend`` avec pattern_type="TA" explicit (preserve
+        test d'intention rejet post-crash recovery extrême).
         """
         from trader_bot.strategy.scoring import (  # noqa: PLC0415
-            evaluate_filter_b_v2_scored,
+            _score_b1_trend,
         )
-        n = 80
         warmup1 = np.linspace(80.0, 80.0, 40)
         crash = np.linspace(80.0, 25.0, 13)
         recovery = np.linspace(25.0, 80.0, 13)
         ramp_final = np.linspace(80.0, 110.0, 14)
         closes = np.concatenate([warmup1, crash, recovery, ramp_final])
         weekly = _weekly_from_closes(closes)
-        from tests.strategy.test_scoring import _make_daily, _make_pivot
-        daily = _make_daily()
-        result = evaluate_filter_b_v2_scored(
-            weekly, daily, config=config_v2, ref_date=weekly.index[-1],
-            pivot_detector=lambda _df: _make_pivot(110.0),
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score, _value, reason = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TA",
         )
-        b1 = next(c for c in result.criteria if c.name == "b1")
-        assert b1.score == 0
-        assert "post-crash recovery rejected" in b1.reason
+        assert score == 0
+        assert "post-crash recovery rejected" in reason
 
 
 # ===========================================================================

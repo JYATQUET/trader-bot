@@ -169,6 +169,12 @@ class FilterBV2LslB1TrendConfig(_BaseModel):
     pre_pattern_uptrend_weeks: int = 12
     min_slope_pct_per_week: float = 0.005          # +0.5%/sem mini
     max_pre_pattern_drawdown_pct: float = 0.30     # exclus crash ≥ 30%
+    # DEC-050.3 module 44 Round 3.3 Item 2 / F2 fix — gate RFC-3
+    # appliquée UNIQUEMENT aux pattern_types listés (default ["TA"]).
+    # Convention chartiste : TA exige zone ascendante préalable (Miss
+    # Monde p.7) ; TB peut être latérale post-bear (consolidation
+    # propre suivant rebond), pas besoin uptrend strict.
+    apply_to_pattern_types: list[str] = Field(default_factory=lambda: ["TA"])
 
 
 class FilterBV2LslB2PersonnaliteConfig(_BaseModel):
@@ -235,11 +241,16 @@ class FilterBV2LslB4PivotConfig(_BaseModel):
     ``None`` (default) preserves legacy v1.1 callers.
     """
 
+    # DEC-050.3 module 44 Round 3.3 Item 1.3 — defaults Pydantic
+    # alignés sur YAML (probe Variant E sur ADOC.PA + DBV.PA Sept 2014).
     lookback_weeks: int = 35
     min_touches: int = 2  # DEC-037 preserve — ADOCIA detection
     max_spread_pct: float = 0.15
     min_separation_weeks: int = 5
     min_pattern_weeks: int | None = None
+    # NEW DEC-050.3 — placeholder pour futurs callers (déjà supporté par
+    # detect_pivot_horizontal kwarg). Les valeurs YAML pilotent en
+    # production ; defaults Pydantic restent legacy v1.1 compat.
 
 
 class FilterBV2LslB5BBStablesConfig(_BaseModel):
