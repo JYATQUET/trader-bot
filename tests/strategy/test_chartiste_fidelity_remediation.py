@@ -422,16 +422,17 @@ class TestTR14FixtureDec050Format:
     def test_tr14_jean_yves_entries_have_assertion_reason(
         self, ground_truth: dict,
     ) -> None:
-        """Jean-Yves entries (audit + reclassified) doivent avoir assertion_reason.
+        """Jean-Yves entries (audit + reverte imparfait) doivent avoir assertion_reason.
 
-        DEC-050.1 Round 3.1 : PPC 2014-03-14 reclassifié de
-        ``jean_yves_audit_2026-05-17`` (FP) vers
-        ``jean_yves_groundtruth_2026-05-18_reclassified`` (Miss Monde
-        légitime). Reste 6 entries audit 2026-05-17 + 1 reclassified.
+        DEC-050.2 Round 3.2 : PPC 2014-03-14 reverte (Round 3.1
+        reclassif Miss Monde était auto-confirmation biais). Cible
+        propriétaire = opportunité imparfaite (score <70). Audit_origin
+        ``jean_yves_groundtruth_2026-05-18_imparfait``.
         """
         jy_origins = (
             "jean_yves_audit_2026-05-17",
             "jean_yves_groundtruth_2026-05-18_reclassified",
+            "jean_yves_groundtruth_2026-05-18_imparfait",
         )
         jy_entries = [
             e for e in ground_truth["tickers"]

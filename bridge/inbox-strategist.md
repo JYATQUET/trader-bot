@@ -17334,3 +17334,175 @@ git diff --stat 901d81a..HEAD
 ⏸ Attente Strategist arbitrage Round 3.1 + brief Round 3.2.
 
 — Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 874df56, GF-1 strict)
+
+---
+
+## 2026-05-18 — DEC-050.2 module 44 Round 3.2 DIAGNOSTIC EMPIRIQUE (Trader Agent #3)
+
+```
+🎯 ROUND 3.2 DIAGNOSTIC — 11 cas Miss Mondes vs tableau VALIDÉ propriétaire
+
+Mission : Diagnostic structurel par cas vs scores cibles bucket
+          propriétaire (5 Miss Monde + 2 Bonne opp + 3 Partielles + 1 Imparfait).
+Status  : Étapes 1-5 livrées + 4 escalations Strategist identifiées.
+Trader  : Agent #3 worktree claude/thirsty-goldwasser-4cebf1
+HEAD    : (post-commit) jamais push GF-1
+```
+
+### A. Tableau diagnostic complet 11 cas (univers DB)
+
+| # | Ticker | BO mois | Cible | Score actuel | Δ | DB BO | PT | Status | Diagnostic structurel |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | AOF.DE | 2015-01 | 80-89 | **90** | +1 | 2015-01-16 fu-982 | TB | ✅ PASS+ | OK (Miss Monde quasi-parfaite, cible respectée par excès léger) |
+| 2 | ADOC.PA | 2014-09 | ≥90 | **35** | **-55** | 2014-09-19 ROOT | TA | ❌ FAIL_GAP | b1=0 RFC-3 drawdown 39.8%>30% (sera fixé post tuning) + **b4=0 no pivot** + malus -10 parabolic 130% (sera fixé post tuning). **b4 pivot ALGO Round 3.3** |
+| 3 | DBV.PA | 2014-09 | ≥90 | **45** | **-45** | 2014-09-05 ROOT | TA | ❌ FAIL_GAP | b1=0 slope **NÉGATIF -0.72%/w** (bear pré-pattern, RFC-3 ne match pas TB post-bear) + **b4=0 no pivot**. **Bug RFC-3 TB post-bear + Round 3.3 pivot** |
+| 4 | DIB.MI | 2015-02 | ~80 | **93** | +13 | 2015-02-20 fu-3375 | TA | ✅ PASS+ | Overshoot (Miss Monde quasi-parfaite vs cible Bonne opp). Cohérent bucket cible |
+| 5 | HYQ.DE | 2015-02 | 70-75 | **90** | +15 | 2015-02-06 fu-4207 | TA | ✅ PASS+ | Overshoot Miss Monde (cible Partielle). YAML tolérant pour ce cas |
+| 6 | JEN.BR | 2013-11 | ~70 | **95** | +25 | 2013-11-15 fu-4971 | TA | ✅ PASS+ | Overshoot Miss Monde (cible Partielle ~70). YAML très tolérant |
+| 7 | PPC | 2014-03 | **<70** | **93** | **+23** | 2014-03-14 fu-8337 | TA | ❌ FAIL_GAP (over-shoot inverse) | **OUT-OF-DISTRIBUTION** : TOUS critères PASS (b1=0 mais autres 10/10). Moteur le voit Miss Monde car pas de discriminant "fin tasse imparfaite". **Need module 45 discriminant ou skip** |
+| 8 | COR.LS | 2013-10 | ≥90 | **70** | **-20** | 2013-10-04 fu-1753 | AMBIGUOUS | ❌ FAIL_GAP | b1=0 slope 0.03%/w (post-tuning 0.002 OK ≥10pts) + **b3=0 ambiguous insufficient history** + c1=0 distance NÉGATIVE (BO précoce close<pivot). **Bug b3 logique + BO précoce** |
+| 9 | MTV.MI | 2015-02 | 70-75 | **80** | +5 | 2015-02-06 fu-6709 | TA | ✅ PASS+ | Overshoot léger (cible Partielle, actuel Bonne opp) |
+| 10 | PKBK | 2014-01 | ≥90 | **65** | **-25** | 2014-01-10 ROOT | AMBIGUOUS | ❌ FAIL_GAP | b1=0 slope **NÉGATIF -0.12%/w** (bear pré-base TB) + b3=0 ambiguous + c1=0 distance négative + c3=0 red candle. **Bug RFC-3 TB post-bear + multiple criteria** |
+| 11 | LOTB.BR | 2015-01 | ≥90 | **95** | +5 | 2015-01-16 ROOT | TB | ✅ PASS | Miss Monde correctement détecté ROOT direct |
+
+**Bilan strict** : 6/11 PASS+ + 5/11 FAIL_GAP.
+
+### B. 4 Findings critiques structurels
+
+#### F1 — b4 pivot detector "no pivot found" (ADOC.PA, DBV.PA)
+**Cas impactés** : 2/5 FAIL_GAP (ADOC.PA Sept 2014, DBV.PA Sept 2014)
+**Cause** : module 41 `_find_horizontal_pivot` ne trouve pas de pivot horizontal pour patterns shallow cup post-parabolic (ADOC IPO 2012 → cup, DBV IPO 2012 → cup).
+**Action** : **ESCALATION ROUND 3.3 module 41 audit pivot.py** sur 2 cas avec OHLCV cache. Tuning b4_pivot YAML possible (lookback 32→52, min_pattern_weeks 16→12) ou bug algo.
+**Préservation** : modules 41-44 préservés strict CLAUDE.md → escalation Strategist obligatoire AVANT modification source.
+
+#### F2 — b1 RFC-3 inadéquat pour TB post-bear (PKBK, DBV.PA)
+**Cas impactés** : PKBK (slope -0.12%/w), DBV.PA pré-pattern (slope -0.72%/w)
+**Cause** : RFC-3 b1 reinforcement Round 3 a été calibré pour Miss Monde **TA classique** avec pré-trend haussier. Les setups **TB post-bear** (consolidation latérale après baisse) ont slope négatif → rejet.
+**Action proposée** : 
+- **Option A** : Désactiver b1 reinforcement pour TB (`pre_pattern_uptrend_weeks: 0` quand `pattern_type=TB`)
+- **Option B** : Reformuler RFC-3 pour accepter "trend ou stabilité" (slope >= -0.5%/w au lieu de >= 0.5%/w)
+- **Option C** : Accepter PKBK out-of-distribution (TB post-bear pas dans cible Miss Monde traditional)
+
+#### F3 — b3 "ambiguous insufficient history" (COR.LS, PKBK)
+**Cas impactés** : COR.LS 2013-10-04, PKBK 2014-01-10
+**Cause** : `_detect_pattern_type` requires `len(sub) >= lookback + 5 = 45 sem` pour computer pre_high/cons_low. COR.LS (data depuis Nov 2011 = ~2 ans) et PKBK ont historique court → return AMBIGUOUS.
+**Action proposée** : 
+- **Tuning YAML** : `consolidation_lookback_weeks: 40 → 26` (capture cup-and-handle 6 mois, suffisant pour COR.LS/PKBK)
+- OR **Bug fix algo** : accept partial window quand `len(sub) >= 16 sem` (LSL TA/TB minimum)
+
+#### F4 — PPC out-of-distribution (over-shoot vers Miss Monde)
+**Cas impacté** : PPC 2014-03-14 score 93 vs cible <70
+**Cause** : Le moteur ne dispose **PAS de discriminant "fin tasse imparfaite"**. PPC PASS tous critères techniques :
+- b1=0 (slope -0.39%/w, déjà OK car cible imparfait)
+- b2=10 + b3=10 (TA drawdown 28%) + b4=10 (4 touches) + b5=10 + b6=10
+- c1=10 (distance 11%) + c2=10 (vol 1.88x) + c3=3 (green body 23.8%) + c4=5
+- d6=10 + bonus_ta_1bis +5
+- malus_parabolic=0 (gain pré-base 10.6% OK)
+
+**Action propriétaire** : Choisir 1/3 options :
+- **Option A** : Accepter PPC score 93 comme cohérent moteur (cible <70 ré-évaluable)
+- **Option B** : Brief Round 3.3 module 45 discriminant chartiste fin tasse (subjective LSL human judgment — difficile à automatiser)
+- **Option C** : Skip ce cas dans tests (out-of-distribution documenté)
+
+### C. Étape 4 — Revert fixture PPC reclassif
+
+Process improvement propriétaire respecté : reclassif Round 3.1 (`miss_monde`) était auto-confirmation biais (Trader a "rationalisé" l'écart sans confirmation propriétaire).
+
+Reverte :
+- `expected_pattern_type` : TA (conservé)
+- `expected_score_band` : `miss_monde` → **`partielle`** (cohérent cible <70 propriétaire)
+- `expected_rim_recovery` : true → **false**
+- `audit_origin` : `jean_yves_groundtruth_2026-05-18_reclassified` → `jean_yves_groundtruth_2026-05-18_imparfait`
+- Test TR14 fixture meta mis à jour (accept 3 origins : audit + reclassified deprecated + imparfait)
+- Tests baseline : 1568/1568 = 0 régression
+
+### D. Cibles attentes Round 3.2 — re-backfill propriétaire post-tuning Round 3.1
+
+Le tuning HOT YAML Round 3.1 (max_drawdown 0.50, min_slope 0.002, parabolic 1.50) **n'a pas encore été appliqué via re-backfill #8**. Donc les scores actuels DB sont pré-tuning. Estimations post re-backfill :
+
+| Cas | Score pré-tuning | Score post tuning estimé | Cible | Gap final |
+|---|---|---|---|---|
+| ADOC.PA | 35 | **55** (b1 récupéré +10, malus +10, b4=0 cap) | ≥90 | Encore -35 (b4 fix Round 3.3) |
+| DBV.PA | 45 | **45** inchangé (slope neg pas tuning fix, b4=0 cap) | ≥90 | Encore -45 (Round 3.3 + F2 RFC-3 fix) |
+| COR.LS | 70 | **80** (b1 récupéré +10) | ≥90 | Encore -10 (F3 b3 fix) |
+| PKBK | 65 | **65** inchangé (slope neg pas tuning fix) | ≥90 | Encore -25 (F2 RFC-3 + F3 b3 fix) |
+| PPC | 93 | **93** inchangé | <70 | Over-shoot +23 (F4 out-of-distribution) |
+
+**5/11 FAIL_GAP** ne se résolvent pas avec tuning YAML Round 3.1 seul. Need :
+- Round 3.3 module 41 pivot detector (2 cas)
+- F2 RFC-3 TB post-bear fix (2 cas)
+- F3 b3 ambiguous fix (2 cas)
+- F4 PPC out-of-distribution decision (1 cas)
+
+### E. 4 escalations Strategist requises Round 3.2
+
+| # | Issue | Action recommandée Trader | Type |
+|---|---|---|---|
+| F1 | b4 no pivot (ADOC, DBV) | **Round 3.3 module 41 audit pivot.py + tuning b4_pivot YAML** | Bug algo / Tuning hybrid |
+| F2 | RFC-3 inadéquat TB post-bear (PKBK, DBV) | **Désactiver RFC-3 pour TB OU relax slope threshold à -0.5%/w** | Bug algo (RFC-3 design) |
+| F3 | b3 ambiguous insufficient history (COR.LS, PKBK) | **Tuning consolidation_lookback 40→26 OU fix `_detect_pattern_type`** | Tuning + bug algo |
+| F4 | PPC out-of-distribution | **Decision propriétaire : accept Miss Monde / module 45 discriminant / skip** | Out-of-distribution propriétaire |
+
+**Process #4-bis respecté** : aucune modification algo (RFC-3, b3, pivot, discriminant fin tasse) sans pre-code review Strategist Round 3.3. Diagnostic livré, attente brief Round 3.3.
+
+### F. Tests baseline préservés
+
+```
+PYTHONPATH=src python -m pytest tests/ -q
+============================== 1568 passed, 4 skipped in 87.68s
+```
+
+Aucune régression. Étape 4 PPC revert + TR14 fixture meta accept 3 origins.
+
+### G. Process improvement propriétaire NEW (Round 3.1 lesson)
+
+**Lesson Round 3.1 — biais auto-confirmation Trader** : reclassif PPC 2014-03-14 fixture (FP → Miss Monde) basée sur :
+1. Le PNG folder Jean-Yves contient "Pilgrim's Pride TA Aout 2013-Mars 2014"
+2. Le moteur score 93
+
+Trader a rationalisé que le pattern est Miss Monde valide. **Erreur** : le verdict propriétaire DEC-049 (FP) avait des raisons précises (fin tasse + zone asc). Le tableau Round 3.2 confirme : PPC cible **<70 imparfait**.
+
+**Nouvelle règle Trader** : modifier fixture/YAML sur cas douteux NÉCESSITE confirmation propriétaire explicite AVANT commit. Pas d'auto-rationalisation.
+
+### H. Workflow propriétaire post-handoff
+
+1. **Strategist arbitrage** F1-F4 (4 décisions ci-dessus)
+2. **Strategist brief Round 3.3** :
+   - Module 41 pivot detector tuning/audit (F1)
+   - RFC-3 b1 redesign TB post-bear (F2)
+   - b3 ambiguous fix (F3)
+   - Decision PPC out-of-distribution (F4)
+3. **Si Strategist accepte tuning HOT Round 3.1** : propriétaire merge + backup + re-backfill #8 + dedup → mesure empirique post-tuning sur 11 cas
+4. **Round 3.3 pre-code review Trader** AVANT modification source (RFC-3 redesign, pivot.py audit, etc.)
+
+### I. Modules préservés strict Round 3.2
+
+- ✅ Module 41 v2.1 pivot detector — INCHANGÉ (escalation F1 pour audit)
+- ✅ Module 42 b3 TA threshold — INCHANGÉ
+- ✅ Module 42-bis U-shape — INCHANGÉ
+- ✅ Module 43 cluster dedup — INCHANGÉ (a déjà résolu 6/7 FP DEC-049 follow-ups)
+- ✅ Module 44 DEC-050 anse + rim + b1 + cap — code source INCHANGÉ (tuning YAML Round 3.1 conservé)
+- ✅ Schema additif strict — aucune migration DB
+- ✅ HEAD jamais push GF-1
+
+### J. Files modifiés Round 3.2
+
+```bash
+git diff --stat 3371f2f..HEAD (Round 3.2 post commits)
+ tests/strategy/fixtures/pivot_ground_truth.json           | +6 -6 (PPC reverte imparfait)
+ tests/strategy/test_chartiste_fidelity_remediation.py     | +5 -3 (TR14 accept 3 origins)
+ bridge/inbox-strategist.md                                | +X (this handoff)
+ (optional new) docs/audits/miss_mondes_groundtruth_round3.2_diagnostic.md
+```
+
+### K. Decisions Strategist requises
+
+1. **F1 b4 pivot** → GO Round 3.3 module 41 audit/tuning ?
+2. **F2 RFC-3 TB post-bear** → Option A (désactiver TB), B (relax slope), ou C (accept out-of-dist) ?
+3. **F3 b3 ambiguous** → Tuning consolidation_lookback OU fix algo ?
+4. **F4 PPC out-of-distribution** → Accept Miss Monde / module 45 / skip ?
+5. **Tuning HOT Round 3.1 acceptance** ? (déjà appliqué configs YAML, en attente re-backfill propriétaire pour mesure empirique)
+
+⏸ Attente Strategist arbitrage Round 3.2 + brief Round 3.3.
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, GF-1 strict)
