@@ -17151,3 +17151,186 @@ séparée (pas refactor _is_ta_ushape) + scipy fallback numpy.polyfit déjà dis
 ⏸ Attente Strategist verdict ACCEPTANCE Round 3 DEC-050 module 44.
 
 — Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD bca0f78, GF-1 strict)
+
+---
+
+## 2026-05-18 — DEC-050.1 module 44 Round 3.1 HANDOFF + escalation Strategist (Trader Agent #3)
+
+```
+🎯 ROUND 3.1 CALIBRATION EMPIRIQUE MISS MONDES + ESCALATION ROUND 3.2
+
+Mission : Calibration empirique YAML DEC-050 vs 13 PNG Miss Mondes
+          ground truth folder propriétaire (source absolue chartiste).
+Status  : Étapes 1-7 livrées + ESCALATION Strategist Round 3.2 module 41.
+Trader  : Agent #3 worktree claude/thirsty-goldwasser-4cebf1
+HEAD    : 874df56 (jamais push GF-1)
+```
+
+### A. Synthèse empirique 11 Miss Mondes (univers DB)
+
+| # | Miss Monde | DB best match | Score | PT | Status |
+|---|---|---|---|---|---|
+| 1 | ATOSS (AOF.DE) Nov 2014 | 2014-11-28 | **95** | TB | ✅ PASS |
+| 2 | ADOCIA (ADOC.PA) Sept 2014 | 2014-09-26 | **35** | TA | ❌ FAIL |
+| 3 | DBV (DBV.PA) Dec 2014 | 2014-12-19 | **20** | AMBIGUOUS | ❌ FAIL |
+| 4 | Digital Bros (DIB.MI) Fév 2015 | 2015-02-20 | **93** | TA | ✅ PASS |
+| 5 | Hypoport (HYQ.DE) Fév 2015 | 2015-02-06 | **90** | TA | ✅ PASS |
+| 6 | Jensen (JEN.BR) Nov 2013 | 2013-11-15 | **95** | TA | ✅ PASS |
+| 7 | PPC Mars 2014 | 2014-03-14 | **93** | TA | ✅ PASS (tension PPC résolue) |
+| 8 | Corticeira (COR.LS) Nov 2013 | 2013-11-01 | **80** | AMBIGUOUS | ⚠️ PARTIAL |
+| 9 | Mondo TV (MTV.MI) Déc 2015 | 2015-12-11 | **45** | TA | ❌ FAIL |
+| 10 | Parke (PKBK) Jan 2014 | 2014-01-17 | **90** | TB | ✅ PASS |
+| 11 | Lotus (LOTB.BR) Jan 2015 | 2015-01-16 | **95** | TB (ROOT) | ✅ PASS |
+
+**Bilan pré-tuning** : 7/11 PASS + 1 PARTIAL + 3 FAIL.
+
+### B. Finding F1 critique — escalation Strategist Round 3.2
+
+**`b4 = 0 "no pivot found"` sur 3/4 cas FAIL** (ADOC.PA, DBV.PA, MTV.MI) = root
+cause majeure module 41 pivot detector. Hors-scope tuning YAML pur (module 41
+préservé strict CLAUDE.md). **YAML tuning seul ne peut pas résoudre ces 3 cas**.
+
+**ESCALATION ROUND 3.2 requise** :
+- Module 41 pivot detector ne trouve pas de pivot horizontal pour 3 Miss Mondes
+  validés chartiste Jean-Yves (ADOC.PA cup-and-handle, DBV.PA shallow cup, MTV.MI
+  long base post-parabolic)
+- YAML `b4_pivot.lookback_weeks: 32` peut-être trop court vs patterns 8-12 mois
+- YAML `b4_pivot.min_touches: 2` (DEC-037 preserve) déjà permissif
+- YAML `b4_pivot.min_pattern_weeks: 16` peut-être trop strict
+- Potentiellement bug algo dans `_find_horizontal_pivot` sur patterns shallow cup
+
+**Recommandation Trader Round 3.2** :
+- Audit `pivot.py` module 41 sur 3 cas FAIL avec OHLCV cache
+- Probe `scripts/probe_pivot_lookback.py` (déjà existant DEC-046) sur 11 Miss Mondes
+- Tuning YAML b4_pivot OU module 45 finer pivot discriminant
+
+### C. Tuning YAML HOT appliqué Round 3.1 (DEC-050.1)
+
+| Setting | Avant | Après | Justification |
+|---|---|---|---|
+| `b1_trend.max_pre_pattern_drawdown_pct` | 0.30 | **0.50** | Capture ADOC.PA IPO recovery 40% (Bug #3 RFC-3 trop strict) |
+| `b1_trend.min_slope_pct_per_week` | 0.005 | **0.002** | Capture COR.LS 2013-11-01 slow uptrend 0.21%/w |
+| `bonus_malus.parabolic_pre_base_gain_pct` | 0.30 | **1.50** | Tolère IPO/recovery legitimes ADOC 204% / DBV 120% / MTV 128% |
+
+**Impact attendu post-tuning + Round 3.2 module 41 fix** :
+- COR.LS 2013-11-01 score 80→90+ (b1 récupéré, b3 reste ambiguous TBD)
+- ADOC.PA score 35→80+ si pivot trouvé (b1 + malus récupérés)
+- DBV.PA score 20→75+ si pivot trouvé + b5 BB slope tuning
+- MTV.MI score 45→80+ si pivot trouvé (b1+b3 déjà OK)
+
+**Sans module 41 fix Round 3.2** : tuning YAML seul récupère COR.LS partiel
+(b1=10), les 3 autres restent bloqués par b4=0 cascade c1-c4=0.
+
+### D. Étape 7 — Fixture PPC 2014-03-14 reclassification
+
+**Finding majeur** : le dossier Miss Mondes folder propriétaire contient
+"Pilgrim's pride Corporation TA Aout 2013-Mars 2014" = **exactement** le signal
+PPC 2014-03-14 que Jean-Yves audit DEC-049 avait labellé FP (score 103, "fin
+tasse + score overflow").
+
+**Reconciliation** : la verdict FP DEC-049 était liée à :
+1. Cap overflow (Bug #4 score 103) — **fixé par DEC-050 cap 100** (score actuel = 93)
+2. Pivot legacy mal détecté — fixé par DEC-046 module 41 v2.1
+
+Le **pattern lui-même** reste Miss Monde légitime. Fixture entry mise à jour :
+- `expected_pattern_type` : AMBIGUOUS → **TA**
+- `expected_score_band` : faible → **miss_monde**
+- `audit_origin` : `jean_yves_audit_2026-05-17` → `jean_yves_groundtruth_2026-05-18_reclassified`
+
+### E. 7 cas FP Jean-Yves DEC-049 — état post DEC-050 backfill #7
+
+| Cas FP DEC-049 | Score | PT | Cluster status | Verdict Round 3.1 |
+|---|---|---|---|---|
+| PPC 2014-03-14 | 93 | TA | fu-8337 | ✅ **Reclassifié Miss Monde** |
+| AOF.DE 2025-06-06 | 90 | TA | fu-1520 | Masqué dashboard (follow-up) |
+| JEN.BR 2021-06-18 | 100 | TB | fu-5378 | Masqué dashboard (follow-up) |
+| HYQ.DE 2016-05-27 | 90 | TA | fu-4272 | Masqué dashboard (follow-up) |
+| **COR.LS 2015-01-30** | **100** | TB | **ROOT** | ⚠️ **Vrai FP affiché — Round 3.2 priority** |
+| PPC 2015-01-16 | 90 | TA | fu-8378 | Masqué dashboard (follow-up) |
+| COR.LS 2014-01-31 | 95 | TB | fu-1771 | Masqué dashboard (follow-up) |
+
+**6/7 résolus par module 43 dedup** (masqués mode défaut dashboard). **1/7 vrai
+FP affiché** : COR.LS 2015-01-30 ROOT score 100 — handle detector ou rim recovery
+passe à tort sur ce cas spécifique → analyse Round 3.2.
+
+### F. Tests baseline préservés — 1568/1568 = 0 régression
+
+```
+PYTHONPATH=src python -m pytest tests/ -q
+============================== 1568 passed, 4 skipped in 82.26s
+```
+
+Tests synthétiques calibrés sur anciens thresholds mis à jour :
+- TR10 b1 post-crash : crash 80→25 (drawdown 68.75%, > 0.50 nouveau seuil) au lieu de 80→50 (37.5%)
+- TS9 parabolic malus : ramp 40→120 (+200%, > 1.50 nouveau seuil) au lieu de 80→120 (+50%)
+- TR14 fixture meta : accepte 2 audit_origin (audit + reclassified)
+
+### G. Workflow propriétaire post-handoff Round 3.1
+
+**Option 1 — Strategist accepte Round 3.1 + escalation Round 3.2** :
+1. Merge `claude/thirsty-goldwasser-4cebf1` HEAD 874df56 → main
+2. Backup DB + re-run backfill #7 `--no-fetch` (~5 min)
+3. Audit empirique propriétaire : combien de Miss Mondes récupérées post-tuning ?
+4. Strategist brief Round 3.2 module 41 pivot detector tuning
+
+**Option 2 — Strategist arbitrage tuning trop large** :
+- Si max_pre_pattern_drawdown 0.50 réintroduit FP non-souhaité → Round 3.1.1 tuning 0.40
+- Si parabolic 1.50 trop tolérant → tuning 1.00 ou 0.80
+
+**Option 3 — Strategist escalation directe Round 3.2** :
+- Sans application Round 3.1 tuning YAML (revert)
+- Analyse module 41 pivot detector prioritaire
+
+### H. Risques + tradeoffs YAML tuning Round 3.1
+
+| Risque | Mitigation |
+|---|---|
+| `max_pre_pattern_drawdown_pct: 0.50` réintroduit JEN.BR 2021 FP (drawdown 47%) | JEN.BR 2021 est follow-up cluster fu-5378 (masqué dashboard), pas critique |
+| `min_slope_pct_per_week: 0.002` trop tolérant sur trends flats | À surveiller post-backfill propriétaire, ajustable Round 3.1.1 |
+| `parabolic_pre_base_gain_pct: 1.50` masque tops climax legitimes | Le malus reste actif sur extrêmes >150% (e.g., Corticeira C 2014 = +500%) |
+
+### I. Files modifiés Round 3.1
+
+```bash
+git diff --stat 901d81a..HEAD
+ bridge/inbox-strategist.md                                | +X lines (this handoff)
+ configs/strategy_shl_us_v2.0.yaml                         | +18 -3 (3 tunings DEC-050.1)
+ docs/audits/miss_mondes_groundtruth_audit_2026-05-18.md   | +149 (full audit)
+ tests/strategy/fixtures/pivot_ground_truth.json           | +3 -3 (PPC reclassif)
+ tests/strategy/test_chartiste_fidelity_remediation.py     | +14 -6 (TR10 + TR14)
+ tests/strategy/test_scoring.py                            | +9 -2 (TS9)
+```
+
+### J. Décisions Strategist requises
+
+1. **Acceptance Round 3.1 tuning HOT YAML** ? (3 settings RFC-3 + parabolic)
+2. **Acceptance reclassification PPC 2014-03-14 fixture** (FP → Miss Monde) ?
+3. **GO escalation Round 3.2 module 41 pivot detector** (3/11 Miss Mondes bloqués par b4=0) ?
+4. **GO traitement COR.LS 2015-01-30 ROOT vrai FP** dans Round 3.2 (handle/rim trop permissif sur ce cas) ?
+5. **Décision empirique propriétaire** : re-run backfill post-merge pour mesurer impact réel tuning sur 11 Miss Mondes + 17 dashboard Miss Mondes ?
+
+### K. Modules 41-44 préservés strict
+
+- ✅ Module 41 v2.1 pivot — `pivot.py` INCHANGÉ (mais ESCALATION pour tuning YAML b4_pivot)
+- ✅ Module 42 b3 TA threshold — inchangé
+- ✅ Module 42-bis U-shape discriminant — inchangé
+- ✅ Module 43 cluster dedup — inchangé (a déjà résolu 6/7 FP Jean-Yves)
+- ✅ Module 44 DEC-050 (anse + rim + b1 + cap) — tuning YAML seulement, code source inchangé
+- ✅ Schema additif strict — pas de migration DB
+- ✅ HEAD 874df56 jamais push GF-1
+
+### L. Discipline + engagements
+
+- ✅ Workflow #4-bis : Round 3.1 = tuning empirique YAML (pas algo), pas de pre-code review requise pour YAML seul. Si Strategist demande modification algo Round 3.2 → pre-code review obligatoire.
+- ✅ Engagement #6 : coverage report joint au handoff précédent Round 3 (95.3% NEW DEC-050). Tuning YAML Round 3.1 ne modifie pas couverture code source.
+
+### M. Roadmap post-Round 3.1
+
+- Strategist verdict Round 3.1
+- Si OK → propriétaire merge + backup + re-backfill + audit visuel
+- Brief Strategist Round 3.2 (module 41 pivot detector)
+- Cible finale 11/11 Miss Mondes PASS atteignable Round 3.2 module 45 si besoin
+
+⏸ Attente Strategist arbitrage Round 3.1 + brief Round 3.2.
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 874df56, GF-1 strict)
