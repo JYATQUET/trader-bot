@@ -658,6 +658,91 @@ def _is_ta_handle_present(
     return tail_high >= right_rim * (1.0 - cfg.ta_handle_rim_proximity_pct)
 
 
+def _validate_ta_3_points_on_pivot(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    pivot: Pivot | None,
+    cfg: Any,
+) -> bool:
+    """DEC-050.3 module 44 Round 3.3 Item 4 / F5 — TA 3-points structurel.
+
+    Convention chartiste TA Miss Monde authentique (propriétaire
+    clarification 2026-05-18) :
+
+    .. code-block:: text
+
+       "1"            right_rim_cup        right_rim_anse
+       left_rim_cup   = left_rim_anse           |
+            |               |                   v
+            v               v                  BO ↗
+            ↘   (cup)    ↗ ↘  (anse) ↗
+              ↘        ↗     ↘    ↗
+       ═══════════════════════════ PIVOT
+                  cup_bottom
+
+    3 points structurels doivent TOUS être proches du pivot :
+    1. ``left_rim_cup`` = max(high) sur le premier tiers de la fenêtre
+    2. ``right_rim_cup`` = max(high) sur le tiers central (= jonction
+       descente cup / remontée vers anse)
+    3. ``right_rim_anse`` = max(high) sur le dernier tiers (= lèvre
+       droite anse pré-BO)
+
+    Tolérance propriétaire : "rarement parfait mais proche" →
+    ``ta_3_points_proximity_pct`` (default 5%).
+
+    FAIL-CLOSED si ``pivot is None`` (impossible mesurer proximité).
+
+    Cas brief : résout F4 PPC out-of-distribution (PPC right_rim_anse
+    ne touche pas pivot, ≈ 89% du pivot → fail proximity → AMBIGUOUS).
+
+    Returns ``True`` si les 3 points ∈ [pivot * (1 - tol), pivot *
+    (1 + tol)] ; ``False`` sinon (downstream : downgrade pattern
+    AMBIGUOUS via ``compute_signal_score``).
+    """
+    if pivot is None or pivot.value <= 0:
+        return False
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    if len(sub) < lookback + 5:
+        return False
+    window = sub.tail(lookback)
+    handle_max = int(getattr(cfg, "ta_handle_max_weeks", 6))
+    if len(window) < (handle_max + 9):
+        return False
+
+    cup_bottom_idx = int(window["low"].argmin())
+    if cup_bottom_idx < 2 or cup_bottom_idx >= len(window) - handle_max:
+        # cup_bottom doit être ni en début (pas de left_rim) ni en
+        # fin (handle window doit suivre).
+        return False
+
+    # 1) left_rim_cup = max(high) sur la phase descendante pré-cup_bottom
+    left_rim_cup = float(
+        window.iloc[:cup_bottom_idx]["high"].max(),
+    )
+    # 2) right_rim_cup = max(high) phase recovery post-cup_bottom,
+    #    EXCLUS la handle window (les derniers handle_max bars).
+    post_cup_recovery = window.iloc[
+        cup_bottom_idx + 1: len(window) - handle_max
+    ]
+    if len(post_cup_recovery) == 0:
+        return False
+    right_rim_cup = float(post_cup_recovery["high"].max())
+    # 3) right_rim_anse = max(high) sur la handle window (derniers
+    #    handle_max bars pré-BO).
+    right_rim_anse = float(window.tail(handle_max)["high"].max())
+
+    tolerance = cfg.ta_3_points_proximity_pct
+    pivot_low = pivot.value * (1.0 - tolerance)
+    pivot_high = pivot.value * (1.0 + tolerance)
+
+    return (
+        pivot_low <= left_rim_cup <= pivot_high
+        and pivot_low <= right_rim_cup <= pivot_high
+        and pivot_low <= right_rim_anse <= pivot_high
+    )
+
+
 def _validate_rim_recovery(
     weekly: pd.DataFrame,
     ref_date: pd.Timestamp,

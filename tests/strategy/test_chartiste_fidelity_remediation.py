@@ -47,6 +47,7 @@ from trader_bot.strategy.filters_v2_lsl import (
     _is_ta_handle_present,
     _is_ta_ushape,
     _validate_rim_recovery,
+    _validate_ta_3_points_on_pivot,
 )
 from trader_bot.strategy.scoring import (
     LEVEL_FAIBLE,
@@ -255,6 +256,94 @@ class TestTR7RimRecoveryFailClosedNoPivot:
 
 
 # ===========================================================================
+# TR7b-TR7d — DEC-050.3 Round 3.3 Item 4 / F5 — 3-points structurel TA
+# ===========================================================================
+class TestTR7bThreePointsPositive:
+    def test_tr7b_3_points_within_tolerance_passes(self) -> None:
+        """3 points (left_rim_cup, right_rim_cup, right_rim_anse) tous
+        à ±5% du pivot → True."""
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+            ta_3_points_proximity_pct=0.05,
+        )
+        # Synthetic cup with rims AT pivot 100 + handle peak AT 100.
+        # Layout : 5 warmup + 13 left half (descent 100→75) + 14 middle
+        # (cup_bottom 77) + 6 recovery (75→100) + 7 handle plateau ~99
+        # = 45 bars. Last 13 (right_third) include handle high ≈ 100.
+        # First 13 (left_third) include initial 100. Middle 14 include
+        # the cup bottom max high ≈ 99 (junction).
+        warmup = np.full(5, 100.0)
+        left_half = np.linspace(100.0, 78.0, 13)
+        bottom = np.full(14, 77.0)
+        recovery = np.linspace(78.0, 100.0, 6)
+        handle = np.array([99.0, 99.5, 100.0, 99.5, 100.0, 99.0, 99.5])
+        closes = np.concatenate(
+            [warmup, left_half, bottom, recovery, handle],
+        )
+        weekly = _weekly_from_closes(closes)
+        pivot = Pivot(
+            value=100.0,
+            touches=((date(2020, 1, 3), 100.0),),
+            spread_pct=0.0,
+            weeks_since_last_touch=1,
+            swing_order_k_used=3,
+            cluster_size_pre_collapse=1,
+        )
+        assert _validate_ta_3_points_on_pivot(
+            weekly, weekly.index[-1], pivot, cfg,
+        ) is True
+
+
+class TestTR7cThreePointsRightAnseTooLow:
+    def test_tr7c_right_rim_anse_too_low_fails(self) -> None:
+        """Right rim anse à 88% du pivot (>5% sous) → False (cas F4 PPC).
+
+        Résout F4 PPC out-of-distribution Round 3.2 : right_rim_anse
+        ne touche pas le pivot, ≈ 89% → rejet 3-points → AMBIGUOUS.
+        """
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+            ta_3_points_proximity_pct=0.05,
+        )
+        warmup = np.full(5, 100.0)
+        left_half = np.linspace(100.0, 78.0, 13)
+        bottom = np.full(14, 77.0)
+        recovery = np.linspace(78.0, 88.0, 6)  # incomplete recovery
+        # Handle peaks at 88-89% of pivot 100 — outside 5% tolerance.
+        handle = np.array([88.0, 88.5, 89.0, 88.5, 88.0, 89.0, 88.5])
+        closes = np.concatenate(
+            [warmup, left_half, bottom, recovery, handle],
+        )
+        weekly = _weekly_from_closes(closes)
+        pivot = Pivot(
+            value=100.0,
+            touches=((date(2020, 1, 3), 100.0),),
+            spread_pct=0.0,
+            weeks_since_last_touch=1,
+            swing_order_k_used=3,
+            cluster_size_pre_collapse=1,
+        )
+        assert _validate_ta_3_points_on_pivot(
+            weekly, weekly.index[-1], pivot, cfg,
+        ) is False
+
+
+class TestTR7dThreePointsFailClosedNoPivot:
+    def test_tr7d_3_points_fail_closed_no_pivot(self) -> None:
+        """Pivot None → False (FAIL-CLOSED cohérent rim recovery)."""
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+        )
+        weekly = _weekly_from_closes(np.full(50, 100.0))
+        assert _validate_ta_3_points_on_pivot(
+            weekly, weekly.index[-1], None, cfg,
+        ) is False
+
+
+# ===========================================================================
 # TR8-TR10 — b1 pre-pattern uptrend gate — DEC-050 module 44 / RFC-3
 # ===========================================================================
 class TestTR8B1UptrendAccepts:
@@ -282,12 +371,18 @@ class TestTR8B1UptrendAccepts:
 
 
 class TestTR9B1UptrendRejectsFlat:
-    def test_tr9_b1_uptrend_rejects_flat_warmup(
+    def test_tr9_b1_uptrend_rejects_flat_warmup_for_ta(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """Flat warmup → slope 0 → b1=0 (reason 'no pre-pattern uptrend')."""
+        """Flat warmup → slope 0 → b1=0 quand pattern_type=TA.
+
+        DEC-050.3 Round 3.3 Item 2 / F2 fix — gate RFC-3 appliqué
+        UNIQUEMENT pour pattern_type=TA. Test unit isolé sur
+        ``_score_b1_trend`` avec pattern_type="TA" explicit
+        (preserve test d'intention isolément de _detect_pattern_type).
+        """
         from trader_bot.strategy.scoring import (  # noqa: PLC0415
-            evaluate_filter_b_v2_scored,
+            _score_b1_trend,
         )
         n = 80
         closes = np.concatenate([
@@ -295,45 +390,65 @@ class TestTR9B1UptrendRejectsFlat:
             np.linspace(100.0, 130.0, 14),
         ])
         weekly = _weekly_from_closes(closes)
-        from tests.strategy.test_scoring import _make_daily, _make_pivot
-        daily = _make_daily()
-        result = evaluate_filter_b_v2_scored(
-            weekly, daily, config=config_v2, ref_date=weekly.index[-1],
-            pivot_detector=lambda _df: _make_pivot(130.0),
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score, value, reason = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TA",
         )
-        b1 = next(c for c in result.criteria if c.name == "b1")
-        assert b1.score == 0
-        assert "no pre-pattern uptrend" in b1.reason
+        assert score == 0
+        assert "no pre-pattern uptrend" in reason
+
+    def test_tr9_b1_gate_skipped_for_tb(
+        self, config_v2: StrategyConfig,
+    ) -> None:
+        """DEC-050.3 F2 — TB exempt du gate RFC-3 (slope OK même si flat)."""
+        from trader_bot.strategy.scoring import (  # noqa: PLC0415
+            _score_b1_trend,
+        )
+        n = 80
+        closes = np.concatenate([
+            np.full(n - 14, 100.0),
+            np.linspace(100.0, 130.0, 14),
+        ])
+        weekly = _weekly_from_closes(closes)
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score_tb, _, reason_tb = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TB",
+        )
+        # TB exempt : gate skipped → score gain-based (30% gain → 10/10).
+        assert score_tb == 10
+        assert "gain" in reason_tb
 
 
 class TestTR10B1UptrendRejectsPostCrash:
-    def test_tr10_b1_uptrend_rejects_post_crash_recovery(
+    def test_tr10_b1_uptrend_rejects_post_crash_recovery_for_ta(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """Crash 80→50 then recovery 50→130 → drawdown > 30% → b1=0.
+        """Crash 80→25 then recovery → drawdown 69% > 50% → b1=0 quand TA.
 
         Cas brief #3 JEN.BR 2021 type : 36→19→30€ avec drawdown 47%.
+
+        DEC-050.3 Round 3.3 Item 2 / F2 fix — test unit isolé sur
+        ``_score_b1_trend`` avec pattern_type="TA" explicit (preserve
+        test d'intention rejet post-crash recovery extrême).
         """
         from trader_bot.strategy.scoring import (  # noqa: PLC0415
-            evaluate_filter_b_v2_scored,
+            _score_b1_trend,
         )
-        n = 80
-        # Pre-pattern (weeks 53-66) : crash then recovery.
         warmup1 = np.linspace(80.0, 80.0, 40)
-        crash = np.linspace(80.0, 50.0, 13)
-        recovery = np.linspace(50.0, 80.0, 13)
+        crash = np.linspace(80.0, 25.0, 13)
+        recovery = np.linspace(25.0, 80.0, 13)
         ramp_final = np.linspace(80.0, 110.0, 14)
         closes = np.concatenate([warmup1, crash, recovery, ramp_final])
         weekly = _weekly_from_closes(closes)
-        from tests.strategy.test_scoring import _make_daily, _make_pivot
-        daily = _make_daily()
-        result = evaluate_filter_b_v2_scored(
-            weekly, daily, config=config_v2, ref_date=weekly.index[-1],
-            pivot_detector=lambda _df: _make_pivot(110.0),
+        cfg_b1 = config_v2.charter_v2_lsl.filter_b_pattern.b1_trend
+        score, _value, reason = _score_b1_trend(
+            weekly, weekly.index[-1], cfg_b1, max_score=10,
+            pattern_type="TA",
         )
-        b1 = next(c for c in result.criteria if c.name == "b1")
-        assert b1.score == 0
-        assert "post-crash recovery rejected" in b1.reason
+        assert score == 0
+        assert "post-crash recovery rejected" in reason
 
 
 # ===========================================================================
@@ -417,13 +532,25 @@ class TestTR14FixtureDec050Format:
     def test_tr14_jean_yves_entries_have_assertion_reason(
         self, ground_truth: dict,
     ) -> None:
-        """7 Jean-Yves entries doivent avoir assertion_reason + audit_origin."""
+        """Jean-Yves entries (audit + reverte imparfait) doivent avoir assertion_reason.
+
+        DEC-050.2 Round 3.2 : PPC 2014-03-14 reverte (Round 3.1
+        reclassif Miss Monde était auto-confirmation biais). Cible
+        propriétaire = opportunité imparfaite (score <70). Audit_origin
+        ``jean_yves_groundtruth_2026-05-18_imparfait``.
+        """
+        jy_origins = (
+            "jean_yves_audit_2026-05-17",
+            "jean_yves_groundtruth_2026-05-18_reclassified",
+            "jean_yves_groundtruth_2026-05-18_imparfait",
+        )
         jy_entries = [
             e for e in ground_truth["tickers"]
-            if e.get("audit_origin") == "jean_yves_audit_2026-05-17"
+            if e.get("audit_origin") in jy_origins
         ]
         assert len(jy_entries) == 7, (
-            f"Expected 7 Jean-Yves entries, got {len(jy_entries)}"
+            f"Expected 7 Jean-Yves entries (audit + reclassified), "
+            f"got {len(jy_entries)}"
         )
         for e in jy_entries:
             assert "assertion_reason" in e, (

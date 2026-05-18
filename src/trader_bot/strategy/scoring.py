@@ -35,6 +35,7 @@ from trader_bot.strategy.filters_v2_lsl import (
     _detect_pattern_type,
     _v2_cfg,
     _validate_rim_recovery,
+    _validate_ta_3_points_on_pivot,
 )
 from trader_bot.strategy.pattern_dates import (
     AnnotationDates as _AnnotationDatesFromPatternDates,
@@ -192,17 +193,24 @@ def evaluate_filter_b_v2_scored(
 
     criteria: list[CriterionScore] = []
 
-    # B1 — trend haussière
+    # DEC-050.3 module 44 Round 3.3 Item 2 — F2 fix : `_detect_pattern_type`
+    # appelé AVANT `_score_b1_trend` pour passer `pattern_type` au
+    # scoring b1. La gate RFC-3 pre-pattern uptrend (DEC-050) est
+    # appliquée UNIQUEMENT pour `pattern_type=TA` (convention chartiste
+    # LSL : TB peut être latérale post-bear, pas besoin d'uptrend strict).
+    pattern = _detect_pattern_type(weekly, ref_date, cfg_b.b3_pattern_type)
+
+    # B1 — trend haussière (gate RFC-3 conditionnée sur pattern_type)
     b1_score, b1_value, b1_reason = _score_b1_trend(
         weekly, ref_date, cfg_b.b1_trend, weights.b1_trend,
+        pattern_type=pattern.pattern_type,
     )
     criteria.append(CriterionScore(
         name="b1", score=b1_score, max_score=weights.b1_trend,
         value=b1_value, reason=b1_reason,
     ))
 
-    # B3 — pattern type FIRST (needed for b2/b5/b6 conditional scoring)
-    pattern = _detect_pattern_type(weekly, ref_date, cfg_b.b3_pattern_type)
+    # B3 — pattern type scoring (pattern déjà détecté ci-dessus)
     b3_score, b3_reason = _score_b3_pattern_type(
         pattern, cfg_b.b3_pattern_type, weights.b3_pattern_type,
     )
@@ -268,6 +276,8 @@ def evaluate_filter_b_v2_scored(
 
 def _score_b1_trend(
     weekly: pd.DataFrame, ref_date: pd.Timestamp, cfg: Any, max_score: int,
+    *,
+    pattern_type: str | None = None,
 ) -> tuple[int, dict[str, Any], str]:
     """Score b1 0/5/10 based on gain over trend_duration_min_weeks.
 
@@ -289,6 +299,17 @@ def _score_b1_trend(
 
     ``pre_pattern_uptrend_weeks: 0`` désactive le renforcement
     (compat legacy callers / tests fixture v1.1 pre-DEC-050).
+
+    DEC-050.3 Round 3.3 Item 2 / F2 fix — Le gate RFC-3 est appliqué
+    UNIQUEMENT pour ``pattern_type=TA`` (convention chartiste LSL :
+    TA = Tasse-Anse exige zone ascendante préalable durable
+    Miss_Monde p.7 ; TB = Tight Base peut être latérale post-bear
+    sans uptrend strict, e.g. PKBK Jan 2014 = consolidation propre
+    suivant rebond, slope pré-base -0.12%/w est légitime). Le YAML
+    ``apply_to_pattern_types`` permet de configurer la liste des
+    pattern_types soumis au gate (default ``["TA"]``). Pour
+    rétrocompat tests v1.1 ou ``pattern_type=None``, le gate
+    s'applique aussi (preserve legacy behavior).
     """
     sub = weekly.loc[weekly.index <= ref_date]
     duration = cfg.trend_duration_min_weeks
@@ -311,8 +332,17 @@ def _score_b1_trend(
         )
 
     # DEC-050 module 44 / RFC-3 — pre-pattern uptrend gate.
+    # DEC-050.3 Round 3.3 Item 2 / F2 — appliqué uniquement aux
+    # pattern_types listés dans cfg.apply_to_pattern_types (default
+    # ["TA"]). TB exempt (convention chartiste : TB peut être latérale
+    # post-bear sans uptrend pré-pattern). Pattern_type=None preserve
+    # legacy v1.1 behavior (gate s'applique).
     pre_weeks = int(getattr(cfg, "pre_pattern_uptrend_weeks", 0))
-    if pre_weeks > 0 and len(sub) >= duration + pre_weeks + 1:
+    apply_types = getattr(cfg, "apply_to_pattern_types", None) or ["TA"]
+    gate_applies = (
+        pattern_type is None or pattern_type in apply_types
+    )
+    if pre_weeks > 0 and gate_applies and len(sub) >= duration + pre_weeks + 1:
         pattern_start_idx = -(duration + 1)
         slice_pre = sub["close"].iloc[
             pattern_start_idx - pre_weeks: pattern_start_idx + 1
@@ -1061,6 +1091,31 @@ def compute_signal_score(
         and pattern.pattern_type in ("TA", "TB")
         and not _validate_rim_recovery(
             weekly, ref_date, detected_pivot, rim_cfg,
+        )
+    ):
+        pattern = pattern.__class__(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=pattern.max_drawdown,
+            pre_consolidation_high=pattern.pre_consolidation_high,
+            consolidation_low=pattern.consolidation_low,
+        )
+
+    # DEC-050.3 module 44 Round 3.3 Item 4 / F5 — TA 3-points structurel
+    # Miss Monde authentique. Convention propriétaire 2026-05-18 :
+    # left_rim_cup + right_rim_cup + right_rim_anse doivent TOUS être
+    # proches du pivot. Si pattern TA détecté mais 3-points fail →
+    # downgrade AMBIGUOUS (résout F4 PPC out-of-distribution Round 3.2).
+    # Appliqué UNIQUEMENT pattern_type=TA (TB latérale différente).
+    b3_cfg = v2.filter_b_pattern.b3_pattern_type
+    three_points_required = bool(
+        getattr(b3_cfg, "ta_3_points_required", False),
+    )
+    if (
+        three_points_required
+        and detected_pivot is not None
+        and pattern.pattern_type == "TA"
+        and not _validate_ta_3_points_on_pivot(
+            weekly, ref_date, detected_pivot, b3_cfg,
         )
     ):
         pattern = pattern.__class__(

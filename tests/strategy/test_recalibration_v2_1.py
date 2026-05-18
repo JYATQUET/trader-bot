@@ -458,17 +458,21 @@ class TestTR5CorLsSignal165Regression:
 # TR6 — Config v2.1 YAML lookback + min_pattern_weeks
 # ===========================================================================
 class TestTR6Config:
-    def test_tr6_lookback_reduced_to_32(
+    def test_tr6_lookback_increased_to_40(
         self, config_v2: StrategyConfig,
     ) -> None:
+        """DEC-050.3 Round 3.3 Item 1.3 — b4_pivot.lookback 32→40
+        (probe F1 ADOC.PA + DBV.PA Sept 2014, Variant E)."""
         cfg_b4 = config_v2.charter_v2_lsl.filter_b_pattern.b4_pivot
-        assert cfg_b4.lookback_weeks == 32
+        assert cfg_b4.lookback_weeks == 40
 
-    def test_tr6_min_pattern_weeks_set_to_16(
+    def test_tr6_min_pattern_weeks_reduced_to_12(
         self, config_v2: StrategyConfig,
     ) -> None:
+        """DEC-050.3 Round 3.3 Item 1.3 — b4_pivot.min_pattern_weeks 16→12
+        (capture patterns courts ADOC IPO 6 mois)."""
         cfg_b4 = config_v2.charter_v2_lsl.filter_b_pattern.b4_pivot
-        assert cfg_b4.min_pattern_weeks == 16
+        assert cfg_b4.min_pattern_weeks == 12
 
     def test_tr6_min_touches_preserved_2(
         self, config_v2: StrategyConfig,

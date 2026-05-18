@@ -417,11 +417,17 @@ class TestTS9BonusMalus:
     def test_ts9_parabolic_malus_applies(
         self, config_v2: StrategyConfig,
     ) -> None:
-        """+50% over 24 weeks → parabolic malus -10 should apply."""
+        """+200% over 24 weeks → parabolic malus -10 should apply.
+
+        DEC-050.1 module 44 Round 3.1 — `parabolic_pre_base_gain_pct`
+        assoupli de 0.30 à 1.50 (tolère IPO/recovery legitimes ADOC.PA
+        204% / DBV.PA 120% / MTV.MI 128%). Test synthétique mis à jour :
+        gain 200% > 150% threshold pour préserver test d'intention.
+        """
         n = 80
-        # Last 24 weeks: parabolic +50%
-        pre = np.full(n - 24, 80.0)
-        ramp = np.linspace(80.0, 120.0, 24)
+        # Last 24 weeks: parabolic +200% (40 → 120, gain 2.0x = 200%)
+        pre = np.full(n - 24, 40.0)
+        ramp = np.linspace(40.0, 120.0, 24)
         closes = np.concatenate([pre, ramp])
         weekly = _make_weekly(closes)
         daily = _make_daily(
@@ -439,7 +445,7 @@ class TestTS9BonusMalus:
         crit = next(
             c for c in score.breakdown if c.name == "malus_parabolic"
         )
-        assert crit.value["gain_pre_base_pct"] > 0.30
+        assert crit.value["gain_pre_base_pct"] > 1.50
 
     def test_ts9_no_parabolic_no_malus(
         self, config_v2: StrategyConfig,
