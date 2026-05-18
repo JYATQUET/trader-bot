@@ -35,6 +35,7 @@ from trader_bot.strategy.filters_v2_lsl import (
     _detect_pattern_type,
     _v2_cfg,
     _validate_rim_recovery,
+    _validate_ta_3_points_on_pivot,
 )
 from trader_bot.strategy.pattern_dates import (
     AnnotationDates as _AnnotationDatesFromPatternDates,
@@ -1090,6 +1091,31 @@ def compute_signal_score(
         and pattern.pattern_type in ("TA", "TB")
         and not _validate_rim_recovery(
             weekly, ref_date, detected_pivot, rim_cfg,
+        )
+    ):
+        pattern = pattern.__class__(
+            pattern_type="AMBIGUOUS",
+            max_drawdown=pattern.max_drawdown,
+            pre_consolidation_high=pattern.pre_consolidation_high,
+            consolidation_low=pattern.consolidation_low,
+        )
+
+    # DEC-050.3 module 44 Round 3.3 Item 4 / F5 — TA 3-points structurel
+    # Miss Monde authentique. Convention propriétaire 2026-05-18 :
+    # left_rim_cup + right_rim_cup + right_rim_anse doivent TOUS être
+    # proches du pivot. Si pattern TA détecté mais 3-points fail →
+    # downgrade AMBIGUOUS (résout F4 PPC out-of-distribution Round 3.2).
+    # Appliqué UNIQUEMENT pattern_type=TA (TB latérale différente).
+    b3_cfg = v2.filter_b_pattern.b3_pattern_type
+    three_points_required = bool(
+        getattr(b3_cfg, "ta_3_points_required", False),
+    )
+    if (
+        three_points_required
+        and detected_pivot is not None
+        and pattern.pattern_type == "TA"
+        and not _validate_ta_3_points_on_pivot(
+            weekly, ref_date, detected_pivot, b3_cfg,
         )
     ):
         pattern = pattern.__class__(

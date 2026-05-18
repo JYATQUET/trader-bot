@@ -47,6 +47,7 @@ from trader_bot.strategy.filters_v2_lsl import (
     _is_ta_handle_present,
     _is_ta_ushape,
     _validate_rim_recovery,
+    _validate_ta_3_points_on_pivot,
 )
 from trader_bot.strategy.scoring import (
     LEVEL_FAIBLE,
@@ -250,6 +251,94 @@ class TestTR7RimRecoveryFailClosedNoPivot:
         cfg = _rim_cfg()
         weekly = _weekly_from_closes(np.full(30, 100.0))
         assert _validate_rim_recovery(
+            weekly, weekly.index[-1], None, cfg,
+        ) is False
+
+
+# ===========================================================================
+# TR7b-TR7d — DEC-050.3 Round 3.3 Item 4 / F5 — 3-points structurel TA
+# ===========================================================================
+class TestTR7bThreePointsPositive:
+    def test_tr7b_3_points_within_tolerance_passes(self) -> None:
+        """3 points (left_rim_cup, right_rim_cup, right_rim_anse) tous
+        à ±5% du pivot → True."""
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+            ta_3_points_proximity_pct=0.05,
+        )
+        # Synthetic cup with rims AT pivot 100 + handle peak AT 100.
+        # Layout : 5 warmup + 13 left half (descent 100→75) + 14 middle
+        # (cup_bottom 77) + 6 recovery (75→100) + 7 handle plateau ~99
+        # = 45 bars. Last 13 (right_third) include handle high ≈ 100.
+        # First 13 (left_third) include initial 100. Middle 14 include
+        # the cup bottom max high ≈ 99 (junction).
+        warmup = np.full(5, 100.0)
+        left_half = np.linspace(100.0, 78.0, 13)
+        bottom = np.full(14, 77.0)
+        recovery = np.linspace(78.0, 100.0, 6)
+        handle = np.array([99.0, 99.5, 100.0, 99.5, 100.0, 99.0, 99.5])
+        closes = np.concatenate(
+            [warmup, left_half, bottom, recovery, handle],
+        )
+        weekly = _weekly_from_closes(closes)
+        pivot = Pivot(
+            value=100.0,
+            touches=((date(2020, 1, 3), 100.0),),
+            spread_pct=0.0,
+            weeks_since_last_touch=1,
+            swing_order_k_used=3,
+            cluster_size_pre_collapse=1,
+        )
+        assert _validate_ta_3_points_on_pivot(
+            weekly, weekly.index[-1], pivot, cfg,
+        ) is True
+
+
+class TestTR7cThreePointsRightAnseTooLow:
+    def test_tr7c_right_rim_anse_too_low_fails(self) -> None:
+        """Right rim anse à 88% du pivot (>5% sous) → False (cas F4 PPC).
+
+        Résout F4 PPC out-of-distribution Round 3.2 : right_rim_anse
+        ne touche pas le pivot, ≈ 89% → rejet 3-points → AMBIGUOUS.
+        """
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+            ta_3_points_proximity_pct=0.05,
+        )
+        warmup = np.full(5, 100.0)
+        left_half = np.linspace(100.0, 78.0, 13)
+        bottom = np.full(14, 77.0)
+        recovery = np.linspace(78.0, 88.0, 6)  # incomplete recovery
+        # Handle peaks at 88-89% of pivot 100 — outside 5% tolerance.
+        handle = np.array([88.0, 88.5, 89.0, 88.5, 88.0, 89.0, 88.5])
+        closes = np.concatenate(
+            [warmup, left_half, bottom, recovery, handle],
+        )
+        weekly = _weekly_from_closes(closes)
+        pivot = Pivot(
+            value=100.0,
+            touches=((date(2020, 1, 3), 100.0),),
+            spread_pct=0.0,
+            weeks_since_last_touch=1,
+            swing_order_k_used=3,
+            cluster_size_pre_collapse=1,
+        )
+        assert _validate_ta_3_points_on_pivot(
+            weekly, weekly.index[-1], pivot, cfg,
+        ) is False
+
+
+class TestTR7dThreePointsFailClosedNoPivot:
+    def test_tr7d_3_points_fail_closed_no_pivot(self) -> None:
+        """Pivot None → False (FAIL-CLOSED cohérent rim recovery)."""
+        cfg = _b3_cfg(
+            consolidation_lookback_weeks=40,
+            ta_3_points_required=True,
+        )
+        weekly = _weekly_from_closes(np.full(50, 100.0))
+        assert _validate_ta_3_points_on_pivot(
             weekly, weekly.index[-1], None, cfg,
         ) is False
 

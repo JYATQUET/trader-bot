@@ -146,6 +146,16 @@ charter_v2_lsl:
       ta_handle_max_weeks: 6
       ta_handle_rim_proximity_pct: 0.05        # 5% sous rim droite OK
       ta_handle_max_range_pct: 0.12            # plage anse max 12%
+      # source: DEC-050.3 module 44 Round 3.3 Item 4 / F5 — 3-points
+      # structurel TA Miss Monde authentique (propriétaire chartiste
+      # 2026-05-18). Convention : left_rim_cup + right_rim_cup +
+      # right_rim_anse doivent TOUS être proches du pivot (Miss_Monde
+      # p.7 + clarification propriétaire "rarement parfait mais
+      # proche"). Tolérance 5% = compromis empirique. Résout F4 PPC
+      # out-of-distribution Round 3.2 (right_rim_anse loin du pivot).
+      # Kill-switch defensive ta_3_points_required: true par défaut.
+      ta_3_points_required: true
+      ta_3_points_proximity_pct: 0.05          # 5% tolerance pivot proximity
 
     # B4 — Pivot horizontal haussier (coherent v1.1 Phase 10)
     b4_pivot:

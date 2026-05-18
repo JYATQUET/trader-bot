@@ -226,6 +226,17 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
     ta_handle_max_weeks: int = 6
     ta_handle_rim_proximity_pct: float = 0.05
     ta_handle_max_range_pct: float = 0.12
+    # DEC-050.3 module 44 Round 3.3 Item 4 / F5 — 3-points structurel TA
+    # Miss Monde authentique (propriétaire chartiste 2026-05-18).
+    # Convention TA : left_rim_cup + right_rim_cup + right_rim_anse
+    # doivent TOUS être proches du pivot (Miss_Monde p.7 + clarification
+    # propriétaire). Tolérance "rarement parfait mais proche" → 5%
+    # default. Kill-switch ``ta_3_points_required`` permet escape hatch
+    # Round 3.3.1 over-rejection.
+    # Cas brief : résout F4 PPC out-of-distribution (PPC right_rim_anse
+    # ne touche pas pivot → 3-points fail → AMBIGUOUS).
+    ta_3_points_required: bool = True
+    ta_3_points_proximity_pct: float = 0.05  # 5% tolerance (rarement parfait)
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):
