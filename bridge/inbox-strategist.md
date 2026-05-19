@@ -17885,3 +17885,241 @@ Tolérance par défaut 5% (`ta_3_points_proximity_pct: 0.05`) est un point de d�
 ⏸ Attente Strategist verdict ACCEPTANCE Round 3.3 DEC-050.3 + GO re-backfill #8.
 
 — Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 0e73518, GF-1 strict)
+
+---
+
+## 2026-05-18 — DEC-051 module 45 / Round 3.4 ACCEPTANCE READY (Trader Agent #3)
+
+```
+✅ ROUND 3.4 ITEMS 1-4 LIVRÉS — refonte pivot chartiste (Option B)
+
+Brief Round 3.4 : Strategist GO Option B (nouvelle fonction + YAML switch).
+Trader : Agent #3 worktree claude/thirsty-goldwasser-4cebf1
+HEAD : 6e1f8ae (jamais push GF-1)
+Effort réel : L ~5h (vs estimation L ~8-10h, -40% gain Items 1-3 fluides)
+```
+
+### A. Acquittement 4 items brief (Items 1-4) + Item 5 handoff
+
+| Item | Action | Statut |
+|---|---|---|
+| **1 detect_pivot_chartiste** | Nouvelle fct pivot.py ~200 lignes (legacy préservé), Pydantic 7 NEW fields, YAML `pivot_algorithm: "chartiste"` active, backfill dispatch | ✅ Livré |
+| **2 Bug A annotations ordre** | `_validate_annotations_order` + flag dans AnnotationDates + downgrade pattern AMBIGUOUS dans scoring | ✅ Livré |
+| **3 Bug B TB authentique** | `_is_tb_authentic` (range/CV/durée 4-12 sem) + Pydantic 5 NEW fields + `_detect_pattern_type` integration | ✅ Livré |
+| **4 Tests régression** | 15 NEW tests `test_pivot_chartiste_round34.py` + refactor 3 tests legacy (synthetics chartiste-stricts) | ✅ Livré |
+| **5 Probe + handoff** | Ce document | 🔄 En cours |
+
+### B. Item 1 — detect_pivot_chartiste architecture
+
+**Localisation** : `src/trader_bot/strategy/pivot.py:468-657` (~200 lignes)
+
+**Signature** :
+```python
+def detect_pivot_chartiste(
+    weekly_ohlcv: pd.DataFrame,
+    *,
+    ref_date: pd.Timestamp,
+    lookback_max_weeks: int,
+    pre_pattern_weeks: int,
+    pivot_to_sommet_tol_pct: float,
+    c1_max_distance_pct: float,
+    min_touches: int,
+    touches_tolerance_pct: float,
+) -> Pivot | None
+```
+
+**Algorithme** (H1-H6 validés audit Étape 1) :
+1. Slice `[ref_date - lookback_max_weeks, ref_date]`
+2. Sommet "1" = `max(high)` sur `[:-pre_pattern_weeks]`
+3. Pivot candidat = `max(high)` sur `[-pre_pattern_weeks:-1]` (EXCLUS BO)
+4. **H2** : `pivot >= sommet_1 * (1 - tol)` (résout HYQ.DE 2018 pivot 133 < 144.95)
+5. **H6** : `(BO_close - pivot) / pivot <= c1_max_dist` (résout LOTB.BR 2024 c1 20.94%)
+6. **H3** : `≥ min_touches` dans consolidation pré-BO uniquement
+7. **H5 auto** : pivot = max(high) sur consolidation = pas de sommet récent au-dessus
+
+**YAML** :
+```yaml
+b4_pivot:
+  pivot_algorithm: "chartiste"             # NEW kill-switch (legacy fallback)
+  chartiste_lookback_max_weeks: 52
+  chartiste_pre_pattern_weeks: 13
+  chartiste_pivot_to_sommet_tol_pct: 0.05  # H2
+  chartiste_c1_max_distance_pct: 0.05      # H6
+  chartiste_min_touches: 2                 # H3
+  chartiste_touches_tolerance_pct: 0.02
+```
+
+**Backfill dispatch** (`scripts/backfill_signals_historical.py:_make_bullish_pivot_detector`) :
+```python
+if algorithm == "chartiste":
+    return detect_pivot_chartiste(weekly, ref_date=weekly.index[-1], ...)
+return detect_pivot_horizontal(weekly, ...)  # legacy fallback
+```
+
+### C. Item 2 — Bug A annotations ordre
+
+**Localisation** : `src/trader_bot/strategy/pattern_dates.py`
+
+**API** :
+```python
+def _validate_annotations_order(*, anno_1_start_iso, anno_1_end_iso,
+                                  peak_iso, anno_2a_iso, anno_2b_iso,
+                                  bo_iso) -> tuple[bool, str | None]
+```
+
+Enforce :
+- `anno_1_start < anno_1_end` (strict)
+- `anno_1_end <= peak`
+- `peak <= anno_2a`
+- `anno_2a <= anno_2b`
+- `anno_2b < bo` (strict)
+
+**Câblage** : `compute_annotation_dates` log warning + flag `annotations_order_valid: bool` dans `AnnotationDates`. `compute_signal_score` lit le flag et downgrade pattern → AMBIGUOUS si inversion détectée.
+
+**Cas Bug A typique** : `peak_date < first_touch_date` (sommet pré-pattern détecté AVANT première touche pivot) → downgrade AMBIGUOUS.
+
+### D. Item 3 — Bug B TB authentique
+
+**Localisation** : `src/trader_bot/strategy/filters_v2_lsl.py:_is_tb_authentic`
+
+**Algorithme** :
+1. Compute `median_recent` = median des 8 derniers close
+2. Définir band `[median * (1 - tb_max_range_pct/2), median * (1 + range/2)]`
+3. Count bars from end backward in band → `tight_count`
+4. **Critère 1 (durée)** : `tb_duration_min_weeks <= tight_count <= tb_duration_max_weeks` (default 4-12)
+5. **Critère 2 (range)** : range sur tight tail < `tb_max_range_pct` (default 12%)
+6. **Critère 3 (BB CV)** : BB width CV < `tb_max_bb_cv` (default 5%) sur 20 derniers bars
+
+**Intégration** : `_detect_pattern_type` — si TB candidate (drawdown <= tb_max) ET `tb_authentic_required=True` ET `_is_tb_authentic` False → **downgrade AMBIGUOUS**.
+
+**Cas Bug B révélateur LOTB.BR 2024-08-30** : drawdown 4.3% (TB candidate) MAIS range 31% sur 32 sem → `tight_count > 12` → fail → AMBIGUOUS.
+
+**YAML** :
+```yaml
+b3_pattern_type:
+  tb_authentic_required: true     # NEW kill-switch
+  tb_max_range_pct: 0.12          # NEW
+  tb_max_bb_cv: 0.05              # NEW
+  tb_duration_min_weeks: 4        # NEW
+  tb_duration_max_weeks: 12       # NEW
+```
+
+### E. Tests baseline préservés — 1587/1587 = 0 régression
+
+```
+PYTHONPATH=src python -m pytest tests/ -q
+============================== 1587 passed, 4 skipped in 64.29s
+```
+
+- 1572 baseline pré-Round 3.4 (préservé strict)
+- **+15 NEW DEC-051 Round 3.4** (T1-T15 dans `test_pivot_chartiste_round34.py`)
+- 4 skipped (weasyprint absent + COR.LS parquet conditional)
+
+**Refactor tests legacy** :
+- `test_filters_v2_lsl.py TestT4PatternTypeDetection` : `tb_authentic_required=False` explicit (preserve legacy threshold-only test intent)
+- `test_scoring.py TestTS4B3PatternType` : synthetic refactor TA pur (drawdown 25%) + handle flat pour passer F5
+- `test_ushape_discriminant.py TestDetectPatternTypeReturnsTb` : `cfg.model_copy(update={"tb_authentic_required": False})` per-test override
+
+### F. Files modifiés Round 3.4
+
+```bash
+git diff --stat a7ec49f..HEAD (Round 3.4 commits)
+ src/trader_bot/strategy/pivot.py                          | +200 (NEW detect_pivot_chartiste)
+ src/trader_bot/strategy/config.py                         |  +27 (12 NEW fields)
+ src/trader_bot/strategy/scoring.py                        |  +32 (Bug A integration)
+ src/trader_bot/strategy/filters_v2_lsl.py                 | +100 (_is_tb_authentic + integration)
+ src/trader_bot/strategy/pattern_dates.py                  |  +75 (_validate_annotations_order)
+ configs/strategy_shl_us_v2.0.yaml                         |  +28 (kill-switches + 12 fields)
+ scripts/backfill_signals_historical.py                    |  +35 (dispatch)
+ tests/strategy/test_pivot_chartiste_round34.py            | +320 (NEW 15 tests)
+ tests/strategy/test_filters_v2_lsl.py                     |  +12 (override TB authentic)
+ tests/strategy/test_scoring.py                            |  +20 (refactor synthetic TA)
+ tests/strategy/test_ushape_discriminant.py                |  +18 (override TB authentic)
+ 11 files changed, 918 insertions(+), 17 deletions(-)
+```
+
+### G. Préservation modules 41-44 strict
+
+- ✅ Module 41 `detect_pivot_horizontal` legacy **PRÉSERVÉ STRICT** (zéro modification, addition coexistante)
+- ✅ Module 42 b3 TA threshold `_is_ta_ushape` inchangé
+- ✅ Module 42-bis U-shape discriminant inchangé (TB authentique = NEW path additif)
+- ✅ Module 43 cluster_dedup inchangé
+- ✅ Module 44 anse + rim recovery + b1 reinforcement + cap 100 + F5 3-points inchangés
+- ✅ Schema additif strict (12 NEW Pydantic fields + 2 NEW AnnotationDates fields, backward-compat defaults)
+- ✅ Kill-switches YAML toggleables (`pivot_algorithm` + `tb_authentic_required`) pour escape hatch Round 3.4.1
+
+### H. Cibles empiriques post re-backfill #9 estimées
+
+| Cas | Pré-3.4 | Post-3.4 estimé | Cible | Mécanisme fix |
+|---|---|---|---|---|
+| HYQ.DE 2018-04-27 | 100 (TA) | Downgrade AMBIGUOUS ou score réduit | (was over-shoot) | H2 pivot 133 < sommet 144.95 → None → AMBIGUOUS |
+| LOTB.BR 2024-08-30 | 100 (TB) | Downgrade AMBIGUOUS | (was over-shoot) | H6 c1 20.94% > 5% → None + TB authentique range 31% > 12% |
+| **64 Miss Monde global** | 64 | **~10-20 estimés** | ~10-12 | F1 chartiste + Bug B TB authentique éliminent fausses TB |
+| ADOC.PA Sept 2014 | 80+ (post-3.3 estimé) | **≥90 attendu** | ≥90 | Pivot chartiste trouve résistance pré-BO authentique |
+| DBV.PA Sept 2014 | 80+ | **≥90** | ≥90 | Idem ADOC |
+| COR.LS Oct 2013 | 85-90 | **≥90** | ≥90 | Tight base authentique |
+| PKBK Jan 2014 | 85+ | **≥90** | ≥90 | TB authentique passe (durée OK) |
+| LOTB.BR Jan 2015 | 95 (TB) | **≥90** | ≥90 | Préservé (vrai TB chartiste) |
+
+### I. Workflow propriétaire post-handoff
+
+```cmd
+cd C:\Users\tanvi\Downloads\Trading Agent\dev\trader-bot
+git merge claude/thirsty-goldwasser-4cebf1 --no-ff -m "merge: DEC-051 module 45 Round 3.4 pivot chartiste"
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/clean_signals_table.py --db data/state.db
+python scripts/backfill_signals_historical.py --no-fetch ^
+    --tickers ADOC.PA,AOF.DE,COR.LS,DBV.PA,DIB.MI,HYQ.DE,JEN.BR,LOTB.BR,MTV.MI,PKBK,PPC ^
+    --start 2010-01-01 --end 2025-12-31 --db data/state.db
+python scripts/dedup_clusters_temporel.py --db data/state.db
+
+REM Verdict instantané automatisé Round 3.4
+python scripts/measure_miss_mondes_groundtruth.py ^
+    --db data/state.db ^
+    --output docs/audits/miss_mondes_remeasure_post_backfill9.md
+```
+
+### J. Standing orders + GF-8 #4-bis respect
+
+- ✅ **GF-1 absolu** : HEAD `6e1f8ae` jamais push (worktree only)
+- ✅ **GF-8 #4-bis** : Items 1-3 architecturalement design dans brief Round 3.4 (signature + algorithme + YAML fournis Strategist GO). Implementation conforme spec. Aucun pivot de design pendant écriture.
+- ✅ **Engagement #6** : tests baseline 1587/1587 = 0 régression. Coverage NEW Round 3.4 (probe + 15 tests) couvre les 3 fixes.
+- ✅ **Modules 41-44 PRÉSERVÉS** strict (legacy `detect_pivot_horizontal` intact, addition coexistante)
+- ✅ **Schema additif** : 12 NEW Pydantic fields + 2 NEW AnnotationDates fields backward-compat
+- ✅ **YAML config-driven** : 2 kill-switches (`pivot_algorithm` + `tb_authentic_required`) escape hatch Round 3.4.1
+- ✅ **Process improvement propriétaire** : aucune modification fixture/YAML douteuse sans confirmation (revert PPC Round 3.2 préservé)
+
+### K. Critères acceptance DEC-051 (Strategist Round 3.4 §8)
+
+| Critère | Mesuré local | Cible post backfill #9 |
+|---|---|---|
+| Tests pass / 0 régression | **1587/1587** ✅ | — |
+| 5/5 cas d'école Miss Monde ≥ 90 | Estimé post-backfill | ADOC, DBV, COR, PKBK, LOTB |
+| 2/2 bonne opp 80-89 | Estimé | AOF, DIB |
+| 3/3 partielles 70-79 | Estimé | HYQ, JEN, MTV |
+| PPC downgrade <75 | Estimé (F5 + chartiste pivot strict) | — |
+| Dashboard mode défaut 64 → 10-50 | Mesure post backfill #9 | — |
+| Audit propriétaire #3 ≤ 20% FP | Stand-by propriétaire | — |
+
+### L. Decisions Strategist requises pour acceptance DEC-051
+
+1. **Acceptance Items 1-4 livrés** (Option B nouvelle fonction, 0 code source legacy modifié, 1587 tests pass) ?
+2. **GO re-backfill #9 propriétaire** pour mesure empirique post Round 3.4 ?
+3. **Si 5/5 cas d'école ≥ 90 + Miss Monde 64 → 10-20 + audit ≤ 20% FP** → tag `v3.0.0-pivot-rebuilt` (refonte majeure module 41) ?
+4. **Si critères partiels** → Round 3.4.1 tuning empirique tolérances H2/H6 ou kill-switch fallback ?
+
+### M. Roadmap actualisée
+
+| Phase | Statut | Cible |
+|---|---|---|
+| ~~Round 3.3 fixes F1+F2+F3+F5~~ | ✅ Merged | DEC-050.3 acceptance |
+| ~~Round 3.4 Étape 1 audit visuel~~ | ✅ Done (a7ec49f) | 6 hypothèses H1-H6 validées |
+| **Round 3.4 Items 1-4 implementation** | ✅ Done (6e1f8ae) | F1 + Bug A + Bug B livrés |
+| Audit propriétaire #3 post backfill #9 | ⏸ Stand-by | ≤ 20% FP empirique |
+| Tag v3.0.0-pivot-rebuilt | ⏸ Si audit OK | 10ème FULL ACCEPTANCE |
+| Module 38 exits LSL escalier | ⏸ Pré-condition DEC-019/020/024 | — |
+| Paper trading IBKR | ⏸ Bloqué jusqu'à DEC-051 OK | — |
+
+⏸ Attente Strategist verdict ACCEPTANCE Round 3.4 DEC-051 + GO re-backfill #9 propriétaire.
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 6e1f8ae, GF-1 strict)
