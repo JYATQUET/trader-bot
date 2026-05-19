@@ -154,7 +154,15 @@ charter_v2_lsl:
       # Kill-switch tb_authentic_required toggleable YAML escape hatch.
       tb_authentic_required: true
       tb_max_range_pct: 0.12                    # range max consolidation
-      tb_max_bb_cv: 0.05                        # BB width CV strict
+      tb_max_bb_cv: 0.85                        # DEC-051.4 Strategist Option B
+                                                # relax 0.05 → 0.85. Round 3.4.3 finding
+                                                # empirique bb_cv réel cas TB d'école = 55-82%
+                                                # (PKBK 56%, COR.LS 82%, LOTB 67%). Seuil 5%
+                                                # ultra-strict (CV exige variance bb_width
+                                                # quasi-nulle, irréaliste 27-32 sem). 85%
+                                                # couvre cas réels + filtre cas extrêmes.
+                                                # Validation post backfill #10. Si insuffisant,
+                                                # Round 3.5 refactor algo bb_cv (Options C/D).
       tb_duration_min_weeks: 4                  # durée min consolidation
       # DEC-051.3 / Round 3.4.3 Item 3 — tb_duration_max_weeks relax 12→32.
       # source: diagnostic Round 3.4.2 ground truth empirique (probe
