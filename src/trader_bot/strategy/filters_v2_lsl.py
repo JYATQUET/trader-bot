@@ -788,7 +788,12 @@ def _is_tb_authentic(
         return False
     upper = median_recent * (1 + band_pct)
     lower = median_recent * (1 - band_pct)
-    closes_rev = list(reversed(window["close"].tolist()))
+    # DEC-051.3 / Round 3.4.3 Item 1 — Bug #1 fix : exclure BO bar du
+    # tight_count. Pre-fix : closes_rev incluait la dernière barre
+    # (= BO close), souvent hors-band quand BO ferme au-dessus de la
+    # consolidation. → tight_count=0 systématique (cas LOTB.BR 2015,
+    # ADOC.PA 2014, DBV.PA 2014). Diagnostic Round 3.4.2 probe TB.
+    closes_rev = list(reversed(window["close"].iloc[:-1].tolist()))
     tight_count = 0
     for close in closes_rev:
         if lower <= close <= upper:
@@ -808,7 +813,9 @@ def _is_tb_authentic(
     # (pas sur le lookback complet). C'est le scoping chartiste-correct :
     # la zone TB est définie par la tight tail, pas par la fenêtre
     # arbitraire de détection.
-    tight_zone = window.tail(tight_count)
+    # DEC-051.3 / Round 3.4.3 Item 1 — exclure BO bar également de la
+    # tight_zone (cohérent avec tight_count qui ignore BO).
+    tight_zone = window.iloc[:-1].tail(tight_count)
     high_max = float(tight_zone["high"].max())
     low_min = float(tight_zone["low"].min())
     tight_median = float(tight_zone["close"].median())
@@ -818,18 +825,28 @@ def _is_tb_authentic(
     if range_pct > cfg.tb_max_range_pct:
         return False
 
-    # BB CV : besoin de 20 bars pour SMA20 sliding. Si tight_count < 20,
-    # on étend la fenêtre BB sur les 20 derniers bars du lookback
-    # (= incorporer un peu de pré-tight pour SMA20 stable).
-    bb_window = window.tail(max(20, tight_count))
-    if len(bb_window) < 20:
+    # BB CV : besoin de SMA20 sliding sur full history (pour smoothing
+    # stable) + CV mesurée SUR LA TIGHT ZONE uniquement (chartiste-
+    # correct = la TB est mesurée sur sa propre zone, pas mélangée avec
+    # pré-tight).
+    # DEC-051.3 / Round 3.4.3 Item 2 — Bug #2 fix : compute BB width sur
+    # full history puis tail(tight_count). Pre-fix bb_window=20 hardcoded
+    # donnait NaN (1 valid SMA20 point) ; intermediate fix bb_window=47
+    # incluait pré-tight → CV gonflée. Le scoping correct est :
+    # smoothing sur sub (≥ 20 bars), CV sur tight zone uniquement.
+    if len(sub) < 21:  # besoin 20 bars + 1 pour rolling stable
         return False
-    sma20 = bb_window["close"].rolling(20).mean()
-    rolling_std = bb_window["close"].rolling(20).std()
-    bb_width = (4 * rolling_std / sma20).dropna()
-    if len(bb_width) == 0 or bb_width.mean() <= 0:
+    sma20_full = sub["close"].rolling(20).mean()
+    rolling_std_full = sub["close"].rolling(20).std()
+    bb_width_full = (4 * rolling_std_full / sma20_full).dropna()
+    # tight zone : derniers tight_count bars de bb_width (en excluant
+    # potentiellement BO bar via shift d'1 si BO inclus dans sub).
+    # NB : bb_width est aligné sur sub.index → tail(tight_count + 1)
+    # capture la zone tight + BO ; on prend [:-1] pour exclure BO.
+    bb_width_tight = bb_width_full.iloc[:-1].tail(tight_count)
+    if len(bb_width_tight) < 2 or bb_width_tight.mean() <= 0:
         return False
-    bb_cv = float(bb_width.std() / bb_width.mean())
+    bb_cv = float(bb_width_tight.std() / bb_width_tight.mean())
     return bb_cv <= cfg.tb_max_bb_cv
 
 

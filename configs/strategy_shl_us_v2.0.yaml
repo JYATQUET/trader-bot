@@ -156,7 +156,14 @@ charter_v2_lsl:
       tb_max_range_pct: 0.12                    # range max consolidation
       tb_max_bb_cv: 0.05                        # BB width CV strict
       tb_duration_min_weeks: 4                  # durée min consolidation
-      tb_duration_max_weeks: 12                 # durée max (vs 32 trop laxe)
+      # DEC-051.3 / Round 3.4.3 Item 3 — tb_duration_max_weeks relax 12→32.
+      # source: diagnostic Round 3.4.2 ground truth empirique (probe
+      # _is_tb_authentic 2026-05-19) :
+      #   PKBK Jan 2014 tight_count=27 sem (TB d'école score≥90 attendu)
+      #   COR.LS Oct 2013 tight_count=32 sem (TB d'école)
+      # 12 sem brief Round 3.4 chartiste-théorique mais empirique TB
+      # réelles 20-32 sem. Tuning post diagnostic empirique propriétaire.
+      tb_duration_max_weeks: 32
       # source: DEC-050.3 module 44 Round 3.3 Item 4 / F5 — 3-points
       # structurel TA Miss Monde authentique (propriétaire chartiste
       # 2026-05-18). Convention : left_rim_cup + right_rim_cup +
