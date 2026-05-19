@@ -248,7 +248,10 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
     tb_max_range_pct: float = 0.12        # range max consolidation
     tb_max_bb_cv: float = 0.05            # BB width CV strict
     tb_duration_min_weeks: int = 4        # durée min consolidation
-    tb_duration_max_weeks: int = 12       # durée max (vs 32 trop laxe)
+    # DEC-051.3 Round 3.4.3 Item 3 — relax 12→32 (empirique PKBK 27 sem,
+    # COR.LS 32 sem ground truth). 12 sem chartiste-théorique mais
+    # empirique TB réelles 20-32 sem (diagnostic Round 3.4.2 probe).
+    tb_duration_max_weeks: int = 32
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):

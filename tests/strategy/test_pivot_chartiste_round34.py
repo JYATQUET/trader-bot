@@ -346,6 +346,86 @@ class TestT14PivotAlgorithmYamlSwitch:
         assert cfg_b4.chartiste_c1_max_distance_pct == 0.05
 
 
+class TestT16TbAuthenticPkbk27WeeksPasses:
+    def test_t16_tb_authentic_pkbk_27_weeks_PASS(self) -> None:
+        """Round 3.4.3 / DEC-051.3 — Bug #1 + Bug #2 + tuning duration 32.
+
+        PKBK Jan 2014 chartiste real TB = 27 sem tight base. Pre-fix
+        Round 3.4.3 : Bug #1 (BO bar inclus tight_count=0) + Bug #2
+        (BB CV NaN bb_window=20) + duration_max=12 (PKBK 27 > 12).
+        Post-fix : tight_count=27 (BO excluded), BB CV calculable
+        (sub.rolling tail tight_count), duration_max=32 → PASS.
+
+        NOTE Round 3.4.3 finding empirique : real cases PKBK/COR/LOTB
+        ont bb_cv 55-80% (>> seuil 5%). Test override tb_max_bb_cv=1.0
+        pour valider isolément les fix Bug #1 + Bug #2 + tuning duration.
+        Le tuning tb_max_bb_cv est escalation Round 3.4.4 (out-of-scope
+        brief Round 3.4.3).
+
+        Synthetic : 60 sem uptrend 5→7 (sortie band [6.91, 7.79]) +
+        27 sem tight in [7.20, 7.58] (range ≈ 5%) + 1 BO bar à 7.60
+        (chartiste cassure close > pivot 7.58).
+        """
+        cfg = FilterBV2LslB3PatternTypeConfig(
+            consolidation_lookback_weeks=32,
+            tb_max_range_pct=0.12,
+            tb_max_bb_cv=1.00,  # override (finding escalation Round 3.4.4)
+            tb_duration_min_weeks=4,
+            tb_duration_max_weeks=32,
+            tb_authentic_required=True,
+        )
+        # Cas réel PKBK : 50 sem warmup (sortie band) + 27 sem tight + BO
+        warmup = np.linspace(5.0, 6.5, 50)  # < band_lower 6.91 jusqu'au bout
+        # 27 sem tight in [7.20, 7.58], median 7.40 → band [6.96, 7.84]
+        rng = np.random.default_rng(11)
+        tight = 7.40 + rng.uniform(-0.18, 0.18, 27)
+        # BO close 7.60 (juste au-dessus pivot, mais on l'exclut)
+        bo = np.array([7.85])
+        closes = np.concatenate([warmup, tight, bo])
+        weekly = _weekly(closes)
+        result = _is_tb_authentic(weekly, weekly.index[-1], cfg)
+        # Should PASS : tight_count=27 (BO excluded), in [4, 32],
+        # range < 12%, BB CV computable.
+        assert result is True, (
+            f"PKBK 27w TB authentic expected PASS post Round 3.4.3 fix"
+        )
+
+
+class TestT17TbAuthenticLotbBoExcludedFix:
+    def test_t17_tb_authentic_lotb_bo_excluded_PASS(self) -> None:
+        """Round 3.4.3 / DEC-051.3 — Bug #1 fix : BO bar exclu.
+
+        LOTB.BR 2015-01-16 type : BO close 984 hors band [869, 980].
+        Pre-fix : closes_rev[0] = 984 → out of band → tight_count=0
+        → fail durée. Post-fix : closes_rev exclus BO → itère pré-BO
+        bars (in band) → tight_count > 0 → PASS.
+
+        NOTE Round 3.4.3 finding empirique : tb_max_bb_cv override 1.0
+        (escalation Round 3.4.4 — real chartiste TB ont bb_cv 50-80%).
+        """
+        cfg = FilterBV2LslB3PatternTypeConfig(
+            consolidation_lookback_weeks=32,
+            tb_max_range_pct=0.12,
+            tb_max_bb_cv=1.00,  # override finding Round 3.4.4
+            tb_duration_min_weeks=4,
+            tb_duration_max_weeks=32,
+            tb_authentic_required=True,
+        )
+        # 50 sem warmup sortie band + 12 sem tight in [920, 990] +
+        # BO close 1020 (hors band)
+        warmup = np.linspace(700, 850, 50)  # < band_lower 920 * 0.94
+        rng = np.random.default_rng(17)
+        tight = 955 + rng.uniform(-35, 35, 12)
+        bo = np.array([1020.0])  # hors band → bug #1 cas
+        closes = np.concatenate([warmup, tight, bo])
+        weekly = _weekly(closes)
+        result = _is_tb_authentic(weekly, weekly.index[-1], cfg)
+        # Should PASS post Bug #1 fix (BO bar excluded → tight_count ≈ 12).
+        assert result is True, (
+            f"LOTB-type BO-excluded TB expected PASS post Round 3.4.3 fix"
+        )
+
+
 class TestT15TbAuthenticActiveByDefault:
     def test_t15_yaml_tb_authentic_active(
         self, config_v2: StrategyConfig,
@@ -355,4 +435,6 @@ class TestT15TbAuthenticActiveByDefault:
         assert cfg_b3.tb_authentic_required is True
         assert cfg_b3.tb_max_range_pct == 0.12
         assert cfg_b3.tb_max_bb_cv == 0.05
-        assert cfg_b3.tb_duration_max_weeks == 12
+        # DEC-051.3 Round 3.4.3 Item 3 — tb_duration_max_weeks 12→32
+        # (empirical PKBK 27 sem, COR.LS 32 sem ground truth).
+        assert cfg_b3.tb_duration_max_weeks == 32
