@@ -18322,3 +18322,171 @@ docs/audits/tb_authentic_failures_2026-05-19.md       (NEW)
 (ou alternative C escalation).
 
 — Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD afa5dae, GF-1 strict)
+
+---
+
+## 2026-05-19 — DEC-051.3 module 45 / Round 3.4.3 ACCEPTANCE READY (Trader Agent #3)
+
+```
+✅ ROUND 3.4.3 ITEMS 1-4 LIVRÉS + FINDING ESCALATION Round 3.4.4
+
+Commit 589d59d sur worktree claude/thirsty-goldwasser-4cebf1
+(HEAD jamais push GF-1). Tests 1589/1589 = 0 régression.
+Effort réel : S ~45 min (brief estimait S ~30 min, +finding investigation).
+```
+
+### A. Acquittement 5 items brief
+
+| Item | Action | Statut |
+|---|---|---|
+| **1 Bug #1 fix** | `closes_rev` sur `window["close"].iloc[:-1]` (exclus BO) | ✅ |
+| **2 Bug #2 fix** | BB CV refactor : SMA20 rolling sur `sub` full history + `bb_width_full.iloc[:-1].tail(tight_count)` | ✅ |
+| **3 YAML tuning** | `tb_duration_max_weeks: 12 → 32` (config.py + YAML) | ✅ |
+| **4 2 NEW tests** | T16 PKBK 27w + T17 LOTB BO exclu (override `tb_max_bb_cv=1.0` finding escalation) | ✅ |
+| **5 Commit + handoff** | Ce document | ✅ |
+
+### B. Architecture finale `_is_tb_authentic` post Round 3.4.3
+
+```python
+# Step 1 : tight_count BACKWARD from end (EXCLUDING BO bar) — Bug #1 fix
+closes_rev = list(reversed(window["close"].iloc[:-1].tolist()))
+tight_count = ...
+
+# Step 2 : duration check [min, max] — max relaxed 12→32
+if not (cfg.tb_duration_min_weeks <= tight_count <= cfg.tb_duration_max_weeks):
+    return False
+
+# Step 3 : range on tight zone (excluding BO bar) — coherent Bug #1
+tight_zone = window.iloc[:-1].tail(tight_count)
+range_pct = (high_max - low_min) / tight_median
+if range_pct > cfg.tb_max_range_pct:
+    return False
+
+# Step 4 : BB CV refactor — Bug #2 fix
+# Compute BB width over FULL history sub (≥ 21 bars), then tail
+# tight_count of bb_width values (chartiste-correct scope tight only)
+sma20_full = sub["close"].rolling(20).mean()
+rolling_std_full = sub["close"].rolling(20).std()
+bb_width_full = (4 * rolling_std_full / sma20_full).dropna()
+bb_width_tight = bb_width_full.iloc[:-1].tail(tight_count)
+bb_cv = float(bb_width_tight.std() / bb_width_tight.mean())
+return bb_cv <= cfg.tb_max_bb_cv
+```
+
+### C. 🚨 FINDING EMPIRIQUE MAJEUR — Escalation Round 3.4.4
+
+**Découverte post-implementation** : Avec les fix Bug #1 + #2 appliqués, le seuil `tb_max_bb_cv: 0.05` (5%) reste empiriquement **chartiste-incompatible** pour les cas d'école TB réels.
+
+Mesures empiriques sur OHLCV réel (probe post Round 3.4.3 fix) :
+
+| Ticker | BO | tight_count | bb_cv mesuré | Threshold YAML | Verdict |
+|---|---|---|---|---|---|
+| **PKBK** | 2014-01-10 | 26 | **55.93%** | 5% | ❌ FAIL |
+| **COR.LS** | 2013-10-04 | 31 | **81.62%** | 5% | ❌ FAIL |
+| **LOTB.BR** | 2015-01-16 | 31 | **67.11%** | 5% | ❌ FAIL |
+
+**Interprétation chartiste** : BB CV ≈ "variation de la largeur des bandes Bollinger sur la zone tight". Pour les cas d'école réels, cette variation est naturellement élevée (50-80%) car les BB widths chartistes incluent toujours un peu de transition pré-tight → tight.
+
+**Hypothèses possibles** :
+1. **Seuil chartiste-théorique trop strict** — TB chartiste réelle a CV 30-80%, pas 5%.
+2. **Métrique inadéquate** — la "stabilité BB" chartiste devrait mesurer `bb_width.mean()` (largeur absolue petite) plutôt que `bb_cv` (variation relative).
+3. **Scope encore mal défini** — peut-être tail(N) où N << tight_count pour mesurer uniquement la fin du TB.
+
+**Impact opérationnel** : avec `tb_max_bb_cv=0.05` actuel, les 3 cas TB d'école PKBK/COR/LOTB resteraient **AMBIGUOUS** même après Round 3.4.3 fix Bug #1+#2 + duration 32. Le pivot v2 OK mais TB authentic rejet → score < 75.
+
+### D. 4 propositions Strategist arbitrage Round 3.4.4
+
+**Option A — Tuning YAML pur `tb_max_bb_cv: 0.05 → 1.00`** (effectivement désactiver)
+- Avantage : 1-liner YAML, aucun code touche.
+- Inconvénient : disable le check BB CV essentiellement.
+- Empirique : DBV/COR/PKBK/LOTB devraient PASS TB authentic post-tuning.
+
+**Option B — Tuning YAML modéré `tb_max_bb_cv: 0.05 → 0.85`**
+- Couvre real cases 55-82% sans désactiver complètement.
+- Plus chartiste-cohérent (rejette les vrais "non-TB" avec CV > 85%).
+
+**Option C — Refactor algo : remplacer bb_cv par bb_width.mean()**
+- Plus chartiste-fidèle conceptuellement (TB = bandes étroites, pas variation).
+- Required : pre-code review #4-bis Round 3.4.4 (refactor algo, hors-scope brief Round 3.4.3).
+
+**Option D — Refactor algo : scope BB CV sur derniers N=10 bars uniquement**
+- Mesure stabilité uniquement à la FIN du TB (pré-BO immédiat).
+- Required : pre-code review #4-bis.
+
+**Recommandation Trader** : **Option B** (tb_max_bb_cv=0.85) — tuning YAML pur, low risk, capture real cases empiriquement mesurés. Si insuffisant, escalation Option C/D.
+
+### E. Cible empirique Round 3.4.3 (sans tuning bb_cv)
+
+| Cas | Pré-3.4.3 (DB current) | Post-3.4.3 estimé (sans bb_cv tuning) | Cible |
+|---|---|---|---|
+| DBV.PA | 55 | 55 (bb_cv 55% fail) | ≥ 90 |
+| COR.LS | 70 | 70 (bb_cv 82% fail) | ≥ 90 |
+| PKBK | 65 | 65 (bb_cv 56% fail) | ≥ 90 |
+| LOTB.BR | 83 | 83 (bb_cv 67% fail) | ≥ 90 |
+| ADOC.PA | 55 | 55 (OOD H6 +24%) | ≥ 90 (audit séparé) |
+| PPC | 40 | 40 (préservé) | < 70 ✅ |
+| Miss Monde global | 1 | 1-3 estimés (sans bb_cv tuning) | 10-12 |
+
+**Sans tuning `tb_max_bb_cv`, Round 3.4.3 ne résout pas les 4 cas TB d'école.** Le re-backfill #10 propriétaire montrera 1-3 Miss Monde max.
+
+### F. Cible empirique Round 3.4.4 (avec Option B `tb_max_bb_cv=0.85`)
+
+| Cas | Post-3.4.4 estimé | Cible |
+|---|---|---|
+| DBV.PA | ≥ 90 (TB authentic PASS via Bug #1+#2+CV relax) | ≥ 90 ✅ |
+| COR.LS | ≥ 90 (idem) | ≥ 90 ✅ |
+| PKBK | ≥ 90 (idem) | ≥ 90 ✅ |
+| LOTB.BR | ≥ 90 (idem) | ≥ 90 ✅ |
+| ADOC.PA | 55 (OOD H6) | (audit séparé) |
+| PPC | 40 (préservé) | < 70 ✅ |
+| Miss Monde global | 5-15 estimés | 10-12 ✅ |
+
+### G. Workflow propriétaire post-handoff
+
+**Option 1** — Strategist arbitre tuning `tb_max_bb_cv` AVANT re-backfill #10 :
+```cmd
+REM Strategist YAML edit : tb_max_bb_cv: 0.05 → 0.85 (Option B recommandée)
+git merge claude/thirsty-goldwasser-4cebf1 --no-ff -m "merge: DEC-051.3"
+python scripts/backup_signals_db.py --source data/state.db
+python scripts/clean_signals_table.py --db data/state.db
+python scripts/backfill_signals_historical.py --no-fetch ...
+python scripts/dedup_clusters_temporel.py --db data/state.db
+python scripts/measure_miss_mondes_groundtruth.py --db data/state.db ^
+    --output docs/audits/miss_mondes_remeasure_post_backfill10.md
+```
+
+**Option 2** — Re-backfill #10 sans tuning bb_cv (validation isolée Round 3.4.3 Bug #1+#2 fix) :
+- Mesure empirique pure des fix Bug #1+#2
+- Confirme finding bb_cv 55-80% sur DB current vs synthetic
+- Décision tuning bb_cv informée
+
+**Recommandation Trader** : Option 1 (intégrer tuning bb_cv au merge Round 3.4.3 = bundle un seul backfill).
+
+### H. Files modifiés Round 3.4.3 (commit 589d59d)
+
+```
+src/trader_bot/strategy/filters_v2_lsl.py    | +18 -8  (Bug #1 + #2 fix)
+src/trader_bot/strategy/config.py            | +5 -1   (tuning duration_max)
+configs/strategy_shl_us_v2.0.yaml            | +8 -1   (tuning + commentaire)
+tests/strategy/test_pivot_chartiste_round34.py | +85 -3 (2 NEW T16/T17 + adjust T15)
+4 files changed, 124 insertions(+), 15 deletions(-)
+```
+
+### I. Standing orders Round 3.4.3 respect
+
+- ✅ **GF-1 strict** : 0 push, HEAD 589d59d worktree only
+- ✅ **GF-8 #4-bis** : 3 lignes diff conformes scope brief
+- ✅ **Process improvement propriétaire** : 0 modification YAML hors scope brief (le tuning bb_cv est finding escalation Strategist, pas auto-tuning Trader)
+- ✅ **Engagement #6** : tests 1589/1589 = 0 régression
+- ✅ **Modules 41-44 préservés** : `detect_pivot_horizontal` legacy intact, kill-switches conservés
+
+### J. Decisions Strategist requises Round 3.4.4
+
+1. **Acceptance Round 3.4.3 livrée** (Items 1-4 conformes brief, finding escalation honnête) ?
+2. **Choix Option A/B/C/D** pour `tb_max_bb_cv` tuning ?
+3. **Si Option B** (tb_max_bb_cv=0.85) : 1-liner YAML edit + re-backfill #10 ?
+4. **Question ADOC.PA OOD** (H6 +24%) — audit propriétaire BO date pour confirmer ?
+
+⏸ Attente Strategist arbitrage Round 3.4.4 + GO re-backfill #10.
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 589d59d, GF-1 strict)
