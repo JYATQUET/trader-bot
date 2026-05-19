@@ -146,6 +146,17 @@ charter_v2_lsl:
       ta_handle_max_weeks: 6
       ta_handle_rim_proximity_pct: 0.05        # 5% sous rim droite OK
       ta_handle_max_range_pct: 0.12            # plage anse max 12%
+      # source: DEC-051 module 45 / Round 3.4 Item 3 — Bug B fix TB strict
+      # authentique. Cas révélateur LOTB.BR 2024-08-30 : drawdown 4.3% OK
+      # (TB candidate) MAIS range 31% sur 32 sem = pas TB chartiste serrée.
+      # Convention LSL TB authentique : base latérale serrée range < 12% +
+      # BB CV < 5% + durée 4-12 sem. Si critères fail → AMBIGUOUS.
+      # Kill-switch tb_authentic_required toggleable YAML escape hatch.
+      tb_authentic_required: true
+      tb_max_range_pct: 0.12                    # range max consolidation
+      tb_max_bb_cv: 0.05                        # BB width CV strict
+      tb_duration_min_weeks: 4                  # durée min consolidation
+      tb_duration_max_weeks: 12                 # durée max (vs 32 trop laxe)
       # source: DEC-050.3 module 44 Round 3.3 Item 4 / F5 — 3-points
       # structurel TA Miss Monde authentique (propriétaire chartiste
       # 2026-05-18). Convention : left_rim_cup + right_rim_cup +
@@ -181,6 +192,21 @@ charter_v2_lsl:
       max_spread_pct: 0.25         # DEC-050.3 (vs 0.20, tolérance cluster spread élargie)
       min_separation_weeks: 4      # source: empirical (5->4 plus de touches valides)
       min_pattern_weeks: 12        # DEC-050.3 (vs 16 DEC-046, patterns courts ADOC IPO 6 mois)
+      # source: DEC-051 module 45 / Round 3.4 Item 1 — kill-switch
+      # algorithm. 'chartiste' active la nouvelle fonction
+      # detect_pivot_chartiste (H1-H6 LSL Miss_Monde p.7) qui résout
+      # Bug C diagnostiqué empirique propriétaire 2026-05-18 :
+      #   - HYQ.DE 2018-04-27 pivot 133€ < sommet pré-pattern 144.95€
+      #   - LOTB.BR 2024-08-30 c1 distance 20.94% (BO 20% au-dessus pivot)
+      # 'legacy' = fallback detect_pivot_horizontal (preserve compat
+      # Phase 2-3 tests + escape hatch si over-rejection Round 3.4.1).
+      pivot_algorithm: "chartiste"
+      chartiste_lookback_max_weeks: 52       # 12 mois max H3
+      chartiste_pre_pattern_weeks: 13        # 3 mois consolidation pré-BO
+      chartiste_pivot_to_sommet_tol_pct: 0.05  # H2 pivot ≈ sommet "1" ± 5%
+      chartiste_c1_max_distance_pct: 0.05    # H6 BO close < pivot * 1.05
+      chartiste_min_touches: 2               # H3 touches min consolidation
+      chartiste_touches_tolerance_pct: 0.02  # H3 touche valide si ± 2%
 
     # B5 — Bandes Bollinger stables (critere 3 LSL, refonte)
     b5_bb_stables:

@@ -1124,6 +1124,41 @@ def compute_signal_score(
             pre_consolidation_high=pattern.pre_consolidation_high,
             consolidation_low=pattern.consolidation_low,
         )
+
+    # DEC-051 module 45 / Round 3.4 Item 2 — Bug A fix annotations ordre.
+    # Pre-compute annotations pour valider ordre temporel pivot/peak/BO.
+    # Si inversion détectée (e.g. peak < first_touch) → downgrade pattern
+    # AMBIGUOUS car le pattern chartiste est structurellement incohérent.
+    if (
+        detected_pivot is not None
+        and pattern.pattern_type in ("TA", "TB")
+    ):
+        try:
+            anno_preview = compute_annotation_dates(
+                detected_pivot, weekly, daily, breakout_date,
+                b1_trend_duration_weeks=(
+                    v2.filter_b_pattern.b1_trend.trend_duration_min_weeks
+                ),
+            )
+            if not anno_preview.annotations_order_valid:
+                logger.info(
+                    "compute_signal_score Bug A downgrade pattern → "
+                    "AMBIGUOUS ref_date={} reason={}",
+                    ref_date, anno_preview.annotations_order_reason,
+                )
+                pattern = pattern.__class__(
+                    pattern_type="AMBIGUOUS",
+                    max_drawdown=pattern.max_drawdown,
+                    pre_consolidation_high=pattern.pre_consolidation_high,
+                    consolidation_low=pattern.consolidation_low,
+                )
+        except Exception as err:
+            # Silent fail cohérent pivot_detector pattern existant.
+            logger.debug(
+                "compute_signal_score Bug A check raised ref_date={}: {}",
+                ref_date, err,
+            )
+
     bb_cv = _compute_bb_width_cv(
         weekly, ref_date, v2.filter_b_pattern.b5_bb_stables,
     )

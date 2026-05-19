@@ -271,12 +271,21 @@ class TestT4PatternTypeDetection:
         assert result.max_drawdown > cfg.ta_min_drawdown
 
     def test_t4_tb_detection_tight_consolidation(self) -> None:
-        """All bars in narrow range (<5%) → TB (Tight Base)."""
+        """All bars in narrow range (<5%) → TB (Tight Base).
+
+        DEC-051 module 45 / Round 3.4 Item 3 — `tb_authentic_required`
+        désactivé explicitement pour préserver l'intent de ce test
+        (= TB detection threshold-only). Le check chartiste TB
+        authentique (range + BB CV + durée 4-12 sem) est testé
+        séparément dans test_chartiste_fidelity_remediation.py.
+        Cas synthétique 60-sem flat = chartiste-irréaliste (TB doit
+        être courte 4-12 sem).
+        """
         # 60 bars all in [99, 101]
         rng = np.random.default_rng(7)
         closes = 100 + rng.uniform(-0.5, 0.5, 60)
         weekly = _make_weekly(closes)
-        cfg = FilterBV2LslB3PatternTypeConfig()
+        cfg = FilterBV2LslB3PatternTypeConfig(tb_authentic_required=False)
         result = _detect_pattern_type(weekly, weekly.index[-1], cfg)
         assert result.pattern_type == "TB"
 

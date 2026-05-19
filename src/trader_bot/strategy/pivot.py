@@ -465,4 +465,205 @@ def _tiebreak_distance(
     return (1, pivot.value)
 
 
-__all__ = ["OUTLIER_RATIO", "detect_pivot_horizontal"]
+# ===========================================================================
+# DEC-051 module 45 / Round 3.4 Item 1 — detect_pivot_chartiste
+# ===========================================================================
+def detect_pivot_chartiste(  # noqa: PLR0912, PLR0911
+    weekly_ohlcv: pd.DataFrame,
+    *,
+    ref_date: pd.Timestamp,
+    lookback_max_weeks: int,
+    pre_pattern_weeks: int,
+    pivot_to_sommet_tol_pct: float,
+    c1_max_distance_pct: float,
+    min_touches: int,
+    touches_tolerance_pct: float,
+) -> Pivot | None:
+    """Détecteur de pivot chartiste v2 (DEC-051 module 45 / Round 3.4).
+
+    Convention LSL Miss_Monde p.7 (validation propriétaire 2026-05-18,
+    audit Round 3.4 Étape 1 sur 13 PNG ground truth) :
+
+    * **H1** : pivot = résistance pré-BO (pas support historique)
+    * **H2** : pivot ≈ sommet pré-pattern "1" (tolérance
+      ``pivot_to_sommet_tol_pct``, défaut 5 %)
+    * **H3** : touches ≥ ``min_touches`` dans fenêtre
+      ``[ref_date - lookback_max_weeks, ref_date[``
+    * **H4** : pivot ≥ début zone ascendante (cohérence ordre temporel)
+    * **H5** : pivot ≥ tout sommet récent de la phase pré-cassure
+    * **H6** : c1 distance ``(BO_close - pivot) / pivot <=
+      c1_max_distance_pct`` (défaut 5 %)
+
+    Différence vs ``detect_pivot_horizontal`` (legacy) :
+    - Identifie la RÉSISTANCE pré-BO (et non un niveau de support
+      historique multi-touches).
+    - Le pivot doit être PROCHE du sommet pré-pattern "1" (≤ 5 % en-
+      dessous), ce qui élimine les pivots "trouvés trop bas" type
+      HYQ.DE 2018-04-27 (pivot 133 € < sommet 144.95 €).
+    - Le c1 distance BO/pivot est borné < 5 %, ce qui élimine les
+      "fausses cassures" type LOTB.BR 2024-08-30 (c1 20.94 %).
+
+    Algorithme :
+
+    1. Slice ``[ref_date - lookback_max_weeks, ref_date]`` (window).
+    2. Sommet pré-pattern "1" = ``max(high)`` sur
+       ``window[:-pre_pattern_weeks]`` (= phase initiale uptrend).
+    3. Consolidation pré-BO = ``window[-pre_pattern_weeks:-1]``
+       (EXCLUS la barre BO elle-même = ``ref_date``).
+    4. Pivot candidat = ``max(high)`` sur consolidation pré-BO.
+    5. Validations :
+       - **H2** : ``pivot >= sommet_1 * (1 - pivot_to_sommet_tol_pct)``
+       - **H6** : ``(BO_close - pivot) / pivot <= c1_max_distance_pct``
+       - **H3** : ≥ ``min_touches`` barres dans
+         ``[pivot - tol, pivot + tol]`` où
+         ``tol = pivot * touches_tolerance_pct``
+       - **H5** (auto-satisfait) : pivot étant ``max(high)`` sur la
+         consolidation, il est ≥ tout sommet récent par construction.
+    6. Si une validation échoue → retourne ``None`` (downstream :
+       ``_detect_pattern_type`` downgrade AMBIGUOUS via la cascade
+       Filter B).
+
+    Args:
+        weekly_ohlcv: Weekly OHLCV DataFrame (DatetimeIndex UTC-naive).
+        ref_date: Timestamp de la barre BO (incluse dans la window mais
+            exclue de la consolidation pré-BO pour H3).
+        lookback_max_weeks: Fenêtre totale d'analyse (default 52 = 1 an).
+        pre_pattern_weeks: Largeur de la zone consolidation pré-BO
+            (default 13 = ~3 mois — c'est la "lèvre droite + anse").
+        pivot_to_sommet_tol_pct: Tolérance H2 pivot vs sommet "1"
+            (default 0.05 = 5 %).
+        c1_max_distance_pct: Tolérance H6 BO close vs pivot
+            (default 0.05 = 5 %).
+        min_touches: Touches minimales H3 dans consolidation pré-BO
+            (default 2).
+        touches_tolerance_pct: Tolérance H3 prix touche vs pivot
+            (default 0.02 = 2 %).
+
+    Returns:
+        :class:`Pivot` si tous critères chartistes validés, ``None``
+        sinon (= pattern downgrade AMBIGUOUS downstream).
+    """
+    if lookback_max_weeks <= pre_pattern_weeks:
+        msg = (
+            f"lookback_max_weeks ({lookback_max_weeks}) must be > "
+            f"pre_pattern_weeks ({pre_pattern_weeks})"
+        )
+        raise ValueError(msg)
+    if not 0 < pivot_to_sommet_tol_pct < 1:
+        msg = (
+            f"pivot_to_sommet_tol_pct must be in (0, 1), got "
+            f"{pivot_to_sommet_tol_pct}"
+        )
+        raise ValueError(msg)
+    if not 0 < c1_max_distance_pct < 1:
+        msg = (
+            f"c1_max_distance_pct must be in (0, 1), got "
+            f"{c1_max_distance_pct}"
+        )
+        raise ValueError(msg)
+    if min_touches < 1:
+        msg = f"min_touches must be >= 1, got {min_touches}"
+        raise ValueError(msg)
+
+    sub = weekly_ohlcv.loc[weekly_ohlcv.index <= ref_date]
+    if len(sub) < lookback_max_weeks:
+        logger.info(
+            "detect_pivot_chartiste : insufficient history "
+            "({} weeks, need {}) for ref_date={}",
+            len(sub), lookback_max_weeks, ref_date,
+        )
+        return None
+
+    window = sub.tail(lookback_max_weeks)
+    n_window = len(window)
+    if n_window <= pre_pattern_weeks:
+        return None
+
+    # Step 2 : sommet pré-pattern "1" sur la phase initiale uptrend.
+    pre_pattern_zone = window.iloc[: n_window - pre_pattern_weeks]
+    if pre_pattern_zone.empty:
+        return None
+    sommet_1 = float(pre_pattern_zone["high"].max())
+    if sommet_1 <= 0:
+        return None
+
+    # Step 3-4 : consolidation pré-BO + pivot candidat.
+    consolidation = window.iloc[n_window - pre_pattern_weeks: -1]
+    if consolidation.empty:
+        return None
+    pivot_candidate = float(consolidation["high"].max())
+    if pivot_candidate <= 0:
+        return None
+
+    # Step 5a : H2 — pivot proche du sommet "1".
+    if pivot_candidate < sommet_1 * (1.0 - pivot_to_sommet_tol_pct):
+        logger.info(
+            "detect_pivot_chartiste H2 fail : pivot {:.4f} < sommet_1 "
+            "{:.4f} * (1 - {:.2%}) = {:.4f} (ref_date={})",
+            pivot_candidate, sommet_1, pivot_to_sommet_tol_pct,
+            sommet_1 * (1 - pivot_to_sommet_tol_pct), ref_date,
+        )
+        return None
+
+    # Step 5b : H6 — BO close proche du pivot.
+    bo_row = window.iloc[-1]
+    bo_close = float(bo_row["close"])
+    if bo_close <= 0:
+        return None
+    c1_distance = (bo_close - pivot_candidate) / pivot_candidate
+    if c1_distance > c1_max_distance_pct:
+        logger.info(
+            "detect_pivot_chartiste H6 fail : c1_distance {:.2%} > "
+            "{:.2%} (pivot {:.4f}, BO close {:.4f}, ref_date={})",
+            c1_distance, c1_max_distance_pct,
+            pivot_candidate, bo_close, ref_date,
+        )
+        return None
+
+    # Step 5c : H3 — ≥ min_touches dans consolidation pré-BO.
+    tol = pivot_candidate * touches_tolerance_pct
+    touch_mask = (
+        (consolidation["high"] >= pivot_candidate - tol)
+        & (consolidation["high"] <= pivot_candidate + tol)
+    )
+    touch_bars = consolidation.loc[touch_mask]
+    if len(touch_bars) < min_touches:
+        logger.info(
+            "detect_pivot_chartiste H3 fail : touches {} < min {} "
+            "(pivot {:.4f}, tol {:.4f}, ref_date={})",
+            len(touch_bars), min_touches, pivot_candidate, tol, ref_date,
+        )
+        return None
+
+    # Construire Pivot — touches = (date, high) tuples ordonnés ASC.
+    touches: list[tuple[date, float]] = []
+    for ts, row in touch_bars.iterrows():
+        touches.append((pd.Timestamp(ts).date(), float(row["high"])))
+    touches_t = tuple(touches)
+    spread_pct = (
+        (touch_bars["high"].max() - touch_bars["high"].min())
+        / pivot_candidate
+        if len(touch_bars) > 1 else 0.0
+    )
+    weeks_since_last = (
+        (window.index[-1] - touch_bars.index[-1]).days // 7
+    )
+    return Pivot(
+        value=float(touch_bars["high"].median()),
+        touches=touches_t,
+        spread_pct=float(spread_pct),
+        weeks_since_last_touch=int(weeks_since_last),
+        swing_order_k_used=0,  # N/A (algorithme chartiste, pas swing-based)
+        cluster_size_pre_collapse=len(touch_bars),
+        side="bullish",
+        touch_statuses=tuple(
+            "confirmed" for _ in range(len(touches_t))
+        ),
+    )
+
+
+__all__ = [
+    "OUTLIER_RATIO",
+    "detect_pivot_chartiste",
+    "detect_pivot_horizontal",
+]

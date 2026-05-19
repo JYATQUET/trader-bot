@@ -242,12 +242,28 @@ class TestDetectPatternTypeReturnsTbWhenNoUshapeLowDrawdown:
         self, cfg_b3,
     ) -> None:
         """Cluster B-like : flat TB consolidation ± 5 % + no U-shape →
-        preserved TB classification (DEC-046 #4 obligatoire preservation)."""
+        preserved TB classification (DEC-046 #4 obligatoire preservation).
+
+        DEC-051 module 45 / Round 3.4 Item 3 — Override
+        ``tb_authentic_required=False`` pour préserver l'intent
+        original (= U-shape discriminant priority + TB threshold). Le
+        nouveau check chartiste TB authentique (durée 4-12 sem) est
+        testé séparément dans test_chartiste_fidelity_remediation.py.
+        Le synthetic 50-sem flat band 5% est intentionnellement
+        long pour ce test de protection DEC-046 (réel Cluster B 28
+        sem). La régression Cluster B sera mesurée empiriquement
+        propriétaire post backfill #9.
+        """
+        from dataclasses import replace
         weekly = _make_weekly_flat_tb(
             n_weeks=50, base=100.0, band_pct=0.05,
         )
+        # Pydantic v2 frozen → utiliser model_copy avec update
+        cfg_override = cfg_b3.model_copy(
+            update={"tb_authentic_required": False},
+        )
         result = _detect_pattern_type(
-            weekly, ref_date=weekly.index[-1], cfg=cfg_b3,
+            weekly, ref_date=weekly.index[-1], cfg=cfg_override,
         )
         # Drawdown < tb_max_drawdown threshold + U-shape false → TB.
         assert result.pattern_type == "TB"
