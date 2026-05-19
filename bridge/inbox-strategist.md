@@ -18123,3 +18123,202 @@ python scripts/measure_miss_mondes_groundtruth.py ^
 ⏸ Attente Strategist verdict ACCEPTANCE Round 3.4 DEC-051 + GO re-backfill #9 propriétaire.
 
 — Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD 6e1f8ae, GF-1 strict)
+
+---
+
+## 2026-05-19 — DEC-051 module 45 / Round 3.4.2 DIAGNOSTIC PROFOND (Trader Agent #3)
+
+```
+🔬 ROUND 3.4.2 DIAGNOSTIC — pivot chartiste v2 + _is_tb_authentic
+
+Mission Strategist Option C : diagnostic empirique AVANT tuning seuils
+(évite tuning à l'aveugle Option B risque oscillation).
+Mode : read-only probes (2 scripts no-write). 0 modification YAML/code.
+Trader : Agent #3 worktree claude/thirsty-goldwasser-4cebf1
+```
+
+### A. Étape 1 — Diagnostic pivot chartiste v2
+
+**Empirical findings** sur 5 cas d'école backfill #9 (DB current 8956
+signaux, 1 Miss Monde, 0 TB) :
+
+| Ticker | BO | Pivot v2 | Sommet "1" | Δ sommet | c1 dist | Touches | Fail H |
+|---|---|---|---|---|---|---|---|
+| **ADOC.PA** | 2014-09-19 | 24.76 | (?) | (?) | **+24.39%** | ? | **❌ H6** (BO 30.8 vs pivot 24.76) |
+| **DBV.PA** | 2014-09-05 | 21.70 | 23.50 | **-7.66%** | (?) | ? | **❌ H2** (pivot < sommet × 0.95) |
+| COR.LS | 2013-10-04 | 2.10 | 2.10 | 0% | -3.81% | 3/2 | ✅ ALL_PASS |
+| PKBK | 2014-01-10 | 7.58 | 7.57 | +0.11% | -1.09% | 11/2 | ✅ ALL_PASS |
+| LOTB.BR | 2015-01-16 | 956.95 | 989.95 | -3.33% | +2.92% | 6/2 | ✅ ALL_PASS |
+
+**Trois cas (COR, PKBK, LOTB) pivot v2 PASS** mais pattern_type
+AMBIGUOUS en DB (b3=0 "ambiguous (insufficient history)") → cause
+réelle = **`_is_tb_authentic` rejet** (cohérent TB total=0 en DB).
+
+**Deux cas (ADOC, DBV) pivot v2 FAIL** :
+- **ADOC.PA** : c1 distance +24.39% — pattern parabolique au-dessus du
+  pivot. Cela ressemble plus à un cas "BO précoce explosif" qu'à une
+  TA Miss Monde standard. Le BO close 30.8 est très loin du pivot 24.76
+  (≈ +24% au-dessus). H6 tolérance 5% trop stricte ? OU le BO date
+  n'est pas le bon (BO chartiste canonique DEC-042 = 2014-09-26 vs probe
+  2014-09-19) ?
+- **DBV.PA** : delta sommet -7.66% — pivot juste sous le sommet "1"
+  (~7.7% sous). H2 tolérance 5% trop stricte ? Relax à 10% → DBV PASS.
+
+### B. Étape 2 — Diagnostic `_is_tb_authentic`
+
+**Empirical findings** sur 2 cas TB-école (PKBK, LOTB) + 3 cas TA
+(comparaison) avec config courante `tb_max_range_pct=0.12,
+tb_max_bb_cv=0.05, tb_duration_min=4, tb_duration_max=12` :
+
+| Ticker | BO | tight_count | Best dur PASS | Range@8w | BB CV@8w | Verdict |
+|---|---|---|---|---|---|---|
+| PKBK | 2014-01-10 | 27 | **FAIL** | 7.2% | **NaN** | tight_count > 12 |
+| LOTB.BR | 2015-01-16 | **0** | FAIL | 7.79% | NaN | BO bar inclus dans count → 0 |
+| ADOC.PA | 2014-09-19 | 0 | FAIL | 124.97% | NaN | BO 30.8 hors-band 17.5 upper |
+| DBV.PA | 2014-09-05 | 0 | FAIL | 23.55% | NaN | BO 30.8 hors-band 21.3 upper |
+| COR.LS | 2013-10-04 | 32 | FAIL | 6.97% | NaN | tight_count > 12 |
+
+**3 PROBLÈMES IDENTIFIÉS** :
+
+#### 🐛 Bug logique #1 — BO bar inclus dans `tight_count`
+
+Le `_is_tb_authentic` itère `closes_rev` qui INCLUT le BO bar (dernier).
+Si BO close est hors-band (cas typique d'un breakout ferme) → `tight_count = 0` immédiatement.
+
+Impact empirique : LOTB.BR `tight_count=0` (BO close 984.85 > band_upper 980),
+ADOC.PA `tight_count=0` (BO close 30.8 >> band_upper 17.49), DBV.PA same pattern.
+
+**Fix algo proposé** : `closes_rev = list(reversed(window["close"].iloc[:-1].tolist()))` (exclus BO bar).
+
+#### 🐛 Bug logique #2 — BB CV `NaN` pour `tight_count` ≤ 20
+
+L'actuel `bb_window = window.tail(max(20, tight_count))`. Si bb_window=20 bars exactly :
+- SMA20 rolling → seulement le LAST bar a valeur valide
+- `bb_width.dropna()` → 1 élément
+- `bb_width.std()` → NaN (std on 1 element)
+- → `bb_cv = NaN` → `NaN <= 0.05` → False → return False ❌
+
+Impact : pour TOUTES les durations ≤ 20 sem (= la plupart des TB chartistes), le check BB CV échoue automatiquement, peu importe le pattern réel.
+
+**Fix algo proposé** : `bb_window = window.tail(max(40, tight_count + 20))` (≥ 40 bars = 20 SMA + 20 CV stats).
+
+#### 📏 Seuil `tb_duration_max_weeks=12` trop strict
+
+PKBK Jan 2014 (TB-école score≥90 attendu) : `tight_count=27` (= 27 semaines de
+consolidation tight dans [6.91, 7.79]). COR.LS Oct 2013 : `tight_count=32`.
+Les vraies TB chartistes mesurées sur ground truth dépassent 12 sem.
+
+**Fix YAML proposé** : `tb_duration_max_weeks: 12 → 32` (capture TB longues authentiques).
+
+### C. Étape 3 — Propositions tuning + escalation
+
+#### Proposition A — Tuning YAML pur (escape facile, low risk)
+
+```yaml
+charter_v2_lsl:
+  filter_b_pattern:
+    b4_pivot:
+      # Pivot chartiste v2 — relax H2 + H6 si tuning seul suffit
+      chartiste_pivot_to_sommet_tol_pct: 0.05 → 0.10  # H2 (DBV PASS post-tuning)
+      chartiste_c1_max_distance_pct: 0.05 → 0.07      # H6 (compromise, ADOC encore fail à 24%)
+    b3_pattern_type:
+      # TB authentic — relax duration_max (PKBK 27 sem, LOTB long)
+      tb_duration_max_weeks: 12 → 32
+      # Garde range + cv inchangés (vrais critères chartiste TB serrée)
+```
+
+**Limite Proposition A** : ne résout PAS les 2 bugs logiques (BO bar
+inclus + BB CV NaN). Le tuning seul donnerait :
+- DBV : PASS (H2 relax)
+- ADOC : encore FAIL (c1 24% > même 7% threshold)
+- LOTB : encore FAIL (bug #1 BO bar inclus → tight_count=0)
+- PKBK : encore FAIL (bug #2 BB CV NaN)
+- COR.LS : encore FAIL (bug #2 BB CV NaN)
+
+**→ Tuning YAML pur INSUFFISANT** sans fix bugs algo.
+
+#### Proposition B — Tuning + 2 fix algo `_is_tb_authentic` (RECOMMANDÉ)
+
+YAML :
+```yaml
+b3_pattern_type:
+  tb_duration_max_weeks: 12 → 32   # capture TB longues chartistes
+b4_pivot:
+  chartiste_pivot_to_sommet_tol_pct: 0.05 → 0.10  # H2 DBV PASS
+  # H6 conservé 5% (ADOC est out-of-distribution, BO parabolique)
+```
+
+Algo `_is_tb_authentic` (3 lignes diff src/trader_bot/strategy/filters_v2_lsl.py) :
+```python
+# Bug fix #1 : exclude BO bar from tight_count
+closes_rev = list(reversed(window["close"].iloc[:-1].tolist()))  # was [:]
+
+# Bug fix #2 : widen bb_window for stable CV calc
+bb_window = window.tail(max(40, tight_count + 20))  # was max(20, tight_count)
+```
+
+**Effort estimé** : S ~30 min (3 lignes code + 2 NEW tests régression).
+
+**Cibles empiriques post Proposition B** :
+- DBV.PA : H2 relax → pivot 21.70 PASS → score ≥ 90 attendu
+- COR.LS : bug #2 fix → BB CV calculable → range 7% + cv < 5% → TB authentic PASS → score ≥ 90
+- PKBK : bug #2 + duration_max 32 → TB authentic PASS (tight 27 sem in range) → score ≥ 90
+- LOTB.BR : bug #1 fix → tight_count corrigé → TB authentic PASS → score ≥ 90
+- **ADOC.PA reste FAIL** (c1 +24% chartiste-incompatible) — possiblement BO date wrong
+  ou cas out-of-distribution (parabolic post-IPO).
+
+#### Proposition C — Escalation Round 3.4.3 fond architectural
+
+Si Proposition B ne suffit pas (audit propriétaire post backfill #10 < cibles) :
+- Refonte _is_tb_authentic avec scope dynamique (auto-détection début/fin TB
+  par changement de régime, pas fenêtre fixe)
+- Audit propriétaire visuel sur 64 anciennes Miss Monde Round 3.3 pour
+  identifier les "vraies TB" perdues par F1 chartiste + Bug B
+
+**Recommandation Trader** : Proposition B (RECOMMANDÉ) — fix les 2 bugs
+logiques + tuning YAML minimal. Effort S ~30 min. Si propriétaire valide
+audit visuel post backfill #10, tag v3.0.0-pivot-rebuilt. Sinon Round 3.4.3.
+
+### D. Standing orders respect Round 3.4.2
+
+- ✅ **GF-1 strict** : 0 push, HEAD inchangé Round 3.4 (afa5dae)
+- ✅ **Process improvement propriétaire** : 0 modification YAML/code Round 3.4.2 (diagnostic pur read-only)
+- ✅ **2 probes no-write** : `probe_pivot_chartiste_failures.py` + `probe_tb_authentic_failures.py`
+- ✅ **Outputs auditable** : 2 markdown `docs/audits/pivot_chartiste_v2_failures_2026-05-19.md` + `tb_authentic_failures_2026-05-19.md`
+- ✅ **Worktree existant** : `claude/thirsty-goldwasser-4cebf1` réutilisé (pas de nouveau worktree)
+
+### E. Files créés Round 3.4.2 (uncommitted, en attente arbitrage)
+
+```
+scripts/probe_pivot_chartiste_failures.py             (NEW)
+scripts/probe_tb_authentic_failures.py                (NEW)
+docs/audits/pivot_chartiste_v2_failures_2026-05-19.md (NEW)
+docs/audits/tb_authentic_failures_2026-05-19.md       (NEW)
+```
+
+### F. Decisions Strategist requises Round 3.4.2
+
+1. **Acceptance diagnostic livré** (5 cas + 2 bugs algo + 1 seuil identifiés) ?
+2. **Choix Proposition** :
+   - A) Tuning YAML pur (insuffisant — 4/5 cas restent FAIL)
+   - **B) Tuning + 2 fix algo `_is_tb_authentic` (RECOMMANDÉ Trader)**
+   - C) Escalation Round 3.4.3 refonte algo
+3. **Si Proposition B GO** : pre-code review #4-bis OK (changements minimaux ~3 lignes + 2 NEW tests) → implementation directe ?
+4. **Cas ADOC.PA** : H6 +24% chartiste-out-of-distribution — audit propriétaire requis pour confirmer (vrai BO date ? skip ce cas ?).
+
+### G. Cibles empiriques post Proposition B implementation
+
+| Cas | Pré-3.4 | Post-3.4 (current) | Post-3.4.2 (Proposition B) | Cible |
+|---|---|---|---|---|
+| ADOC.PA | 90 | 55 | **55** (H6 still fail à 24%) | ≥ 90 (à investiguer) |
+| DBV.PA | 97 | 45 | **≥ 90 attendu** (H2 relax 10%) | ≥ 90 |
+| COR.LS | 70 | 70 | **≥ 90 attendu** (BB CV fix + duration 32) | ≥ 90 |
+| PKBK | 96 | 65 | **≥ 90 attendu** (BB CV fix + duration 32) | ≥ 90 |
+| LOTB.BR | 100 | 83 | **≥ 90 attendu** (BO bar exclude) | ≥ 90 |
+| PPC | 40 | 40 (TA AMBIGUOUS) | 40 (inchangé) | < 70 |
+| Miss Monde global | 64 | 1 | **5-15 estimés** | 10-12 |
+
+⏸ Attente Strategist arbitrage Round 3.4.2 + GO Proposition B implementation
+(ou alternative C escalation).
+
+— Trader Agent #3 (worktree thirsty-goldwasser-4cebf1, HEAD afa5dae, GF-1 strict)
