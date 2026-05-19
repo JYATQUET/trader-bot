@@ -234,15 +234,28 @@ class TestTS3B2Personnalite:
 # TS4 — Filter B b3 pattern type
 # ===========================================================================
 class TestTS4B3PatternType:
-    def test_ts4_b3_tb_full_score(self, config_v2: StrategyConfig) -> None:
-        """Tight consolidation (drawdown < 10%) → TB → 10/10."""
-        # First half: flat-ish at 100, then small range 95-100
-        first = np.full(40, 100.0)
-        second = np.array([100, 98, 99, 96, 95, 97, 98, 96, 95, 97, 99, 98,
-                          96, 95, 98, 99, 96, 95, 97, 96, 95, 96, 95, 97,
-                          98, 96, 95, 97, 96, 97, 96, 95, 96, 97, 95, 96,
-                          97, 95, 96, 97], dtype=float)
-        closes = np.concatenate([first, second])
+    def test_ts4_b3_ta_full_score(self, config_v2: StrategyConfig) -> None:
+        """Pattern TA (drawdown ≥ 18%) → b3 = 10/10.
+
+        DEC-051 module 45 / Round 3.4 Item 3 — synthetic refactor : le
+        nouveau check TB chartiste-strict (durée 4-12 sem) rejette le
+        synthetic 80-bar flat legacy. On utilise un synthetic TA pur
+        (drawdown 25%) qui est non-affecté par tb_authentic_required.
+        L'intent original (b3 max score 10 pour pattern reconnu) est
+        préservé. Le nouveau check TB authentique est testé séparément
+        dans test_chartiste_fidelity_remediation.py.
+        """
+        # Synthetic TA chartiste-complet : uptrend + cup U-shape +
+        # handle flat près rim. Pour passer le check anse (DEC-050
+        # F5 ta_handle) : tail 5 bars dans [97, 99] = range 2% < 12%
+        # ET ≥ rim_droite * 0.95.
+        uptrend = np.linspace(60, 100, 50)
+        cup_descent = np.linspace(100, 75, 15)
+        cup_recovery = np.linspace(75, 99, 10)
+        handle_flat = np.array([98.0, 99.0, 98.5, 99.0, 98.0])
+        closes = np.concatenate([
+            uptrend, cup_descent, cup_recovery, handle_flat,
+        ])
         weekly = _make_weekly(closes)
         daily = _make_daily()
         result = evaluate_filter_b_v2_scored(

@@ -48,7 +48,10 @@ from trader_bot.strategy.config import (  # noqa: E402
 from trader_bot.strategy.filters_v2_lsl import (  # noqa: E402
     compute_lsl_trade_levels,
 )
-from trader_bot.strategy.pivot import detect_pivot_horizontal  # noqa: E402
+from trader_bot.strategy.pivot import (  # noqa: E402
+    detect_pivot_chartiste,
+    detect_pivot_horizontal,
+)
 from trader_bot.strategy.scoring import (  # noqa: E402
     compute_signal_score,
 )
@@ -71,13 +74,38 @@ def _to_weekly(daily: pd.DataFrame) -> pd.DataFrame:
 def _make_bullish_pivot_detector(
     config: StrategyConfig,
 ) -> Any:
-    """Closure invoking ``find_bullish_pivot`` with v2.0 b4 params."""
+    """Closure invoking pivot detector with v2.0 b4 params.
+
+    DEC-051 module 45 / Round 3.4 Item 1 — kill-switch
+    ``pivot_algorithm`` YAML dispatch :
+    - ``"chartiste"`` → detect_pivot_chartiste (H1-H6 LSL Miss Monde p.7)
+    - ``"legacy"``    → detect_pivot_horizontal (Phase 2-3 compat)
+    """
     cfg_b4 = config.charter_v2_lsl.filter_b_pattern.b4_pivot  # type: ignore[union-attr]
+    algorithm = getattr(cfg_b4, "pivot_algorithm", "legacy")
 
     def _detect(weekly: pd.DataFrame):
-        if weekly.empty or len(weekly) < cfg_b4.lookback_weeks // 2:
+        if weekly.empty:
             return None
         try:
+            if algorithm == "chartiste":
+                if len(weekly) < cfg_b4.chartiste_lookback_max_weeks:
+                    return None
+                return detect_pivot_chartiste(
+                    weekly,
+                    ref_date=weekly.index[-1],
+                    lookback_max_weeks=cfg_b4.chartiste_lookback_max_weeks,
+                    pre_pattern_weeks=cfg_b4.chartiste_pre_pattern_weeks,
+                    pivot_to_sommet_tol_pct=(
+                        cfg_b4.chartiste_pivot_to_sommet_tol_pct
+                    ),
+                    c1_max_distance_pct=cfg_b4.chartiste_c1_max_distance_pct,
+                    min_touches=cfg_b4.chartiste_min_touches,
+                    touches_tolerance_pct=cfg_b4.chartiste_touches_tolerance_pct,
+                )
+            # Legacy fallback (preserved Phase 2-3 + escape hatch).
+            if len(weekly) < cfg_b4.lookback_weeks // 2:
+                return None
             return detect_pivot_horizontal(
                 weekly,
                 lookback_weeks=cfg_b4.lookback_weeks,

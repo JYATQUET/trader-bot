@@ -63,6 +63,16 @@ class AnnotationDates:
     # DEC-047 CONDITIONAL post-backfill #4 : 0 % peuplement).
     bo_chartiste_date: str | None = None
     pattern_high: float | None = None
+    # DEC-051 module 45 / Round 3.4 Item 2 — Bug A fix annotations ordre.
+    # ``True`` quand toutes les dates respectent l'ordre temporel attendu :
+    #   annotation_1_start < annotation_1_end <= peak_date <=
+    #   annotation_2a_date <= annotation_2b_date < bo_chartiste_date
+    # ``False`` quand une inversion est détectée (e.g. peak < first_touch
+    # = sommet pré-pattern survenu AVANT la première touche du pivot,
+    # cas Bug A propriétaire 2026-05-18). Downstream :
+    # ``compute_signal_score`` downgrade pattern → AMBIGUOUS.
+    annotations_order_valid: bool = True
+    annotations_order_reason: str | None = None
 
 
 # ===========================================================================
@@ -239,6 +249,21 @@ def compute_annotation_dates(
                 "raised on breakout_date={}: {}", breakout_date, err,
             )
 
+    # DEC-051 module 45 / Round 3.4 Item 2 — Bug A fix annotations ordre.
+    order_valid, order_reason = _validate_annotations_order(
+        anno_1_start_iso=anno_1_start_iso,
+        anno_1_end_iso=first_touch_iso,
+        peak_iso=peak_iso,
+        anno_2a_iso=anno_2a_iso,
+        anno_2b_iso=anno_2b_iso,
+        bo_iso=_to_iso(breakout_date),
+    )
+    if not order_valid:
+        logger.warning(
+            "Bug A annotations ordre invalide breakout_date={} : {}",
+            breakout_date, order_reason,
+        )
+
     return AnnotationDates(
         annotation_1_start_date=anno_1_start_iso,
         annotation_1_end_date=first_touch_iso,
@@ -249,7 +274,67 @@ def compute_annotation_dates(
         peak_date=peak_iso,
         bo_chartiste_date=bo_chartiste_iso,
         pattern_high=pattern_high_val,
+        annotations_order_valid=order_valid,
+        annotations_order_reason=order_reason,
     )
+
+
+# ===========================================================================
+# DEC-051 module 45 / Round 3.4 Item 2 — Bug A fix annotations ordre
+# ===========================================================================
+def _validate_annotations_order(
+    *,
+    anno_1_start_iso: str | None,
+    anno_1_end_iso: str | None,
+    peak_iso: str | None,
+    anno_2a_iso: str | None,
+    anno_2b_iso: str | None,
+    bo_iso: str | None,
+) -> tuple[bool, str | None]:
+    """Validate temporal order of chartiste annotations.
+
+    Convention chartiste LSL : les annotations doivent respecter l'ordre
+    temporel ``annotation_1_start < annotation_1_end <= peak <=
+    annotation_2a <= annotation_2b < bo_date``. Cas Bug A propriétaire
+    2026-05-18 : peak_date < first_touch (= sommet pré-pattern détecté
+    AVANT la première touche du pivot, = inversion temporelle).
+
+    Args:
+        anno_1_start_iso: début zone ascendante (= "0" sur PNG).
+        anno_1_end_iso: fin zone ascendante = first_touch (= "1" sur PNG).
+        peak_iso: sommet "1 Fin hausse" (peut être None).
+        anno_2a_iso: début anse (= "2a" sur PNG).
+        anno_2b_iso: fin anse (= "2b" sur PNG).
+        bo_iso: breakout date (= "3" sur PNG).
+
+    Returns:
+        ``(True, None)`` quand toutes les annotations respectent l'ordre.
+        ``(False, reason)`` quand une inversion est détectée. ``reason``
+        est un str court auditable (ex. "peak 2014-05-15 < first_touch
+        2014-06-01"). None est ignoré pour les annotations non calculées.
+    """
+    pairs: list[tuple[str, str | None, str | None]] = [
+        ("anno_1_start < anno_1_end", anno_1_start_iso, anno_1_end_iso),
+        ("anno_1_end <= peak", anno_1_end_iso, peak_iso),
+        ("peak <= anno_2a", peak_iso, anno_2a_iso),
+        ("anno_2a <= anno_2b", anno_2a_iso, anno_2b_iso),
+        ("anno_2b < bo", anno_2b_iso, bo_iso),
+    ]
+    for label, left, right in pairs:
+        if left is None or right is None:
+            continue
+        # Strict "<" pour anno_1_start vs anno_1_end et anno_2b vs bo
+        # (les autres acceptent égalité car peak peut coïncider).
+        is_strict = label in (
+            "anno_1_start < anno_1_end", "anno_2b < bo",
+        )
+        if is_strict:
+            if left >= right:
+                return False, f"{label} FAIL ({left} vs {right})"
+        else:
+            if left > right:
+                return False, f"{label} FAIL ({left} > {right})"
+    return True, None
 
 
 def _compute_annotation_2a(

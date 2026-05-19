@@ -237,6 +237,18 @@ class FilterBV2LslB3PatternTypeConfig(_BaseModel):
     # ne touche pas pivot → 3-points fail → AMBIGUOUS).
     ta_3_points_required: bool = True
     ta_3_points_proximity_pct: float = 0.05  # 5% tolerance (rarement parfait)
+    # DEC-051 module 45 / Round 3.4 Item 3 — Bug B fix TB strict authentique.
+    # Bug B propriétaire 2026-05-18 : 61/64 Miss Monde post Round 3.3 sont
+    # TB classifiées à tort (95%) avec range énorme (cas LOTB.BR 2024-08-30
+    # range 31% sur 32 sem = pas TB chartiste). Convention chartiste TB :
+    # base latérale serrée range < 12% + BB CV < 5% + durée 4-12 sem.
+    # Si TB candidate (drawdown <= tb_max_drawdown) sans ces 3 critères →
+    # downgrade AMBIGUOUS. Kill-switch ``tb_authentic_required`` toggle.
+    tb_authentic_required: bool = True
+    tb_max_range_pct: float = 0.12        # range max consolidation
+    tb_max_bb_cv: float = 0.05            # BB width CV strict
+    tb_duration_min_weeks: int = 4        # durée min consolidation
+    tb_duration_max_weeks: int = 12       # durée max (vs 32 trop laxe)
 
 
 class FilterBV2LslB4PivotConfig(_BaseModel):
@@ -262,6 +274,18 @@ class FilterBV2LslB4PivotConfig(_BaseModel):
     # NEW DEC-050.3 — placeholder pour futurs callers (déjà supporté par
     # detect_pivot_horizontal kwarg). Les valeurs YAML pilotent en
     # production ; defaults Pydantic restent legacy v1.1 compat.
+    # DEC-051 module 45 / Round 3.4 Item 1 — kill-switch algorithm
+    # detect_pivot_chartiste vs detect_pivot_horizontal legacy.
+    # source: brief Round 3.4 Strategist GO Option B (nouvelle fonction
+    # + switch YAML, legacy preservé). 6 hypothèses H1-H6 validées
+    # 11/11 cas univers DB audit visuel Étape 1.
+    pivot_algorithm: str = "legacy"  # "legacy" | "chartiste"
+    chartiste_lookback_max_weeks: int = 52
+    chartiste_pre_pattern_weeks: int = 13
+    chartiste_pivot_to_sommet_tol_pct: float = 0.05  # H2
+    chartiste_c1_max_distance_pct: float = 0.05       # H6
+    chartiste_min_touches: int = 2                    # H3
+    chartiste_touches_tolerance_pct: float = 0.02
 
 
 class FilterBV2LslB5BBStablesConfig(_BaseModel):

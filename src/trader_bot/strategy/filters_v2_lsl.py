@@ -743,6 +743,96 @@ def _validate_ta_3_points_on_pivot(
     )
 
 
+def _is_tb_authentic(
+    weekly: pd.DataFrame,
+    ref_date: pd.Timestamp,
+    cfg: Any,
+) -> bool:
+    """DEC-051 module 45 / Round 3.4 Item 3 — TB strict authentique.
+
+    Bug B propriétaire 2026-05-18 : 61/64 Miss Monde post Round 3.3 sont
+    TB classifiées à tort (95%) avec range énorme. Cas révélateur
+    LOTB.BR 2024-08-30 : drawdown 4.3% (≤ tb_max_drawdown 0.10 = TB
+    candidate) MAIS range 31% sur 32 sem (= consolidation latérale
+    large, pas TB chartiste serrée).
+
+    Convention chartiste LSL TB authentique :
+    1. **Range** : ``(max(high) - min(low)) / median(close) <
+       tb_max_range_pct`` (default 12%)
+    2. **BB CV** : BB width CV stable < ``tb_max_bb_cv`` (default 5%)
+    3. **Durée** : ``tb_duration_min_weeks <= duration <=
+       tb_duration_max_weeks`` (default 4-12 sem)
+
+    L'algorithme utilise la même fenêtre que ``_detect_pattern_type``
+    (``consolidation_lookback_weeks`` tail), MAIS détecte
+    automatiquement la durée effective de la consolidation tight
+    (continue tail jusqu'au breakout violation) pour distinguer une
+    vraie TB serrée d'une consolidation longue large.
+
+    Returns ``True`` si TB authentique chartiste, ``False`` sinon
+    (downstream : ``_detect_pattern_type`` downgrade AMBIGUOUS).
+    """
+    sub = weekly.loc[weekly.index <= ref_date]
+    lookback = cfg.consolidation_lookback_weeks
+    if len(sub) < lookback + 5:
+        return False
+    window = sub.tail(lookback)
+
+    # Step 1 : détecter la durée tight tail (en partant de ref_date
+    # vers le passé, jusqu'à sortie de la bande médiane).
+    band_pct = cfg.tb_max_range_pct / 2.0
+    median_recent = float(
+        window["close"].tail(min(8, len(window))).median(),
+    )
+    if median_recent <= 0:
+        return False
+    upper = median_recent * (1 + band_pct)
+    lower = median_recent * (1 - band_pct)
+    closes_rev = list(reversed(window["close"].tolist()))
+    tight_count = 0
+    for close in closes_rev:
+        if lower <= close <= upper:
+            tight_count += 1
+        else:
+            break
+
+    # Step 2 : durée tight doit être dans [min, max] sem.
+    if not (
+        cfg.tb_duration_min_weeks
+        <= tight_count
+        <= cfg.tb_duration_max_weeks
+    ):
+        return False
+
+    # Step 3 : range + BB CV calculés SUR LA TIGHT ZONE uniquement
+    # (pas sur le lookback complet). C'est le scoping chartiste-correct :
+    # la zone TB est définie par la tight tail, pas par la fenêtre
+    # arbitraire de détection.
+    tight_zone = window.tail(tight_count)
+    high_max = float(tight_zone["high"].max())
+    low_min = float(tight_zone["low"].min())
+    tight_median = float(tight_zone["close"].median())
+    if tight_median <= 0:
+        return False
+    range_pct = (high_max - low_min) / tight_median
+    if range_pct > cfg.tb_max_range_pct:
+        return False
+
+    # BB CV : besoin de 20 bars pour SMA20 sliding. Si tight_count < 20,
+    # on étend la fenêtre BB sur les 20 derniers bars du lookback
+    # (= incorporer un peu de pré-tight pour SMA20 stable).
+    bb_window = window.tail(max(20, tight_count))
+    if len(bb_window) < 20:
+        return False
+    sma20 = bb_window["close"].rolling(20).mean()
+    rolling_std = bb_window["close"].rolling(20).std()
+    bb_width = (4 * rolling_std / sma20).dropna()
+    if len(bb_width) == 0 or bb_width.mean() <= 0:
+        return False
+    bb_cv = float(bb_width.std() / bb_width.mean())
+    return bb_cv <= cfg.tb_max_bb_cv
+
+
 def _validate_rim_recovery(
     weekly: pd.DataFrame,
     ref_date: pd.Timestamp,
@@ -863,6 +953,22 @@ def _detect_pattern_type(
         # AOF.DE 2025-06-06 verdict propriétaire "ni TA ni TB").
         # Pré-DEC-050 : pattern = "TA"  # lenient (Bug #1 contributeur).
         pattern = "AMBIGUOUS"
+
+    # DEC-051 module 45 / Round 3.4 Item 3 — Bug B fix TB strict authentique.
+    # TB candidate (drawdown <= tb_max_drawdown) ne passe que si
+    # range + BB CV + durée respectent la convention chartiste TB serrée.
+    # Cas révélateur LOTB.BR 2024-08-30 (drawdown 4.3% OK MAIS range 31%
+    # = pas TB chartiste) → downgrade AMBIGUOUS.
+    tb_authentic_required = bool(
+        getattr(cfg, "tb_authentic_required", False),
+    )
+    if (
+        tb_authentic_required
+        and pattern == "TB"
+        and not _is_tb_authentic(weekly, ref_date, cfg)
+    ):
+        pattern = "AMBIGUOUS"
+
     return _PatternTypeDetection(
         pattern_type=pattern,
         max_drawdown=drawdown,
